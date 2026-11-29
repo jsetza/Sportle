@@ -1,4 +1,5 @@
 import { Connection } from "./net.ts";
+import { getAccount } from "./account.ts";
 import {
   MotionFilter,
   aimFrom,
@@ -1617,7 +1618,8 @@ function phone() {
     if (!/^[A-F0-9]{6}$/.test(net.room))
       throw Error("Enter the six-character room code shown on your display.");
     const saved = localStorage.getItem("visual-controller-" + net.room);
-    let rankKey = localStorage.getItem("pov-rank-key");
+    // Signed in: ranked follows the account to any phone. Otherwise this phone keeps its own key.
+    let rankKey = (await getAccount())?.rankKey || localStorage.getItem("pov-rank-key");
     if (!rankKey) {
       const b = new Uint8Array(24);
       crypto.getRandomValues(b);

@@ -1,5 +1,11 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## Optional accounts: email sign-up/log-in and Google (2026-11-28, owner request)
+
+A **Sign in** button on every TV page and a line on every phone join card open a dialog with Log in / Sign up (name, email, password) and **Continue with Google** (shown only when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set). Server: `src/server/accounts.ts` (scrypt password hashes, hashed session tokens in an HttpOnly SameSite=Lax cookie, Secure on HTTPS, Origin required for changes, 10 attempts/min per address, Google OAuth code flow with PKCE and ID-token checks; a Google-verified email takes over an unverified password account of the same email and drops its password and sessions). Client: `src/client/account.ts`. Signed in, the phone fills in your name and pickleball ranked uses the account's ranked key, so your RR follows you to any phone. Guest play is unchanged.
+
+Checked: `tests/accounts.test.ts` (7 tests, including a real HTTP server and the Google start redirect and a forged callback); in headless Chrome, signing up puts the name in the top bar, the Kart phone page fills in the name, log out works, no page errors. **Not checked:** a real Google sign-in (no Google OAuth client exists yet; it needs the owner to create one), and a real phone.
+
 ## Sportle Boxing: the fourth game (2026-11-27)
 
 Built from `docs/prompts/SPORTLE_BOXING.md`. **Tested only with synthetic sensors** (unit tests and headless Chrome pages that fire made-up orientation/motion events). **Nothing here has been tried on a real phone or a real TV yet**, so punch reading, guard/dodge thresholds, haptics and the delay are unverified on hardware (checklist: docs/DEVICE_TESTS.md, "Sportle Boxing phone checks").

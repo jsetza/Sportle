@@ -4,6 +4,7 @@
  * same phone setup style. Driving, items, laps and placings all run on the server; the phone
  * sends steering ~40 times a second and button presses with ids the server applies once.
  */
+import { getAccount } from "./account.ts"; // adds Sign in to the top bar and the phone join card
 import { Connection } from "./net.ts";
 import {
   BODIES,

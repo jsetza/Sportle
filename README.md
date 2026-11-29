@@ -139,6 +139,10 @@ If a phone drops mid-fight, the fight pauses ("Waiting for Sam's phone…") and 
 
 Simplifications (honest list): fighters stand in place (no footwork); a punch is one of three types read from one burst of movement, not a tracked fist; power is the game's own scale, never a measured force or speed; the phone never knows where your hand is. The wind-up of each punch is shortened by the measured phone→server delay so the network doesn't add to it. Online boxing between households is not built (the room design keeps one display per room for now). **None of this has been tried on a real phone yet** (see docs/DEVICE_TESTS.md).
 
+## Accounts (optional)
+
+The **Sign in** button (top right on the TV, and on each phone's join card) offers **Log in**, **Sign up** (name, email, password) and, when the server has Google credentials, **Continue with Google**. Playing never needs an account. Signed in, your name is filled in when you join and your ranked rating follows you to any phone you sign in on. To enable Google, create an OAuth client (Web application) in Google Cloud Console with the redirect URI `<PUBLIC_ORIGIN>/api/auth/google/callback`, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (see `.env.example`). How accounts are stored and protected: [SECURITY.md](SECURITY.md).
+
 ## Controls and simulation
 
 - Acceleration, rotation rate, and relative orientation estimate **intent**, not real-world velocity or position. There is no sustained acceleration integration.

@@ -4,6 +4,7 @@
  * the same phone setup style. The phone reads punches, guard and dodges from its own motion and
  * sends each punch as one input (type, hand, power, timestamp, id); the server decides every hit.
  */
+import { getAccount } from "./account.ts"; // adds Sign in to the top bar and the phone join card
 import { Connection } from "./net.ts";
 import {
   BOTS,

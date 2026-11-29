@@ -78,6 +78,25 @@ import {
   setRank,
 } from "./ranked.ts";
 import { loadRatings, saveRatings, leaderboard, rankId } from "./ratings.ts";
+import {
+  AuthError,
+  allowAttempt,
+  clearCookie,
+  clearOauthCookie,
+  currentAccount,
+  endSession,
+  googleConfig,
+  googleFinish,
+  googleStart,
+  loadAccounts,
+  logIn,
+  publicAccount,
+  rename,
+  saveAccounts,
+  sessionCookie,
+  signUp,
+  startSession,
+} from "./accounts.ts";
 import type { RankedQueue } from "../shared/types.ts";
 import type { Room, Session } from "./rooms.ts";
 import { detectOrigin, detectPlatform, clientIp } from "./hosting.ts";
@@ -116,6 +135,60 @@ function json(res: ServerResponse, data: unknown, status = 200) {
     "cache-control": "no-store",
   });
   res.end(JSON.stringify(data));
+}
+/** The site's own address, for Google's redirect and for deciding on Secure cookies. */
+const siteOrigin = (req: any) =>
+  publicURL || (req.headers["x-forwarded-proto"] === "https" ? "https://" : "http://") + req.headers.host;
+/** Optional accounts: sign up, log in, log out, rename, and Google sign-in (src/server/accounts.ts). */
+async function auth(req: any, res: ServerResponse, u: URL, path: string, ip: string) {
+  const origin = siteOrigin(req),
+    secure = origin.startsWith("https://");
+  try {
+    if (path === "/api/auth/me" && req.method === "GET") {
+      const a = currentAccount(req);
+      return json(res, { account: a ? publicAccount(a) : null, google: !!googleConfig() });
+    }
+    if (path === "/api/auth/google" && req.method === "GET") return googleStart(res, origin, u.searchParams.get("next"), secure);
+    if (path === "/api/auth/google/callback" && req.method === "GET") {
+      try {
+        const { account, next } = await googleFinish(req, u, origin);
+        res.writeHead(302, {
+          location: next,
+          "set-cookie": [sessionCookie(startSession(account), secure), clearOauthCookie(secure)],
+          "cache-control": "no-store",
+        });
+        return res.end();
+      } catch (e) {
+        if (!(e instanceof AuthError)) console.error("[accounts] google:", e);
+        res.writeHead(302, { location: "/?signin=failed", "set-cookie": clearOauthCookie(secure), "cache-control": "no-store" });
+        return res.end();
+      }
+    }
+    if (req.method !== "POST") return json(res, { error: "Not found" }, 404);
+    // Account changes only from this site's own pages (browsers always send Origin on these).
+    if (!req.headers.origin) return json(res, { error: "Origin required" }, 403);
+    if (path === "/api/auth/logout") {
+      endSession(req);
+      res.setHeader("set-cookie", clearCookie(secure));
+      return json(res, { ok: true });
+    }
+    if (path === "/api/auth/name") {
+      const a = currentAccount(req);
+      if (!a) return json(res, { error: "Not signed in" }, 401);
+      return json(res, { account: publicAccount(rename(a, (await body(req)).name)) });
+    }
+    if (path === "/api/auth/signup" || path === "/api/auth/login") {
+      if (!allowAttempt(ip)) return json(res, { error: "Too many tries. Wait a minute and try again." }, 429);
+      const a = await body(req);
+      const account = path === "/api/auth/signup" ? await signUp(a) : await logIn(a);
+      res.setHeader("set-cookie", sessionCookie(startSession(account), secure));
+      return json(res, { account: publicAccount(account) });
+    }
+    return json(res, { error: "Not found" }, 404);
+  } catch (e) {
+    if (e instanceof AuthError) return json(res, { error: e.message }, e.status);
+    throw e;
+  }
 }
 function view(r: Room) {
   if (r.box)
@@ -185,6 +258,7 @@ const server = createServer(async (req, res) => {
           publicOrigin: publicURL,
           serverTime: Date.now(),
           music: musicFiles(),
+          google: !!googleConfig(),
         });
       if (path === "/api/clock") return json(res, { serverTime: Date.now() });
       const ip = clientIp(req.headers, req.socket.remoteAddress, platform);
@@ -200,6 +274,7 @@ const server = createServer(async (req, res) => {
         if (++bucket.n > 1200)
           return json(res, { error: "Too many requests" }, 429);
       }
+      if (path.startsWith("/api/auth/")) return await auth(req, res, u, path, ip);
       if (req.method === "POST" && path === "/api/create") {
         const a = await body(req);
         if (a.game === "kart") {
@@ -794,6 +869,7 @@ const interval = setInterval(() => {
       console.error("[ranked] matchmaking error:", e);
     }
   if (tick % 3600 === 0) saveRatings();
+  if (tick % 240 === 0) saveAccounts();
   if (tick % 7200 === 0)
     for (const [k, v] of rate) if (Date.now() - v.t > 60000) rate.delete(k);
 }, 8);
@@ -805,9 +881,11 @@ process.on("unhandledRejection", (e) =>
 );
 server.on("clientError", (_e, socket) => socket.destroy());
 loadRatings();
+loadAccounts();
 for (const sig of ["SIGTERM", "SIGINT"] as const)
   process.on(sig, () => {
     saveRatings();
+    saveAccounts();
     process.exit(0);
   });
 server.listen(port, host, () =>

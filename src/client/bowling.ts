@@ -3,6 +3,7 @@
  * Same transport as pickleball (authenticated HTTP input + SSE snapshots, reconnect),
  * same pairing QR, same phone setup style. All rules, physics and turns run on the server.
  */
+import { getAccount } from "./account.ts"; // adds Sign in to the top bar and the phone join card
 import { Connection } from "./net.ts";
 import { MotionFilter, paddlePose, sampleOf, wrap, aimFrom } from "../shared/motion.ts";
 import {

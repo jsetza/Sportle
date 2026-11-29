@@ -77,6 +77,10 @@ This is how the public game at `https://play.sportle.online` is served: from the
 
 Named tunnels keep the SSE stream (only `*.trycloudflare.com` falls back to polling). Rebuild/restart the server after pulling new code: `launchctl kickstart -k gui/$(id -u)/<server label>` (its start script runs the build first).
 
+### Optional: Google sign-in
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (OAuth client of type Web application, authorized redirect URI `<PUBLIC_ORIGIN>/api/auth/google/callback`). Without them the sign-in dialog offers email only. Accounts are saved in `DATA_DIR/accounts.json`; keep `DATA_DIR` on persistent storage.
+
 ## Validate the deployment
 
 1. Open the public origin from a different network. `/api/config` should report the same origin.
