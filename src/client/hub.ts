@@ -251,17 +251,24 @@ export function mountHub(root: HTMLElement, opts: {
     shown = want;
     el.dataset.game = cls;
     opts.backdrop?.(!want);
+    clearTimeout(buildTimer);
     if (!want) return;
-    const p = preview(want);
-    if (!p) {
-      el.dataset.game = cls + " noscene";
-      return;
-    }
-    p.next?.();
-    pause(p);
-    p.scene.render();
-    p.wrap.classList.add("on");
+    // Building a game's 3D scene is heavy (especially on a TV): wait until the player has
+    // settled on this game, so flicking past cards doesn't build every scene on the way.
+    buildTimer = window.setTimeout(() => {
+      if (shown !== want) return;
+      const p = preview(want);
+      if (!p) {
+        el.dataset.game = cls + " noscene";
+        return;
+      }
+      p.next?.();
+      pause(p);
+      p.scene.render();
+      p.wrap.classList.add("on");
+    }, 450);
   };
+  let buildTimer = 0;
 
   const setActive = (k: number) => {
     const changed = k !== active || !el.dataset.game;
@@ -328,6 +335,7 @@ export function mountHub(root: HTMLElement, opts: {
     { passive: false },
   );
   const launch = (k: number) => {
+    clearTimeout(buildTimer); // leaving for the game: no preview needed
     const c = cards[k];
     if (c.id === "play") opts.onPickleball();
     else if (c.id === "playBowling") location.href = "/bowling";
