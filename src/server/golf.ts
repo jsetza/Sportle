@@ -620,16 +620,33 @@ export function plan(g: Golf, p: Golfer): Plan {
   const aim0 = p.aim;
   if (p.lie === "green" || (D < 14 && p.lie === "fairway")) {
     let best = { aim: 0, d: D + 0.4, miss: Infinity };
+    const holes = new Set<string>();
     const tryPutt = (aim: number, k: number) => {
       p.aim = aim;
       const d = (D + 0.35) * k;
       const r = simulate(h, shotLaunch(g, p, "putter", { power: 0, path: 0, face: 0, putt: d, tempo: 1 }, false), g.pin, g.wind, 1 / 60);
       const miss = r.ball.phase === "holed" ? 0 : Math.hypot(r.ball.x - g.pin.x, r.ball.y - g.pin.y);
+      if (!miss) holes.add(aim.toFixed(2) + "," + k);
       if (miss < best.miss) best = { aim, d, miss };
     };
-    for (let aim = -9; aim <= 9 && best.miss; aim += 1.5) tryPutt(aim, 1.1);
+    for (let aim = -9; aim <= 9; aim += 1.5) tryPutt(aim, 1.1);
     const a0 = best.aim;
-    for (let aim = a0 - 1.5; aim <= a0 + 1.5 && best.miss; aim += 0.25) for (const k of [1, 1.1, 1.22]) if (best.miss) tryPutt(aim, k);
+    const KS = [1, 1.1, 1.22];
+    for (let aim = a0 - 1.5; aim <= a0 + 1.5 + 1e-9; aim += 0.25) for (const k of KS) tryPutt(aim, k);
+    // Of the lines and strengths that drop, take the one with the most margin: the one whose
+    // neighbours (a little left/right, softer/firmer) drop too, not one that only just catches the edge.
+    let top = -1;
+    for (const key of holes) {
+      const [aim, k] = key.split(",").map(Number);
+      const ki = KS.indexOf(k);
+      let n = 0;
+      for (const da of [-0.5, -0.25, 0.25, 0.5]) if (holes.has((aim + da).toFixed(2) + "," + k)) n++;
+      for (const dk of [-1, 1]) if (KS[ki + dk] !== undefined && holes.has(aim.toFixed(2) + "," + KS[ki + dk])) n++;
+      if (n > top) {
+        top = n;
+        best = { aim, d: (D + 0.35) * k, miss: 0 };
+      }
+    }
     p.aim = aim0;
     return { club: "putter", aim: best.aim, power: 0, putt: Math.round(best.d * 100) / 100 };
   }

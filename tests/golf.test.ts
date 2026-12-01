@@ -28,7 +28,7 @@ import {
   addGolfer,
   botForTurn,
   golfAway,
-  newGolf,
+  newGolf as freshGolf,
   pickTurn,
   plan,
   shotLaunch,
@@ -43,6 +43,13 @@ import type { Input } from "../src/shared/types.ts";
 // @ts-ignore: plain JS test helper (synthetic swings)
 import { readSwing, swingSamples, waveSamples, walkSamples } from "../scripts/golf-phone.mjs";
 
+/** Every game here is seeded, so shots, bots and practice spots repeat exactly (GOLF_SEED=<n> tries another). */
+const SEED = Number(process.env.GOLF_SEED ?? 20261130);
+const newGolf = (...a: Parameters<typeof freshGolf>) => {
+  const g = freshGolf(...a);
+  g.seed = SEED;
+  return g;
+};
 const reader = (hand: "left" | "right" = "right", putting = false) => {
   const r = new ClubReader();
   r.hand = hand === "left" ? -1 : 1;
@@ -429,6 +436,7 @@ const swingPkt = (seq: number, ck: number, swingId: number, extra: Record<string
 test("phones: only the golfer who is up can hit; aim/club only for the shot shown; one swing applied once", async () => {
   const r = createGolfRoom("course", "maple", "", 0, 4);
   r.golf!.calm = true;
+  r.golf!.seed = SEED;
   const A = joinGolfer(r, "Ana", "right", undefined, "", "classic", { ...DEFAULT_GEAR });
   const B = joinGolfer(r, "Ben", "left", undefined, "", "classic", { ...DEFAULT_GEAR });
   const sa = r.sessions.get(A.credential)!,
@@ -478,6 +486,7 @@ test("phones: only the golfer who is up can hit; aim/club only for the shot show
 test("phones: drop, wait, a bot plays for the missing golfer, rejoin keeps the card", () => {
   const r = createGolfRoom("course", "maple", "", 0, 4);
   r.golf!.calm = true;
+  r.golf!.seed = SEED;
   const A = joinGolfer(r, "Ana", "right", undefined, "", "classic", { ...DEFAULT_GEAR });
   const B = joinGolfer(r, "Ben", "right", undefined, "", "classic", { ...DEFAULT_GEAR });
   const g = r.golf!;

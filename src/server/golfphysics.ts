@@ -124,6 +124,9 @@ function sub(b: Flight, h: Hole, pin: P, wind: { x: number; y: number }, dt: num
   // Off the green, grass also drags more the faster the ball runs (keeps roll-outs short).
   const dec = SURF[surf].roll + (surf === "green" ? 0 : 0.09 * s);
   if (s < 0.025 && Math.hypot(ax, ay) < dec * 0.92) {
+    // A ball that dies over the cup drops in rather than resting on its edge.
+    cup(b, pin);
+    if (b.phase === "holed") return;
     b.vx = b.vy = 0;
     b.phase = "rest";
     b.h = heightAt(h, b.x, b.y);
