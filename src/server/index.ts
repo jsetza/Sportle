@@ -66,6 +66,19 @@ import {
   toLobby as boxLobby,
 } from "./boxing.ts";
 import { BOTS as BOX_BOTS, RINGS } from "../shared/boxing.ts";
+import { createGolfRoom, joinGolfer } from "./rooms.ts";
+import {
+  botForTurn as golfBotFor,
+  golfBackground,
+  humans as golfHumans,
+  live as golfLive,
+  setOptions as golfOptions,
+  startGolf,
+  stepGolf,
+  toLobby as golfLobby,
+} from "./golf.ts";
+import { COURSES, MAX_GOLFERS } from "../shared/golf.ts";
+import type { BotLevel as GolfBot, CourseId, GolfMode } from "../shared/golf.ts";
 import type { BotId as BoxBot, BotLevel as BoxLevel, BoxMode, RingId } from "../shared/boxing.ts";
 import type { BodyId, BotLevel as KartBot, KartMode, TrackId } from "../shared/kart.ts";
 import type { BotLevel, LaneId } from "../shared/bowling.ts";
@@ -191,6 +204,8 @@ async function auth(req: any, res: ServerResponse, u: URL, path: string, ip: str
   }
 }
 function view(r: Room) {
+  if (r.golf)
+    return { code: r.code, game: "golf", state: r.golf, serverTime: Date.now() };
   if (r.box)
     return { code: r.code, game: "boxing", state: boxView(r.box), serverTime: Date.now() };
   if (r.kart)
@@ -285,6 +300,24 @@ const server = createServer(async (req, res) => {
           const laps = Number.isInteger(a.laps) && a.laps >= 1 && a.laps <= 5 ? a.laps : 3;
           const r = createKartRoom(mode, trackId, bot, a.items !== false, laps);
           if (a.shared === true) r.kart!.shared = true;
+          return json(res, {
+            ...view(r),
+            credential: r.host,
+            displayId: "host",
+            pair: r.pair,
+            pairExpires: r.pairExpires,
+            publicOrigin: publicURL,
+          });
+        }
+        if (a.game === "golf") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const mode = (["course", "range", "putting"].includes(a.mode) ? a.mode : "course") as GolfMode;
+          const course = (COURSES.some((c) => c.id === a.course) ? a.course : "maple") as CourseId;
+          const bot = (["rookie", "club", "pro"].includes(a.bot) ? a.bot : "") as GolfBot;
+          const bots = Number.isInteger(a.bots) ? a.bots : 1;
+          const r = createGolfRoom(mode, course, bot, bots, a.players === "single" ? 1 : MAX_GOLFERS);
+          // Quick tests: no wind.
+          if (a.calm === true) r.golf!.calm = true;
           return json(res, {
             ...view(r),
             credential: r.host,
@@ -432,6 +465,20 @@ const server = createServer(async (req, res) => {
         }
         const name =
           typeof a.name === "string" ? a.name.trim().slice(0, 20) : "Player";
+        if (r.golf) {
+          const result = joinGolfer(
+            r,
+            name || "Golfer",
+            a.hand === "left" ? "left" : "right",
+            a.credential,
+            display,
+            (OUTFITS.some((o) => o.id === a.outfit) ? a.outfit : "classic") as Outfit,
+            cleanGear(a.gear),
+          );
+          r.updated = Date.now();
+          r.golf.event++;
+          return json(res, { ...view(r), ...result });
+        }
         if (r.box) {
           const result = joinBoxer(
             r,
@@ -529,6 +576,44 @@ const server = createServer(async (req, res) => {
         return json(res, { accepted: acceptInput(r, session, a) });
       if (path === "/api/move")
         return json(res, { accepted: acceptMove(r, session, a) });
+      if (r.golf) {
+        const g = r.golf;
+        const gp = g.players.find((p) => p.id === session.playerId && !p.bot);
+        if (path === "/api/ready" && gp) {
+          if (a.ready && !golfLive(gp)) throw Error("Turn on motion and finish setup first");
+          gp.ready = !!a.ready;
+          g.event++;
+          return json(res, { ok: true });
+        }
+        if (path === "/api/golf/hand" && gp) {
+          if (g.phase !== "lobby" && g.phase !== "over") throw Error("Change hands between rounds");
+          gp.hand = a.hand === "left" ? "left" : "right";
+          g.event++;
+          return json(res, { ok: true });
+        }
+        if (path === "/api/background" && gp) {
+          golfBackground(g, gp);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/pair" && session.role !== "controller")
+          return json(res, issuePair(r, session, null));
+        // Pause: the host screen, or the phone when it's the only golfer.
+        if (path === "/api/pause" || path === "/api/resume") {
+          if (session.role === "controller" && !(gp && golfHumans(g).length === 1))
+            return json(res, { error: "Only the host can pause a round with several golfers" }, 403);
+          if (g.phase !== "lobby" && g.phase !== "over") g.paused = path === "/api/pause";
+          g.message = g.paused ? "Paused · press Resume to keep playing" : "Back to the course";
+          g.event++;
+          return json(res, { ok: true });
+        }
+        if (session.role !== "host") return json(res, { error: "Host action only" }, 403);
+        if (path === "/api/start" || path === "/api/rematch") startGolf(g);
+        else if (path === "/api/golf/lobby") golfLobby(g);
+        else if (path === "/api/golf/options") golfOptions(g, a);
+        else if (path === "/api/golf/bot") golfBotFor(g);
+        else return json(res, { error: "Unknown action" }, 404);
+        return json(res, { ok: true });
+      }
       if (r.box) {
         const b = r.box;
         const mine = session.playerId ? gloveOf(b, session.playerId) : null;
@@ -725,6 +810,8 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "kart.html")
         : path === "/boxing" || path === "/boxing/phone"
           ? resolve(root, "boxing.html")
+        : path === "/golf" || path === "/golf/phone"
+          ? resolve(root, "golf.html")
         : resolve(root, "." + decodeURIComponent(path));
     if (path.startsWith("/shared/")) file = resolve(source, "..", "." + path);
     const allowed =
@@ -802,6 +889,11 @@ function safely(r: Room, fn: () => void) {
     fn();
   } catch (e) {
     console.error(`[room ${r.code}] simulation error:`, e);
+    if (r.golf && !r.golf.paused) {
+      r.golf.paused = true;
+      r.golf.message = "Something went wrong in this round. Host: press Resume.";
+      r.golf.event++;
+    }
     if (r.box && !r.box.paused) {
       r.box.paused = true;
       r.box.pauseReason = "host";
@@ -818,7 +910,7 @@ function safely(r: Room, fn: () => void) {
       r.bowl.message = "Something went wrong in this game. Host: press Resume.";
       r.bowl.event++;
     }
-    if (!r.bowl && !r.kart && !r.box && !r.state.paused) {
+    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -837,7 +929,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }

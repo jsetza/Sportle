@@ -2,7 +2,7 @@
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of 3D motion games. A computer renders the court or lane; phones provide orientation and swing intent. No phone app and no runtime packages are required. The start screen offers **Pickleball** (your phone is the paddle), **Bowling** (your phone is the ball) and **Kart** (your phone is the steering wheel) and **Boxing** (your phone is the glove); see [Sportle Bowling](#sportle-bowling), [Sportle Kart](#sportle-kart) and [Sportle Boxing](#sportle-boxing) below.
+An experimental browser-based hub of 3D motion games. A computer renders the court or lane; phones provide orientation and swing intent. No phone app and no runtime packages are required. The start screen offers **Pickleball** (your phone is the paddle), **Bowling** (your phone is the ball) and **Kart** (your phone is the steering wheel) and **Boxing** (your phone is the glove) and **Golf** (your phone is the club); see [Sportle Bowling](#sportle-bowling), [Sportle Kart](#sportle-kart), [Sportle Boxing](#sportle-boxing) and [Sportle Golf](#sportle-golf) below.
 
 **Status:** Working local prototype with a real authoritative server, real controller connections, practice, singles, and doubles mode paths. TypeScript/build and 42 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. A Chromium smoke test connects a synthetic phone, calibrates, starts practice, and hits distinct 37% and 65% shots. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
@@ -55,7 +55,7 @@ An existing Chrome installation may be used with `CHROME_PATH=/absolute/path/to/
 
 ## Play
 
-The start screen opens with a short **Welcome to Sportle** intro (any key or tap skips it; it plays once per browser tab), then **Pick a game**: a side-scrolling row of game cards (swipe, scroll, ← → or the ‹ › buttons; Enter or a click on the middle card plays). Pickleball opens the steps below; Bowling opens `/bowling`; Kart opens `/kart`; Boxing opens `/boxing`. **← All games** in the side panel goes back to the picker.
+The start screen opens with a short **Welcome to Sportle** intro (any key or tap skips it; it plays once per browser tab), then **Pick a game**: a side-scrolling row of game cards (swipe, scroll, ← → or the ‹ › buttons; Enter or a click on the middle card plays). Pickleball opens the steps below; Bowling opens `/bowling`; Kart opens `/kart`; Boxing opens `/boxing`; Golf opens `/golf`. **← All games** in the side panel goes back to the picker.
 
 1. Create a **Motion lab** room on the display.
 2. Scan its QR code on a phone, or open `/controller` on the same public origin and enter its six-character room code.
@@ -139,6 +139,26 @@ If a phone drops mid-fight, the fight pauses ("Waiting for Sam's phone…") and 
 
 Simplifications (honest list): fighters stand in place (no footwork); a punch is one of three types read from one burst of movement, not a tracked fist; power is the game's own scale, never a measured force or speed; the phone never knows where your hand is. The wind-up of each punch is shortened by the measured phone→server delay so the network doesn't add to it. Online boxing between households is not built (the room design keeps one display per room for now). **None of this has been tried on a real phone yet** (see docs/DEVICE_TESTS.md).
 
+## Sportle Golf
+
+Pick **Golf** on the start screen (or open `/golf`). Choose **Solo** or **Multiplayer** (up to 4 golfers, one TV, one QR, taking turns), then **9 holes** on one of two original courses, **Maple Hollow** (sunny parkland: tree-lined fairways, ponds, white bunkers) or **Gull Point** (seaside cliffs: the ocean along one side, pot bunkers, more wind), or practise on the **Driving range** or the **Putting green**. Optional **Rookie / Club / Pro** bot golfers (1–3) play the round with you. Music & sound works as in the other games.
+
+1. Each phone scans the QR (`/golf/phone`), enters a name, outfit and ball colour.
+2. **Grip:** hold the phone in both hands like a club grip, **screen facing you, top edge pointing down at the ball**.
+3. **Setup:** 01 tap to allow motion; 02 choose **right- or left-handed**; 03 **address the ball**: hold the button with the phone in the grip, top pointing down, and keep still; 04 take **two practice swings** (hold SWING, club back, swing through) so the phone learns your normal swing speed. **✓ Saved on this phone**: next time, address the ball and you're in.
+4. **Your shot:** the phone shows the distance to the pin, the wind (helping / against / across), the lie and, on the green, the slope. **Aim** with ◀ ▶ or by dragging the pad (the TV turns the aim line and shows where a normal full swing would land). **Pick a club** (Driver, Wood, Iron, Wedge, Putter): the game suggests one for the distance (the dot), and you can change it.
+5. **Swing:** press and hold **SWING** with the phone at address, take the club back, swing through. The shot is read at the fastest point of the downswing: **power** is that speed compared with your own normal swing (a gentle swing goes short; harder than normal is the striped **overswing** zone: a little more distance and a little more error, capped); **path** (swinging out toward the ball or across it) starts the ball out or across and gives a **draw or fade**; the **face** (turning the phone about its long axis by impact) adds a **slice or hook**. Left-handed golfers get the mirror. A live meter shows the swing; afterwards the phone shows power, path and face, then carry, total and curve. Gentle waves and walking with the phone don't hit the ball.
+6. **Putting:** with the putter, a small, smooth pendulum stroke: a bigger stroke rolls further (the phone shows the stroke's strength in metres on a flat green). The TV switches to a green view with the slope drawn on the green (blue low, orange high, markers drifting downhill) and the phone says uphill/downhill and which way it breaks.
+7. Contact buzzes on Android; iPhone Safari has no web vibration, so the screen flashes.
+
+**The round (decided on the server):** stroke play over 9 holes (par 3–5, par 36 on each course). Everyone tees off (the best score on the last hole first), then **whoever is furthest from the hole plays next**; only that golfer's phone can hit. The ball flies with launch angle and backspin per club, sidespin curves it, the **wind** pushes it (more up high), and it bounces and rolls differently on fairway, rough, sand and green; greens are tilted and gently rolling. **Water:** +1 stroke and a drop behind where it went in, on the line from the pin. **Out of bounds:** +1 stroke and play again from the same spot. After **10 strokes** the ball is picked up (scores 10). The **scorecard** shows par, strokes (circles under par, squares over) and the total ± par; after 9 holes the winner is shown. On the range every shot shows club, power, carry, total and curve; on the putting green each putt starts 2–12 m from the cup, and the cup moves when you hole one.
+
+**Cameras** (**View** / `V`): **Auto** (a fly-over of the hole before the first shot, behind the golfer to aim, following the ball, a green view for putting, around the green between holes) and an **Overhead map** of the hole. Callouts: NICE SHOT! / GREAT SHOT!, ON THE GREEN, IN THE BUNKER, SPLASH!, OUT OF BOUNDS, LIPPED OUT, BIRDIE! / PAR / BOGEY / EAGLE!, HOLE IN ONE!; a glowing ball trail, the flag flapping downwind, claps from the gallery and an LED board by the tee with the hole, par and leader.
+
+If the phone that is up drops, the game waits ("Waiting for Sam's phone…"); reloading the phone rejoins the same golfer, ball and card. After 30 s the host can let a bot play the rest of that hole for them.
+
+Simplifications (honest list): distances, ball speeds and curves are the game's own numbers, never a measured club speed or ball flight; the phone reads how fast it turns and which way, not where the club or your hands are. Randomness is small (about 1 % of distance and half a degree of direction, more when overswinging). Online golf between two households is not built yet (the room design keeps one display per room). **None of this has been tried on a real phone yet** (see docs/DEVICE_TESTS.md).
+
 ## Accounts (optional)
 
 The **Sign in** button (top right on the TV, and on each phone's join card) offers **Log in**, **Sign up** (name, email, password) and, when the server has Google credentials, **Continue with Google**. Playing never needs an account. Signed in, your name is filled in when you join and your ranked rating follows you to any phone you sign in on. To enable Google, create an OAuth client (Web application) in Google Cloud Console with the redirect URI `<PUBLIC_ORIGIN>/api/auth/google/callback`, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (see `.env.example`). How accounts are stored and protected: [SECURITY.md](SECURITY.md).
@@ -203,11 +223,14 @@ src/client/    Typed DOM menus, phone sensors, WebGL renderer, QR encoder, trans
                (bowling: bowling.ts TV + phone pages, bowlscene.ts lane/pins on the same renderer)
                (kart: kart.ts TV + phone wheel, kartscene.ts track/karts/split screen)
                (boxing: boxing.ts TV + phone glove, boxscene.ts ring/fighters/split screen)
+               (golf: golf.ts TV + phone club, golfscene.ts terrain/flag/golfers/cameras)
 src/shared/    Shared types, motion filter, pure scoring and rule decisions
 src/server/    Node HTTP/SSE transport, rooms/auth, authoritative simulation
                (bowling: bowling.ts turns/scoring/bots, bowlphysics.ts ball and pins)
                (kart: kart.ts 120 Hz driving, items, bots, laps; shared/kart.ts tracks, steering)
                (boxing: boxing.ts punches, guard, rounds, bots; shared/boxing.ts punch reading, rules)
+               (golf: golf.ts turns/strokes/penalties/bots, golfphysics.ts ball flight and roll;
+                shared/golf.ts courses, ground, swing reading)
 scripts/       Type-stripping build, browser smoke test, HTTPS tunnel launcher, load probe
 tests/         Rules, physics, input/room lifecycle and real HTTP integration
 ```

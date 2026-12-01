@@ -9,6 +9,8 @@ import { KartScene } from "../../src/client/kartscene.ts";
 import { TRACKS, track } from "../../src/shared/kart.ts";
 import { BoxScene } from "../../src/client/boxscene.ts";
 import { RINGS } from "../../src/shared/boxing.ts";
+import { GolfScene } from "../../src/client/golfscene.ts";
+import { COURSES, PUTTING, RANGE } from "../../src/shared/golf.ts";
 import type { MapId } from "../../src/shared/types.ts";
 type Box = {
   x: number;
@@ -74,10 +76,14 @@ for (const map of [
   ...LANES.map((l) => "bowling:" + l.id),
   ...TRACKS.map((t) => "kart:" + t.id),
   ...RINGS.map((r) => "boxing:" + r.id),
+  ...COURSES.flatMap((c) => c.holes.map((_, i) => `golf:${c.id}:${i}`)),
+  "golf:range:0",
+  "golf:putting:0",
 ]) {
   const kart = map.startsWith("kart:");
   const boxing = map.startsWith("boxing:");
-  const bowling = map.startsWith("bowling:") || kart || boxing;
+  const golf = map.startsWith("golf:");
+  const bowling = map.startsWith("bowling:") || kart || boxing || golf;
   const boxes: Box[] = [];
   const blobs: {
     x: number;
@@ -92,7 +98,7 @@ for (const map of [
   const caller = () =>
     new Error()
       .stack!.split("\n")
-      .map((l) => /maps\.ts:(\d+)/.exec(l)?.[1] ?? (/(bowl|kart|box)scene\.ts:(\d+)/.exec(l) ? /(bowl|kart|box)scene\.ts:(\d+)/.exec(l)![0] : undefined))
+      .map((l) => /maps\.ts:(\d+)/.exec(l)?.[1] ?? (/(bowl|kart|box|golf)scene\.ts:(\d+)/.exec(l) ? /(bowl|kart|box|golf)scene\.ts:(\d+)/.exec(l)![0] : undefined))
       .filter((n) => n && (/scene/.test(n) || Number(n) < WRAP || Number(n) > WRAP + 20))[0] ??
     "?";
   const b = {
@@ -132,7 +138,24 @@ for (const map of [
       glow = k;
     },
   };
-  if (boxing) {
+  if (golf) {
+    // One golf hole's static build: the terrain is one heightfield mesh (no stacked ground layers);
+    // boxes and blobs on it (tee markers, boards, trees, gallery) are checked here.
+    const [, course, n] = map.split(":");
+    const hole = course === "range" ? RANGE : course === "putting" ? PUTTING : COURSES.find((c) => c.id === course)!.holes[Number(n)];
+    const fake = Object.assign(Object.create(GolfScene.prototype), b, {
+      course: course === "gull" ? "gull" : "maple",
+      map: "arena",
+      mat: [0, 0, 0, 0],
+      material() {},
+      with(_m: unknown, fn: () => void) {
+        fn();
+      },
+      tri() {},
+      vertex() {},
+    });
+    fake.holeStatic(hole, fake.course);
+  } else if (boxing) {
     // The boxing scene's static build (ring, venue, crowd) with this recorder.
     const fake = Object.assign(Object.create(BoxScene.prototype), b, {
       ringId: map.slice(7),

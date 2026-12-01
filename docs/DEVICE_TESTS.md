@@ -130,3 +130,22 @@ Use `npm run tunnel`, pick **Boxing** on the TV, then 2 players (or Solo) and a 
 12. **Drop and rejoin:** lock a phone mid-fight: the TV pauses ("Waiting for <name>'s phone…") and resumes when it's unlocked. Reload the phone: it rejoins the same glove by itself.
 13. **Delay:** film the phone and the TV together at 120/240 fps and count frames from the start of a jab to the hit on the TV, over home Wi-Fi and over the tunnel. Wi-Fi: ____ ms. Tunnel: ____ ms. The TV's Room panel also shows the measured phone → server part ("Phone → server punch delay"): ____ ms. Does it feel late?
 14. Split screen on one TV from the couch: are the health bars, clock, callouts and the count readable?
+
+## Sportle Golf phone checks (added 2026-11-30, not yet tried on a real phone)
+
+Use `npm run tunnel`, pick **Golf** on the TV, then Solo or Multiplayer and a course (the **Driving range** is best for checks 4–7). Do each check on **iPhone Safari** and **Android Chrome**, holding the phone in both hands like a club grip, screen facing you, top edge pointing down.
+
+1. The phone scans the QR, lands on `/golf/phone`, enters a name/outfit/ball colour and reloads once into setup. Step 01 asks for motion (iPhone shows the permission prompt).
+2. Step 02: pick your hand. Step 03: hold the button at address; the bar fills in about a second (if not, note the hint: "point the top down at the ball", "hold still").
+3. Step 04: two practice swings. Note the speeds shown: ____ ____ rad/s. Then "✓ Saved on this phone".
+4. **Power:** on the range with the Iron, take 5 half swings, 5 normal swings and 5 hard swings. Powers shown: half ____ normal ____ hard ____. Does a normal swing read near 100 %, and do harder swings reach the striped overswing zone?
+5. **Repeatability:** 10 normal Iron swings: carry range ____–____ m. Is it consistent enough to feel fair?
+6. **Path and face:** 5 swings deliberately across the ball (out-to-in), 5 from inside out, 5 with the phone turned open at impact, 5 turned closed. Does the phone say fade / draw / slice / hook for most of each? __/5 __/5 __/5 __/5. Repeat as a left-handed golfer.
+7. **No ghost shots:** with SWING held, waggle the phone gently and walk a few steps: nothing should be hit. Without SWING held, a full swing hits nothing.
+8. **Putting:** on the putting green, 10 putts of different sizes: does a bigger stroke roll clearly further? Can you hole a 3 m putt in a few tries? Is the stroke readable when it's very small (under 1 m)?
+9. **Holding SWING while swinging:** is the button comfortable to keep pressed with a thumb through the whole swing? Does letting go early happen often? Does iOS show a callout/selection on long press?
+10. **Turns:** with two phones, only the phone that is up shows YOUR SHOT, aim, clubs and SWING; the other shows who's up. Swinging the other phone hits nothing.
+11. **Haptics:** Android buzzes on contact and when it's your turn; iPhone flashes the screen.
+12. **Drop and rejoin:** lock the phone that is up: the TV shows "Waiting for <name>'s phone…" and the game resumes when it's unlocked. Reload the phone: it rejoins the same golfer, ball and scorecard.
+13. **Delay:** film the phone and the TV together at 120/240 fps and count frames from the strike to the ball leaving on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms.
+14. From the couch: are the scorecard, the hole info, wind arrow, distance and the slope dots on the green readable?

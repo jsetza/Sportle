@@ -392,7 +392,7 @@ function tv() {
       const next = nextUp(b);
       put(
         "turn",
-        `<div class="bwho"><small>${where}</small><b>${esc(up.name)}</b>${up.bot ? "<small>BOT BOWLING</small>" : up.botFor ? "<small>A BOT BOWLS FOR THEM</small>" : `<small>${b.phase === "aim" ? "SWING TO BOWL" : "ROLLING"}</small>`}${next ? `<small class="nxt">Up next: ${esc(next.name)}</small>` : ""}</div><div class="bcurve">${curveHtml(up.bot ? 0 : up.curve)}</div>`,
+        `<div class="bwho"><small>${where}</small><b>${esc(up.name)}</b>${up.bot ? "<small>BOT BOWLING</small>" : up.botFor ? "<small>A BOT BOWLS FOR THEM</small>" : `<small>${b.phase === "aim" ? "BOWL WITH YOUR PHONE" : "ROLLING"}</small>`}${next ? `<small class="nxt">Up next: ${esc(next.name)}</small>` : ""}</div><div class="bcurve">${curveHtml(up.bot ? 0 : up.curve)}</div>`,
       );
     }
     // After each ball: game speed and hook.

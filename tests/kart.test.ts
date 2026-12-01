@@ -178,6 +178,7 @@ function clearBots(k: Kart) {
     }
 }
 
+let hops = 0;
 test("drift: charge levels and the boost on release", () => {
   const { k, hs } = race(1, "court", false);
   const me = hs[0];
@@ -191,9 +192,10 @@ test("drift: charge levels and the boost on release", () => {
   ] as const) {
     put(k, me, t.S0 + 120, 0, 20);
     me.boost = 0;
-    // Hold drift while steering right, leaning into it.
-    for (let i = 0; i < 3; i++) {
-      feed(k, me, { mx: 0.9, drift: true });
+    // Press DRIFT (a hop) and hold it while steering right: the drift starts on landing.
+    hops++;
+    for (let i = 0; i < 20 && !me.drift; i++) {
+      feed(k, me, { mx: 0.9, drift: true, hopId: hops });
       tick(k, 4);
     }
     assert.equal(me.drift, 1, "drift started to the right");

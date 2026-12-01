@@ -7,6 +7,8 @@ import { BowlScene } from "./bowlscene.ts";
 import { KartScene } from "./kartscene.ts";
 import { BoxScene } from "./boxscene.ts";
 import { RINGS } from "../shared/boxing.ts";
+import { GolfScene } from "./golfscene.ts";
+import { COURSES } from "../shared/golf.ts";
 import { LANES } from "../shared/bowling.ts";
 import { TRACKS } from "../shared/kart.ts";
 
@@ -80,6 +82,23 @@ const BOX_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <g fill="#ffd23c"><path d="M162 70 l5 10 11 2 -8 7 2 11 -10-5 -10 5 2-11 -8-7 11-2z"><animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.1;.16;.35;1" dur="1.6s" repeatCount="indefinite"/></path></g>
 </svg>`;
 
+/** Original card art: a ball arcing from a tee over a fairway to a flag on the green. */
+const GOLF_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
+  <defs><linearGradient id="hgSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9ee"/><stop offset="1" stop-color="#bfe3ff"/></linearGradient></defs>
+  <rect width="320" height="200" fill="url(#hgSky)"/>
+  <path d="M0 118 Q70 96 150 112 T320 102 V200 H0 Z" fill="#3a8a35"/>
+  <path d="M30 200 C90 160 170 150 230 128 L262 128 C210 160 150 176 120 200 Z" fill="#5fbf4a"/>
+  <ellipse cx="246" cy="126" rx="30" ry="9" fill="#7fd65f"/>
+  <ellipse cx="196" cy="150" rx="16" ry="5" fill="#f0e2b4"/>
+  <rect x="250" y="84" width="3" height="42" fill="#fff"/>
+  <path d="M253 85 L276 91 L253 98 Z" fill="#dc2b45"><animate attributeName="d" values="M253 85 L276 91 L253 98 Z;M253 85 L274 94 L253 98 Z;M253 85 L276 91 L253 98 Z" dur="1.1s" repeatCount="indefinite"/></path>
+  <ellipse cx="246" cy="127" rx="3.5" ry="1.4" fill="#111"/>
+  <path d="M58 182 Q150 20 246 126" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="3 7" opacity=".75"><animate attributeName="stroke-dashoffset" values="0;-40" dur="1.2s" repeatCount="indefinite"/></path>
+  <circle r="6" fill="#fff" stroke="#c9c9c9" stroke-width="1"><animateMotion dur="2.6s" repeatCount="indefinite" path="M58 182 Q150 20 246 126" keyTimes="0;.75;1" keyPoints="0;1;1" calcMode="linear"/></circle>
+  <g transform="translate(50 186)"><rect x="-9" y="-46" width="18" height="34" rx="9" fill="#54a8fa"/><rect x="-7" y="-58" width="14" height="13" rx="6" fill="#f4f1ea"/>
+    <g transform="translate(0 -30)"><g><animateTransform attributeName="transform" type="rotate" values="150;150;-120;-120" keyTimes="0;.06;.12;1" dur="2.6s" repeatCount="indefinite"/><rect x="-1.5" y="0" width="3" height="34" fill="#cfd3da"/><rect x="-5" y="32" width="9" height="5" rx="2" fill="#555"/></g></g></g>
+</svg>`;
+
 const SOON_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <rect width="320" height="200" fill="#14141f"/>
   <g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-dasharray="8 8">
@@ -112,6 +131,7 @@ const CARDS: Card[] = [
   { id: "playBowling", tag: "a", href: "/bowling", name: "Bowling", line: "Your phone is the ball", who: "1–6 players · take turns", art: BOWL_ART, cls: "bowl" },
   { id: "playKart", tag: "a", href: "/kart", name: "Kart", line: "Your phone is the wheel", who: "1–8 players · split screen", art: KART_ART, cls: "kart" },
   { id: "playBoxing", tag: "a", href: "/boxing", name: "Boxing", line: "Your phone is the glove", who: "1–2 players · or train", art: BOX_ART, cls: "box" },
+  { id: "playGolf", tag: "a", href: "/golf", name: "Golf", line: "Your phone is the club", who: "1–4 players · take turns · or practise", art: GOLF_ART, cls: "golf" },
   { id: "playSoon", tag: "div", name: "More soon", line: "New games are on the way", who: "Coming later", art: SOON_ART, cls: "soon" },
 ];
 
@@ -181,13 +201,14 @@ export function mountHub(root: HTMLElement, opts: {
   // Bowling, Kart and Boxing scenes are built the first time they are picked, on their own canvas;
   // only the one on screen keeps rendering. Each pick of Kart shows the next track.
   type Preview = { wrap: HTMLElement; scene: Scene; next?: () => void };
-  const previews: Partial<Record<"bowl" | "kart" | "box", Preview | null>> = {};
-  let shown: "bowl" | "kart" | "box" | null = null;
+  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf", Preview | null>> = {};
+  let shown: "bowl" | "kart" | "box" | "golf" | null = null;
+  let golfNo = -1;
   let ringNo = -1;
   let kartTrack = -1;
   let laneNo = -1;
   const pause = (p: Preview) => cancelAnimationFrame(p.scene.raf);
-  const preview = (game: "bowl" | "kart" | "box"): Preview | null => {
+  const preview = (game: "bowl" | "kart" | "box" | "golf"): Preview | null => {
     if (previews[game] !== undefined) return previews[game]!;
     const wrap = document.createElement("div");
     wrap.className = "hubscene";
@@ -198,6 +219,10 @@ export function mountHub(root: HTMLElement, opts: {
       if (game === "bowl") {
         const scene = new BowlScene(canvas);
         previews.bowl = { wrap, scene, next: () => scene.setLane(LANES[(laneNo = (laneNo + 1) % LANES.length)].id) };
+      } else if (game === "golf") {
+        const scene = new GolfScene(canvas);
+        // Each pick shows the first hole of the next course.
+        previews.golf = { wrap, scene, next: () => scene.setHole("course", COURSES[(golfNo = (golfNo + 1) % COURSES.length)].id, 0) };
       } else if (game === "box") {
         const scene = new BoxScene(canvas);
         previews.box = { wrap, scene, next: () => scene.setRing(RINGS[(ringNo = (ringNo + 1) % RINGS.length)].id) };
@@ -214,9 +239,9 @@ export function mountHub(root: HTMLElement, opts: {
   };
   const backdrop = (k: number) => {
     const cls = CARDS[k].cls;
-    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box") ? cls : null;
+    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf") ? cls : null;
     if (want === shown && want) return;
-    for (const g of ["bowl", "kart", "box"] as const) {
+    for (const g of ["bowl", "kart", "box", "golf"] as const) {
       const p = previews[g];
       if (p && g !== want) {
         pause(p);
@@ -308,6 +333,7 @@ export function mountHub(root: HTMLElement, opts: {
     else if (c.id === "playBowling") location.href = "/bowling";
     else if (c.id === "playKart") location.href = "/kart";
     else if (c.id === "playBoxing") location.href = "/boxing";
+    else if (c.id === "playGolf") location.href = "/golf";
   };
   cards.forEach((c, i) =>
     c.addEventListener("click", (e) => {

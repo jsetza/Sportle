@@ -56,16 +56,18 @@ export const PHYS = {
   // Easier, consistent handling: one turn rate at any speed above walking pace, strong grip.
   turn: 2.0,
   grip: 13,
-  driftGrip: 3.2,
+  driftGrip: 6.5,
   gravity: 18,
   boost: 1.3,
   offroad: 0.72,
   radius: 1.0,
 };
 const LEVEL = {
-  rookie: { speed: 0.86, aim: 0.6, drift: 0.15, aggro: 0.3, maxLevel: 1 },
-  club: { speed: 0.93, aim: 0.85, drift: 0.5, aggro: 0.55, maxLevel: 2 },
-  pro: { speed: 0.975, aim: 1, drift: 0.85, aggro: 0.8, maxLevel: 2 },
+  // Rookie: for beginners (no drifting, rarely throws items). Pro: fast, but a clean player
+  // who drifts well can beat it (measured with scripts/dev/kart-measure.ts).
+  rookie: { speed: 0.84, aim: 0.6, drift: 0, aggro: 0.15, maxLevel: 1 },
+  club: { speed: 0.92, aim: 0.85, drift: 0.5, aggro: 0.5, maxLevel: 2 },
+  pro: { speed: 0.96, aim: 1, drift: 0.85, aggro: 0.75, maxLevel: 2 },
 };
 
 /** Server-only state per kart (never sent to screens). */
@@ -91,6 +93,12 @@ type Phys = {
   assist: boolean;
   /** Seconds left of the current wall contact (one speed loss per contact). */
   wallT: number;
+  /** Seconds left in which holding DRIFT and steering starts a drift (set by a press). */
+  armT: number;
+  /** Seconds of hard counter-steer in the current drift. */
+  counterT: number;
+  /** Race time until which item hits don't land (right after a hit). */
+  safeUntil: number;
   /** Wall contacts so far (tests and tuning). */
   walls: number;
   /** Countdown start boost: gas pressed early (burnout) or in the window. */
@@ -246,6 +254,9 @@ function freshPhys(): Phys {
     wrongFor: 0,
     assist: true,
     wallT: 0,
+    armT: 0,
+    counterT: 0,
+    safeUntil: 0,
     walls: 0,
     early: false,
     good: false,
@@ -520,6 +531,8 @@ export function resetIds(r: Racer) {
 }
 function hop(r: Racer) {
   const p = P(r);
+  // A press arms a drift for a moment (it starts if you steer while holding, or on landing).
+  p.armT = 0.7;
   if (r.air || r.spin || r.lift || r.cannon) return;
   p.vy = 3.4;
   r.air = true;
@@ -665,6 +678,9 @@ export function useItem(k: Kart, r: Racer, back: boolean, aim: number) {
 export function hitKart(k: Kart, r: Racer, kind: ItemKind | "mball", owner: string) {
   if (r.lift || r.cannon || r.finished) return false;
   if (r.sweet > 0) return false;
+  // Just hit: a short protection so one bad moment can't chain into several (item swings).
+  if (k.time < P(r).safeUntil) return false;
+  P(r).safeUntil = k.time + 1.5;
   const p = P(r);
   const shieldable = kind !== "wave" && kind !== "strike";
   if (r.guard > 0 && shieldable) {
@@ -687,6 +703,7 @@ export function hitKart(k: Kart, r: Racer, kind: ItemKind | "mball", owner: stri
   } else if (kind === "fence") {
     r.wobble = HIT.wobble;
     r.v *= 0.55;
+    if (!r.bot) callout(k, r.id, "WOBBLE!", "bad");
   } else if (kind === "wave") {
     if (!r.air) {
       p.vy = 5.5;
@@ -694,15 +711,18 @@ export function hitKart(k: Kart, r: Racer, kind: ItemKind | "mball", owner: stri
       p.airFor = 0;
     }
     r.v *= 0.85;
+    if (!r.bot) callout(k, r.id, "BUMPED!", "bad");
   } else if (kind === "pinbowl" || kind === "strike") {
     r.spin = HIT.tumble;
     p.vy = 5;
     r.air = true;
     p.airFor = 0;
     r.v *= 0.4;
+    if (!r.bot) callout(k, r.id, "KNOCKED OVER!", "bad");
   } else {
     r.spin = kind === "serve" ? HIT.serve : kind === "mball" ? HIT.machine : HIT.spin;
     r.v *= 0.6;
+    if (!r.bot) callout(k, r.id, "SPUN OUT!", "bad");
   }
   if (keepSpeed) {
     r.v = v0;
@@ -825,7 +845,23 @@ function botDrive(k: Kart, t: Track, r: Racer) {
   const lv = LEVEL[p.bot.level] ?? LEVEL.club;
   const look = 7 + Math.max(0, r.v) * 0.42;
   const ahead = pointAt(t, r.s + look);
-  const lineD = t.line[ahead.i] * lv.aim + p.bot.side * 1.2;
+  let lineD = t.line[ahead.i] * lv.aim + p.bot.side * 1.2;
+  // Neon Lanes: aim for where the next pin won't be when the kart gets there.
+  const pins = t.def.pins;
+  if (pins && k.pins.length) {
+    const s0 = pins.at * t.L;
+    for (let n = 0; n < pins.n; n++) {
+      const ps = s0 + ((n + 0.5) * pins.len) / pins.n;
+      const to = wrapS(t, ps - r.s);
+      if (to < 2 || to > 22) continue;
+      const when = k.time + to / Math.max(6, r.v);
+      const pd = pinD(t, when, n);
+      const half = t.w[ahead.i] / 2 - 1.5;
+      // The side of the road farther from the pin then.
+      lineD = clamp(pd > 0 ? pd - 3.6 : pd + 3.6, -half, half);
+      break;
+    }
+  }
   const tp = pointAt(t, r.s + look, lineD);
   const want = Math.atan2(tp.z - r.z, tp.x - r.x);
   const diff = angle(want - r.h);
@@ -969,18 +1005,14 @@ function drive(k: Kart, t: Track, r: Racer, now: number) {
     }
   }
   p.wallT = Math.max(0, p.wallT - DT);
+  if (!r.air) p.armT = Math.max(0, p.armT - DT);
   if (r.wobble > 0) steer *= 0.5;
   // Top speed: body, bot level, boosts, surfaces.
   let vmax = PHYS.vmax * body.speed;
   if (r.bot || r.botFor) {
     vmax *= (LEVEL[p.bot.level] ?? LEVEL.club).speed;
-    // Mild catch-up for bots only: never more than a few percent.
-    const best = Math.max(...k.racers.filter((q) => !q.bot).map((q) => q.progress), -1e9);
-    if (best > -1e8) {
-      if (r.progress > best + 70) vmax *= 0.95;
-      else if (r.progress < best - 90) vmax *= 1.04;
-    }
   }
+  vmax *= catchUp(k, r, t);
   if (r.sweet > 0) vmax *= 1.08;
   const lap = locateOn(t, r, p);
   const surface = surfaceAt(t, r, lap.half, lap.d);
@@ -1005,7 +1037,11 @@ function drive(k: Kart, t: Track, r: Racer, now: number) {
   r.v = clamp(r.v, -PHYS.reverse, PHYS.vmax * 1.6);
   // Drift: hold the button while steering; charge builds while you lean into it.
   if (r.drift) {
-    if (!p.driftHeld || r.v < 7 || spinning) {
+    // Steering hard against the drift for a moment ends it (a drift started the wrong way, or
+    // too tight for the bend, turns back into normal steering instead of sliding into a wall).
+    p.counterT = steer * r.drift < -0.7 ? p.counterT + DT : 0;
+    if (!p.driftHeld || r.v < 7 || spinning || p.counterT > 0.35) {
+      p.counterT = 0;
       const lvl = driftLevel(r.charge);
       if (lvl && !spinning) {
         r.boost = Math.max(r.boost, DRIFT_BOOST[lvl - 1]);
@@ -1016,9 +1052,11 @@ function drive(k: Kart, t: Track, r: Racer, now: number) {
       r.charge = 0;
     } else if (!r.air) {
       const into = steer * r.drift;
-      r.charge += DT * (0.55 + 0.65 * Math.max(0, into)) * (surface === "off" ? 0.4 : 1);
+      r.charge += DT * (0.85 + 0.4 * Math.max(0, into)) * (surface === "off" ? 0.4 : 1);
     }
-  } else if (p.driftHeld && !r.air && Math.abs(steer) > 0.3 && r.v > 9 && !spinning) {
+  } else if (p.driftHeld && p.armT > 0 && !r.air && Math.abs(steer) > 0.3 && r.v > 9 && !spinning) {
+    // A drift starts only from a fresh DRIFT press (the hop), not by holding the button.
+    p.armT = 0;
     r.drift = Math.sign(steer);
     r.charge = 0;
   }
@@ -1027,7 +1065,9 @@ function drive(k: Kart, t: Track, r: Racer, now: number) {
   let yawRate: number;
   // Drifting: always turning into the drift; steering into it tightens the arc, counter-steering
   // widens it to a gentle arc (about 80 m radius at full speed).
-  if (r.drift) yawRate = r.drift * (0.12 + 0.75 * ((steer * r.drift + 1) / 2)) * PHYS.turn * body.handling;
+  // (Full counter-steer now unwinds the drift a little, so a drift started too sharply can be
+  // straightened instead of sliding into the wall.)
+  if (r.drift) yawRate = r.drift * (-0.15 + 0.95 * ((steer * r.drift + 1) / 2)) * PHYS.turn * body.handling;
   else yawRate = steer * PHYS.turn * body.handling * speedK * (r.air ? 0.4 : 1);
   if (!spinning) r.h = angle(r.h + yawRate * DT);
   // Travel direction follows the nose; drifting slides more.
@@ -1117,6 +1157,27 @@ function glideOverGap(t: Track, r: Racer, p: Phys) {
   const time = rem / (r.v * along);
   const need = (t.y[land] + 0.3 - r.y + 0.5 * PHYS.gravity * time * time) / time;
   if (p.vy < need) p.vy = Math.min(need, 9);
+}
+/**
+ * Gentle rubber band (top-speed factor). Bots: a little slower when far ahead of the best phone,
+ * a little faster when far behind it, and they ease off before lapping the slowest phone. Phones:
+ * a small boost when far behind the leader, so a weak player stays in the race. Never more than
+ * a few percent; nothing for a phone near the front.
+ */
+export function catchUp(k: Kart, r: Racer, t: Track) {
+  const phones = k.racers.filter((q) => !q.bot && !q.finished);
+  if (!phones.length) return 1;
+  if (r.bot || r.botFor) {
+    const best = Math.max(...phones.map((q) => q.progress)),
+      worst = Math.min(...phones.map((q) => q.progress));
+    if (r.progress > worst + t.L * 0.6) return 0.88; // don't lap the slowest phone
+    if (r.progress > best + 70) return 0.95;
+    if (r.progress < best - 90) return 1.04;
+    return 1;
+  }
+  const lead = Math.max(...k.racers.filter((q) => !q.finished).map((q) => q.progress));
+  const behind = lead - r.progress;
+  return behind > 60 ? 1 + Math.min(0.06, (behind - 60) / 2000) : 1;
 }
 /** Track position (on the shortcut strip when on it). */
 function locateOn(t: Track, r: Racer, p: Phys) {
@@ -1250,7 +1311,10 @@ function ground(k: Kart, t: Track, r: Racer, p: Phys, at: ReturnType<typeof loca
         if (!r.bot) callout(k, r.id, "NICE TRICK!", "good");
       }
       // Holding drift on landing starts a drift (hop-drift).
-      if (p.driftHeld && Math.abs(p.steer) > 0.3 && r.v > 9 && !r.drift) r.drift = Math.sign(p.steer);
+      if (p.driftHeld && p.armT > 0 && Math.abs(p.steer) > 0.3 && r.v > 9 && !r.drift) {
+        r.drift = Math.sign(p.steer);
+        p.armT = 0;
+      }
       if (r.spin > 0 && p.tumbleHop) p.tumbleHop = false;
     }
   }
@@ -1347,26 +1411,36 @@ function cubes(k: Kart, t: Track) {
   });
 }
 /** Neon Lanes: giant pins slide across the bowling lane section. */
+/** Neon Lanes pins: how fast they slide (rad/s of their swing) and how close counts as a hit. */
+export const PIN_SPEED = 0.65,
+  PIN_R = 1.5;
+/** Lateral offset of pin n at race time `time` (the same function the bots use to predict it). */
+export function pinD(t: Track, time: number, n: number) {
+  const pin = t.def.pins!;
+  const s = pin.at * t.L + ((n + 0.5) * pin.len) / pin.n;
+  const half = t.w[indexAt(t, s)] / 2 - 1.6;
+  return Math.sin(time * PIN_SPEED + n * 1.9) * half;
+}
 function movingPins(k: Kart, t: Track) {
   const pin = t.def.pins;
   if (!pin) return;
   const s0 = pin.at * t.L;
   for (let n = 0; n < pin.n; n++) {
     const s = s0 + ((n + 0.5) * pin.len) / pin.n;
-    const half = t.w[indexAt(t, s)] / 2 - 1.6;
-    const d = Math.sin(k.time * 0.9 + n * 1.9) * half;
+    const d = pinD(t, k.time, n);
     k.pins[n] = Math.round(d * 100) / 100;
     for (const r of k.racers) {
       if (r.lift || r.cannon || r.air || r.sweet > 0) continue;
-      if (Math.abs(wrapS(t, r.s - s)) < 1.7 && Math.abs(r.d - d) < 1.7) {
+      if (Math.abs(wrapS(t, r.s - s)) < PIN_R && Math.abs(r.d - d) < PIN_R) {
         if (r.wobble <= 0) {
-          r.wobble = HIT.wobble;
-          r.v *= 0.5;
+          r.wobble = 0.5;
+          if (!r.bot) callout(k, r.id, "PIN!", "bad");
+          r.v *= 0.7; // a knock, not a stop
           r.hits++;
         }
         // Push off the pin.
         const side = Math.sign(r.d - d) || 1;
-        const pt = pointAt(t, r.s, d + side * 1.75);
+        const pt = pointAt(t, r.s, d + side * (PIN_R + 0.05));
         r.x = pt.x;
         r.z = pt.z;
       }

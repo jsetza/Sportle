@@ -534,7 +534,7 @@ function phone() {
   <div class="kmid">
     <div class="ktop"><div class="kplacep" id="pPlace">—</div><button class="kpause" id="menuBtn" aria-label="Menu">❚❚</button><div class="klapp" id="pLap"></div></div>
     <div class="kwheel" id="pWheel"></div>
-    <div class="kmeter"><i id="pCharge"></i></div>
+    <div class="kmeter"><i id="pCharge"></i><b id="pChargeLbl"></b></div>
     <div class="kstatus" id="pStatus">Waiting for the race to start</div>
   </div>
   <button class="kbtn item" id="itemBtn"><span id="pItem"></span><b>ITEM</b><small id="pItemName">tap = forward</small></button>
@@ -948,7 +948,8 @@ function phone() {
   };
   net.onGone = (reason) => error(reason + ". Scan the QR on the TV again.");
   let callSeen = 0,
-    callTimer = 0;
+    callTimer = 0,
+    lastPhase = "";
   function phoneState(k: Kart) {
     state = k;
     const me = k.racers.find((r) => r.id === playerId);
@@ -964,6 +965,16 @@ function phone() {
     const ch = $("pCharge");
     ch.style.width = (me.drift ? Math.min(100, (me.charge / DRIFT_LEVELS[2]) * 100) : 0).toFixed(0) + "%";
     ch.className = "lvl" + lvl;
+    // Say the drift level in words too (colour alone is hard to read at a glance).
+    put("pChargeLbl", me.drift ? (lvl >= 3 ? "BOOST! LET GO" : lvl ? `DRIFT ${lvl}` : "DRIFT…") : "");
+    // GO! flashes on the phone when the race starts.
+    if (k.phase === "race" && lastPhase === "countdown") {
+      $("pCall").textContent = "GO!";
+      $("pCall").className = "kcallp kind-good";
+      clearTimeout(callTimer);
+      callTimer = window.setTimeout(() => $("pCall").classList.add("hidden"), 900);
+    }
+    lastPhase = k.phase;
     let status = "";
     if (k.phase === "lobby") status = ready ? "You're in. The TV starts the race." : "Finish setup to be ready.";
     else if (k.phase === "countdown") status = gas === "auto" ? "Hold DRIFT on 1 for a start boost" : "Tilt to gas on 1 for a start boost";

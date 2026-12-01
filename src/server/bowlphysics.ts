@@ -3,7 +3,7 @@
  * hooks once it reaches the dry back third, then rolls. Pins are simulated on the deck as
  * standing circles that tip over into falling capsules, so pin-to-pin action (and splits,
  * messengers off the kickbacks, and pocket strikes) comes from collisions, not a lookup table.
- * A seeded random scatter on each pin contact makes the same bowl give a similar, not
+ * A small seeded random scatter on each pin contact makes the same bowl give a similar, not
  * identical, result. This is a game model, not a measurement of a real ball.
  */
 import { LANE, PIN_SPOTS } from "../shared/bowling.ts";
@@ -13,8 +13,13 @@ import { clamp } from "../shared/types.ts";
 const G = 9.81;
 const BALL_M = 6.4;
 const PIN_M = 1.55;
-/** Lateral speed a full hook can add (m/s). */
+/** Lateral speed a full hook can add to a ball at HOOK_REF speed (m/s). */
 const HOOK_MAX = 0.6;
+/** The hook is set per metre rolled, not per second: a ball at this speed (m/s, a normal bowl)
+ * hooks as before, and a slower or faster ball bends along the same path (it used to hook up
+ * to 14 boards more when gentle, so the predicted trail was wrong for anything but a normal
+ * bowl). Its lateral speed scales with its forward speed, so the break angle is the same. */
+const HOOK_REF = 8;
 /** A pin hit harder than this (m/s) topples. */
 const TOPPLE = 0.32;
 const PIT = LANE.length + LANE.deck;
@@ -67,7 +72,7 @@ export function launch(l: Launch): Ball {
     vd: Math.cos(l.angle) * l.speed,
     phase: "skid",
     hook: clamp(l.hook, -1, 1),
-    hookLeft: Math.abs(clamp(l.hook, -1, 1)) * HOOK_MAX,
+    hookLeft: Math.abs(clamp(l.hook, -1, 1)) * HOOK_MAX * (Math.cos(l.angle) * l.speed) / HOOK_REF,
     roll: 0,
   };
 }
@@ -88,15 +93,25 @@ export function moveBall(b: Ball, dt: number) {
     return;
   }
   if (b.hookLeft > 0) {
-    const a = grip(b.d) * G,
+    // Per metre rolled, the hook adds sideways speed in proportion to the ball's speed, so
+    // the ratio of sideways to forward speed (the path's shape) doesn't depend on speed.
+    const a = grip(b.d) * G * (b.vd / HOOK_REF) ** 2,
       dv = Math.min(b.hookLeft, a * dt);
     b.vx += Math.sign(b.hook) * dv;
     b.hookLeft -= dv;
     // Turning costs a little forward speed.
     b.vd -= dv * 0.12;
-    b.phase = b.d < LANE.oil && b.hookLeft > HOOK_MAX * Math.abs(b.hook) * 0.8 ? "skid" : "hook";
+    b.phase =
+      b.d < LANE.oil && b.hookLeft > ((HOOK_MAX * Math.abs(b.hook) * b.vd) / HOOK_REF) * 0.8
+        ? "skid"
+        : "hook";
   } else b.phase = "roll";
-  b.vd = Math.max(0.6, b.vd - 0.012 * G * dt);
+  // Rolling friction slows the ball along its direction of travel (not only its forward part),
+  // so a slow ball doesn't steepen its angle more than a fast one.
+  const sp = Math.hypot(b.vx, b.vd),
+    k = sp > 0 ? Math.max(0.6, sp - 0.012 * G * dt) / sp : 1;
+  b.vx *= k;
+  b.vd *= k;
   b.x += b.vx * dt;
   b.d += b.vd * dt;
   b.roll += (Math.hypot(b.vx, b.vd) / LANE.ballR) * dt;
@@ -167,9 +182,10 @@ function pinVel(p: Pin, s: number) {
 }
 /** Give a pin a velocity change; a hard enough knock starts it falling. */
 function knock(p: Pin, dvx: number, dvd: number, s: { seed: number }) {
-  // Scatter: a little randomness in direction and strength.
-  const ang = (rng(s) - 0.5) * 0.22,
-    k = 0.9 + rng(s) * 0.2;
+  // Scatter: a little randomness in direction and strength. Kept small (±3.4°, ±5%) so a good
+  // ball usually carries: at ±6.3°/±10% the same pocket ball left 4 to 10 pins down.
+  const ang = (rng(s) - 0.5) * 0.12,
+    k = 0.95 + rng(s) * 0.1;
   const c = Math.cos(ang),
     sn = Math.sin(ang);
   const ax = (dvx * c + dvd * sn) * k,

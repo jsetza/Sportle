@@ -31,6 +31,8 @@ import type { Kart, KartMode, TrackId, BodyId, BotLevel as KartBot } from "../sh
 import { addRacer, kartFieldsOk, kartInput, kartAway, newKart, resetIds } from "./kart.ts";
 import type { Box, BoxMode, BotId as BoxBot, BotLevel as BoxLevel, Drill, Hand, RingId } from "../shared/boxing.ts";
 import { addBoxer, addSecondGlove, boxAway, boxFieldsOk, boxInput, gloveCode, gloveOf, newBox, resetGlove } from "./boxing.ts";
+import type { Golf, GolfMode, CourseId, BotLevel as GolfBot } from "../shared/golf.ts";
+import { addGolfer, golfAway, golfFieldsOk, golfInput, newGolf } from "./golf.ts";
 export const token = () => randomBytes(24).toString("base64url");
 export type Session = {
   role: "host" | "display" | "controller";
@@ -61,6 +63,8 @@ export type Room = {
   kart?: Kart;
   /** Set for a Sportle Boxing room (then `state` is an idle pickleball placeholder). */
   box?: Box;
+  /** Set for a Sportle Golf room (then `state` is an idle pickleball placeholder). */
+  golf?: Golf;
 };
 export const rooms = new Map<string, Room>();
 export const PAIR_TTL = 600000;
@@ -176,6 +180,47 @@ export function createBoxRoom(
   const r = createRoom("practice", "easy");
   r.box = newBox(mode, ring, level, opponent, drill, opts);
   return r;
+}
+/** A Sportle Golf room: same pairing, sessions and transport as the other games. */
+export function createGolfRoom(mode: GolfMode, course: CourseId, bot: GolfBot, bots: number, cap: number): Room {
+  const r = createRoom("practice", "easy");
+  r.golf = newGolf(mode, course, bot, bots, cap);
+  return r;
+}
+/** A phone joins (or rejoins) a golf room. Rejoining takes back the same golfer, ball and card. */
+export function joinGolfer(
+  r: Room,
+  name: string,
+  hand: "left" | "right",
+  credential: string | undefined,
+  display: string,
+  outfit: Outfit,
+  gear: Gear,
+) {
+  const g = r.golf!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    const p = g.players.find((q) => q.id === session?.playerId && !q.bot);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !p)
+      throw Error("Reconnect expired. Scan the QR again.");
+    p.outfit = outfit;
+    p.gear = gear;
+    p.connected = true;
+    p.lastSeen = Date.now();
+    // A reloaded phone starts its swing ids again from 0.
+    session.lastSwingId = -1;
+    return { credential, player: p, seq: session.lastSeq };
+  }
+  const p = addGolfer(g, token().slice(0, 10), name, hand, outfit, gear, display);
+  const key = token();
+  r.sessions.set(key, {
+    role: "controller",
+    playerId: p.id,
+    expires: Date.now() + 86400000,
+    lastSeq: -1,
+    lastInput: 0,
+  });
+  return { credential: key, player: p, seq: -1 };
 }
 /**
  * A phone joins (or rejoins) a boxing room: as a new fighter, or with a glove code from a
@@ -462,6 +507,12 @@ export function acceptInput(
     kartInput(r.kart, p, a, now);
     return true;
   }
+  if (r.golf) {
+    const p = r.golf.players.find((p) => p.id === s.playerId && !p.bot);
+    if (!p || !golfFieldsOk(a as unknown as Record<string, unknown>)) return false;
+    golfInput(r.golf, p, a as Input & Record<string, any>, a.swing ? freshSwing(s, a) : false, now);
+    return true;
+  }
   if (r.box) {
     const found = s.playerId ? gloveOf(r.box, s.playerId) : null;
     if (!found || !boxFieldsOk(a as unknown as Record<string, unknown>)) return false;
@@ -497,6 +548,7 @@ export function acceptInput(
 export function housekeeping(r: Room, now = Date.now()) {
   if (r.kart) kartAway(r.kart, now);
   if (r.box) boxAway(r.box, now);
+  if (r.golf) golfAway(r.golf, now);
   if (r.bowl)
     for (const p of r.bowl.players)
       if (!p.bot && p.connected && now - p.lastSeen > 2500) {

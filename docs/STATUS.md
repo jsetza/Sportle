@@ -1,5 +1,26 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## Sportle Golf: the fifth game (2026-11-30)
+
+Built from `docs/prompts/SPORTLE_GOLF.md`. **Tested only with synthetic sensors** (unit tests, server simulations and headless Chrome pages that fire made-up orientation/motion events). **Nothing here has been tried on a real phone or a real TV yet**, so the swing reading (power, path, face, putting), the thresholds and the feel of holding SWING through a swing are unverified on hardware (checklist: docs/DEVICE_TESTS.md, "Sportle Golf phone checks").
+
+**What exists:**
+- Hub card **Golf** (original card art: a ball arcing from a capsule golfer to a flag) after Boxing; picking it shows hole 1 of a course behind the picker (each pick shows the next course). `/golf` (TV) and `/golf/phone` (phone club).
+- **Modes:** Solo or Multiplayer (up to 4 phones, one QR, turns); **9 holes** on **Maple Hollow** (parkland) or **Gull Point** (seaside cliffs), both par 36 with original hole names and layouts; **Driving range** (every shot's club, power, carry, total, curve); **Putting green** (2–12 m putts, the cup moves when holed). Optional Rookie / Club / Pro bots (1–3; original names). The host can change mode, course and bots in the lobby.
+- **Phone:** setup 01 motion → 02 hand → 03 address (button held, top edge down, still) → 04 two practice swings with the real SWING button (learns the normal swing speed) → "✓ Saved on this phone" (returning phones only address). In play: distance to the pin, wind relative to the shot, lie and green slope; club buttons with the suggested club marked; aim ◀ ▶ and a drag pad; hold-to-swing with a live speed meter (overswing zone striped); after the shot power/path/face, then carry/total/curve. Android buzzes on contact; iPhone flashes the screen.
+- **Swing reading (`ClubReader`, shared/golf.ts):** pressing SWING takes the address from the phone's pose (its short side faces the target like a club face; the screen points back at the golfer). The clubhead's direction of travel is the rotation rate crossed with the phone's long axis. A backswing away from the target must come first; the downswing is read with `SwingCapture`, and the strike is found between samples (a parabola through the fastest readings), so 60 Hz and 120 Hz phones read the same swing the same way. Power = peak speed ÷ the player's normal swing (cap 1.2; below 0.22 nothing is hit); path = where the head was travelling at the strike (±10° = full draw/fade); face = turn about the long axis since address (±14° = full slice/hook); putting: metres on a flat green = 3.2 × peak rad/s. Left-handers are mirrored by the hand setting.
+- **Server (src/server/golf.ts, golfphysics.ts, the 120 Hz loop):** stroke play; everyone tees off in honour order (best score on the last hole first), then furthest from the hole plays; only that phone's swing counts (others ignored; aim/club only for the shot number the phone is looking at; swing ids applied once). Ball flight with drag, spin lift and sidespin (path starts it, face vs path curves it), wind stronger up high; bounces and roll by surface (tee/fairway/rough/sand/green), backspin checks the ball on greens; tilted, gently rolling greens; the cup takes slow balls and lips out fast ones. Water: +1 and a drop behind the entry point on the line from the pin (never past a cliff); out of bounds: +1, stroke and distance; picked up at 10 strokes. Randomness is small (≈1 % distance, ≈0.4° direction, more when overswinging). Bots use a shot planner (club, fairway target or pin, power from a per-club table corrected once for wind/slope, lay-ups short of water) plus level-based misses; a round with 4 bots ends around Rookie +8, Club +3, Pro −3.
+- **Drop → wait → rejoin:** a phone away on its turn makes the game wait ("Waiting for …'s phone… 30 s"); after 30 s the host can let a bot play that hole for them (their score keeps counting). Reloading a phone rejoins the same golfer, ball and card.
+- **TV:** one terrain mesh per hole coloured by surface (mown fairway stripes, rough shading by distance, sand, greens, ponds, the sea below the cliffs), trees, a gallery by the green, tee markers, the flag flapping downwind, an LED board by the tee (hole, par, leader, big words on birdies). Cameras: hole fly-over, behind the golfer with the aim line and the landing ring of a normal full swing, ball follow, green view with slope dots (blue low → orange high, markers drifting downhill), around the green between holes, and an **Overhead map** (View / V). A long-range camera (far plane 1.4 km) is local to golfscene.ts. Scorecard (circles under par, squares over), callouts, ball trail, claps and the cup sound. `scripts/dev/find-zfighting.ts` now checks every golf hole: 0 coplanar overlaps (the ground is a single heightfield).
+- **Shared files touched (additive):** src/server/rooms.ts (Room.golf, createGolfRoom, joinGolfer, input and housekeeping), src/server/index.ts (create/join/actions/routes/loop), src/client/hub.ts (card + preview), src/client/style.css (appended), package.json (test:browser), scripts/dev/find-zfighting.ts, README, CLAUDE.md, DEVICE_TESTS.md. scene.ts was not changed (golfers are drawn with the existing `arms` hook and turned in place).
+
+**Tests:**
+- `tests/golf.test.ts` (18 tests): the same swing at 60/120 Hz reads the same (power within 0.02, path/face within 0.06); gentle waves, waggles, walking and very gentle swings hit nothing; power scales and caps; path/face give draw/fade/slice/hook for both hands; putting distance; each club's distance (within 12 % of its nominal), rough/sand cost distance, greens hold, sand plugs; head/tail/crosswind; slopes break putts and speed/slow them; both courses' holes are valid; water penalty and drop, out of bounds, pick-up at 10, score words, totals and the winner of a full 9-hole bot round; turn order with 1–4 golfers, honour, bots; phones that aren't up are ignored, stale shot numbers, bad fields and repeated swings rejected; drop → wait → bot plays → rejoin keeps the card; a fifth golfer refused; range and putting-green practice.
+- `scripts/golf-smoke.mjs` (in `npm run test:browser`): hub → Golf; two synthetic phones (right- and left-handed) join one QR and finish setup (motion, hand, address, two practice swings through the real SWING button); turns alternate; the drive lands on the fairway (calm wind via `/golf?calm=1`, test only); the hole is played out with swings planned by the server's own planner, so putts drop; both scores land on the scorecard; a swing sent from the phone that isn't up hits nothing. `SHOTS=<dir>` saves screenshots; `docs/screenshots/golf/` comes from it (hub, menu, lobby, fly-overs and aim views of both courses, green view, overhead map, scorecard, range, putting green, phone screens).
+- Bugs found by the browser run and fixed: the phone's post-join reload kept the same URL with only `#test`, so it was a hash change, not a reload; the TV's state updates cancelled the practice swing while SWING was held (the phone isn't "up" during setup).
+
+**Not done / limits:** online golf between two households (the room design keeps one display per room); no per-hole fly-over skip button; the swing feel, every threshold and the 3.2 m per rad/s putting scale are tuned on synthetic motion only; distances and curves are the game's, not measurements; holding SWING with a thumb through a full swing may be awkward on some grips (checklist item 9).
+
 ## Optional accounts: email sign-up/log-in and Google (2026-11-28, owner request)
 
 A **Sign in** button on every TV page and a line on every phone join card open a dialog with Log in / Sign up (name, email, password) and **Continue with Google** (shown only when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are set). Server: `src/server/accounts.ts` (scrypt password hashes, hashed session tokens in an HttpOnly SameSite=Lax cookie, Secure on HTTPS, Origin required for changes, 10 attempts/min per address, Google OAuth code flow with PKCE and ID-token checks; a Google-verified email takes over an unverified password account of the same email and drops its password and sessions). Client: `src/client/account.ts`. Signed in, the phone fills in your name and pickleball ranked uses the account's ranked key, so your RR follows you to any phone. Guest play is unchanged.
@@ -35,6 +56,40 @@ Built from `docs/prompts/SPORTLE_BOXING.md`. **Tested only with synthetic sensor
 
 
 
+## Bowling: more consistent and playable (2026-11-30, owner request)
+
+Measured with the new `node --experimental-strip-types scripts/bowling-measure.mjs`. It uses server logic and synthetic releases only, with no phone hardware. The "phone player" in it stands where the predicted trail meets the 1-3 pocket, then bowls with a human-like spread.
+
+| What | Before | After |
+|---|---|---|
+| Predicted trail vs the real crossing, any effort (hooks) | up to 14 boards off; gentle hooks went into the gutter | under 0.3 boards |
+| The same pocket ball, 50 runs | 4–10 pins, 66% strikes | 8–10 pins, 76% strikes |
+| Phone player, 60 games: gentle / normal / hard | 142 / 193 / 193 | 181 / 189 / 198 |
+| Bots, 40 games: Rookie / Club / Pro | 170 / 206 / 215 | 123 / 169 / 212 |
+| Plain ball (roll + result + sweep) | about 6.9 s | about 6.2 s; strikes and spares keep 2.2 s |
+| Bot-only game | 133–159 s | 125–146 s |
+
+Changes:
+- **Hook is set per metre, not per second** (`bowlphysics.ts`). Sideways speed scales with the ball's speed, and rolling friction slows the ball along its direction of travel. A slow ball now bends along the same path as a normal one, so the dotted trail, which is drawn for a normal bowl, is right at every effort. The normal-speed (8 m/s) break is unchanged to within half a board.
+- **Smaller scatter on pin contacts**: ±3.4° and ±5%, down from ±6.3° and ±10%. A good ball usually carries, and a head-on ball still strikes only about 30% of the time.
+- **Bots are clearly apart**: a `BOT_MISS` table sets how far each level misses its line, and Pro now uses the steadier line Club had.
+- **Snappier flow**:
+  - A plain count shows for 1.5 s; strikes and spares keep 2.2 s for the replay.
+  - Bots line up for 1.2 s instead of 1.8 s.
+  - The roll ends at most 2 s after the ball reaches the pit. A still-sliding pin used to hold it open for up to 4.3 s; the last pin falls within 0.5 s.
+- **TV wording**: "SWING TO BOWL" is now "BOWL WITH YOUR PHONE", because the phone's default is hold-to-bowl.
+- **Gentle bowls**: they already reached the pins (5 m/s, about 4.5 s to settle). The tests now pin that down.
+
+Tests: `tests/bowling-consistency.test.ts` has 8 tests:
+- the same release 50 times;
+- trail vs real path at six efforts;
+- normal hook unchanged;
+- gentle bowls reach the pins;
+- bot levels apart;
+- result, roll and bot timings.
+
+The bowling smoke test checks the TV wording. Not tested on a physical phone; the feel still needs a real-phone check (docs/DEVICE_TESTS.md).
+
 ## Bowling bug hunt (2026-11-26, owner request)
 
 Whole Bowling flow exercised with real browser pages and synthetic phones (`scripts/bowling-phone.mjs`), a full 10-frame game against the Pro bot plus a Bowl again, unit tests, a 20,000-game scoring fuzz against an independent scorer, and 600-ball pin-physics sweeps. **Nothing here was tried on a real phone.** Bowling feel is unchanged (strike rates for pocket / head-on / light hits stay within sampling noise).
@@ -62,6 +117,63 @@ Not fixed / noted:
 **CI follow-up (same day):** bowling-smoke timed out on GitHub CI at 9641741 waiting for the TV page to show "result" after a ball. Not reproduced locally (it passes with 8× CPU throttling and with the TV rendered at 4× scale in SwiftShader, ~1.5 fps). The wait was fragile: "result" lasts only 2.2 s, and Playwright's default `waitForFunction` checks once per drawn frame, which a GPU-less runner may not produce in time. The smoke test now (a) takes each ball's result from the server's own state, polled every 100 ms, (b) polls the TV on a timer instead of per frame, (c) drains the server's stderr (an unread pipe can block a Linux process) and (d) on any timeout prints the TV state, the server's phase log and server errors. `THROTTLE=<n>` / `SLOWTV=<scale>` reproduce slow machines locally. Whether CI was simply too slow or something else happened will show in that printout if it fails again.
 
 Result: `npm run check` passes (157 tests, including 5 new regression tests in `tests/bowling-bugs.test.ts`); `node scripts/bowling-smoke.mjs` passes (needed reruns while the Mac was heavily loaded: page loads over 30 s).
+
+## Kart: measured and tuned for consistency and fairness (2026-11-30, owner request)
+
+Measured headless with `scripts/dev/kart-measure.ts`: seeded 3-lap races with items on all 8 tracks, against each bot level, with a synthetic phone player:
+- **plain:** steers toward the road 150 ms late with a little noise, auto-gas, assist on, items used a second after they arrive;
+- **beginner:** 300 ms late, sloppy, under-steers;
+- **drifter:** also drifts every bend.
+
+Plus `solo` (empty-track lap times) and a steering response check. **No real phones**: the drivers are scripts, so the numbers compare settings and don't predict how a person will place.
+
+**Before → after** (40 races per level after; 32 before):
+
+| | Before | After |
+|---|---|---|
+| Steering (half lock) | 0.99 rad/s on every track and at 10/18/23 m/s, ice included | unchanged |
+| Clean non-drifter vs Rookie / Club / Pro (mean place) | 2.97 / 3.56 / 6.31 (1 win, 4 podiums vs Pro) | 3.13 / 3.40 / 5.10 (3 wins, 12 podiums vs Pro) |
+| Beginner vs Rookie / Club / Pro | 2.00 / 5.84 / 7.00 | 1.35 (31 wins of 40) / 4.95 / 6.45 |
+| Lapped | 0 | 0 |
+| Drift: share of drifts giving a boost | 24 % | 48 % |
+| Drift: wall hits per race (drifter) | 13 | 0.9 |
+| Drift on an empty track | slower than not drifting on 5 of 8 tracks (up to +6.7 s a lap on Skyline) | about even (−1.4 to +1.6 s; faster on Beach, Frost, Stadium) |
+| Time lost to item hits | 1.5 s per race; 1 in 96 races > 6 s | 1.2–1.4 s per race; 1–4 in 120 races > 6 s |
+| Neon Lanes pin section (bots) | 13–15 m/s, 4–9 knocks per kart per 3 laps | 17–19 m/s, 1–3 knocks |
+| Other slow spots | none | none |
+
+Lap times (bots): 27 s (Neon, Beach, Court) to 37 s (Frost). **Countdown:** the start-boost window is the last 0.7 s before GO; "too early" is 2.8–1.6 s before GO (the first 0.8 s of the countdown doesn't count, since 2026-11-26).
+
+**What changed (`src/server/kart.ts`, `src/shared/kart.ts`, phone in `src/client/kart.ts`):**
+- **Drift control:**
+  - Counter-steering now unwinds a drift (turn rate −0.3 to +1.6 rad/s; before, the minimum was still +0.24 into the drift).
+  - Holding hard against a drift for 0.35 s ends it (any boost earned is paid out).
+  - A drift starts only from a fresh DRIFT press (the hop), so holding DRIFT through the countdown no longer drifts the kart at GO.
+  - Drift grip 3.2 → 6.5 (the kart goes where it points).
+  - Charge 0.85–1.25 per s (level 1 in about 1 s, even while counter-steering).
+  - Boosts 0.8 / 1.2 / 1.6 s.
+- **Bot levels:** Rookie 0.84 speed, no drifting, rarely throws items; Club 0.92; Pro 0.96 (was 0.86 / 0.93 / 0.975).
+- **Rubber band (`catchUp`):** bots ease off (−12 %) before lapping the slowest phone; −5 % when far ahead of the best phone, +4 % when far behind it. A phone more than 60 m behind the leader gets up to +6 % top speed. Nothing for a phone near the front.
+- **Item swings:** 1.5 s of protection after a hit, so hits can't chain.
+- **Neon Lanes pins:** they slide more slowly (0.65 rad/s, was 0.9), the hit radius is 1.5 m (was 1.7), a knock keeps 70 % of the speed (was 50 %) and wobbles for 0.5 s; bots aim for where the next pin won't be.
+- **Feedback:**
+  - Hits on phones say what happened, on the TV and the phone, with a buzz on Android: SPUN OUT!, KNOCKED OVER!, WOBBLE!, BUMPED!, PIN!
+  - The phone's drift meter says DRIFT 1/2 and "BOOST! LET GO".
+  - The phone flashes GO! at the start.
+
+**Tests:**
+- New `tests/kart-feel.test.ts` (7 tests):
+  - a drift only from a press;
+  - counter-steer stops the nose turning in, and hard counter-steer ends the drift;
+  - level 1 in about 1 s while counter-steering, and the boost is paid on release;
+  - 1.5 s hit protection and the SPUN OUT! callout;
+  - the rubber band's values;
+  - bot levels on 12 seeded races: the beginner averages at most 3rd against Rookies (measured 2.5), the clean driver gets at least 2 podiums against Pro (measured 4), nobody lapped;
+  - a Neon pin knock keeps speed.
+- The old drift test now presses DRIFT the way a phone does.
+- `npm run check` passes (204 tests). kart-smoke passes. Fall stress: 800 seeded races (100 per track), 0 falls.
+
+**Not done / limits:** these are scripted drivers. Real players will drift selectively, so Pro may be easier or harder for them than measured. The steering assist, drift feel and countdown timing still need checking with real phones (docs/DEVICE_TESTS.md).
 
 ## Kart: falls at gap jumps found by CI, fixed; seeded race tests (2026-11-26)
 

@@ -188,9 +188,19 @@ export type Bowl = {
   /** Where the ball actually rolled this ball (flat x,d pairs), kept until the sweep. */
   trail: number[];
 };
-/** Seconds the TV shows the result before the sweep, and how long the sweep takes. */
+/** Seconds the TV shows the result before the sweep, and how long the sweep takes. Strikes and
+ * spares keep the full time (the celebration and strike replay); a plain count moves on sooner. */
 export const RESULT_TIME = 2.2;
+export const RESULT_QUICK = 1.5;
 export const SWEEP_TIME = 1.5;
+export const resultTime = (shot: { callout: Callout } | null) =>
+  shot?.callout === "STRIKE" || shot?.callout === "SPARE" ? RESULT_TIME : RESULT_QUICK;
+/** Seconds a bot (or a bot bowling for a missing phone) takes to line up before it bowls. */
+export const BOT_AIM_TIME = 1.2;
+/** Once the ball is in the pit, wait at most this long for pins to stop sliding (s). Pins
+ * measured falling up to 0.5 s after the ball reached the pit; still-sliding pins took up to
+ * 4.3 s to come to rest. */
+export const PIT_SETTLE = 2;
 /** Seconds to wait for a missing bowler before the host may skip or hand the frame to a bot. */
 export const WAIT_LIMIT = 30;
 

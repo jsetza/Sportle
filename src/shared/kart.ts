@@ -790,7 +790,7 @@ export function rollItem(place: number, n: number, r: number): ItemKind {
 export const HIT = { spin: 1.0, tumble: 1.3, wobble: 0.7, net: 2.0, bump: 0.6, serve: 0.8, machine: 0.7 };
 /** Drift charge thresholds (charge units ≈ seconds of drifting into the turn) and boosts. */
 export const DRIFT_LEVELS = [1.0, 2.0, 3.0];
-export const DRIFT_BOOST = [0.6, 1.0, 1.4];
+export const DRIFT_BOOST = [0.8, 1.2, 1.6];
 export const driftLevel = (charge: number) => DRIFT_LEVELS.filter((c) => charge >= c).length;
 
 export type KartPhase = "lobby" | "countdown" | "race" | "results" | "podium";

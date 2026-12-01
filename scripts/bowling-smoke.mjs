@@ -61,7 +61,7 @@ async function diag(tv, what) {
   console.error(`\n--- ${what} timed out ---\nTV page state: ${JSON.stringify(tvState)}\nServer phases (newest last):\n  ${phaseLog.slice(-25).join("\n  ")}\nServer stderr (last 4 kB):\n${serverErr.replace(/.*ExperimentalWarning.*\n.*trace-warnings.*\n?/g, "") || "(none)"}\n`);
 }
 /**
- * Wait for the server to score this ball. The result shows for only 2.2 s; a TV page drawing a
+ * Wait for the server to score this ball. The result shows for only 1.5–2.2 s; a TV page drawing a
  * frame every few seconds (CI without a GPU) can miss it entirely, so the server's state, polled
  * every 100 ms, is the source of truth here.
  */
@@ -169,6 +169,10 @@ try {
   await tv.waitForFunction(() => { const m = window.__sportleMusic; return m?.ctx?.state === "running" && (m.filePlaying || m.playing); }, null, { timeout: slow(8000), polling: 100 });
   assert.ok(await tv.locator("#settingsOpen").isVisible(), "Music & sound button");
   await tv.waitForFunction(() => window.__bowlScene.bowl?.phase === "aim", null, { polling: 100 });
+  // The TV tells the bowler who is up to bowl with the phone (it said "SWING TO BOWL", but the
+  // phone's default is hold-to-bowl).
+  await tv.waitForFunction(() => /BOWL WITH YOUR PHONE/.test(document.querySelector(".bwho")?.textContent ?? ""), null, { timeout: slow(5000), polling: 100 });
+  assert.doesNotMatch(await tv.locator(".bwho").textContent(), /SWING TO BOWL/);
   const state = () => tv.evaluate(() => window.__bowlScene.bowl);
   const phones = { Ana: a, Ben: b };
   const armed = async (p) => p.evaluate(() => document.body.classList.contains("myturn"));

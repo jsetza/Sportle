@@ -7,10 +7,12 @@
 import { randomBytes } from "node:crypto";
 import {
   BOT_NAMES,
+  BOT_AIM_TIME,
   LANE,
   MAX_BOWLERS,
-  RESULT_TIME,
+  PIT_SETTLE,
   SWEEP_TIME,
+  resultTime,
   WAIT_LIMIT,
   framePos,
   isSplit,
@@ -269,6 +271,8 @@ export const current = (b: Bowl): Bowler | undefined =>
     : undefined;
 
 const aimKey = new WeakMap<Bowl, string>();
+/** Sim time the rolling ball dropped into the pit (cleared at each release). */
+const pitAt = new WeakMap<Bowl, number>();
 /** Predicted path for a human bowler's next ball: their spot and curve at a normal speed. */
 function updateAim(b: Bowl, p: Bowler) {
   if (p.bot || p.botFor) {
@@ -286,6 +290,7 @@ export function release(b: Bowl, p: Bowler, l: Launch, foul = false) {
   p.curve = clamp(l.hook, -1, 1);
   b.ball = launch(l);
   b.trail = [Math.round(b.ball.x * 100) / 100, 0];
+  pitAt.delete(b);
   b.bowls++;
   p.bowls++;
   const v = Math.hypot(b.ball.vx, b.ball.vd);
@@ -324,16 +329,20 @@ export function phoneLaunch(p: Bowler, a: Input): Launch {
     hook: clamp(a.hook ?? 0, -1, 1),
   };
 }
+/** How far off its chosen line each bot level lets go, at most (radians; 0.01 ≈ 7 boards at the
+ * pins). Tuned so the levels are clearly apart: before, Rookie averaged 170 and Pro (214) was
+ * barely better than Club (200). */
+export const BOT_MISS = { easy: 0.04, medium: 0.02, hard: 0.005 };
 /** Bot aim: pick a line to the pocket, then miss by an amount that depends on the level. */
 export function botLaunch(b: Bowl, p: Bowler, level: Exclude<BotLevel, "">): Launch {
   const r = () => rng(b) * 2 - 1;
   const noise = { easy: 1, medium: 0.45, hard: 0.18 }[level];
-  const speed = { easy: 6.4, medium: 7.6, hard: 8.3 }[level] + r() * 0.5 * noise;
-  const hook = ({ easy: -0.15, medium: -0.4, hard: -0.6 }[level] + r() * 0.25 * noise) * (p.hand === "left" ? -1 : 1);
-  const x = (p.hand === "left" ? -1 : 1) * { easy: 0.05, medium: 0.2, hard: 0.3 }[level];
+  const speed = { easy: 6.4, medium: 7.4, hard: 7.6 }[level] + r() * 0.5 * noise;
+  const hook = ({ easy: -0.15, medium: -0.35, hard: -0.4 }[level] + r() * 0.25 * noise) * (p.hand === "left" ? -1 : 1);
+  const x = (p.hand === "left" ? -1 : 1) * { easy: 0.05, medium: 0.2, hard: 0.2 }[level];
   // Spare shooting: aim at the middle of what's standing.
   const up = b.pins.filter((q) => !q.gone && !q.down);
-  const pocket = (p.hand === "left" ? -1 : 1) * 0.065;
+  const pocket = (p.hand === "left" ? -1 : 1) * 0.07;
   const target =
     up.length && up.length < 10 ? up.reduce((s, q) => s + q.x, 0) / up.length : pocket;
   let lo = -0.1,
@@ -343,7 +352,8 @@ export function botLaunch(b: Bowl, p: Bowler, level: Exclude<BotLevel, "">): Lau
     if (pathAt({ x, speed, angle: m, hook }).x < target) lo = m;
     else hi = m;
   }
-  return { x, speed, hook, angle: (lo + hi) / 2 + r() * 0.012 * noise };
+  // Measured averages over 40 solo games: Rookie ~125, Club ~170, Pro ~210.
+  return { x, speed, hook, angle: (lo + hi) / 2 + (r() + r()) * 0.5 * BOT_MISS[level] };
 }
 /** Fixed-step update (120 Hz). */
 export function stepBowl(b: Bowl, dt = 1 / 120, now = Date.now()) {
@@ -355,7 +365,7 @@ export function stepBowl(b: Bowl, dt = 1 / 120, now = Date.now()) {
   if (b.phase === "aim") {
     updateAim(b, p);
     if (p.bot || p.botFor) {
-      if (age > 1.8) {
+      if (age > BOT_AIM_TIME) {
         const l = botLaunch(b, p, p.bot || "medium");
         release(b, p, l);
       }
@@ -390,10 +400,12 @@ export function stepBowl(b: Bowl, dt = 1 / 120, now = Date.now()) {
     // Hook readout: how far the ball has moved off the straight line it was released on.
     if (ball && ball.d < LANE.length && ball.phase !== "gutter")
       shot.boards = Math.round((ball.x - (shot.x0 + shot.slope * ball.d)) / LANE.board);
-    if ((age > 1 && settled(b.ball, b.pins)) || age > 9) score(b, p);
+    if (ball?.phase === "pit" && !pitAt.has(b)) pitAt.set(b, b.time);
+    const inPit = pitAt.has(b) ? b.time - pitAt.get(b)! : 0;
+    if ((age > 1 && settled(b.ball, b.pins)) || inPit > PIT_SETTLE || age > 9) score(b, p);
     return;
   }
-  if (b.phase === "result" && age > RESULT_TIME) {
+  if (b.phase === "result" && age > resultTime(b.shot)) {
     setPhase(b, "sweep");
     return;
   }

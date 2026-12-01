@@ -4659,3 +4659,535 @@ dialog.acct {
   padding: 0;
   font-size: inherit;
 }
+/* Kart phone: drift level in words on the drift meter. */
+.kmeter {
+  position: relative;
+  height: 16px;
+}
+.kmeter b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 9px/1 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+
+/* ——————————————————————— Sportle Golf ——————————————————————— */
+.hubcard.golf .hc-art svg {
+  background: #5aa9ee;
+}
+.gcardwrap {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  pointer-events: none;
+}
+body.bigcard .gcardwrap {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.gcard {
+  border-collapse: collapse;
+  background: rgba(8, 12, 10, 0.8);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.gcard caption {
+  caption-side: top;
+  text-align: left;
+  padding: 4px 8px;
+  font: 700 10px/1.4 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.gcard th,
+.gcard td {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 3px 7px;
+  font-size: 14px;
+  text-align: center;
+  min-width: 30px;
+}
+body.bigcard .gcard th,
+body.bigcard .gcard td {
+  font-size: 20px;
+  padding: 6px 12px;
+  min-width: 44px;
+}
+.gcard thead th {
+  font: 700 10px/1.4 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+.gcard thead th.now,
+.gcard td.now {
+  background: rgba(95, 191, 74, 0.25);
+}
+.gcard tbody th {
+  text-align: left;
+  min-width: 90px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 750;
+}
+.gcard th small {
+  font: 700 9px ui-monospace, Menlo, monospace;
+  color: var(--muted);
+}
+.gcard tr.par td,
+.gcard tr.par th {
+  color: var(--muted);
+  font-size: 12px;
+}
+.gcard tr.up th {
+  color: #7fe05f;
+}
+.gcard tr.away {
+  opacity: 0.55;
+}
+.gcard td i {
+  font-style: normal;
+  color: var(--muted);
+}
+.gcard td.sc b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  line-height: 1;
+}
+/* Classic marks: circles under par, squares over par. */
+.gcard td.birdie b,
+.gcard td.eagle b,
+.gcard td.alb b {
+  border: 2px solid #7fe05f;
+  border-radius: 50%;
+}
+.gcard td.eagle b,
+.gcard td.alb b {
+  box-shadow: 0 0 0 3px rgba(8, 12, 10, 0.8), 0 0 0 5px #7fe05f;
+  color: var(--ball);
+}
+.gcard td.bogey b {
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+.gcard td.dbl b,
+.gcard td.pick b {
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 0 3px rgba(8, 12, 10, 0.8), 0 0 0 5px rgba(255, 255, 255, 0.45);
+}
+.gcard .tot {
+  font: 900 17px var(--display);
+  min-width: 46px;
+}
+.gcard .topar {
+  font: 900 17px var(--display);
+  color: #7fe05f;
+}
+.gholeinfo {
+  position: fixed;
+  left: 18px;
+  top: 64px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(8, 12, 10, 0.75);
+  border: 1px solid var(--line);
+  pointer-events: none;
+  max-width: 260px;
+}
+.gholeinfo .gnum {
+  display: grid;
+  justify-items: center;
+}
+.gholeinfo small {
+  font: 700 10px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.gholeinfo .gnum b {
+  font: italic 900 40px/1 var(--display);
+  color: #7fe05f;
+}
+.gholeinfo .gname {
+  display: grid;
+  gap: 2px;
+}
+.gholeinfo span {
+  font-weight: 800;
+}
+.gholeinfo em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 13px;
+}
+.gholeinfo .gwind {
+  flex-basis: 100%;
+}
+body.panel-open .gholeinfo,
+body:not(.playing) .gholeinfo {
+  display: none;
+}
+.gwind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gwind svg {
+  width: 22px;
+  height: 22px;
+  fill: #9fd4ff;
+}
+.gwind b {
+  font: 800 15px var(--display);
+}
+.gwind small {
+  font: 700 11px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.gturn {
+  gap: 22px;
+}
+.gstat {
+  display: flex;
+  gap: 16px;
+}
+.gstat span {
+  display: grid;
+  gap: 2px;
+}
+.gstat small {
+  font: 700 10px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.gstat b {
+  font: italic 900 20px/1 var(--display);
+  white-space: nowrap;
+}
+.gturn .bwho small {
+  white-space: nowrap;
+}
+.gread {
+  max-width: 420px;
+}
+.gread .who {
+  color: var(--ink);
+  font-weight: 800;
+}
+.gpractice {
+  position: fixed;
+  right: 18px;
+  top: 64px;
+  z-index: 4;
+  pointer-events: none;
+}
+.gpractice table {
+  border-collapse: collapse;
+  background: rgba(8, 12, 10, 0.78);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font: 600 13px ui-monospace, Menlo, monospace;
+}
+.gpractice th,
+.gpractice td {
+  padding: 4px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  text-align: right;
+}
+.gpractice tbody th {
+  text-align: left;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gpractice thead th {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.gcall .callout-name {
+  font-size: clamp(48px, 7vw, 108px);
+}
+.kind-hole-in-one .callout-name,
+.kind-albatross .callout-name,
+.kind-eagle .callout-name {
+  color: var(--ball);
+  text-shadow:
+    0 3px 0 rgba(40, 40, 0, 0.7),
+    0 0 44px rgba(235, 245, 56, 0.8);
+}
+.kind-birdie .callout-name,
+.kind-in-the-hole .callout-name,
+.kind-great-shot .callout-name {
+  color: #7fe05f;
+  text-shadow:
+    0 3px 0 rgba(0, 40, 0, 0.7),
+    0 0 36px rgba(127, 224, 95, 0.7);
+}
+.kind-splash .callout-name {
+  color: #6cc4ff;
+}
+.kind-out-of-bounds .callout-name,
+.kind-double-bogey .callout-name,
+.kind-picked-up .callout-name {
+  color: rgba(235, 235, 245, 0.7);
+}
+.kind-bunker .callout-name {
+  color: #f0e2b4;
+}
+.gover {
+  max-width: min(94vw, 760px);
+}
+.gover .gcard {
+  margin: 10px auto;
+}
+.gopts {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gopts .seg {
+  margin: 0;
+}
+
+/* ——— Sportle Golf: phone ——— */
+.ginfo {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 10px 0;
+}
+.ginfo .gdist small,
+.glie small {
+  display: block;
+  font: 700 10px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.ginfo .gdist b {
+  font: italic 900 44px/1 var(--display);
+  color: #7fe05f;
+}
+.glie {
+  grid-column: 1 / span 2;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.glie b {
+  font-weight: 800;
+}
+.gslope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffd27a;
+  font-weight: 700;
+}
+.gslope svg {
+  width: 18px;
+  height: 18px;
+  fill: #ffd27a;
+}
+.gclubs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+.gclubs button {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 12px 2px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+}
+.gclubs button b {
+  font: 800 13px var(--display);
+}
+.gclubs button small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.gclubs button.on {
+  border-color: #7fe05f;
+  background: rgba(127, 224, 95, 0.16);
+}
+.gclubs button.sug::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ball);
+}
+.gaim {
+  display: grid;
+  grid-template-columns: 56px 1fr 56px;
+  gap: 8px;
+  margin: 8px 0;
+}
+.gaimbtn {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font-size: 22px;
+  touch-action: none;
+  user-select: none;
+}
+.gaimpad {
+  position: relative;
+  height: 56px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(127, 224, 95, 0.06), rgba(127, 224, 95, 0.2), rgba(127, 224, 95, 0.06));
+  display: grid;
+  place-items: center;
+  font: 700 12px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  touch-action: none;
+  user-select: none;
+}
+.gaimpad i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: #7fe05f;
+  box-shadow: 0 4px 16px rgba(127, 224, 95, 0.5);
+}
+.gaimpad span {
+  position: relative;
+}
+.gmeter {
+  margin: 8px 0 0;
+}
+.gbar {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.gbar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: linear-gradient(90deg, #4fb0ff, #7fe05f);
+  transition: width 0.05s linear;
+}
+.gbar i.over {
+  background: linear-gradient(90deg, #4fb0ff, #7fe05f 75%, var(--orange));
+}
+/* The overswing zone: past this player's normal full swing. */
+.gbar em {
+  position: absolute;
+  inset: 0 0 0 83.3%;
+  background: repeating-linear-gradient(135deg, rgba(255, 140, 46, 0.35) 0 4px, transparent 4px 8px);
+}
+.glabels {
+  display: flex;
+  justify-content: space-between;
+  font: 700 11px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.gswing {
+  background: radial-gradient(circle at 50% 40%, #b6f59c, #5fbf4a 60%, #2f7d3c);
+  color: #08200a;
+  box-shadow: 0 8px 30px rgba(95, 191, 74, 0.45);
+}
+.gswing.held {
+  transform: scale(0.98);
+  filter: brightness(1.15);
+}
+.gresult {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.gresult small {
+  color: var(--muted);
+}
+.gnums {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  font: 700 12px ui-monospace, Menlo, monospace;
+  color: var(--muted);
+}
+.gnums b {
+  color: var(--ink);
+  font: 800 17px var(--display);
+}
+.gcallout {
+  font: italic 900 24px var(--display);
+  color: #7fe05f;
+}
+body.myturn .gphone #ingame {
+  border-color: #7fe05f;
+  box-shadow: 0 0 0 2px #7fe05f, 0 0 40px rgba(127, 224, 95, 0.3);
+}
+body.myturn .gphone #igNum {
+  color: #7fe05f;
+}
+/* Contact flash (iPhone has no web vibration). */
+.gflash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(127, 224, 95, 0.4));
+  opacity: 0;
+  z-index: 50;
+}
+.gflash.on {
+  animation: gflash 0.45s ease-out;
+}
+@keyframes gflash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
