@@ -1001,7 +1001,10 @@ function drive(k: Kart, t: Track, r: Racer, now: number) {
     const edge = clamp((Math.abs(r.d) - (half - 2.2)) / 2.2, 0, 1);
     if (edge > 0) {
       const want = Math.atan2(t.tz[i], t.tx[i]) - Math.sign(r.d) * 0.22;
-      steer = clamp(steer + clamp(angle(want - r.h) * 1.5, -0.35, 0.35) * edge, -1, 1);
+      // It fades out as the player steers harder: at full lock it does nothing, so it never
+      // overrides a deliberate turn (even one toward the edge).
+      const yield_ = clamp(1 - Math.abs(p.steerIn) * 1.25, 0, 1);
+      steer = clamp(steer + clamp(angle(want - r.h) * 1.5, -0.35, 0.35) * edge * yield_, -1, 1);
     }
   }
   p.wallT = Math.max(0, p.wallT - DT);
@@ -1264,10 +1267,21 @@ function handleWalls(t: Track, r: Racer, p: Phys, at: ReturnType<typeof locateOn
     p.m = along > 0.5 ? Math.atan2(vz, vx) : Math.atan2(tz * dir, tx * dir);
     const keep = fresh ? (vn > 8 ? 0.72 : 0.88) : 1;
     r.v = Math.sign(r.v || 1) * Math.max(along, speed * 0.6) * keep;
-    if (r.v > 0) r.h = angle(r.h + angle(p.m - r.h) * 0.6);
+    // The nose turns toward the wall's direction once per contact (not every tick: held into
+    // the wall, it used to follow the wall's curve even while the player steered the other way).
+    if (r.v > 0 && fresh) r.h = angle(r.h + angle(p.m - r.h) * 0.6);
     if (vn > 8) {
       r.drift = 0;
       r.charge = 0;
+    }
+    // Held into the wall: the nose may point at most 0.5 rad into it, so the kart stays pressed
+    // against it and slides on instead of grinding to a crawl.
+    const Nx = nx * side,
+      Nz = nz * side;
+    if (r.v > 0 && Math.cos(r.h) * Nx + Math.sin(r.h) * Nz > Math.sin(0.5)) {
+      const c = Math.cos(0.5),
+        s5 = Math.sin(0.5);
+      r.h = Math.atan2(tz * dir * c + Nz * s5, tx * dir * c + Nx * s5);
     }
   }
   r.d = side * limit;

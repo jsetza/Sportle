@@ -160,3 +160,34 @@ test("Neon Lanes pins: a knock keeps most of the speed and bots mostly get throu
   const r = playerRace("neon", "club", 5, false, false);
   assert.ok(r.finished);
 });
+
+test("full lock left turns left near the edge, and stays pressed into the wall there (CI, 2026-12-01)", () => {
+  // Bug: the assist pulled right at full strength against a deliberate left turn near the left
+  // edge, and a kart held into the wall had its nose turned to the wall's direction every tick,
+  // so on a right-hand bend a kart held at full left drifted right (CI: +0.06 rad).
+  const { k, me, t } = solo("court");
+  const s0 = t.S0 + 60;
+  const p0 = pointAt(t, s0, 0);
+  put(k, me, s0, -(p0.w / 2 - 2.5), 21);
+  const h0 = me.h;
+  let minSteer = 0;
+  for (let i = 0; i < 48; i++) {
+    if (i % 3 === 0) send(k, me, { mx: -0.88, assist: true });
+    tick(k);
+    if (i > 30) minSteer = Math.min(minSteer, me.steer);
+  }
+  assert.ok(minSteer < -0.85, "the assist didn't weaken a full-lock turn: " + minSteer.toFixed(2));
+  assert.ok(Math.atan2(Math.sin(me.h - h0), Math.cos(me.h - h0)) < -0.25, "turned left in the open");
+  // Keep holding into the wall: the nose stays pointed into it (never turned away to the right
+  // of the wall), and the kart keeps sliding at speed.
+  for (let i = 0; i < 120 * 2.5; i++) {
+    if (i % 3 === 0) send(k, me, { mx: -0.88, assist: true });
+    tick(k);
+  }
+  assert.ok(physOf(me).walls >= 1, "it met the wall");
+  const ph = physOf(me);
+  const wallH = Math.atan2(t.tz[ph.hint], t.tx[ph.hint]);
+  const rel = Math.atan2(Math.sin(me.h - wallH), Math.cos(me.h - wallH));
+  assert.ok(rel < -0.2, "nose still pressed left, into the wall: " + rel.toFixed(2));
+  assert.ok(me.v > 10, "still sliding along: " + me.v.toFixed(1));
+});

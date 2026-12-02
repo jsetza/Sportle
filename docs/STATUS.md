@@ -118,6 +118,26 @@ Not fixed / noted:
 
 Result: `npm run check` passes (157 tests, including 5 new regression tests in `tests/bowling-bugs.test.ts`); `node scripts/bowling-smoke.mjs` passes (needed reruns while the Mac was heavily loaded: page loads over 30 s).
 
+## Kart: full lock always wins over the wall and the assist (CI fix, 2026-12-01)
+
+- **CI failure (3fd8bc6):** kart-smoke reported "the kart turned left: 0.06 rad". The server had Ana steering left, yet over `slow(900)` ≈ 3.6 s her heading went slightly right.
+- **Cause (reproduced on the server):**
+  - On a slow machine the kart is already at speed when the left turn starts, so it reaches the left wall within about a second.
+  - From then on, two things worked against the player. Every tick of wall contact swung the nose to the wall's direction, and the wall curves right after Court Circuit's start straight. The steering assist also pulled right at full strength against a deliberate left turn near the edge (−0.88 steering became −0.53).
+  - So a kart held at full left followed the wall to the right: +0.37 rad over 4 s in the reproduction, +0.06 on CI.
+- **Game fix (`src/server/kart.ts`):**
+  - The assist fades out as the player steers harder (nothing at full lock), so it never overrides a deliberate turn.
+  - Against a wall, the nose is aligned once per contact, and held into the wall it may point at most 0.5 rad into it. The kart stays pressed into the wall and slides on (the soft-wall test still passes) instead of following the wall's curve against the player.
+- **Test fix (`scripts/kart-smoke.mjs`):**
+  - The turn is measured once the kart is moving, over 0.8 s of the server's race clock instead of wall-clock time, so a slow machine can't stretch the window into a wall contact.
+  - On failure it prints time, phase, speed, steering, lateral position, heading and the running total for each sample.
+  - New `THROTTLE=<n>` slows every page's CPU n× to reproduce slow CI locally.
+- **New unit test** (`tests/kart-feel.test.ts`): near the left edge with the assist on, full lock keeps full steering and turns left; held into the wall, the nose stays pointed into it and the kart keeps sliding at over 10 m/s. It fails on the old code (the assist weakened full lock to −0.81).
+- **Results:**
+  - `npm run check` passes (223 tests).
+  - kart-smoke passes, including under `CI=1 THROTTLE=3`. At 6× the run timed out earlier, in phone setup, before reaching the steering check.
+  - Fall stress: 400 seeded races (50 per track), 0 falls.
+
 ## Kart: measured and tuned for consistency and fairness (2026-11-30, owner request)
 
 Measured headless with `scripts/dev/kart-measure.ts`: seeded 3-lap races with items on all 8 tracks, against each bot level, with a synthetic phone player:

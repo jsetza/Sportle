@@ -54,6 +54,12 @@ try {
   const a = await ctxA.newPage(),
     b = await ctxB.newPage();
   for (const p of [tv, a, b]) p.on("pageerror", (e) => errors.push(e.message));
+  // THROTTLE=<n>: slow every page's CPU n times (to reproduce slow CI machines locally).
+  if (process.env.THROTTLE)
+    for (const p of [tv, a, b]) {
+      const cdp = await p.context().newCDPSession(p);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
+    }
   // Start screen: Kart is the third card in the picker; Enter opens it.
   await tv.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await tv.locator("#hubIntro").waitFor({ state: "visible" });
@@ -103,24 +109,32 @@ try {
   // Split screen on the TV: one view per phone.
   await tv.waitForFunction(() => document.querySelectorAll(".kview").length === 2, null, { timeout: slow(8000) });
   // Tilt Ana's phone left: her kart steers left and turns left (heading decreases).
-  const before = await me(a, "Ana");
+  // Measured in game time (the server's race clock), once the kart is moving, so a slow machine
+  // can't stretch the window into a wall contact; samples are printed if it fails.
+  await a.waitForFunction(() => window.__kartPhone.state.racers.find((r) => r.name === "Ana").v > 5, null, { timeout: slow(8000) });
   const t0 = Date.now();
   await pose(a, wheel(30, 1));
   await a.waitForFunction(() => window.__kartPhone.state.racers.find((r) => r.name === "Ana").steer < -0.2, null, { timeout: slow(4000) });
   const delay = Date.now() - t0;
-  // Add up the heading change in small steps, so a long left turn on a slow machine (more than
-  // half a circle) can't wrap around and read as a right turn.
+  const start = await a.evaluate(() => window.__kartPhone.state);
   let turned = 0,
-    prevH = before.h,
-    after = before;
-  for (const end = Date.now() + slow(900); Date.now() < end; ) {
-    await a.waitForTimeout(100);
-    after = await me(a, "Ana");
+    after = start.racers.find((r) => r.name === "Ana"),
+    prevH = after.h,
+    clock = start.clock;
+  const samples = [];
+  while (clock - start.clock < 0.8) {
+    await a.waitForTimeout(50);
+    const s = await a.evaluate(() => window.__kartPhone.state);
+    after = s.racers.find((r) => r.name === "Ana");
+    // Add up in small steps, so a long turn can't wrap around and read as the other way.
     turned += Math.atan2(Math.sin(after.h - prevH), Math.cos(after.h - prevH));
     prevH = after.h;
+    clock = s.clock;
+    samples.push(`t${s.clock.toFixed(2)} ${s.phase} v${after.v.toFixed(1)} steer${after.steer.toFixed(2)} d${after.d.toFixed(1)} h${after.h.toFixed(2)} turned${turned.toFixed(2)}`);
   }
-  assert.ok(after.steer < -0.3, "server steering is left: " + after.steer);
-  assert.ok(turned < -0.1, "the kart turned left: " + turned.toFixed(2) + " rad");
+  const why = "\n" + samples.join("\n");
+  assert.ok(after.steer < -0.3, "server steering is left: " + after.steer + why);
+  assert.ok(turned < -0.1, "the kart turned left: " + turned.toFixed(2) + " rad" + why);
   console.log(`Loopback tilt → server steering seen on the phone: ${delay} ms (synthetic sensors, same machine; not a real-phone measurement)`);
   if (SHOTS) {
     await tv.screenshot({ path: SHOTS + "/kart-split.png" });
