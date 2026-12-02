@@ -79,6 +79,22 @@ import {
 } from "./golf.ts";
 import { COURSES, MAX_GOLFERS } from "../shared/golf.ts";
 import type { BotLevel as GolfBot, CourseId, GolfMode } from "../shared/golf.ts";
+import { createDerbyRoom, joinDerbyPhone } from "./rooms.ts";
+import {
+  advance as derbyAdvance,
+  derbyBackground,
+  derbyView,
+  keyboardSwing,
+  pauseDerby,
+  resetKeyboard as derbyKeyboardReset,
+  setHand as derbySetHand,
+  setOptions as derbyOptions,
+  setOwner as derbyOwner,
+  skipPractice as derbySkip,
+  startDerby,
+  stepDerby,
+  toLobby as derbyLobby,
+} from "./derby.ts";
 import type { BotId as BoxBot, BotLevel as BoxLevel, BoxMode, RingId } from "../shared/boxing.ts";
 import type { BodyId, BotLevel as KartBot, KartMode, TrackId } from "../shared/kart.ts";
 import type { BotLevel, LaneId } from "../shared/bowling.ts";
@@ -204,6 +220,8 @@ async function auth(req: any, res: ServerResponse, u: URL, path: string, ip: str
   }
 }
 function view(r: Room) {
+  if (r.derby)
+    return { code: r.code, game: "derby", state: derbyView(r.derby), serverTime: Date.now() };
   if (r.golf)
     return { code: r.code, game: "golf", state: r.golf, serverTime: Date.now() };
   if (r.box)
@@ -300,6 +318,20 @@ const server = createServer(async (req, res) => {
           const laps = Number.isInteger(a.laps) && a.laps >= 1 && a.laps <= 5 ? a.laps : 3;
           const r = createKartRoom(mode, trackId, bot, a.items !== false, laps);
           if (a.shared === true) r.kart!.shared = true;
+          return json(res, {
+            ...view(r),
+            credential: r.host,
+            displayId: "host",
+            pair: r.pair,
+            pairExpires: r.pairExpires,
+            publicOrigin: publicURL,
+          });
+        }
+        if (a.game === "derby") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const names = Array.isArray(a.names) ? a.names.filter((n: unknown) => typeof n === "string").map((n: string) => n.trim().slice(0, 16) || "Player") : [];
+          const r = createDerbyRoom(a.mode === "pass" ? "pass" : "solo", names);
+          derbyOwner(r.derby!, currentAccount(req)?.id ?? null);
           return json(res, {
             ...view(r),
             credential: r.host,
@@ -465,6 +497,12 @@ const server = createServer(async (req, res) => {
         }
         const name =
           typeof a.name === "string" ? a.name.trim().slice(0, 20) : "Player";
+        if (r.derby) {
+          const result = joinDerbyPhone(r, name || "Batter", a.hand === "left" ? "left" : "right", a.credential);
+          r.updated = Date.now();
+          r.derby.event++;
+          return json(res, { ...view(r), ...result });
+        }
         if (r.golf) {
           const result = joinGolfer(
             r,
@@ -576,6 +614,50 @@ const server = createServer(async (req, res) => {
         return json(res, { accepted: acceptInput(r, session, a) });
       if (path === "/api/move")
         return json(res, { accepted: acceptMove(r, session, a) });
+      if (r.derby) {
+        const d = r.derby;
+        const dp = d.phones.find((p) => p.id === session.playerId);
+        if (path === "/api/derby/hand" && dp) {
+          dp.hand = a.hand === "left" ? "left" : "right";
+          derbySetHand(d, null, dp.hand);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/background" && dp) {
+          derbyBackground(d, dp);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/pair" && session.role !== "controller")
+          return json(res, issuePair(r, session, null));
+        // Pause, skip practice and "next" (past a result): the TV, or a phone in the room.
+        if (path === "/api/pause" || path === "/api/resume") {
+          pauseDerby(d, path === "/api/pause");
+          d.message = d.paused ? "Paused · press Resume to keep swinging" : "Back to the derby";
+          d.event++;
+          return json(res, { ok: true });
+        }
+        if (path === "/api/derby/skip") {
+          derbySkip(d);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/derby/next") return json(res, { ok: derbyAdvance(d) });
+        if (session.role !== "host") return json(res, { error: "Host action only" }, 403);
+        if (path === "/api/derby/swing") return json(res, { accepted: keyboardSwing(d, a) });
+        if (path === "/api/derby/hello") {
+          // The TV page (re)loaded: its swing ids restart; the signed-in account may have changed.
+          derbyKeyboardReset(d);
+          derbyOwner(d, currentAccount(req)?.id ?? null);
+          d.event++;
+          return json(res, { ok: true });
+        }
+        if (path === "/api/start" || path === "/api/rematch") {
+          derbyOwner(d, currentAccount(req)?.id ?? null);
+          startDerby(d);
+        } else if (path === "/api/derby/lobby") derbyLobby(d);
+        else if (path === "/api/derby/options") derbyOptions(d, a);
+        else if (path === "/api/derby/batterhand") derbySetHand(d, String(a.id || ""), a.hand === "left" ? "left" : "right");
+        else return json(res, { error: "Unknown action" }, 404);
+        return json(res, { ok: true });
+      }
       if (r.golf) {
         const g = r.golf;
         const gp = g.players.find((p) => p.id === session.playerId && !p.bot);
@@ -812,6 +894,8 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "boxing.html")
         : path === "/golf" || path === "/golf/phone"
           ? resolve(root, "golf.html")
+        : path === "/derby" || path === "/derby/phone"
+          ? resolve(root, "derby.html")
         : resolve(root, "." + decodeURIComponent(path));
     if (path.startsWith("/shared/")) file = resolve(source, "..", "." + path);
     const allowed =
@@ -889,6 +973,11 @@ function safely(r: Room, fn: () => void) {
     fn();
   } catch (e) {
     console.error(`[room ${r.code}] simulation error:`, e);
+    if (r.derby && !r.derby.paused) {
+      r.derby.paused = true;
+      r.derby.message = "Something went wrong in this round. Press Resume.";
+      r.derby.event++;
+    }
     if (r.golf && !r.golf.paused) {
       r.golf.paused = true;
       r.golf.message = "Something went wrong in this round. Host: press Resume.";
@@ -910,7 +999,7 @@ function safely(r: Room, fn: () => void) {
       r.bowl.message = "Something went wrong in this game. Host: press Resume.";
       r.bowl.event++;
     }
-    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.state.paused) {
+    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -929,7 +1018,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }

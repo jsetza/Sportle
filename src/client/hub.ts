@@ -9,6 +9,7 @@ import { BoxScene } from "./boxscene.ts";
 import { RINGS } from "../shared/boxing.ts";
 import { GolfScene } from "./golfscene.ts";
 import { COURSES } from "../shared/golf.ts";
+import { DerbyScene } from "./derbyscene.ts";
 import { LANES } from "../shared/bowling.ts";
 import { TRACKS } from "../shared/kart.ts";
 
@@ -99,6 +100,22 @@ const GOLF_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
     <g transform="translate(0 -30)"><g><animateTransform attributeName="transform" type="rotate" values="150;150;-120;-120" keyTimes="0;.06;.12;1" dur="2.6s" repeatCount="indefinite"/><rect x="-1.5" y="0" width="3" height="34" fill="#cfd3da"/><rect x="-5" y="32" width="9" height="5" rx="2" fill="#555"/></g></g></g>
 </svg>`;
 
+const DERBY_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
+  <defs><linearGradient id="hdSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1030"/><stop offset="1" stop-color="#2a2f6e"/></linearGradient></defs>
+  <rect width="320" height="200" fill="url(#hdSky)"/>
+  <g fill="#fff8d8"><rect x="34" y="18" width="30" height="8" rx="2"/><rect x="256" y="18" width="30" height="8" rx="2"/></g>
+  <g stroke="#59607c" stroke-width="3"><path d="M49 26 V96 M271 26 V96"/></g>
+  <path d="M0 112 Q160 70 320 112 V200 H0 Z" fill="#2f8c3b"/>
+  <path d="M0 112 Q160 70 320 112" fill="none" stroke="#2ef2ff" stroke-width="3"/>
+  <path d="M160 200 L40 120 M160 200 L280 120" stroke="#fff" stroke-width="2" opacity=".8"/>
+  <path d="M120 200 L160 168 L200 200 Z" fill="#b8784a"/>
+  <circle cx="246" cy="58" r="16" fill="none" stroke="#2ef2ff" stroke-width="3"><animate attributeName="r" values="15;18;15" dur="1.2s" repeatCount="indefinite"/></circle>
+  <path d="M150 186 Q200 10 246 58" fill="none" stroke="#ffe27a" stroke-width="2.5" stroke-dasharray="3 7" opacity=".8"><animate attributeName="stroke-dashoffset" values="0;-40" dur="1.2s" repeatCount="indefinite"/></path>
+  <circle r="5" fill="#fff"><animateMotion dur="2.4s" repeatCount="indefinite" path="M150 186 Q200 10 246 58" keyTimes="0;.7;1" keyPoints="0;1;1" calcMode="linear"/></circle>
+  <g transform="translate(140 196)"><rect x="-9" y="-46" width="18" height="34" rx="9" fill="#dc2b45"/><rect x="-7" y="-58" width="14" height="13" rx="6" fill="#f4f1ea"/>
+    <g transform="translate(4 -34)"><g><animateTransform attributeName="transform" type="rotate" values="-60;-60;80;80" keyTimes="0;.05;.1;1" dur="2.4s" repeatCount="indefinite"/><rect x="-2" y="-40" width="4" height="40" rx="2" fill="#d9a066"/></g></g></g>
+</svg>`;
+
 const SOON_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <rect width="320" height="200" fill="#14141f"/>
   <g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-dasharray="8 8">
@@ -132,6 +149,7 @@ const CARDS: Card[] = [
   { id: "playKart", tag: "a", href: "/kart", name: "Kart", line: "Your phone is the wheel", who: "1–8 players · split screen", art: KART_ART, cls: "kart" },
   { id: "playBoxing", tag: "a", href: "/boxing", name: "Boxing", line: "Your phone is the glove", who: "1–2 players · or train", art: BOX_ART, cls: "box" },
   { id: "playGolf", tag: "a", href: "/golf", name: "Golf", line: "Your phone is the club", who: "1–4 players · take turns · or practise", art: GOLF_ART, cls: "golf" },
+  { id: "playDerby", tag: "a", href: "/derby", name: "Home Run Derby", line: "Your phone is the bat", who: "1 player · or pass-and-play 2–4", art: DERBY_ART, cls: "derby" },
   { id: "playSoon", tag: "div", name: "More soon", line: "New games are on the way", who: "Coming later", art: SOON_ART, cls: "soon" },
 ];
 
@@ -201,14 +219,14 @@ export function mountHub(root: HTMLElement, opts: {
   // Bowling, Kart and Boxing scenes are built the first time they are picked, on their own canvas;
   // only the one on screen keeps rendering. Each pick of Kart shows the next track.
   type Preview = { wrap: HTMLElement; scene: Scene; next?: () => void };
-  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf", Preview | null>> = {};
-  let shown: "bowl" | "kart" | "box" | "golf" | null = null;
+  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby", Preview | null>> = {};
+  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | null = null;
   let golfNo = -1;
   let ringNo = -1;
   let kartTrack = -1;
   let laneNo = -1;
   const pause = (p: Preview) => cancelAnimationFrame(p.scene.raf);
-  const preview = (game: "bowl" | "kart" | "box" | "golf"): Preview | null => {
+  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby"): Preview | null => {
     if (previews[game] !== undefined) return previews[game]!;
     const wrap = document.createElement("div");
     wrap.className = "hubscene";
@@ -219,6 +237,8 @@ export function mountHub(root: HTMLElement, opts: {
       if (game === "bowl") {
         const scene = new BowlScene(canvas);
         previews.bowl = { wrap, scene, next: () => scene.setLane(LANES[(laneNo = (laneNo + 1) % LANES.length)].id) };
+      } else if (game === "derby") {
+        previews.derby = { wrap, scene: new DerbyScene(canvas) };
       } else if (game === "golf") {
         const scene = new GolfScene(canvas);
         // Each pick shows the first hole of the next course.
@@ -239,9 +259,9 @@ export function mountHub(root: HTMLElement, opts: {
   };
   const backdrop = (k: number) => {
     const cls = CARDS[k].cls;
-    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf") ? cls : null;
+    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby") ? cls : null;
     if (want === shown && want) return;
-    for (const g of ["bowl", "kart", "box", "golf"] as const) {
+    for (const g of ["bowl", "kart", "box", "golf", "derby"] as const) {
       const p = previews[g];
       if (p && g !== want) {
         pause(p);
@@ -342,6 +362,7 @@ export function mountHub(root: HTMLElement, opts: {
     else if (c.id === "playKart") location.href = "/kart";
     else if (c.id === "playBoxing") location.href = "/boxing";
     else if (c.id === "playGolf") location.href = "/golf";
+    else if (c.id === "playDerby") location.href = "/derby";
   };
   cards.forEach((c, i) =>
     c.addEventListener("click", (e) => {

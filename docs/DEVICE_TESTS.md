@@ -149,3 +149,20 @@ Use `npm run tunnel`, pick **Golf** on the TV, then Solo or Multiplayer and a co
 12. **Drop and rejoin:** lock the phone that is up: the TV shows "Waiting for <name>'s phone…" and the game resumes when it's unlocked. Reload the phone: it rejoins the same golfer, ball and scorecard.
 13. **Delay:** film the phone and the TV together at 120/240 fps and count frames from the strike to the ball leaving on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms.
 14. From the couch: are the scorecard, the hole info, wind arrow, distance and the slope dots on the green readable?
+
+## Sportle Home Run Derby phone checks (added 2026-12-02, not yet tried on a real phone)
+
+Use `npm run tunnel`, pick **Home Run Derby** on the TV, then Solo Derby. Do each check on **iPhone Safari** and **Android Chrome**, holding the phone like a bat handle (top edge up, screen toward you), with space around you.
+
+1. The phone scans the QR, lands on `/derby/phone`, enters a name and reloads once into setup. Step 01 asks for motion (iPhone shows the permission prompt).
+2. Step 02: pick your hand. Step 03: hold still, then one comfortable swing; it finishes by itself. Speed shown: ____ rad/s. If it says "try again", note the reason.
+3. **Timing:** 10 pitches swinging "on time" by feel: how many read Perfect/Slightly early/Slightly late? ____ /10. Does the swing feel registered at the moment of the swing, not after it?
+4. **Direction:** 5 deliberately early swings and 5 deliberately late: does the ball go to the pull side and the opposite side? __/5 __/5. Repeat left-handed.
+5. **Strength:** 5 gentle and 5 strong swings on time: are strong swings longer on average? Gentle ____ ft, strong ____ ft.
+6. **No ghost swings:** hold the phone and shuffle the grip, take a slow backswing and stop, tap the screen, walk a few steps: nothing should swing.
+7. **One swing per pitch:** swing twice quickly on one pitch: only the first counts.
+8. **TAP TO SWING** works with motion off ("No motion? Use Tap to Swing only").
+9. **Drop and rejoin:** lock the phone: the TV waits before the next pitch; Space/SWING on the TV keeps playing; unlock: the phone takes over again.
+10. **Delay:** film the phone and the TV at 120/240 fps; frames from the swing to the contact flash on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms. Is a perfect swing by feel judged Perfect?
+11. Haptics: Android buzzes on a swing; iPhone flashes the screen.
+12. From the couch: is the HUD (pitch, score, home runs, streak) and the result card readable? Does the windup give a fair read of when to swing?

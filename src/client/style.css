@@ -5191,3 +5191,329 @@ body.myturn .gphone #igNum {
     opacity: 0;
   }
 }
+
+/* ——————————————————————— Sportle Home Run Derby ——————————————————————— */
+.hubcard.derby .hc-art svg {
+  background: #0c1030;
+}
+.dnames {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.dhud {
+  position: fixed;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px 18px;
+  max-width: calc(100vw - 24px);
+  border-radius: 14px;
+  background: rgba(8, 8, 20, 0.78);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.dh {
+  display: grid;
+  text-align: center;
+}
+.dh small,
+.dready small,
+.dstat small {
+  font: 700 10px/1.3 ui-monospace, Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.dh b {
+  font: italic 900 clamp(20px, 2.4vw, 32px) / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.dh.who b {
+  color: var(--ball);
+}
+.dlog {
+  display: flex;
+  gap: 3px;
+}
+.dlog i {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  font: normal 700 10px/1 ui-monospace, Menlo, monospace;
+  color: var(--ink);
+}
+.dlog.big i {
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+.dlog .dl-H,
+.dlog .dl-T {
+  background: #e0a21f;
+  color: #1a1100;
+  border-color: #ffd36b;
+}
+.dlog .dl-T {
+  background: #2ef2ff;
+  border-color: #b8fbff;
+}
+.dlog .dl-F {
+  background: #2f8c3b;
+}
+.dlog .dl-X,
+.dlog .dl-M,
+.dlog .dl-K {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+.dready {
+  position: fixed;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  padding: 14px 26px;
+  border-radius: 16px;
+  background: rgba(8, 8, 20, 0.62);
+  border: 1px solid var(--line);
+  pointer-events: none;
+}
+.dready b {
+  font: italic 900 clamp(26px, 3.4vw, 46px) / 1.05 var(--display);
+}
+.dresult {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(560px, calc(100vw - 24px));
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+  padding: 14px 20px 16px;
+  border-radius: 18px;
+  background: rgba(8, 8, 20, 0.8);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  animation: dpop 0.3s ease-out;
+}
+@keyframes dpop {
+  from {
+    transform: translate(-50%, 12px);
+    opacity: 0;
+  }
+}
+.dr-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font: italic 900 clamp(26px, 3.6vw, 48px) / 1 var(--display);
+}
+.dr-head em {
+  font: 700 12px ui-monospace, Menlo, monospace;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+}
+.dr-head.kind-hr {
+  color: #ffd36b;
+}
+.dr-head.target {
+  color: #2ef2ff;
+}
+.dr-head.kind-foul,
+.dr-head.kind-miss,
+.dr-head.kind-taken {
+  color: var(--muted);
+}
+.dr-words {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+.dr-dist b {
+  font: italic 900 44px/1 var(--display);
+}
+.dr-dist small {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 800;
+}
+.dr-awards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.dr-awards span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 211, 107, 0.16);
+  border: 1px solid rgba(255, 211, 107, 0.5);
+  font-weight: 800;
+  animation: dpop 0.3s ease-out backwards;
+}
+/* Each award appears in turn (no inline styles: the page's CSP forbids them). */
+.dr-awards span:nth-child(1) {
+  animation-delay: 0.25s;
+}
+.dr-awards span:nth-child(2) {
+  animation-delay: 0.6s;
+}
+.dr-awards span:nth-child(3) {
+  animation-delay: 0.95s;
+}
+.dr-awards span:nth-child(4) {
+  animation-delay: 1.3s;
+}
+.dr-awards .tot {
+  background: #ffd36b;
+  color: #1a1100;
+}
+.dctl {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 5;
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100vw - 36px);
+}
+.dswing {
+  display: grid;
+  gap: 2px;
+  min-width: 132px;
+  padding: 16px 22px;
+  border: 0;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 40%, #ffb066, var(--orange) 60%, #c95d10);
+  color: #1b0d02;
+  box-shadow: 0 8px 30px rgba(255, 140, 46, 0.45);
+  touch-action: none;
+  user-select: none;
+}
+.dswing b {
+  font: italic 900 28px/1 var(--display);
+}
+.dswing small {
+  font: 700 11px ui-monospace, Menlo, monospace;
+  opacity: 0.8;
+}
+.dswing:active {
+  transform: scale(0.97);
+}
+body.derby .message {
+  bottom: 22px;
+}
+body.derby.playing .message {
+  /* Right of the Room tab, clear of the Swing button. */
+  left: calc(clamp(20px, 3.5vw, 48px) + 96px);
+  transform: none;
+  max-width: min(480px, calc(100vw - 360px));
+}
+.dover .dstat {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+.dstat span {
+  display: grid;
+  gap: 2px;
+}
+.dstat b {
+  font: italic 900 26px/1 var(--display);
+}
+.dstat em {
+  font-size: 14px;
+  color: var(--muted);
+}
+.dover .dlog {
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.drank {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+.drank th,
+.drank td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.drank td {
+  text-align: right;
+}
+.drank td:first-child {
+  text-align: left;
+  font-weight: 800;
+}
+@media (max-width: 720px) {
+  .dresult {
+    bottom: 150px;
+  }
+  .dover .dstat {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  body.derby.playing .message {
+    left: 18px;
+    max-width: calc(100vw - 36px);
+    bottom: 110px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dresult,
+  .dr-awards span {
+    animation: none;
+  }
+}
+/* ——— Sportle Home Run Derby: phone ——— */
+.dsafety {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.dtap {
+  min-height: 190px;
+}
+.dlast {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.dprow {
+  margin: 8px 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dprow .seg button.on {
+  background: var(--ball);
+  color: #111;
+}
+#tapOnly.pulse {
+  outline: 2px solid var(--ball);
+}

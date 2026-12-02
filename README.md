@@ -1,8 +1,8 @@
-# Sportle — motion-controlled pickleball, bowling, kart racing and boxing
+# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf and home run derby
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of 3D motion games. A computer renders the court or lane; phones provide orientation and swing intent. No phone app and no runtime packages are required. The start screen offers **Pickleball** (your phone is the paddle), **Bowling** (your phone is the ball) and **Kart** (your phone is the steering wheel) and **Boxing** (your phone is the glove) and **Golf** (your phone is the club); see [Sportle Bowling](#sportle-bowling), [Sportle Kart](#sportle-kart), [Sportle Boxing](#sportle-boxing) and [Sportle Golf](#sportle-golf) below.
+An experimental browser-based hub of 3D motion games. A computer renders the court or lane; phones provide orientation and swing intent. No phone app and no runtime packages are required. The start screen offers **Pickleball** (your phone is the paddle), **Bowling** (your phone is the ball) and **Kart** (your phone is the steering wheel) and **Boxing** (your phone is the glove) and **Golf** (your phone is the club) and **Home Run Derby** (your phone is the bat); see [Sportle Bowling](#sportle-bowling), [Sportle Kart](#sportle-kart), [Sportle Boxing](#sportle-boxing), [Sportle Golf](#sportle-golf) and [Sportle Home Run Derby](#sportle-home-run-derby) below.
 
 **Status:** Working local prototype with a real authoritative server, real controller connections, practice, singles, and doubles mode paths. TypeScript/build and 42 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. A Chromium smoke test connects a synthetic phone, calibrates, starts practice, and hits distinct 37% and 65% shots. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
@@ -158,6 +158,22 @@ Pick **Golf** on the start screen (or open `/golf`). Choose **Solo** or **Multip
 If the phone that is up drops, the game waits ("Waiting for Sam's phone…"); reloading the phone rejoins the same golfer, ball and card. After 30 s the host can let a bot play the rest of that hole for them.
 
 Simplifications (honest list): distances, ball speeds and curves are the game's own numbers, never a measured club speed or ball flight; the phone reads how fast it turns and which way, not where the club or your hands are. Randomness is small (about 1 % of distance and half a degree of direction, more when overswinging). Online golf between two households is not built yet (the room design keeps one display per room). **None of this has been tried on a real phone yet** (see docs/DEVICE_TESTS.md).
+
+## Sportle Home Run Derby
+
+Pick **Home Run Derby** on the start screen (or open `/derby`). Choose **Solo Derby** (10 pitches, beat your personal best) or **Pass-and-Play** (2–4 named batters share one phone or the keyboard and face the same pitches in turn). The ballpark is original: no real teams, leagues, players or stadiums.
+
+1. **Swing with the keyboard:** press **Space** (or the on-screen **SWING** button) as the ball reaches the plate. Holding Space never swings twice.
+2. **Or with the phone as the bat:** scan the QR (`/derby/phone`), enter a name, then 01 allow motion → 02 pick **right- or left-handed** → 03 **calibrate**: hold the phone like a bat handle (top edge up, screen toward you), keep still for a moment, then make one comfortable practice swing. It is saved on the phone. "No motion? Use Tap to Swing only" and "Skip: use the standard setting" are always there. In play the phone shows **TAP TO SWING**, your last result, the hand switch, Calibrate, Skip practice and Pause.
+3. **The swing is read** as a fast turn of the phone about the vertical in your forward direction (the calibration learns which way that is and how fast your normal swing is). A slow backswing, grip shuffles and taps don't swing. One swing per pitch.
+4. **Timing aims the ball:** a little early pulls it (left field for a right-hander, right field for a left-hander), on time goes to center, a little late goes the other way; too early or late is a foul or a miss. Swing strength compared with your own practice swing adds a little exit speed.
+5. **Round:** 3 slower practice pitches (skippable, never scored), then 10 pitches. The first 3 are slower and over the middle; later ones vary a little in speed and height. Same windup every time.
+
+**Scoring (configurable):** fair ball 25, home run 100, home run through the **glowing target** +50 (one of three targets lights up and moves between pitches), 425+ ft +25. Streaks, longest home run and a personal best (saved for a signed-in account on the server, otherwise in this browser). Pass-and-Play ranks by points, then home runs, then longest.
+
+If the phone drops, the derby waits before the next pitch ("Waiting for the phone… or press Space / Swing to keep playing with the keyboard"); the phone takes over again when it's back.
+
+Simplifications (honest list): distances are the game's own feet on an imaginary ballpark; the phone reports when you swing and how hard compared with your own practice swing, never a real bat speed or bat path. Contact quality and spray come from timing; a small seeded random part varies the launch angle. **Tested only with synthetic sensors; not tried on a real phone yet** (see docs/DEVICE_TESTS.md).
 
 ## Accounts (optional)
 
