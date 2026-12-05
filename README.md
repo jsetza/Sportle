@@ -2,9 +2,18 @@
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of 3D motion games. A computer renders the court or lane; phones provide orientation and swing intent. No phone app and no runtime packages are required. The start screen offers **Pickleball** (your phone is the paddle), **Bowling** (your phone is the ball) and **Kart** (your phone is the steering wheel) and **Boxing** (your phone is the glove) and **Golf** (your phone is the club) and **Home Run Derby** (your phone is the bat); see [Sportle Bowling](#sportle-bowling), [Sportle Kart](#sportle-kart), [Sportle Boxing](#sportle-boxing), [Sportle Golf](#sportle-golf) and [Sportle Home Run Derby](#sportle-home-run-derby) below.
+An experimental browser-based hub of six 3D motion games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
-**Status:** Working local prototype with a real authoritative server, real controller connections, practice, singles, and doubles mode paths. TypeScript/build and 42 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. A Chromium smoke test connects a synthetic phone, calibrates, starts practice, and hits distinct 37% and 65% shots. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+- **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
+- **Bowling**: your phone is the ball ([details](#sportle-bowling)).
+- **Kart**: your phone is the steering wheel ([details](#sportle-kart)).
+- **Boxing**: your phone is the glove ([details](#sportle-boxing)).
+- **Golf**: your phone is the club ([details](#sportle-golf)).
+- **Home Run Derby**: your phone is the bat ([details](#sportle-home-run-derby)).
+
+A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
+
+**Status:** Working prototype. TypeScript, the build and 246 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
