@@ -513,7 +513,8 @@ test("items: every effect and how long it lasts (never more than ~2 s of lost co
 const tv = (r: Room) => r.sessions.get(r.host)!;
 let rnow = Date.now();
 function roomInput(r: Room, cred: string, a: Partial<Input> & Record<string, unknown> = {}) {
-  rnow += 20;
+  // Never behind the real clock (startKart checks phones are live against Date.now()).
+  rnow = Math.max(rnow + 20, Date.now());
   return acceptInput(
     r,
     r.sessions.get(cred)!,

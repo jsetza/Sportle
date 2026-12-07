@@ -160,6 +160,28 @@ Not fixed / noted:
 
 Result: `npm run check` passes (157 tests, including 5 new regression tests in `tests/bowling-bugs.test.ts`); `node scripts/bowling-smoke.mjs` passes (needed reruns while the Mac was heavily loaded: page loads over 30 s).
 
+## Kart: smoke-test steering check made robust to slow machines (CI, 2026-12-06)
+
+- **CI failure (a825ae4, run 47744927064):** "the kart turned left: 0.84 rad". The new diagnostics showed Ana at d −11.5, which is Court Circuit's left barrier (7.5 m half-width + 4 m verge), holding left (−0.88). Her heading stayed at −0.50 (the "at most 0.5 rad into the wall" limit) while she slid along at 8–12 m/s. The +0.9 rad counted in the first sample was the nose lining up with the wall on contact.
+- **Cause:** the test's measurement window, not the game.
+  - On CI the tilt takes a second or more to reach the server.
+  - In that time a kart steering left from the middle of the road reaches the left barrier, so the window opened with the kart already pressed into it.
+  - A kart steered into a wall can't turn further into it, and with the soft walls it keeps moving and leaves as soon as it's steered away. That is intended, so the game is unchanged.
+- **Test fix (`scripts/kart-smoke.mjs`):**
+  - It waits until Ana is racing, over 6 m/s, within 4 m of the middle and not spinning.
+  - After the tilt it adds up the turn only while she steers left and is clear of both walls, and stops after 0.5 s of that (race clock).
+  - Steering from the middle into the left wall also counts as a left turn.
+  - Every sample (time, phase, speed, steering, lateral position, wall limit, heading, clear time, running turn) is printed on failure.
+- **More test robustness:**
+  - The drift step's autopilot counter-steers at most halfway while holding DRIFT. Hard counter-lock ends a drift by design since 2026-11-30, and the lagging autopilot under load sometimes slammed it.
+  - The lap and "no corner reached" waits print Ana's recent laps, position and speed when they time out.
+  - New options: `ANA_SECOND=1` (Ben joins first, so Ana starts from the other grid slot) and `DEBUG=1` (Ana's state every 2 s while the autopilot drives).
+- **Runs on this Mac:**
+  - The steering check passed in every run (−0.81 to −0.94 rad over about 0.5 s clear of the walls): normal runs, `CI=1 THROTTLE=3` and `THROTTLE=4`, from both start slots.
+  - Earlier full runs failed at later steps only while the Mac was very loaded by other sessions (load average up to 22): phone setup, the lap wait, and the drift step (fixed above).
+- **Final runs (2026-12-06, Mac under load 10–15 from other sessions):** kart-smoke passed 3 normal runs in a row, then `CI=1 THROTTLE=3` from both start slots (steering −0.78 to −0.82 rad over about 0.5 s).
+- **`npm run check`:** 268 tests pass. A Kart input test failed once under load: its fake input clock started when the file loaded, while `startKart` checks phones against the real clock. The helper now never falls behind the real clock.
+
 ## Kart: full lock always wins over the wall and the assist (CI fix, 2026-12-01)
 
 - **CI failure (3fd8bc6):** kart-smoke reported "the kart turned left: 0.06 rad". The server had Ana steering left, yet over `slow(900)` ≈ 3.6 s her heading went slightly right.

@@ -85,8 +85,14 @@ try {
   const room = (await tv.locator("#roomcode").textContent()).trim();
   assert.match(room, /^[A-F0-9]{6}$/);
   assert.match(await tv.locator("#pairHint").textContent(), /HTTPS/);
-  await joinPhone(a, BASE, room, "Ana", { grip: 1 });
-  await joinPhone(b, BASE, room, "Ben", { grip: -1, body: "paddle" });
+  // ANA_SECOND=1: Ben joins first, so Ana starts from the other grid slot.
+  if (process.env.ANA_SECOND) {
+    await joinPhone(b, BASE, room, "Ben", { grip: -1, body: "paddle" });
+    await joinPhone(a, BASE, room, "Ana", { grip: 1 });
+  } else {
+    await joinPhone(a, BASE, room, "Ana", { grip: 1 });
+    await joinPhone(b, BASE, room, "Ben", { grip: -1, body: "paddle" });
+  }
   await tv.locator("#drivers li", { hasText: "Ben" }).waitFor();
   // The phone menu fits a landscape phone (844×390) without scrolling (it used to run off the bottom).
   await a.locator("#menuBtn").click();
@@ -109,32 +115,52 @@ try {
   // Split screen on the TV: one view per phone.
   await tv.waitForFunction(() => document.querySelectorAll(".kview").length === 2, null, { timeout: slow(8000) });
   // Tilt Ana's phone left: her kart steers left and turns left (heading decreases).
-  // Measured in game time (the server's race clock), once the kart is moving, so a slow machine
-  // can't stretch the window into a wall contact; samples are printed if it fails.
-  await a.waitForFunction(() => window.__kartPhone.state.racers.find((r) => r.name === "Ana").v > 5, null, { timeout: slow(8000) });
+  // On a slow machine (CI) the tilt can take a second or more to reach the server, and a kart
+  // steering left reaches the left barrier within about a second; pressed into a wall it can't
+  // turn further into it (its nose lines up with the wall on contact). So: start only once the
+  // kart is moving near the middle of the road, add up the turn only while it steers left and
+  // is clear of the walls, and also accept "steered from the middle into the LEFT wall" (that is
+  // a left turn too). Everything is timed by the server's race clock; samples print on failure.
+  const court = track("court");
+  const wallAt = (r) => pointAt(court, r.s).w / 2 + court.def.verge;
+  await a.waitForFunction(
+    () => {
+      const r = window.__kartPhone.state.racers.find((q) => q.name === "Ana");
+      return window.__kartPhone.state.phase === "race" && r.v > 6 && Math.abs(r.d) < 4 && !r.lift && !r.spin;
+    },
+    null,
+    { timeout: slow(15000) },
+  );
   const t0 = Date.now();
+  const first = await a.evaluate(() => window.__kartPhone.state);
   await pose(a, wheel(30, 1));
-  await a.waitForFunction(() => window.__kartPhone.state.racers.find((r) => r.name === "Ana").steer < -0.2, null, { timeout: slow(4000) });
-  const delay = Date.now() - t0;
-  const start = await a.evaluate(() => window.__kartPhone.state);
-  let turned = 0,
-    after = start.racers.find((r) => r.name === "Ana"),
-    prevH = after.h,
-    clock = start.clock;
+  let delay = 0,
+    freeTime = 0,
+    turned = 0,
+    leftWall = false,
+    prev = { s: first, r: first.racers.find((q) => q.name === "Ana") },
+    after = prev.r;
   const samples = [];
-  while (clock - start.clock < 0.8) {
+  while (first.clock + 6 > prev.s.clock && !leftWall && freeTime < 0.5) {
     await a.waitForTimeout(50);
-    const s = await a.evaluate(() => window.__kartPhone.state);
-    after = s.racers.find((r) => r.name === "Ana");
-    // Add up in small steps, so a long turn can't wrap around and read as the other way.
-    turned += Math.atan2(Math.sin(after.h - prevH), Math.cos(after.h - prevH));
-    prevH = after.h;
-    clock = s.clock;
-    samples.push(`t${s.clock.toFixed(2)} ${s.phase} v${after.v.toFixed(1)} steer${after.steer.toFixed(2)} d${after.d.toFixed(1)} h${after.h.toFixed(2)} turned${turned.toFixed(2)}`);
+    const st = await a.evaluate(() => window.__kartPhone.state);
+    after = st.racers.find((q) => q.name === "Ana");
+    if (!delay && after.steer < -0.2) delay = Date.now() - t0;
+    const free = (r) => Math.abs(r.d) < wallAt(r) - 0.4 && !r.lift && !r.spin;
+    const dt = st.clock - prev.s.clock;
+    if (st.phase === "race" && dt > 0 && prev.r.steer < -0.3 && after.steer < -0.3 && free(prev.r) && free(after)) {
+      // Add up in small steps, so a long turn can't wrap around and read as the other way.
+      turned += Math.atan2(Math.sin(after.h - prev.r.h), Math.cos(after.h - prev.r.h));
+      freeTime += dt;
+    }
+    if (after.d < -(wallAt(after) - 0.5)) leftWall = true;
+    samples.push(`t${st.clock.toFixed(2)} ${st.phase} v${after.v.toFixed(1)} steer${after.steer.toFixed(2)} d${after.d.toFixed(1)} wall${wallAt(after).toFixed(1)} h${after.h.toFixed(2)} free${freeTime.toFixed(2)}s turned${turned.toFixed(2)}`);
+    prev = { s: st, r: after };
   }
   const why = "\n" + samples.join("\n");
-  assert.ok(after.steer < -0.3, "server steering is left: " + after.steer + why);
-  assert.ok(turned < -0.1, "the kart turned left: " + turned.toFixed(2) + " rad" + why);
+  assert.ok(delay > 0, "server steering went left" + why);
+  assert.ok(leftWall || (freeTime >= 0.15 && turned < -0.1), `the kart turned left: ${turned.toFixed(2)} rad over ${freeTime.toFixed(2)} s clear of the walls${leftWall ? "" : ", never reached the left wall"}` + why);
+  console.log(`Steering check: ${leftWall ? "steered from the middle into the left wall" : `turned ${turned.toFixed(2)} rad in ${freeTime.toFixed(2)} s`}`);
   console.log(`Loopback tilt → server steering seen on the phone: ${delay} ms (synthetic sensors, same machine; not a real-phone measurement)`);
   if (SHOTS) {
     await tv.screenshot({ path: SHOTS + "/kart-split.png" });
@@ -155,7 +181,11 @@ try {
     const want = Math.atan2(look.z - r.z, look.x - r.x);
     const err = Math.atan2(Math.sin(want - r.h), Math.cos(want - r.h));
     const into = r.name === "Ana" && kick ? Math.sign(t.k[pointAt(t, r.s + 10).i]) * kick : 0;
-    return Math.max(-1, Math.min(1, err * 2.4 - (r.d - aim) * 0.04 + into));
+    const v = Math.max(-1, Math.min(1, err * 2.4 - (r.d - aim) * 0.04 + into));
+    // Holding a drift, a player counter-steers at most halfway (hard counter-lock for a moment
+    // ends the drift by design); the lagging autopilot on a slow machine sometimes slammed it.
+    if (r.name === "Ana" && kick && r.drift) return r.drift > 0 ? Math.max(v, -0.5) : Math.min(v, 0.5);
+    return v;
   };
   const pilot = async () => {
     while (auto) {
@@ -168,6 +198,15 @@ try {
     }
   };
   const piloting = pilot();
+  // DEBUG=1: Ana's kart every 2 s while the autopilot drives.
+  const dbg = process.env.DEBUG
+    ? setInterval(async () => {
+        const r = await me(a, "Ana").catch(() => null);
+        if (r) console.log(`ana lap ${r.lap} s ${r.s.toFixed(0)} d ${r.d.toFixed(1)} v ${r.v.toFixed(1)} steer ${r.steer.toFixed(2)} h ${r.h.toFixed(2)} wrong ${r.wrong} item ${r.item}`);
+      }, 2000)
+    : 0;
+  // Never keeps the test process alive after a failure.
+  if (dbg) dbg.unref();
   // Drift + release: entering a corner, hold DRIFT until the sparks reach level 1, let go.
   // (Retried at the next corner if an item hit or a wall ends the drift first.)
   const btn = async (p, id) => {
@@ -183,7 +222,7 @@ try {
     for (;;) {
       const r = await me(a, "Ana");
       if (r.v > 12 && !r.spin && Math.abs(t.k[pointAt(t, r.s + 14).i]) > 0.012) break;
-      if (Date.now() > until) throw Error("no corner reached");
+      if (Date.now() > until) throw Error(`no corner reached at speed: lap ${r.lap} s ${r.s.toFixed(0)} d ${r.d.toFixed(1)} v ${r.v.toFixed(1)} steer ${r.steer.toFixed(2)} spin ${r.spin} wrong ${r.wrong}`);
       await a.waitForTimeout(50);
     }
     const boostsBefore = (await me(a, "Ana")).boosts;
@@ -217,12 +256,25 @@ try {
   }, held.uses, { timeout: slow(4000) });
   console.log("Item picked up and used:", held.item);
   // A lap: the one-lap race finishes for both phones, then the TV shows the results.
-  await a.waitForFunction(() => window.__kartPhone.state.racers.find((q) => q.name === "Ana").lap >= 2, null, { timeout: slow(60000) });
+  // (On failure, the last few seconds of Ana's lap are printed.)
+  const lapLog = [];
+  const logLap = setInterval(async () => {
+    const r = await me(a, "Ana").catch(() => null);
+    if (r) lapLog.push(`lap${r.lap} s${r.s.toFixed(0)}/${t.L.toFixed(0)} d${r.d.toFixed(1)} v${r.v.toFixed(1)} steer${r.steer.toFixed(2)} wrong${r.wrong}`);
+    if (lapLog.length > 30) lapLog.shift();
+  }, 2000);
+  await a
+    .waitForFunction(() => window.__kartPhone.state.racers.find((q) => q.name === "Ana").lap >= 2, null, { timeout: slow(60000) })
+    .catch((e) => {
+      throw Error(e.message.split("\n")[0] + "\n" + lapLog.join("\n"));
+    })
+    .finally(() => clearInterval(logLap));
   const done = await me(a, "Ana");
   assert.ok(done.finished > 0 && done.laps.length === 1, "lap counted with a lap time: " + JSON.stringify(done.laps));
   await tv.locator("#results").waitFor({ state: "visible", timeout: slow(60000) });
   auto = false;
   await piloting;
+  clearInterval(dbg);
   const table = await tv.locator("#resTable").textContent();
   assert.ok(table.includes("Ana") && table.includes("Ben"), "results list both drivers");
   assert.match(await a.locator("#pStatus").textContent(), /pts|\d(st|nd|rd|th)/);
