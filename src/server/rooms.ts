@@ -35,6 +35,9 @@ import type { Golf, GolfMode, CourseId, BotLevel as GolfBot } from "../shared/go
 import { addGolfer, golfAway, golfFieldsOk, golfInput, newGolf } from "./golf.ts";
 import type { Derby, DerbyMode } from "../shared/derby.ts";
 import { addPhone as addDerbyPhone, derbyAway, derbyFieldsOk, derbyInput, newDerby, registerDerby } from "./derby.ts";
+import type { PokerMode, PokerOptions } from "../shared/poker.ts";
+import { addBot as addPokerBot, addSeat as addPokerSeat, newPoker, pokerAway, presence as pokerPresence, rejoin as pokerRejoin, setAccount as setPokerAccount } from "./poker.ts";
+import type { Poker } from "./poker.ts";
 export const token = () => randomBytes(24).toString("base64url");
 export type Session = {
   role: "host" | "display" | "controller";
@@ -69,6 +72,8 @@ export type Room = {
   golf?: Golf;
   /** Set for a Sportle Home Run Derby room (then `state` is an idle pickleball placeholder). */
   derby?: Derby;
+  /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
+  poker?: Poker;
 };
 export const rooms = new Map<string, Room>();
 export const PAIR_TTL = 600000;
@@ -196,6 +201,29 @@ export function createDerbyRoom(mode: DerbyMode, names: string[]): Room {
   const r = createRoom("practice", "easy");
   r.derby = registerDerby(newDerby(mode, names));
   return r;
+}
+/** A Sportle Poker room: same pairing, sessions and transport; per-viewer snapshots (index.ts). */
+export function createPokerRoom(mode: PokerMode, options: Partial<PokerOptions>, bots: number, seed?: number): Room {
+  const r = createRoom("practice", "easy");
+  r.poker = newPoker(mode, options, seed);
+  for (let i = 0; i < Math.max(0, Math.min(7, bots)); i++) addPokerBot(r.poker);
+  return r;
+}
+/** A phone takes a seat at a poker table, or takes its own seat (and stack) back after a reload. */
+export function joinPokerSeat(r: Room, name: string, credential: string | undefined, outfit: Outfit, gear: Gear, account: string | null) {
+  const p = r.poker!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !session.playerId)
+      throw Error("Reconnect expired. Scan the QR again.");
+    const seat = pokerRejoin(p, session.playerId);
+    setPokerAccount(p, seat.id, account);
+    return { credential, player: { id: seat.id, name: seat.name, seat: seat.seat }, seq: session.lastSeq };
+  }
+  const seat = addPokerSeat(p, { id: token().slice(0, 10), name, outfit, gear, account });
+  const key = token();
+  r.sessions.set(key, { role: "controller", playerId: seat.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  return { credential: key, player: { id: seat.id, name: seat.name, seat: seat.seat }, seq: -1 };
 }
 /** A phone joins (or rejoins) a derby room as a bat. Rejoining keeps the round and the scores. */
 export function joinDerbyPhone(r: Room, name: string, hand: "left" | "right", credential: string | undefined) {
@@ -536,6 +564,7 @@ export function acceptInput(
     kartInput(r.kart, p, a, now);
     return true;
   }
+  if (r.poker) return !!s.playerId && pokerPresence(r.poker, s.playerId, now);
   if (r.derby) {
     const p = r.derby.phones.find((q) => q.id === s.playerId);
     if (!p || !derbyFieldsOk(a as unknown as Record<string, unknown>)) return false;
@@ -585,6 +614,7 @@ export function housekeeping(r: Room, now = Date.now()) {
   if (r.box) boxAway(r.box, now);
   if (r.golf) golfAway(r.golf, now);
   if (r.derby) derbyAway(r.derby, now);
+  if (r.poker) pokerAway(r.poker, now);
   if (r.bowl)
     for (const p of r.bowl.players)
       if (!p.bot && p.connected && now - p.lastSeen > 2500) {

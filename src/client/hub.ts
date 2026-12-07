@@ -10,6 +10,7 @@ import { RINGS } from "../shared/boxing.ts";
 import { GolfScene } from "./golfscene.ts";
 import { COURSES } from "../shared/golf.ts";
 import { DerbyScene } from "./derbyscene.ts";
+import { PokerScene } from "./pokerscene.ts";
 import { LANES } from "../shared/bowling.ts";
 import { TRACKS } from "../shared/kart.ts";
 
@@ -116,6 +117,20 @@ const DERBY_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
     <g transform="translate(4 -34)"><g><animateTransform attributeName="transform" type="rotate" values="-60;-60;80;80" keyTimes="0;.05;.1;1" dur="2.4s" repeatCount="indefinite"/><rect x="-2" y="-40" width="4" height="40" rx="2" fill="#d9a066"/></g></g></g>
 </svg>`;
 
+const POKER_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
+  <defs><radialGradient id="hkFelt" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#10715c"/><stop offset="1" stop-color="#073a30"/></radialGradient></defs>
+  <rect width="320" height="200" fill="#140a1c"/>
+  <path d="M0 40 H320" stroke="#ff3fbf" stroke-width="3" opacity=".7"/><path d="M0 46 H320" stroke="#2ef2ff" stroke-width="2" opacity=".5"/>
+  <ellipse cx="160" cy="140" rx="150" ry="58" fill="#3a1824"/><ellipse cx="160" cy="138" rx="136" ry="48" fill="url(#hkFelt)"/>
+  <g transform="translate(112 120)"><rect x="-15" y="-20" width="26" height="36" rx="3" fill="#fff"/><text x="-2" y="2" font-size="15" font-weight="900" text-anchor="middle" fill="#d5153d">A♥</text></g>
+  <g transform="translate(146 118)"><rect x="-13" y="-20" width="26" height="36" rx="3" fill="#fff"/><text x="0" y="2" font-size="15" font-weight="900" text-anchor="middle" fill="#111">K♠</text></g>
+  <g transform="translate(180 118)"><rect x="-13" y="-20" width="26" height="36" rx="3" fill="#fff"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.3;.4;1" dur="3s" repeatCount="indefinite"/></rect><text x="0" y="2" font-size="15" font-weight="900" text-anchor="middle" fill="#d5153d"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.3;.4;1" dur="3s" repeatCount="indefinite"/>Q♦</text></g>
+  <g fill="#ffe066" stroke="#8a6a12"><ellipse cx="214" cy="146" rx="11" ry="4"/><ellipse cx="214" cy="141" rx="11" ry="4"/><ellipse cx="214" cy="136" rx="11" ry="4"/><ellipse cx="236" cy="148" rx="11" ry="4" fill="#ff3fbf"/></g>
+  <g transform="translate(60 98)"><rect x="-10" y="-40" width="20" height="34" rx="10" fill="#54a8fa"/><rect x="-8" y="-52" width="16" height="13" rx="6" fill="#f4f1ea"/></g>
+  <g transform="translate(262 98)"><rect x="-10" y="-40" width="20" height="34" rx="10" fill="#ffb347"/><rect x="-8" y="-52" width="16" height="13" rx="6" fill="#f4f1ea"/></g>
+  <g transform="translate(160 182)"><rect x="-17" y="-30" width="34" height="56" rx="6" fill="#151524" stroke="#2ef2ff" stroke-width="2.5"/><rect x="-11" y="-22" width="10" height="15" rx="2" fill="#c11f5c"/><rect x="1" y="-22" width="10" height="15" rx="2" fill="#c11f5c"/></g>
+</svg>`;
+
 const SOON_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <rect width="320" height="200" fill="#14141f"/>
   <g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-dasharray="8 8">
@@ -150,6 +165,7 @@ const CARDS: Card[] = [
   { id: "playBoxing", tag: "a", href: "/boxing", name: "Boxing", line: "Your phone is the glove", who: "1–2 players · or train", art: BOX_ART, cls: "box" },
   { id: "playGolf", tag: "a", href: "/golf", name: "Golf", line: "Your phone is the club", who: "1–4 players · take turns · or practise", art: GOLF_ART, cls: "golf" },
   { id: "playDerby", tag: "a", href: "/derby", name: "Home Run Derby", line: "Your phone is the bat", who: "1 player · or pass-and-play 2–4", art: DERBY_ART, cls: "derby" },
+  { id: "playPoker", tag: "a", href: "/poker", name: "Poker", line: "Your phone is your hand", who: "2–8 players · bots · online · play chips only", art: POKER_ART, cls: "poker" },
   { id: "playSoon", tag: "div", name: "More soon", line: "New games are on the way", who: "Coming later", art: SOON_ART, cls: "soon" },
 ];
 
@@ -219,14 +235,14 @@ export function mountHub(root: HTMLElement, opts: {
   // Bowling, Kart and Boxing scenes are built the first time they are picked, on their own canvas;
   // only the one on screen keeps rendering. Each pick of Kart shows the next track.
   type Preview = { wrap: HTMLElement; scene: Scene; next?: () => void };
-  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby", Preview | null>> = {};
-  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | null = null;
+  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker", Preview | null>> = {};
+  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | null = null;
   let golfNo = -1;
   let ringNo = -1;
   let kartTrack = -1;
   let laneNo = -1;
   const pause = (p: Preview) => cancelAnimationFrame(p.scene.raf);
-  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby"): Preview | null => {
+  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker"): Preview | null => {
     if (previews[game] !== undefined) return previews[game]!;
     const wrap = document.createElement("div");
     wrap.className = "hubscene";
@@ -237,6 +253,8 @@ export function mountHub(root: HTMLElement, opts: {
       if (game === "bowl") {
         const scene = new BowlScene(canvas);
         previews.bowl = { wrap, scene, next: () => scene.setLane(LANES[(laneNo = (laneNo + 1) % LANES.length)].id) };
+      } else if (game === "poker") {
+        previews.poker = { wrap, scene: new PokerScene(canvas) };
       } else if (game === "derby") {
         previews.derby = { wrap, scene: new DerbyScene(canvas) };
       } else if (game === "golf") {
@@ -259,9 +277,9 @@ export function mountHub(root: HTMLElement, opts: {
   };
   const backdrop = (k: number) => {
     const cls = CARDS[k].cls;
-    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby") ? cls : null;
+    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker") ? cls : null;
     if (want === shown && want) return;
-    for (const g of ["bowl", "kart", "box", "golf", "derby"] as const) {
+    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker"] as const) {
       const p = previews[g];
       if (p && g !== want) {
         pause(p);
@@ -363,6 +381,7 @@ export function mountHub(root: HTMLElement, opts: {
     else if (c.id === "playBoxing") location.href = "/boxing";
     else if (c.id === "playGolf") location.href = "/golf";
     else if (c.id === "playDerby") location.href = "/derby";
+    else if (c.id === "playPoker") location.href = "/poker";
   };
   cards.forEach((c, i) =>
     c.addEventListener("click", (e) => {

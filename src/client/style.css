@@ -5517,3 +5517,723 @@ body.derby.playing .message {
 #tapOnly.pulse {
   outline: 2px solid var(--ball);
 }
+
+/* ——————————————————————— Sportle Poker ——————————————————————— */
+.hubcard.poker .hc-art svg {
+  background: #140a1c;
+}
+.pkfun {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 63, 191, 0.35);
+  background: rgba(255, 63, 191, 0.08);
+  color: #ffd6f2;
+  font-size: 13px;
+  font-weight: 650;
+}
+.pkopts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 8px 0 16px;
+}
+.pkopts label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pkopts select,
+#stepWatch input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+}
+.pkinvite {
+  word-break: break-all;
+}
+.pkseats li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pkseats .num {
+  background: var(--c, #555);
+  color: #0b0b12;
+}
+.pkbotbtns {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.pkbotbtns .ghost {
+  padding: 3px 9px;
+  font-size: 12px;
+  width: auto;
+  margin: 0;
+}
+/* Cards (HTML, crisp on every screen) */
+.pkcard {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 76px;
+  border-radius: 7px;
+  background: linear-gradient(160deg, #ffffff, #ecebe6);
+  color: #15151c;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  font-family: var(--display);
+  line-height: 1;
+  animation: pkflip 0.45s ease-out;
+}
+.pkcard b {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+.pkcard i {
+  font-style: normal;
+  font-size: 24px;
+}
+.pkcard.red {
+  color: #d5153d;
+}
+.pkcard.back {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.14) 0 4px, transparent 4px 9px),
+    linear-gradient(160deg, #c11f5c, #6b1263);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 3px #fff;
+  animation: none;
+}
+.pkcard.slot {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  animation: none;
+}
+.pkcard.win {
+  box-shadow:
+    0 0 0 3px #ffe066,
+    0 0 22px rgba(255, 224, 102, 0.85);
+  transform: translateY(-4px);
+}
+@keyframes pkflip {
+  from {
+    transform: rotateY(90deg) scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pkcard {
+    animation: none;
+  }
+}
+/* TV overlays that follow the 3D table */
+.pkover {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.pkover > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.pkboard {
+  display: flex;
+  gap: clamp(6px, 0.8vw, 12px);
+}
+.pkboard .pkcard {
+  width: clamp(46px, 4.6vw, 76px);
+  height: clamp(64px, 6.4vw, 106px);
+}
+.pkboard .pkcard b {
+  font-size: clamp(22px, 2.2vw, 36px);
+}
+.pkboard .pkcard i {
+  font-size: clamp(20px, 2vw, 32px);
+}
+.pkpot {
+  display: flex;
+  gap: 10px;
+}
+.pkpot span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(8, 6, 14, 0.72);
+  border: 1px solid rgba(255, 224, 102, 0.45);
+}
+.pkpot small {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: #ffe066;
+}
+.pkpot b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.pkseat {
+  min-width: 132px;
+  padding: 7px 10px 8px;
+  border-radius: 12px;
+  background: rgba(10, 8, 18, 0.8);
+  border: 1px solid var(--line);
+  text-align: center;
+  font-size: 13px;
+  transition:
+    box-shadow 0.25s,
+    opacity 0.25s;
+}
+.pkseat.hidden {
+  display: none !important;
+}
+.pkseat.turn {
+  border-color: #2ef2ff;
+  box-shadow: 0 0 22px rgba(46, 242, 255, 0.55);
+}
+.pkseat.out {
+  opacity: 0.55;
+}
+.pkseat.won {
+  border-color: #ffe066;
+  box-shadow: 0 0 26px rgba(255, 224, 102, 0.7);
+}
+.pkname {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.pkname i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.pkname em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+  color: #0b0b12;
+}
+.b-d {
+  background: #fff;
+}
+.b-sb {
+  background: #7fd0ff;
+}
+.b-bb {
+  background: #ffb347;
+}
+.pkstack {
+  font-family: var(--display);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.pkstack small {
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 11px;
+  color: #ffe066;
+}
+.pkst {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.pktimer {
+  position: relative;
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.pktimer i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: #2ef2ff;
+  box-shadow: 0 0 10px #2ef2ff;
+}
+.pktimer b {
+  position: absolute;
+  right: 0;
+  top: 6px;
+  font-size: 10px;
+  color: #2ef2ff;
+}
+.pkshown {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+.pkshown .pkcard {
+  width: 38px;
+  height: 54px;
+}
+.pkshown .pkcard b {
+  font-size: 18px;
+}
+.pkshown .pkcard i {
+  font-size: 16px;
+}
+.pklabel {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pklabel.win {
+  color: #ffe066;
+  font-weight: 700;
+}
+.pkwon {
+  font-family: var(--display);
+  color: #ffe066;
+  font-size: 16px;
+}
+.pkcall {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-family: var(--display);
+  font-size: 14px;
+  background: #fff;
+  color: #0b0b12;
+  animation: pkpop 0.3s ease-out;
+}
+.pkcall.k-fold {
+  background: #5c5c6e;
+  color: #fff;
+}
+.pkcall.k-raise,
+.pkcall.k-bet {
+  background: #ff3fbf;
+  color: #fff;
+}
+.pkcall.k-allin {
+  background: linear-gradient(90deg, #ff3fbf, #ffb347);
+  color: #fff;
+  font-size: 17px;
+}
+.pkcall.k-call {
+  background: #2ef2ff;
+}
+@keyframes pkpop {
+  from {
+    transform: translateX(-50%) scale(0.6);
+    opacity: 0;
+  }
+}
+.pkbanner {
+  position: fixed;
+  z-index: 3;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 26px;
+  border-radius: 16px;
+  background: rgba(10, 8, 18, 0.86);
+  border: 1px solid rgba(255, 224, 102, 0.6);
+  box-shadow: 0 0 40px rgba(255, 224, 102, 0.25);
+  font-size: clamp(16px, 1.7vw, 24px);
+  text-align: center;
+  animation: pkpop2 0.4s ease-out;
+}
+.pkbanner b {
+  color: #ffe066;
+}
+@keyframes pkpop2 {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+.pkinfo {
+  position: fixed;
+  z-index: 2;
+  top: 22px;
+  left: clamp(12px, 2vw, 32px);
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.pkinfo b {
+  color: var(--ink);
+}
+.pklog {
+  position: fixed;
+  z-index: 2;
+  right: clamp(12px, 2vw, 32px);
+  bottom: 84px;
+  width: min(300px, 26vw);
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+}
+.pklog p {
+  margin: 2px 0;
+}
+.pkover.hidden,
+.pkbanner.hidden,
+.pkinfo.hidden,
+.pklog.hidden {
+  display: none;
+}
+body.pkwatch #pairing .qrtile,
+body.pkwatch #refreshPair,
+body.pkwatch .bcontrols {
+  display: none;
+}
+@media (max-width: 760px) {
+  .pkseat {
+    min-width: 92px;
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  .pkstack {
+    font-size: 13px;
+  }
+  .pklog {
+    display: none;
+  }
+}
+/* ——— Poker phone ——— */
+.pkphone section {
+  margin: 12px 0;
+}
+.pktable {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 40%, #0d5a4a, #08332b);
+  border: 2px solid #3a1824;
+}
+.pkhead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #bfe9dc;
+}
+.pkmini {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin: 8px 0 4px;
+}
+.pkcard.mini {
+  width: 36px;
+  height: 50px;
+  border-radius: 5px;
+}
+.pkcard.mini b {
+  font-size: 17px;
+}
+.pkcard.mini i {
+  font-size: 15px;
+}
+.pkpotline {
+  text-align: center;
+  font-weight: 700;
+  color: #ffe066;
+  font-size: 14px;
+}
+.pkminiseats {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.pkminiseats li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 3px 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.pkminiseats li i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pkminiseats li em {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  background: #fff;
+  color: #000;
+  padding: 0 4px;
+  border-radius: 6px;
+}
+.pkminiseats li span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.pkminiseats li small {
+  width: 100%;
+  color: #bfe9dc;
+  font-size: 10px;
+}
+.pkminiseats li.turn {
+  outline: 2px solid #2ef2ff;
+}
+.pkminiseats li.me {
+  background: rgba(255, 63, 191, 0.22);
+}
+.pkminiseats li.out {
+  opacity: 0.5;
+}
+.pkhand {
+  text-align: center;
+}
+.pkcards {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  min-height: 168px;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+  border-radius: 16px;
+  padding: 8px;
+}
+.pkcards:focus-visible {
+  outline: 2px solid #2ef2ff;
+}
+.pkcard.big {
+  width: 108px;
+  height: 152px;
+  border-radius: 12px;
+  animation: none;
+}
+.pkcard.big b {
+  font-size: 54px;
+}
+.pkcard.big i {
+  font-size: 48px;
+}
+.pkhidden {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pkhidden.hidden,
+.pkacts.hidden,
+.pkpre.hidden,
+.pkres.hidden,
+.pkraise.hidden,
+.pktimerbar.hidden,
+.pkconfirm.hidden {
+  display: none;
+}
+.pkmine {
+  min-height: 1.2em;
+  margin: 2px 0;
+  color: #ffe066;
+  font-weight: 700;
+}
+.pkstats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.pkstats span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.pkstats small {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.pkstats b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.pktimerbar {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.pktimerbar i {
+  display: block;
+  height: 100%;
+  background: #2ef2ff;
+  transition: width 0.2s linear;
+}
+.pktimerbar.low i {
+  background: #ff3f6c;
+}
+.pkbtns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pkb {
+  padding: 18px 8px;
+  border-radius: 14px;
+  border: 0;
+  font-family: var(--display);
+  font-size: 19px;
+  color: #0b0b12;
+  cursor: pointer;
+}
+.pkb:disabled {
+  opacity: 0.35;
+}
+.pkb.fold {
+  background: #b9b9c8;
+}
+.pkb.call {
+  background: #2ef2ff;
+}
+.pkb.raise {
+  background: #ff3fbf;
+  color: #fff;
+}
+.pkb.allin {
+  background: linear-gradient(90deg, #ff3fbf, #ffb347);
+  color: #fff;
+}
+.pkwhy {
+  min-height: 1.2em;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #ffb3c8;
+  text-align: center;
+}
+.pkraise {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 63, 191, 0.1);
+  border: 1px solid rgba(255, 63, 191, 0.4);
+}
+.pkamt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pkamt b {
+  font-family: var(--display);
+  font-size: 28px;
+}
+.pkamt .ghost {
+  width: 52px;
+  font-size: 22px;
+  margin: 0;
+}
+.pkraise input[type="range"] {
+  width: 100%;
+  margin: 10px 0;
+}
+.pkquick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.pkquick .ghost {
+  margin: 0;
+  padding: 8px 2px;
+  font-size: 13px;
+}
+.pkraise .row {
+  margin: 10px 0 0 !important;
+  gap: 8px;
+}
+.pkpre {
+  display: flex;
+  justify-content: space-around;
+}
+.pkres {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 224, 102, 0.1);
+  border: 1px solid rgba(255, 224, 102, 0.4);
+  text-align: center;
+}
+.pkhist {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pkhist p {
+  margin: 2px 0;
+}
+.pkmenu summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14px;
+}
+.pkmenu .row {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 !important;
+}
+.pkmenu .ghost {
+  width: auto;
+  margin: 0;
+}
+.pkmenu label.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.pkconfirm {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(440px, 92vw);
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(14, 10, 24, 0.97);
+  border: 1px solid rgba(255, 63, 191, 0.5);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+.pkconfirm .row {
+  gap: 8px;
+  margin: 8px 0 0 !important;
+}
+body.poker.myturn .pkphone {
+  box-shadow: inset 0 0 0 3px #2ef2ff;
+}

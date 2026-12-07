@@ -166,3 +166,18 @@ Use `npm run tunnel`, pick **Home Run Derby** on the TV, then Solo Derby. Do eac
 10. **Delay:** film the phone and the TV at 120/240 fps; frames from the swing to the contact flash on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms. Is a perfect swing by feel judged Perfect?
 11. Haptics: Android buzzes on a swing; iPhone flashes the screen.
 12. From the couch: is the HUD (pitch, score, home runs, streak) and the result card readable? Does the windup give a fair read of when to swing?
+
+## Sportle Poker phone checks (added 2026-12-06, not yet tried on a real phone)
+
+Use `npm run tunnel`, pick **Poker** on the TV, then Friends here (and later Online table). Use at least two real phones, ideally one **iPhone Safari** and one **Android Chrome**. Play chips only.
+
+1. Each phone scans the QR (or types the room code at `/poker/phone`), enters a name and gets a seat on the TV.
+2. **Hidden cards:** the cards show face down. Press and hold: both faces show; let go: hidden again. Does the phone stay hidden if it auto-locks or the browser goes to the background mid-peek?
+3. Hand the phones around: can anyone see someone else's cards on the TV or another phone before showdown? (Expected: never.)
+4. **Turn alert:** Android buzzes, iPhone flashes when it is your turn. The timer bar on the phone matches the TV.
+5. **Actions:** Fold (asks to confirm when a check is free), Check, Call, Bet/Raise with the slider and Min / ½ pot / Pot / All-in, then confirm; All-in confirm. Greyed-out moves show a reason. Are the buttons big enough to hit without looking?
+6. **Pre-actions:** tick check/fold or call any before your turn: it plays itself when the turn comes and is cleared at the next card.
+7. **Drop and rejoin:** lock a phone during its turn: the TV shows it away; unlock or reload: same seat, same stack, same two cards.
+8. **Online:** a phone in another household (cellular) joins with the room code and plays from the compact table view only. Is the board, pot and every seat readable? Action delay: ____ ms.
+9. **Optional:** tilt-to-peek (tilt the phone toward you) and the motion gestures (double tap face down = check, flick = fold, push = all-in, each confirmed): any false triggers while holding the phone normally? ____
+10. From the couch: are the seat panels, board, pots and the win banner readable on the TV?

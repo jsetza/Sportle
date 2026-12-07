@@ -95,6 +95,26 @@ import {
   stepDerby,
   toLobby as derbyLobby,
 } from "./derby.ts";
+import { createPokerRoom, joinPokerSeat } from "./rooms.ts";
+import {
+  act as pokerAct,
+  addBot as pokerAddBot,
+  background as pokerBackground,
+  cycleStyle as pokerStyle,
+  endNow as pokerEnd,
+  forceNextHand,
+  leaveSeat as pokerLeave,
+  pausePoker,
+  pokerView,
+  rematch as pokerRematch,
+  removeBot as pokerRemoveBot,
+  setOptions as pokerOptions,
+  setPre as pokerPre,
+  sitOut as pokerSitOut,
+  startGame as pokerStart,
+  stepPoker,
+  toLobby as pokerLobby,
+} from "./poker.ts";
 import type { BotId as BoxBot, BotLevel as BoxLevel, BoxMode, RingId } from "../shared/boxing.ts";
 import type { BodyId, BotLevel as KartBot, KartMode, TrackId } from "../shared/kart.ts";
 import type { BotLevel, LaneId } from "../shared/bowling.ts";
@@ -219,7 +239,16 @@ async function auth(req: any, res: ServerResponse, u: URL, path: string, ip: str
     throw e;
   }
 }
-function view(r: Room) {
+/**
+ * A room's snapshot for one viewer. Every game but Poker sends the same snapshot to everyone
+ * (the session is ignored). Poker is a hidden-information game: a phone gets public state plus
+ * only its own hole cards; the TV, displays and anyone else get public state only.
+ */
+function view(r: Room, s?: Session) {
+  if (r.poker) {
+    const seat = s?.role === "controller" && s.playerId ? (r.poker.seats.find((x) => x?.id === s.playerId)?.seat ?? null) : null;
+    return { code: r.code, game: "poker", state: pokerView(r.poker, seat), serverTime: Date.now() };
+  }
   if (r.derby)
     return { code: r.code, game: "derby", state: derbyView(r.derby), serverTime: Date.now() };
   if (r.golf)
@@ -318,6 +347,22 @@ const server = createServer(async (req, res) => {
           const laps = Number.isInteger(a.laps) && a.laps >= 1 && a.laps <= 5 ? a.laps : 3;
           const r = createKartRoom(mode, trackId, bot, a.items !== false, laps);
           if (a.shared === true) r.kart!.shared = true;
+          return json(res, {
+            ...view(r),
+            credential: r.host,
+            displayId: "host",
+            pair: r.pair,
+            pairExpires: r.pairExpires,
+            publicOrigin: publicURL,
+          });
+        }
+        if (a.game === "poker") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const mode = a.mode === "online" ? "online" : a.mode === "bots" ? "bots" : "local";
+          const bots = Number.isInteger(a.bots) ? Math.max(0, Math.min(7, a.bots)) : 0;
+          // Tests only (POKER_TEST=1): a seed for the bots' choices.
+          const seed = process.env.POKER_TEST === "1" && Number.isInteger(a.seed) ? a.seed : undefined;
+          const r = createPokerRoom(mode, typeof a.options === "object" && a.options ? a.options : {}, bots, seed);
           return json(res, {
             ...view(r),
             credential: r.host,
@@ -497,6 +542,18 @@ const server = createServer(async (req, res) => {
         }
         const name =
           typeof a.name === "string" ? a.name.trim().slice(0, 20) : "Player";
+        if (r.poker) {
+          const result = joinPokerSeat(
+            r,
+            name.slice(0, 16) || "Player",
+            a.credential,
+            (OUTFITS.some((o) => o.id === a.outfit) ? a.outfit : "classic") as Outfit,
+            cleanGear(a.gear),
+            currentAccount(req)?.id ?? null,
+          );
+          r.updated = Date.now();
+          return json(res, { ...view(r, r.sessions.get(result.credential)), ...result });
+        }
         if (r.derby) {
           const result = joinDerbyPhone(r, name || "Batter", a.hand === "left" ? "left" : "right", a.credential);
           r.updated = Date.now();
@@ -592,7 +649,7 @@ const server = createServer(async (req, res) => {
       // Polling fallback for paths that cannot stream SSE (e.g. Cloudflare quick tunnels).
       if (path === "/api/state" && req.method === "GET") {
         r.updated = Date.now();
-        return json(res, view(r));
+        return json(res, view(r, session));
       }
       if (path === "/api/events" && req.method === "GET") {
         res.writeHead(200, {
@@ -601,7 +658,7 @@ const server = createServer(async (req, res) => {
           Connection: "keep-alive",
           "X-Accel-Buffering": "no",
         });
-        res.write(`data: ${JSON.stringify(view(r))}\n\n`);
+        res.write(`data: ${JSON.stringify(view(r, session))}\n\n`);
         streams.set(res, { room: r, session });
         req.on("close", () => streams.delete(res));
         res.on("error", () => streams.delete(res));
@@ -614,6 +671,47 @@ const server = createServer(async (req, res) => {
         return json(res, { accepted: acceptInput(r, session, a) });
       if (path === "/api/move")
         return json(res, { accepted: acceptMove(r, session, a) });
+      if (r.poker) {
+        const p = r.poker;
+        const mine = session.role === "controller" && session.playerId ? p.seats.find((x) => x?.id === session.playerId) : undefined;
+        if (path === "/api/poker/act") {
+          if (!mine) return json(res, { error: "Take a seat first" }, 403);
+          if (!Number.isFinite(a.t) || Math.abs(Date.now() - a.t) > 15000) return json(res, { accepted: false, error: "Stale action" });
+          const err = pokerAct(p, mine.id, a);
+          return json(res, { accepted: !err, error: err ?? undefined });
+        }
+        if (path === "/api/poker/pre" && mine) {
+          pokerPre(p, mine.id, a);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/poker/sitout" && mine) {
+          pokerSitOut(p, mine.id, a.on === true);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/poker/leave" && mine) {
+          pokerLeave(p, mine.id);
+          r.sessions.delete(key);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/background" && mine) {
+          pokerBackground(p, mine.id);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/pair" && session.role !== "controller") return json(res, issuePair(r, session, null));
+        if (session.role !== "host") return json(res, { error: "Host action only" }, 403);
+        if (path === "/api/start") pokerStart(p);
+        else if (path === "/api/rematch") pokerRematch(p);
+        else if (path === "/api/pause" || path === "/api/resume") pausePoker(p, path === "/api/pause");
+        else if (path === "/api/poker/options") pokerOptions(p, a);
+        else if (path === "/api/poker/bot") pokerAddBot(p);
+        else if (path === "/api/poker/unbot") pokerRemoveBot(p, String(a.id || ""));
+        else if (path === "/api/poker/botstyle") pokerStyle(p, String(a.id || ""));
+        else if (path === "/api/poker/end") pokerEnd(p);
+        else if (path === "/api/poker/lobby") pokerLobby(p);
+        else if (path === "/api/poker/force" && process.env.POKER_TEST === "1") forceNextHand(p, a);
+        else return json(res, { error: "Unknown action" }, 404);
+        return json(res, { ok: true });
+      }
       if (r.derby) {
         const d = r.derby;
         const dp = d.phones.find((p) => p.id === session.playerId);
@@ -896,6 +994,8 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "golf.html")
         : path === "/derby" || path === "/derby/phone"
           ? resolve(root, "derby.html")
+        : path === "/poker" || path === "/poker/phone"
+          ? resolve(root, "poker.html")
         : resolve(root, "." + decodeURIComponent(path));
     if (path.startsWith("/shared/")) file = resolve(source, "..", "." + path);
     const allowed =
@@ -973,6 +1073,10 @@ function safely(r: Room, fn: () => void) {
     fn();
   } catch (e) {
     console.error(`[room ${r.code}] simulation error:`, e);
+    if (r.poker && !r.poker.paused && r.poker.phase === "playing") {
+      pausePoker(r.poker, true);
+      r.poker.message = "Something went wrong at this table. Host: press Resume.";
+    }
     if (r.derby && !r.derby.paused) {
       r.derby.paused = true;
       r.derby.message = "Something went wrong in this round. Press Resume.";
@@ -999,7 +1103,7 @@ function safely(r: Room, fn: () => void) {
       r.bowl.message = "Something went wrong in this game. Host: press Resume.";
       r.bowl.event++;
     }
-    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.state.paused) {
+    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -1018,7 +1122,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }
@@ -1037,7 +1141,7 @@ const interval = setInterval(() => {
         continue;
       }
       try {
-        res.write(`data: ${JSON.stringify(view(room))}\n\n`);
+        res.write(`data: ${JSON.stringify(view(room, session))}\n\n`);
       } catch {
         streams.delete(res);
       }

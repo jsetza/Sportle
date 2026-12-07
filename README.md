@@ -1,8 +1,8 @@
-# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf and home run derby
+# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf, home run derby and poker
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of six 3D motion games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
+An experimental browser-based hub of seven 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
 - **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
 - **Bowling**: your phone is the ball ([details](#sportle-bowling)).
@@ -10,10 +10,11 @@ An experimental browser-based hub of six 3D motion games. A TV or laptop renders
 - **Boxing**: your phone is the glove ([details](#sportle-boxing)).
 - **Golf**: your phone is the club ([details](#sportle-golf)).
 - **Home Run Derby**: your phone is the bat ([details](#sportle-home-run-derby)).
+- **Poker**: your phone is your hand ([details](#sportle-poker)). No-limit Hold'em with play chips only.
 
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 246 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 268 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
@@ -183,6 +184,18 @@ Pick **Home Run Derby** on the start screen (or open `/derby`). Choose **Solo De
 If the phone drops, the derby waits before the next pitch ("Waiting for the phone… or press Space / Swing to keep playing with the keyboard"); the phone takes over again when it's back.
 
 Simplifications (honest list): distances are the game's own feet on an imaginary ballpark; the phone reports when you swing and how hard compared with your own practice swing, never a real bat speed or bat path. Contact quality and spray come from timing; a small seeded random part varies the launch angle. **Tested only with synthetic sensors; not tried on a real phone yet** (see docs/DEVICE_TESTS.md).
+
+## Sportle Poker
+
+Pick **Poker** on the start screen (or open `/poker`). No-limit Texas Hold'em for 2–8 seats, **play chips only**: no real money, no buying chips, no prizes; chips reset every game. The lounge and cards are original (no casino or brand names).
+
+- **Tables:** **Friends here** (phones scan the QR), **You vs bots**, **Online table** (other households join with the room code or invite link on their phones, no TV needed: the phone shows a compact table with the board, pots and every seat) and **Watch a table** (a second TV joins someone's online table as a spectator). Options: starting stack, blinds, blinds going up every N hands, time to act (or none), bot level and filling empty seats with bots.
+- **Your phone is your hand.** Your two cards stay face down: **press and hold** to peek (an optional tilt-to-peek is in the phone menu). On your turn the phone buzzes or flashes and offers **Fold**, **Check/Call**, **Bet/Raise** (slider with Min, ½ pot, Pot, All-in, then confirm) and **All-in** (confirm). Illegal moves are greyed out with the reason ("Can't check, the bet is $40"). Pre-actions (check/fold, call any), sit out next hand, leave seat and optional motion gestures (off by default, each needs a confirm) are in the menu.
+- **Rules on the server:** blinds and the button (heads-up the button posts the small blind and acts first preflop), minimum raises, short all-ins that don't reopen betting, uncalled bets returned, side pots, split pots (odd chips left of the button), the showdown order and mucking, an all-in runout, and a timer that checks or folds and then sits the player out.
+- **Bots** at three levels (Rookie, Club, Pro) with styles (Tight, Loose, Aggressive, Calling station). They decide from their own seat's view only (estimated hand strength against random hands, pot odds, position).
+- **Hidden cards:** each phone's snapshot carries only its own hole cards; the TV, spectators and other phones get only public state until the rules show a hand. See [SECURITY.md](SECURITY.md).
+
+Signed-in players keep light stats (hands played, hands won, biggest pot), never a chip balance. **Tested only with synthetic phones in headless Chrome; not tried on a real phone yet** (see docs/DEVICE_TESTS.md).
 
 ## Accounts (optional)
 

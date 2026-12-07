@@ -1,5 +1,26 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## Sportle Poker: the seventh game (2026-12-06)
+
+Built from `docs/prompts/SPORTLE_POKER.md`. **Play chips only** (no real money, purchases or prizes). **Tested only with synthetic phones** (unit tests, real HTTP/SSE tests and headless Chrome pages acting as phones). **Nothing here has been tried on a real phone or TV yet** (checklist: docs/DEVICE_TESTS.md, "Sportle Poker phone checks"); the tilt-to-peek and motion gestures are unmeasured on hardware and off by default.
+
+**What exists:**
+- Hub card **Poker** after Home Run Derby with a table preview built only after settling on the card. `/poker` (TV) and `/poker/phone` (phone hand).
+- No-limit Hold'em for 2–8 seats: blinds and button (heads-up rules), min-raise, short all-ins that don't reopen betting, uncalled bets returned, side pots, split pots with odd chips left of the button, showdown order with mucking, all-in runouts, blinds going up, a timer (check if possible, else fold, then sit out), pre-actions, sit out, leave seat, end game with standings, play again.
+- Tables: Friends here, You vs bots, Online table (remote phones join by room code and play from a compact phone-only table view), Watch a table (a spectator TV).
+- Bots at three levels and four styles, deciding only from their own seat's view (Monte Carlo hand strength against random hands, pot odds, position).
+- **Per-viewer snapshots:** `pokerView(table, seat)` builds each viewer's state; the deck and hole cards sit in a private WeakMap. index.ts gained `view(room, session)`, used for /api/state, join, the first SSE event and the broadcast; other games ignore the session, so their streams are unchanged (tested).
+- Shuffle with crypto.randomInt (Fisher–Yates); seeds and forced cards only with POKER_TEST=1.
+- Per-account stats in DATA_DIR/poker-stats.json (hands played, won, biggest pot). No chip balances.
+- **Shared files touched (additive):** src/server/rooms.ts, src/server/index.ts, src/client/hub.ts, src/client/style.css (appended), package.json (test:browser), README, CLAUDE.md, SECURITY.md, DEVICE_TESTS.md. scene.ts was not changed.
+
+**Tests:**
+- `tests/poker.test.ts` (21 tests): hand evaluator, crypto shuffle, side pots and splits, an engine hand with four all-ins, blinds/button/heads-up, blind levels, min-raise and short all-in, illegal actions with reasons, action ids applied once, timer timeouts, pre-actions, showdown mucking, drop and rejoin, bots legal from their own view, chip conservation over many bot hands, and no viewer ever seeing another's cards over many random hands (snapshots and log).
+- `tests/poker-http.test.ts`: real server; host, spectator display and each phone's /api/state and first SSE event carry only that viewer's cards; reconnect keeps seat, stack and cards; wrong-turn, stale and duplicate actions refused; a phone can't force cards; derby snapshots identical for every viewer.
+- `scripts/poker-smoke.mjs` (in `npm run test:browser`, port 31522): hub card, local table with a bot, two synthetic phones join by code, own cards only (DOM, aria labels, phone state and stream), hold to peek, raise/call/check/fold from the phones, showdown pays the best hand with the banner, standings, play again keeps seats. Screenshots in `docs/screenshots/poker/`.
+
+**Not done / limits:** no real-phone or real-TV testing; no latency measurements; no tournaments beyond rising blinds; no chat; bots are reasonable but not strong.
+
 ## Sportle Home Run Derby: the sixth game (2026-12-02)
 
 Built from `docs/prompts/SPORTLE_DERBY.md`. **Tested only with synthetic sensors** (unit tests, server simulations and headless Chrome pages that fire made-up orientation/motion events). **Nothing here has been tried on a real phone or a real TV yet**: the swing reading, the thresholds, the timing windows and the feel are unverified on hardware (checklist: docs/DEVICE_TESTS.md, "Sportle Home Run Derby phone checks").
