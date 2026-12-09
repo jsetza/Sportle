@@ -1,8 +1,8 @@
-# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf, home run derby and poker
+# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf, home run derby, poker and sky gliding
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of seven 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
+An experimental browser-based hub of eight 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
 - **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
 - **Bowling**: your phone is the ball ([details](#sportle-bowling)).
@@ -11,10 +11,11 @@ An experimental browser-based hub of seven 3D phone-controlled games. A TV or la
 - **Golf**: your phone is the club ([details](#sportle-golf)).
 - **Home Run Derby**: your phone is the bat ([details](#sportle-home-run-derby)).
 - **Poker**: your phone is your hand ([details](#sportle-poker)). No-limit Hold'em with play chips only.
+- **Sky Glide**: your phone is the flight yoke ([details](#sportle-sky-glide)).
 
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 268 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 289 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
@@ -196,6 +197,18 @@ Pick **Poker** on the start screen (or open `/poker`). No-limit Texas Hold'em fo
 - **Hidden cards:** each phone's snapshot carries only its own hole cards; the TV, spectators and other phones get only public state until the rules show a hand. See [SECURITY.md](SECURITY.md).
 
 Signed-in players keep light stats (hands played, hands won, biggest pot), never a chip balance. **Tested only with synthetic phones in headless Chrome; not tried on a real phone yet** (see docs/DEVICE_TESTS.md).
+
+## Sportle Sky Glide
+
+Pick **Sky Glide** on the start screen (or open `/glide`). A third-person gliding race through an original blocky world (colours and procedural block patterns only; no textures, names or art from any other game).
+
+- **Your phone is the yoke.** Hold it sideways in both hands, screen toward you (either way round). Turn it like a wheel to **bank**; tip the top edge **away to dive** (you speed up) and **toward you to climb** (you slow down, never below a minimum speed). **BOOST** on the right thumb (up to 3 charges), **BRAKE/FLARE** on the left (slower, tighter turns), a small menu button. Android buzzes, iPhone flashes.
+- **Setup:** tap to allow motion (iPhone asks), hold level and tap to set the centre, bank fully left and right, tip forward and back. "✓ Saved on this phone", and **Skip** next time. Gentle/Normal/Sharp, Invert pitch, the ground nose-up assist (on by default) and the optional flick-up barrel roll and shake-to-recover (both off) are in the phone menu, saved per phone. A dead zone and a gentle response curve; smoothing is time-based, so 60 Hz and 120 Hz phones fly the same. No motion sensors? **Touch controls** (a thumb pad + BOOST). No phone? Add a **keyboard flyer** on the TV (arrows/WASD, Up = dive, Space = boost, Shift = brake).
+- **Courses:** Sky Islands, Crystal Caverns, Canyon Run and Night Lantern Town, 1–3 laps of roughly 40–60 s each, with a minimap. Gold rings give a little speed and build a streak (a missed gold ring breaks it; every 5 in a row adds a boost charge), blue rings give a big burst, crystals add a charge, updraft vents lift you. **Checkpoint rings** must be flown in order: miss one and an arrow sends you back. A glancing hit bounces you with a short tumble; a big crash puts you back at the last checkpoint after about 1.5 s. No damage.
+- **Modes:** Race against up to 7 bots (Rookie/Club/Pro), Time trial with a ghost of your best run saved in this browser, and Ring Challenge (90 s, most rings). Up to 8 phones; split screen for 2 (side by side) or 3–4 (quadrants); more, or "One shared view", follow the leader. Cameras: Chase, Close and TV broadcast (V); they stop short of blocks.
+- **Server-authoritative:** flight, rings (tested along the path between ticks), checkpoints, crashes and placings run on the server at 120 Hz. A phone that drops is flown by the autopilot until it rejoins. Online play between households is not built yet (the room design is the same as the other games).
+
+The world is built from 2 m blocks, greedy-meshed into one mesh per 64 m chunk with only the faces next to air; chunks behind the camera or past the fog are skipped. **Tested only with synthetic sensors in headless Chrome; not tried on a real phone yet** (see docs/DEVICE_TESTS.md).
 
 ## Accounts (optional)
 

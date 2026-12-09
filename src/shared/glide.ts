@@ -1,0 +1,1084 @@
+/**
+ * Sportle Sky Glide: shared course data, the voxel world, the racing line, rings and the state
+ * types. The server (src/server/glide.ts) uses the world for collisions, rings and checkpoints;
+ * the TV (src/client/glidescene.ts) builds the same world from the same seedless code and meshes
+ * it. Everything here is deterministic: the same course id always gives the same world.
+ *
+ * The world is a grid of 2 m blocks (256 × 72 × 256 cells = 512 m × 144 m × 512 m). Each course
+ * is a closed racing line through it; a flight tube around the line is always kept clear, so
+ * every ring and checkpoint on the line can be reached. All names, shapes and colours are
+ * Sportle's own (original block types, no textures).
+ */
+import { clamp } from "./types.ts";
+import type { Gear, Outfit } from "./types.ts";
+
+// ——————————————————————————— World grid ———————————————————————————
+/** Block size in metres. */
+export const B = 2;
+export const NX = 256,
+  NY = 72,
+  NZ = 256;
+/** World-space corner of cell (0, 0, 0). */
+export const OX = -256,
+  OZ = -256;
+export const WORLD_TOP = NY * B;
+/** Flight tube kept clear around the racing line: horizontal and vertical radius (m). */
+export const TUBE_R = 9,
+  TUBE_H = 7;
+
+/** Block kinds. All original Sportle blocks: flat colours, no textures. */
+export const AIR = 0,
+  GRASS = 1,
+  DIRT = 2,
+  STONE = 3,
+  SAND = 4,
+  WATER = 5,
+  WOOD = 6,
+  LEAVES = 7,
+  CRYSTAL = 8,
+  CRYSTAL2 = 9,
+  RED = 10,
+  RED2 = 11,
+  SNOW = 12,
+  PLANK = 13,
+  ROOF = 14,
+  ROOF2 = 15,
+  LANTERN = 16,
+  CLOUD = 17,
+  SIGN = 18,
+  SIGN2 = 19,
+  CAVE = 20,
+  WINDOW = 21,
+  COBBLE = 22,
+  VENT = 23,
+  BRICK = 24;
+export type Block = {
+  name: string;
+  color: [number, number, number];
+  spec: number;
+  /** Glow (bloom) strength; 0 = none. */
+  emit: number;
+  /** Solid blocks stop a glider; water and cloud don't (water is a splash). */
+  solid: boolean;
+};
+export const BLOCKS: Block[] = [];
+const def = (id: number, name: string, color: [number, number, number], solid = true, emit = 0, spec = 0.08) => (BLOCKS[id] = { name, color, spec, emit, solid });
+def(AIR, "air", [0, 0, 0], false);
+def(GRASS, "meadow", [0.38, 0.74, 0.3]);
+def(DIRT, "soil", [0.56, 0.37, 0.23]);
+def(STONE, "slate", [0.55, 0.57, 0.64]);
+def(SAND, "dune", [0.94, 0.84, 0.6]);
+def(WATER, "water", [0.22, 0.58, 0.96], false, 0.12, 0.6);
+def(WOOD, "trunk", [0.47, 0.31, 0.18]);
+def(LEAVES, "canopy", [0.2, 0.58, 0.32]);
+def(CRYSTAL, "glow crystal", [0.3, 0.95, 1], true, 1.5, 0.7);
+def(CRYSTAL2, "rose crystal", [1, 0.38, 0.82], true, 1.4, 0.7);
+def(RED, "red rock", [0.8, 0.38, 0.23]);
+def(RED2, "sun rock", [0.92, 0.58, 0.32]);
+def(SNOW, "frost", [0.94, 0.96, 1], true, 0, 0.2);
+def(PLANK, "timber", [0.82, 0.62, 0.4]);
+def(ROOF, "red roof", [0.86, 0.24, 0.3]);
+def(ROOF2, "blue roof", [0.27, 0.5, 0.92]);
+def(LANTERN, "lantern", [1, 0.76, 0.32], true, 2.4, 0.3);
+def(CLOUD, "cloud", [0.97, 0.97, 1], false, 0.05);
+def(SIGN, "Sportle yellow", [0.92, 0.96, 0.22], true, 0.7, 0.4);
+def(SIGN2, "Sportle white", [0.97, 0.96, 0.93], true, 0.35, 0.4);
+def(CAVE, "cave rock", [0.27, 0.24, 0.38]);
+def(WINDOW, "lit window", [1, 0.84, 0.46], true, 1.5, 0.2);
+def(COBBLE, "cobble", [0.42, 0.42, 0.48]);
+def(VENT, "updraft vent", [1, 0.55, 0.18], true, 1.6, 0.3);
+def(BRICK, "dusk brick", [0.32, 0.27, 0.4]);
+export const SOLID = new Uint8Array(32);
+for (let i = 0; i < BLOCKS.length; i++) SOLID[i] = BLOCKS[i]?.solid ? 1 : 0;
+
+export type World = { cells: Uint8Array };
+export const cellIndex = (ix: number, iy: number, iz: number) => (iz * NX + ix) * NY + iy;
+export const cellOf = (x: number, y: number, z: number): [number, number, number] => [Math.floor((x - OX) / B), Math.floor(y / B), Math.floor((z - OZ) / B)];
+/** Block at a cell (outside the grid: air, except below the floor which is solid). */
+export function blockAt(w: World, ix: number, iy: number, iz: number) {
+  if (iy < 0) return STONE;
+  if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ || iy >= NY) return AIR;
+  return w.cells[cellIndex(ix, iy, iz)];
+}
+export const blockAtPos = (w: World, x: number, y: number, z: number) => {
+  const [ix, iy, iz] = cellOf(x, y, z);
+  return blockAt(w, ix, iy, iz);
+};
+export const solidAt = (w: World, x: number, y: number, z: number) => SOLID[blockAtPos(w, x, y, z)] === 1;
+
+/** Deterministic hash → [0, 1). */
+export function hash3(a: number, b: number, c: number) {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+/** Seeded random numbers (mulberry32) for anything the server must be able to replay. */
+export function rng(seed: number) {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ——————————————————————————— Courses ———————————————————————————
+export type CourseId = "islands" | "caverns" | "canyon" | "lantern";
+export type LightId = "day" | "dusk" | "desert" | "night";
+type P3 = [number, number, number];
+type Island = { x: number; z: number; y: number; r: number; depth: number; trees?: number; falls?: number; top?: number };
+type Tower = { f: number; side: number; h: number; w: number };
+export type CourseDef = {
+  id: CourseId;
+  name: string;
+  note: string;
+  light: LightId;
+  /** Closed racing line control points (x, y, z), starting at the start line. */
+  pts: P3[];
+  /** Water surface height (m); 0 = none. */
+  sea: number;
+  /** Fractions along the line for blue boost rings, crystals and updrafts (rise in m). */
+  boosts: number[];
+  crystals: number[];
+  updrafts: { f: number; rise: number }[];
+  /** Rock or block arches over the line: fraction along it, radius, block. */
+  arches: { f: number; r: number; block: number }[];
+  islands: Island[];
+  /** Crystal Caverns: the mountain. */
+  mountain?: { x: number; z: number; r: number; peak: number; flat: number };
+  /** Canyon Run: plateau height and canyon half-width. */
+  canyon?: { top: number; half: number };
+  /** Night Lantern Town: ground height, towers beside the line, bridges between pairs. */
+  town?: { ground: number; towers: Tower[]; bridges: number[] };
+  clouds: [number, number, number, number, number][];
+};
+export const COURSES: CourseDef[] = [
+  {
+    id: "islands",
+    name: "Sky Islands",
+    note: "Floating meadows, waterfalls off the edges and arches between them",
+    light: "day",
+    pts: [
+      [-182, 96, -96],
+      [-112, 86, -150],
+      [-22, 74, -176],
+      [70, 64, -160],
+      [148, 56, -106],
+      [184, 50, -12],
+      [160, 44, 84],
+      [86, 40, 158],
+      [-8, 38, 178],
+      [-94, 46, 150],
+      [-150, 64, 98],
+      [-190, 82, 22],
+    ],
+    sea: 12,
+    boosts: [0.17, 0.47, 0.69],
+    crystals: [0.33, 0.6, 0.9],
+    updrafts: [
+      { f: 0.79, rise: 24 },
+      { f: 0.87, rise: 22 },
+      { f: 0.95, rise: 16 },
+    ],
+    arches: [
+      { f: 0.27, r: 12, block: STONE },
+      { f: 0.55, r: 13, block: GRASS },
+      { f: 0.83, r: 12, block: STONE },
+    ],
+    islands: [
+      { x: -176, z: -82, y: 86, r: 30, depth: 30, trees: 3, falls: 2 },
+      { x: -64, z: -178, y: 62, r: 22, depth: 22, trees: 3, falls: 1 },
+      { x: 62, z: -146, y: 50, r: 26, depth: 26, trees: 4, falls: 2 },
+      { x: 178, z: -40, y: 38, r: 28, depth: 26, trees: 2, falls: 3 },
+      { x: 132, z: 116, y: 28, r: 24, depth: 18, trees: 4, falls: 1 },
+      { x: 30, z: 186, y: 26, r: 30, depth: 16, trees: 6, falls: 2 },
+      { x: -120, z: 132, y: 30, r: 20, depth: 16, trees: 2 },
+      { x: -210, z: 46, y: 62, r: 18, depth: 16, trees: 2, falls: 1 },
+      { x: 0, z: 0, y: 70, r: 44, depth: 40, trees: 9, falls: 4 },
+      { x: -40, z: 74, y: 100, r: 15, depth: 14, trees: 2, falls: 1 },
+      { x: 94, z: 40, y: 86, r: 18, depth: 16, trees: 3, falls: 1 },
+      { x: 90, z: -40, y: 30, r: 16, depth: 12, trees: 2 },
+      { x: -96, z: -40, y: 44, r: 20, depth: 18, trees: 3, falls: 1 },
+    ],
+    clouds: [
+      [-120, 118, -20, 40, 22],
+      [60, 124, 80, 52, 26],
+      [150, 116, -150, 34, 18],
+      [-30, 128, -110, 46, 20],
+      [-190, 122, 150, 40, 24],
+      [190, 130, 180, 30, 30],
+    ],
+  },
+  {
+    id: "caverns",
+    name: "Crystal Caverns",
+    note: "Dive into the mountain and weave through glowing crystal tunnels",
+    light: "dusk",
+    pts: [
+      [-200, 98, -40],
+      [-152, 80, -16],
+      [-112, 62, -4],
+      [-58, 54, 6],
+      [0, 64, 4],
+      [58, 52, -4],
+      [116, 58, -28],
+      [168, 72, -82],
+      [176, 84, -160],
+      [92, 92, -212],
+      [-40, 98, -220],
+      [-150, 100, -178],
+      [-226, 100, -100],
+    ],
+    sea: 0,
+    boosts: [0.12, 0.56, 0.78],
+    crystals: [0.28, 0.4, 0.5, 0.88],
+    updrafts: [
+      { f: 0.62, rise: 18 },
+      { f: 0.69, rise: 16 },
+    ],
+    arches: [
+      { f: 0.07, r: 13, block: STONE },
+      { f: 0.74, r: 13, block: CRYSTAL },
+      { f: 0.9, r: 12, block: STONE },
+    ],
+    islands: [
+      { x: -218, z: -52, y: 88, r: 22, depth: 20, trees: 2 },
+      { x: 120, z: -200, y: 60, r: 22, depth: 18, trees: 2 },
+      { x: -110, z: -200, y: 70, r: 18, depth: 16, trees: 2 },
+    ],
+    mountain: { x: 0, z: 0, r: 172, peak: 134, flat: 92 },
+    clouds: [
+      [-60, 130, -120, 40, 20],
+      [120, 126, 120, 40, 26],
+      [-180, 132, 160, 30, 30],
+    ],
+  },
+  {
+    id: "canyon",
+    name: "Canyon Run",
+    note: "A narrow red-rock canyon with a river, rock arches and updraft vents",
+    light: "desert",
+    pts: [
+      [-190, 100, -150],
+      [-122, 80, -184],
+      [-22, 60, -170],
+      [70, 48, -190],
+      [158, 40, -140],
+      [200, 36, -50],
+      [192, 34, 40],
+      [180, 40, 130],
+      [110, 42, 190],
+      [20, 38, 152],
+      [-60, 50, 186],
+      [-150, 66, 160],
+      [-200, 82, 80],
+      [-196, 92, -10],
+      [-206, 98, -84],
+    ],
+    sea: 0,
+    boosts: [0.15, 0.4, 0.58],
+    crystals: [0.25, 0.52, 0.8],
+    updrafts: [
+      { f: 0.64, rise: 18 },
+      { f: 0.73, rise: 18 },
+      { f: 0.82, rise: 16 },
+      { f: 0.9, rise: 12 },
+    ],
+    arches: [
+      { f: 0.2, r: 0, block: RED },
+      { f: 0.35, r: 0, block: RED2 },
+      { f: 0.47, r: 0, block: RED },
+      { f: 0.6, r: 0, block: RED2 },
+    ],
+    islands: [{ x: -198, z: -128, y: 92, r: 22, depth: 18, trees: 1 }],
+    canyon: { top: 92, half: 16 },
+    clouds: [
+      [0, 132, 0, 50, 30],
+      [-150, 128, 60, 36, 22],
+      [150, 134, -80, 40, 24],
+    ],
+  },
+  {
+    id: "lantern",
+    name: "Night Lantern Town",
+    note: "A blocky town at night: lanterns, through the towers and under the bridges",
+    light: "night",
+    pts: [
+      [-180, 70, -170],
+      [-100, 52, -192],
+      [-12, 38, -156],
+      [62, 30, -172],
+      [150, 32, -120],
+      [190, 28, -30],
+      [160, 24, 50],
+      [150, 32, 130],
+      [62, 36, 186],
+      [-30, 28, 142],
+      [-100, 26, 80],
+      [-110, 34, 0],
+      [-150, 44, -60],
+      [-215, 60, -110],
+    ],
+    sea: 0,
+    boosts: [0.16, 0.44, 0.7],
+    crystals: [0.3, 0.57, 0.86],
+    updrafts: [
+      { f: 0.88, rise: 14 },
+      { f: 0.95, rise: 12 },
+    ],
+    arches: [],
+    islands: [{ x: -196, z: -150, y: 58, r: 24, depth: 20, trees: 2 }],
+    town: {
+      ground: 10,
+      towers: [
+        { f: 0.1, side: 1, h: 64, w: 5 },
+        { f: 0.1, side: -1, h: 60, w: 5 },
+        { f: 0.23, side: 1, h: 52, w: 4 },
+        { f: 0.23, side: -1, h: 56, w: 4 },
+        { f: 0.36, side: -1, h: 48, w: 5 },
+        { f: 0.36, side: 1, h: 46, w: 4 },
+        { f: 0.5, side: 1, h: 50, w: 4 },
+        { f: 0.5, side: -1, h: 54, w: 5 },
+        { f: 0.62, side: -1, h: 58, w: 4 },
+        { f: 0.62, side: 1, h: 44, w: 4 },
+        { f: 0.74, side: 1, h: 48, w: 5 },
+        { f: 0.74, side: -1, h: 50, w: 4 },
+        { f: 0.82, side: -1, h: 56, w: 4 },
+        { f: 0.82, side: 1, h: 60, w: 5 },
+      ],
+      bridges: [0.1, 0.23, 0.36, 0.5, 0.62, 0.74, 0.82],
+    },
+    clouds: [
+      [-40, 126, 40, 50, 30],
+      [140, 130, -160, 40, 24],
+    ],
+  },
+];
+export const courseDef = (id: string) => COURSES.find((c) => c.id === id) ?? COURSES[0];
+
+// ——————————————————————————— Racing line ———————————————————————————
+export type Line = {
+  n: number;
+  /** Sample spacing (m) and loop length L (m). */
+  ds: number;
+  L: number;
+  x: Float64Array;
+  y: Float64Array;
+  z: Float64Array;
+  /** Unit tangent. */
+  tx: Float64Array;
+  ty: Float64Array;
+  tz: Float64Array;
+};
+/** Closed Catmull-Rom through the control points, resampled every ~2 m by arc length. */
+export function buildLine(pts: P3[]): Line {
+  const fine: P3[] = [];
+  const m = pts.length;
+  for (let i = 0; i < m; i++) {
+    const p0 = pts[(i - 1 + m) % m],
+      p1 = pts[i],
+      p2 = pts[(i + 1) % m],
+      p3 = pts[(i + 2) % m];
+    for (let k = 0; k < 80; k++) {
+      const t = k / 80,
+        t2 = t * t,
+        t3 = t2 * t;
+      const c = (a: number, b: number, cc: number, d: number) => 0.5 * (2 * b + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (-a + 3 * b - 3 * cc + d) * t3);
+      fine.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1]), c(p0[2], p1[2], p2[2], p3[2])]);
+    }
+  }
+  const acc = [0];
+  for (let i = 1; i <= fine.length; i++) {
+    const a = fine[i - 1],
+      b = fine[i % fine.length];
+    acc.push(acc[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+  }
+  const L = acc[fine.length];
+  const n = Math.round(L / 2);
+  const ds = L / n;
+  const out = { n, ds, L, x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), tx: new Float64Array(n), ty: new Float64Array(n), tz: new Float64Array(n) };
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const s = i * ds;
+    while (acc[j + 1] < s) j++;
+    const f = (s - acc[j]) / (acc[j + 1] - acc[j] || 1);
+    const a = fine[j],
+      b = fine[(j + 1) % fine.length];
+    out.x[i] = a[0] + (b[0] - a[0]) * f;
+    out.y[i] = a[1] + (b[1] - a[1]) * f;
+    out.z[i] = a[2] + (b[2] - a[2]) * f;
+  }
+  for (let i = 0; i < n; i++) {
+    const a = (i - 1 + n) % n,
+      b = (i + 1) % n;
+    const dx = out.x[b] - out.x[a],
+      dy = out.y[b] - out.y[a],
+      dz = out.z[b] - out.z[a];
+    const l = Math.hypot(dx, dy, dz) || 1;
+    out.tx[i] = dx / l;
+    out.ty[i] = dy / l;
+    out.tz[i] = dz / l;
+  }
+  return out;
+}
+export const wrapS = (line: Line, s: number) => ((s % line.L) + line.L) % line.L;
+/** Point and tangent on the line at distance s (wraps), with lateral (right) and vertical offsets. */
+export function pointAt(line: Line, s: number, right = 0, up = 0) {
+  const u = wrapS(line, s) / line.ds;
+  const i = Math.floor(u) % line.n,
+    j = (i + 1) % line.n,
+    f = u - Math.floor(u);
+  const L = (a: Float64Array) => a[i] + (a[j] - a[i]) * f;
+  const tx = L(line.tx),
+    ty = L(line.ty),
+    tz = L(line.tz);
+  const h = Math.hypot(tx, tz) || 1;
+  // Right = tangent × up, kept horizontal.
+  const rx = -tz / h,
+    rz = tx / h;
+  return { x: L(line.x) + rx * right, y: L(line.y) + up, z: L(line.z) + rz * right, tx, ty, tz, rx, rz, i };
+}
+/** Nearest line sample to a point: search near `hint` (or everywhere when hint < 0). */
+export function nearest(line: Line, x: number, y: number, z: number, hint = -1, window = 40) {
+  let best = -1,
+    bd = Infinity;
+  const test = (i: number) => {
+    const d = (line.x[i] - x) ** 2 + ((line.y[i] - y) * 1.5) ** 2 + (line.z[i] - z) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  };
+  if (hint < 0) for (let i = 0; i < line.n; i++) test(i);
+  else for (let k = -window; k <= window; k++) test((((hint + k) % line.n) + line.n) % line.n);
+  return { i: best, s: best * line.ds, d: Math.sqrt(bd) };
+}
+
+// ——————————————————————————— Rings, checkpoints, updrafts, crystals ———————————————————————————
+export type RingKind = "gold" | "boost" | "check";
+export type Ring = { id: number; kind: RingKind; s: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; r: number; cp: number };
+export type Updraft = { s: number; x: number; z: number; r: number; y0: number; y1: number; lift: number };
+export type Pickup = { id: number; s: number; x: number; y: number; z: number };
+export const CHECKS = [0, 0.25, 0.5, 0.75];
+export const RING_R = { gold: 4.2, boost: 5, check: 10 } as const;
+export type Course = {
+  def: CourseDef;
+  line: Line;
+  world: World;
+  rings: Ring[];
+  /** Checkpoint rings in order (also inside `rings`). */
+  checks: Ring[];
+  updrafts: Updraft[];
+  pickups: Pickup[];
+  /** Grid of nearest line distance per column (m), for the minimap and tests. */
+  start: { s: number };
+};
+function ringAt(line: Line, id: number, kind: RingKind, s: number, right = 0, up = 0, cp = -1): Ring {
+  const p = pointAt(line, s, right, up);
+  return { id, kind, s: wrapS(line, s), x: p.x, y: p.y, z: p.z, nx: p.tx, ny: p.ty, nz: p.tz, r: RING_R[kind], cp };
+}
+function placeRings(def: CourseDef, line: Line): Ring[] {
+  const rings: Ring[] = [];
+  CHECKS.forEach((f, k) => rings.push(ringAt(line, 0, "check", f * line.L, 0, 0, k)));
+  for (const f of def.boosts) rings.push(ringAt(line, 0, "boost", f * line.L, 0, 0));
+  const busy = rings.map((r) => r.s);
+  const near = (s: number) => busy.some((b) => Math.abs(((s - b + line.L * 1.5) % line.L) - line.L / 2) < 22);
+  // Gold rings every ~30 m on the racing line, weaving a little left/right and up/down.
+  for (let s = 34; s < line.L - 24; s += 30) {
+    if (near(s)) continue;
+    rings.push(ringAt(line, 0, "gold", s, 3 * Math.sin(s / 85), 1.6 * Math.sin(s / 57)));
+  }
+  rings.sort((a, b) => a.s - b.s);
+  rings.forEach((r, i) => (r.id = i));
+  return rings;
+}
+
+// ——————————————————————————— World building ———————————————————————————
+/** Big 5×7 block letters for the floating SPORTLE sign (original pixel shapes). */
+const LETTERS: Record<string, string[]> = {
+  S: ["01111", "11000", "11000", "01110", "00011", "00011", "11110"],
+  P: ["11110", "11011", "11011", "11110", "11000", "11000", "11000"],
+  O: ["01110", "11011", "11011", "11011", "11011", "11011", "01110"],
+  R: ["11110", "11011", "11011", "11110", "11100", "11110", "11011"],
+  T: ["11111", "11111", "00100", "00100", "00100", "00100", "00100"],
+  L: ["11000", "11000", "11000", "11000", "11000", "11111", "11111"],
+  E: ["11111", "11000", "11000", "11110", "11000", "11000", "11111"],
+};
+export const SIGN_AT = 46;
+type Gen = {
+  def: CourseDef;
+  line: Line;
+  cells: Uint8Array;
+  /** Per column: nearest line sample (2D) and its horizontal distance. */
+  nearI: Int32Array;
+  nearD: Float32Array;
+};
+const colX = (ix: number) => OX + (ix + 0.5) * B,
+  colZ = (iz: number) => OZ + (iz + 0.5) * B;
+function set(g: Gen, ix: number, iy: number, iz: number, b: number) {
+  if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ || iy < 0 || iy >= NY) return;
+  g.cells[cellIndex(ix, iy, iz)] = b;
+}
+function get(g: Gen, ix: number, iy: number, iz: number) {
+  if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ || iy >= NY) return AIR;
+  if (iy < 0) return STONE;
+  return g.cells[cellIndex(ix, iy, iz)];
+}
+function fillColumn(g: Gen, ix: number, iz: number, y0: number, y1: number, top: number, under: number, core: number) {
+  // Cells from height y0 (m) up to y1 (m): top layer, two under layers, then core.
+  const a = Math.max(0, Math.floor(y0 / B)),
+    b = Math.min(NY, Math.ceil(y1 / B));
+  for (let iy = a; iy < b; iy++) set(g, ix, iy, iz, iy === b - 1 ? top : iy >= b - 3 ? under : core);
+}
+function nearMap(g: Gen) {
+  const { line } = g;
+  const BIN = 16,
+    NB = Math.ceil((NX * B) / BIN);
+  const bins: number[][] = Array.from({ length: NB * NB }, () => []);
+  for (let i = 0; i < line.n; i++) {
+    const bx = Math.floor((line.x[i] - OX) / BIN),
+      bz = Math.floor((line.z[i] - OZ) / BIN);
+    if (bx >= 0 && bz >= 0 && bx < NB && bz < NB) bins[bz * NB + bx].push(i);
+  }
+  for (let iz = 0; iz < NZ; iz++)
+    for (let ix = 0; ix < NX; ix++) {
+      const x = colX(ix),
+        z = colZ(iz);
+      const bx = Math.floor((x - OX) / BIN),
+        bz = Math.floor((z - OZ) / BIN);
+      let best = -1,
+        bd = Infinity;
+      for (let dz = -3; dz <= 3; dz++)
+        for (let dx = -3; dx <= 3; dx++) {
+          const qx = bx + dx,
+            qz = bz + dz;
+          if (qx < 0 || qz < 0 || qx >= NB || qz >= NB) continue;
+          for (const i of bins[qz * NB + qx]) {
+            const d = (line.x[i] - x) ** 2 + (line.z[i] - z) ** 2;
+            if (d < bd) {
+              bd = d;
+              best = i;
+            }
+          }
+        }
+      g.nearI[iz * NX + ix] = best;
+      g.nearD[iz * NX + ix] = best < 0 ? 1e9 : Math.sqrt(bd);
+    }
+}
+function island(g: Gen, is: Island, seed: number) {
+  const r = is.r;
+  const i0 = Math.floor((is.x - r - OX) / B) - 1,
+    i1 = Math.ceil((is.x + r - OX) / B) + 1,
+    k0 = Math.floor((is.z - r - OZ) / B) - 1,
+    k1 = Math.ceil((is.z + r - OZ) / B) + 1;
+  for (let iz = k0; iz <= k1; iz++)
+    for (let ix = i0; ix <= i1; ix++) {
+      const dx = colX(ix) - is.x,
+        dz = colZ(iz) - is.z;
+      const a = Math.atan2(dz, dx);
+      // A wobbly outline (never a perfect circle) from a few fixed waves.
+      const edge = r * (1 + 0.12 * Math.sin(a * 3 + seed) + 0.07 * Math.sin(a * 5 + seed * 2.3));
+      const d = Math.hypot(dx, dz) / edge;
+      if (d > 1) continue;
+      const bump = hash3(ix, iz, seed) < 0.15 ? B : 0;
+      const top = is.y + bump - (d > 0.85 ? B : 0);
+      const bottom = is.y - is.depth * Math.pow(1 - d * d, 0.7) - B;
+      fillColumn(g, ix, iz, bottom, top, GRASS, DIRT, STONE);
+    }
+  const R = rng(seed * 7919 + 13);
+  for (let t = 0; t < (is.trees ?? 0); t++) {
+    const a = R() * Math.PI * 2,
+      rr = R() * r * 0.6;
+    tree(g, is.x + Math.cos(a) * rr, is.z + Math.sin(a) * rr, R);
+  }
+  for (let f = 0; f < (is.falls ?? 0); f++) {
+    // A waterfall pours off the edge, two blocks wide, down to the sea (or off into the fog).
+    const a = R() * Math.PI * 2;
+    const x = is.x + Math.cos(a) * (r * 1.02 + 1),
+      z = is.z + Math.sin(a) * (r * 1.02 + 1);
+    const [ix, , iz] = cellOf(x, 0, z);
+    const bottom = Math.max(g.def.sea - B, is.y - is.depth - 40);
+    for (let y = bottom; y < is.y; y += B)
+      for (const [ox, oz] of [
+        [0, 0],
+        [Math.abs(Math.cos(a)) > 0.7 ? 0 : 1, Math.abs(Math.cos(a)) > 0.7 ? 1 : 0],
+      ]) {
+        const [, iy] = cellOf(x, y, z);
+        if (get(g, ix + ox, iy, iz + oz) === AIR) set(g, ix + ox, iy, iz + oz, WATER);
+      }
+  }
+}
+function groundTop(g: Gen, ix: number, iz: number) {
+  for (let iy = NY - 1; iy >= 0; iy--) if (SOLID[get(g, ix, iy, iz)]) return iy;
+  return -1;
+}
+function tree(g: Gen, x: number, z: number, R: () => number) {
+  const [ix, , iz] = cellOf(x, 0, z);
+  const top = groundTop(g, ix, iz);
+  if (top < 0 || get(g, ix, top, iz) !== GRASS) return;
+  const h = 2 + Math.floor(R() * 2);
+  for (let k = 1; k <= h; k++) set(g, ix, top + k, iz, WOOD);
+  for (let dy = 0; dy < 3; dy++)
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dy === 2 && (dx || dz)) continue;
+        if (get(g, ix + dx, top + h + dy, iz + dz) === AIR) set(g, ix + dx, top + h + dy, iz + dz, LEAVES);
+      }
+}
+/** Arch over the line at fraction f: blocks along a half circle across the flight direction. */
+function arch(g: Gen, f: number, r: number, block: number) {
+  const p = pointAt(g.line, f * g.line.L);
+  for (let k = 0; k <= 48; k++) {
+    const a = (k / 48) * Math.PI;
+    const cx = p.x + p.rx * Math.cos(a) * r,
+      cy = p.y - 4 + Math.sin(a) * (r + 2),
+      cz = p.z + p.rz * Math.cos(a) * r;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dl = -1; dl <= 1; dl++) {
+        const [ix, iy, iz] = cellOf(cx + p.tx * dl * B, cy + dy * B, cz + p.tz * dl * B);
+        set(g, ix, iy, iz, block);
+      }
+    // The arch's feet go down to whatever is below (or 24 m).
+    if (k === 0 || k === 48)
+      for (let y = cy; y > Math.max(0, cy - 24); y -= B) {
+        const [ix, iy, iz] = cellOf(cx, y, cz);
+        if (SOLID[get(g, ix, iy, iz)]) break;
+        set(g, ix, iy, iz, block);
+      }
+  }
+}
+function signBlocks(g: Gen) {
+  // The SPORTLE wordmark in giant floating blocks over the start: flown under on every lap.
+  const p = pointAt(g.line, SIGN_AT);
+  // Letters run along the line's "right" vector, snapped to the nearest grid axis.
+  const alongX = Math.abs(p.rx) >= Math.abs(p.rz);
+  const dir = alongX ? Math.sign(p.rx) : Math.sign(p.rz);
+  const word = "SPORTLE";
+  const width = word.length * 6 - 1;
+  const [cx, cy, cz] = cellOf(p.x, p.y + 10, p.z);
+  for (let li = 0; li < word.length; li++) {
+    const rows = LETTERS[word[li]];
+    for (let row = 0; row < 7; row++)
+      for (let col = 0; col < 5; col++) {
+        if (rows[row][col] !== "1") continue;
+        const u = li * 6 + col - Math.floor(width / 2);
+        const ix = alongX ? cx + u * dir : cx,
+          iz = alongX ? cz : cz + u * dir;
+        set(g, ix, cy + (6 - row), iz, li < 5 ? SIGN : SIGN2);
+      }
+  }
+}
+function carveTube(g: Gen) {
+  const { line } = g;
+  const rx = Math.ceil(TUBE_R / B) + 1,
+    ry = Math.ceil(TUBE_H / B) + 1;
+  for (let i = 0; i < line.n; i++) {
+    const [cx, cy, cz] = cellOf(line.x[i], line.y[i], line.z[i]);
+    for (let dz = -rx; dz <= rx; dz++)
+      for (let dx = -rx; dx <= rx; dx++) {
+        const hx = colX(cx + dx) - line.x[i],
+          hz = colZ(cz + dz) - line.z[i];
+        const h2 = (hx * hx + hz * hz) / (TUBE_R * TUBE_R);
+        if (h2 > 1) continue;
+        for (let dy = -ry; dy <= ry; dy++) {
+          const vy = ((cy + dy + 0.5) * B - line.y[i]) / TUBE_H;
+          if (h2 + vy * vy > 1) continue;
+          const b = get(g, cx + dx, cy + dy, cz + dz);
+          if (SOLID[b]) set(g, cx + dx, cy + dy, cz + dz, AIR);
+        }
+      }
+  }
+}
+function mountain(g: Gen, m: NonNullable<CourseDef["mountain"]>) {
+  for (let iz = 0; iz < NZ; iz++)
+    for (let ix = 0; ix < NX; ix++) {
+      const d = Math.hypot(colX(ix) - m.x, colZ(iz) - m.z);
+      const ground = 8 + (hash3(ix >> 2, iz >> 2, 5) < 0.3 ? B : 0);
+      let h = ground;
+      if (d < m.r) {
+        const t = clamp((m.r - d) / (m.r - m.flat), 0, 1);
+        const cliff = t * t * (3 - 2 * t);
+        const dome = d < m.flat ? (1 - d / m.flat) * (m.peak - 96) : 0;
+        h = Math.max(ground, 8 + cliff * 88 + dome + (hash3(ix >> 1, iz >> 1, 9) < 0.35 ? B : 0));
+      }
+      fillColumn(g, ix, iz, 0, h, h > 112 ? SNOW : GRASS, h > 112 ? STONE : DIRT, STONE);
+    }
+}
+function canyon(g: Gen, c: NonNullable<CourseDef["canyon"]>) {
+  const { line } = g;
+  for (let iz = 0; iz < NZ; iz++)
+    for (let ix = 0; ix < NX; ix++) {
+      const k = iz * NX + ix;
+      const d = g.nearD[k];
+      const i = g.nearI[k];
+      // Mesas: the plateau with a few stepped tops.
+      let top = c.top + (hash3(ix >> 3, iz >> 3, 4) < 0.25 ? 2 * B : 0) + (hash3(ix >> 4, iz >> 4, 8) < 0.2 ? 4 * B : 0);
+      let floor = -1;
+      if (i >= 0) {
+        const half = c.half + 3 * Math.sin(i * line.ds * 0.02);
+        if (d < half) floor = Math.max(4, line.y[i] - 20);
+        else if (d < half + B * 1.5) top = Math.min(top, Math.max(line.y[i] - 8, c.top - 2 * B));
+      }
+      const h = floor >= 0 ? Math.min(top, floor) : top;
+      // Rock in layers: red and sun-coloured bands.
+      const a = 0,
+        b = Math.ceil(h / B);
+      for (let iy = a; iy < b; iy++) set(g, ix, iy, iz, iy === b - 1 && floor < 0 ? SAND : Math.floor(iy / 2) % 3 === 1 ? RED2 : RED);
+      if (floor >= 0) for (let y = h; y < h + 4; y += B) set(g, ix, Math.floor(y / B), iz, WATER);
+    }
+  // Rock bridges spanning the canyon (the flight tube runs under them).
+  for (const ar of g.def.arches) {
+    const p = pointAt(line, ar.f * line.L);
+    for (let lat = -c.half - 10; lat <= c.half + 10; lat += B / 2) {
+      const sag = (lat / (c.half + 10)) ** 2 * 6;
+      for (let dl = -2; dl <= 2; dl++)
+        for (let dy = 0; dy < 3; dy++) {
+          const [ix, iy, iz] = cellOf(p.x + p.rx * lat + p.tx * dl * B, p.y + 9 - sag + dy * B, p.z + p.rz * lat + p.tz * dl * B);
+          set(g, ix, iy, iz, ar.block);
+        }
+    }
+  }
+}
+function town(g: Gen, t: NonNullable<CourseDef["town"]>) {
+  const { line } = g;
+  const gy = Math.floor(t.ground / B);
+  for (let iz = 0; iz < NZ; iz++)
+    for (let ix = 0; ix < NX; ix++) {
+      for (let iy = 0; iy < gy; iy++) set(g, ix, iy, iz, iy === gy - 1 ? ((ix % 12 < 2 || iz % 12 < 2) ? COBBLE : GRASS) : DIRT);
+    }
+  // A river of water through town.
+  for (let iz = 0; iz < NZ; iz++) {
+    const cx = Math.floor(NX / 2 + Math.sin(iz / 18) * 10);
+    for (let ix = cx - 3; ix <= cx + 3; ix++) set(g, ix, gy - 1, iz, WATER);
+  }
+  // Houses on a loose grid, never in the flight path.
+  const R = rng(4242);
+  for (let bz = 2; bz < NZ - 8; bz += 12)
+    for (let bx = 2; bx < NX - 8; bx += 12) {
+      if (R() < 0.18) continue;
+      const w = 4 + Math.floor(R() * 3),
+        d = 4 + Math.floor(R() * 3),
+        h = 3 + Math.floor(R() * 4);
+      const ox = bx + 2 + Math.floor(R() * 3),
+        oz = bz + 2 + Math.floor(R() * 3);
+      let clear = true;
+      for (let z = oz - 2; z < oz + d + 2 && clear; z++)
+        for (let x = ox - 2; x < ox + w + 2 && clear; x++) {
+          const k = z * NX + x;
+          const i = g.nearI[k];
+          if (get(g, x, gy - 1, z) === WATER) clear = false;
+          if (i >= 0 && g.nearD[k] < TUBE_R + 6 && line.y[i] - TUBE_H < t.ground + (h + 4) * B) clear = false;
+        }
+      if (!clear) continue;
+      const roof = R() < 0.5 ? ROOF : ROOF2;
+      for (let y = 0; y < h; y++)
+        for (let z = 0; z < d; z++)
+          for (let x = 0; x < w; x++) {
+            const edge = x === 0 || z === 0 || x === w - 1 || z === d - 1;
+            if (!edge && y < h - 1) continue;
+            const win = edge && y % 2 === 1 && (x + z) % 2 === 1 && hash3(ox + x, gy + y, oz + z) < 0.6;
+            set(g, ox + x, gy + y, oz + z, win ? WINDOW : y === 0 ? BRICK : PLANK);
+          }
+      // Stepped roof.
+      for (let k = 0; k <= Math.min(w, d) / 2; k++)
+        for (let z = k; z < d - k; z++) for (let x = k; x < w - k; x++) set(g, ox + x, gy + h + k, oz + z, roof);
+      if (hash3(ox, oz, 77) < 0.6) set(g, ox - 1, gy + 1, oz - 1, LANTERN);
+    }
+  // Towers beside the line, with lanterns on top; bridges between each pair (fly under them).
+  const tops = new Map<number, number[][]>();
+  for (const tw of t.towers) {
+    const p = pointAt(line, tw.f * line.L);
+    const off = TUBE_R + 4 + tw.w;
+    const cx = p.x + p.rx * off * tw.side,
+      cz = p.z + p.rz * off * tw.side;
+    const [ix, , iz] = cellOf(cx, 0, cz);
+    const hcells = Math.floor(tw.h / B);
+    const half = Math.floor(tw.w / 2);
+    for (let y = gy; y < hcells; y++)
+      for (let dz = -half; dz <= half; dz++)
+        for (let dx = -half; dx <= half; dx++) {
+          const edge = Math.abs(dx) === half || Math.abs(dz) === half;
+          if (!edge) continue;
+          const win = y % 4 === 2 && (dx === 0 || dz === 0);
+          set(g, ix + dx, y, iz + dz, win ? WINDOW : y % 8 === 0 ? BRICK : STONE);
+        }
+    for (let dz = -half - 1; dz <= half + 1; dz++) for (let dx = -half - 1; dx <= half + 1; dx++) set(g, ix + dx, hcells, iz + dz, ROOF2);
+    set(g, ix, hcells + 1, iz, LANTERN);
+    set(g, ix, hcells + 2, iz, LANTERN);
+    const list = tops.get(tw.f) ?? [];
+    list.push([cx, cz]);
+    tops.set(tw.f, list);
+  }
+  for (const f of t.bridges) {
+    const pair = tops.get(f);
+    if (!pair || pair.length < 2) continue;
+    const p = pointAt(line, f * line.L);
+    const y = p.y + TUBE_H + 3;
+    const [a, b] = pair;
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (B / 2));
+    for (let k = 0; k <= n; k++) {
+      const x = a[0] + ((b[0] - a[0]) * k) / n,
+        z = a[1] + ((b[1] - a[1]) * k) / n;
+      const [ix, iy, iz] = cellOf(x, y, z);
+      set(g, ix, iy, iz, PLANK);
+      set(g, ix, iy + 1, iz, k % 6 === 0 ? LANTERN : AIR);
+      if (k % 5 === 2) set(g, ix, iy - 1, iz, LANTERN);
+    }
+  }
+}
+function clouds(g: Gen) {
+  for (const [x, y, z, w, d] of g.def.clouds) {
+    const R = rng(Math.round(x * 31 + z));
+    for (let k = 0; k < 4; k++) {
+      const cx = x + (R() - 0.5) * w * 0.6,
+        cz = z + (R() - 0.5) * d * 0.6,
+        hw = w * (0.3 + R() * 0.3),
+        hd = d * (0.3 + R() * 0.3);
+      for (let zz = cz - hd; zz < cz + hd; zz += B)
+        for (let xx = cx - hw; xx < cx + hw; xx += B) {
+          const [ix, iy, iz] = cellOf(xx, y + (k % 2) * B, zz);
+          if (get(g, ix, iy, iz) === AIR) set(g, ix, iy, iz, CLOUD);
+        }
+    }
+  }
+}
+function crystalsInTunnels(g: Gen, m: NonNullable<CourseDef["mountain"]>) {
+  // Rock right around the tunnels turns to dark cave rock; some of it to glowing crystals.
+  const { line } = g;
+  for (let iz = 0; iz < NZ; iz++)
+    for (let ix = 0; ix < NX; ix++) {
+      const k = iz * NX + ix;
+      if (g.nearD[k] > TUBE_R + 6) continue;
+      if (Math.hypot(colX(ix) - m.x, colZ(iz) - m.z) > m.r) continue;
+      const i = g.nearI[k];
+      const ly = Math.floor(line.y[i] / B);
+      for (let iy = ly - 6; iy <= ly + 6; iy++) {
+        const b = get(g, ix, iy, iz);
+        if (!SOLID[b]) continue;
+        let open = false;
+        for (const [dx, dy, dz] of [
+          [1, 0, 0],
+          [-1, 0, 0],
+          [0, 1, 0],
+          [0, -1, 0],
+          [0, 0, 1],
+          [0, 0, -1],
+        ])
+          if (get(g, ix + dx, iy + dy, iz + dz) === AIR) open = true;
+        if (!open) continue;
+        // Only inside the mountain (rock above), not on its outer slopes.
+        let roofed = false;
+        for (let up = iy + 1; up < Math.min(NY, iy + 14); up++) if (SOLID[get(g, ix, up, iz)] && up > ly + 2) roofed = true;
+        if (!roofed) continue;
+        const h = hash3(ix, iy, iz);
+        set(g, ix, iy, iz, h < 0.09 ? CRYSTAL : h < 0.15 ? CRYSTAL2 : CAVE);
+      }
+    }
+}
+function vents(g: Gen, ups: Updraft[]) {
+  for (const u of ups) {
+    const [ix, , iz] = cellOf(u.x, 0, u.z);
+    const top = groundTop(g, ix, iz);
+    if (top < 0 || top * B > u.y0 + 10) continue;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) set(g, ix + dx, top, iz + dz, VENT);
+  }
+}
+function generate(def: CourseDef, line: Line, ups: Updraft[]): World {
+  const g: Gen = { def, line, cells: new Uint8Array(NX * NY * NZ), nearI: new Int32Array(NX * NZ), nearD: new Float32Array(NX * NZ) };
+  nearMap(g);
+  // Floor everywhere: a sea bed under water (or plain ground) so there is always ground below.
+  if (!def.canyon && !def.town && !def.mountain)
+    for (let iz = 0; iz < NZ; iz++)
+      for (let ix = 0; ix < NX; ix++) {
+        set(g, ix, 0, iz, SAND);
+        for (let y = B; y < def.sea; y += B) set(g, ix, Math.floor(y / B), iz, WATER);
+      }
+  if (def.mountain) mountain(g, def.mountain);
+  if (def.canyon) canyon(g, def.canyon);
+  if (def.town) town(g, def.town);
+  def.islands.forEach((is, k) => island(g, is, k * 17 + def.id.length));
+  for (const a of def.arches) if (a.r > 0) arch(g, a.f, a.r, a.block);
+  clouds(g);
+  carveTube(g);
+  if (def.mountain) {
+    // A big crystal chamber in the heart of the mountain.
+    const p = pointAt(line, 0.4 * line.L);
+    const [cx, cy, cz] = cellOf(p.x, p.y, p.z);
+    for (let dz = -14; dz <= 14; dz++)
+      for (let dx = -14; dx <= 14; dx++)
+        for (let dy = -6; dy <= 8; dy++) if ((dx * dx + dz * dz) / 196 + (dy * dy) / 64 <= 1 && SOLID[get(g, cx + dx, cy + dy, cz + dz)]) set(g, cx + dx, cy + dy, cz + dz, AIR);
+    crystalsInTunnels(g, def.mountain);
+  }
+  vents(g, ups);
+  signBlocks(g);
+  return { cells: g.cells };
+}
+const cache = new Map<CourseId, Course>();
+/** The full course (built once per process and cached): line, world, rings, updrafts, pickups. */
+export function course(id: string): Course {
+  const def = courseDef(id);
+  const hit = cache.get(def.id);
+  if (hit) return hit;
+  const line = buildLine(def.pts);
+  const rings = placeRings(def, line);
+  const updrafts: Updraft[] = def.updrafts.map((u) => {
+    const p = pointAt(line, u.f * line.L);
+    return { s: u.f * line.L, x: p.x, z: p.z, r: 10, y0: p.y - 40, y1: p.y + u.rise + 8, lift: 13 };
+  });
+  const pickups: Pickup[] = def.crystals.map((f, i) => {
+    const p = pointAt(line, f * line.L, i % 2 ? 3 : -3, 1);
+    return { id: i, s: f * line.L, x: p.x, y: p.y, z: p.z };
+  });
+  const world = generate(def, line, updrafts);
+  const c: Course = { def, line, world, rings, checks: rings.filter((r) => r.kind === "check").sort((a, b) => a.cp - b.cp), updrafts, pickups, start: { s: 0 } };
+  cache.set(def.id, c);
+  return c;
+}
+
+// ——————————————————————————— Geometry helpers ———————————————————————————
+/**
+ * Did the path from p0 to p1 pass through the ring? Tested on the segment between two ticks, so a
+ * glider that moves several metres a tick can't skip through. Returns the crossing side (+1
+ * forward, -1 backward) or 0.
+ */
+export function crossRing(r: Pick<Ring, "x" | "y" | "z" | "nx" | "ny" | "nz" | "r">, p0: number[], p1: number[], slack = 0) {
+  const d0 = (p0[0] - r.x) * r.nx + (p0[1] - r.y) * r.ny + (p0[2] - r.z) * r.nz;
+  const d1 = (p1[0] - r.x) * r.nx + (p1[1] - r.y) * r.ny + (p1[2] - r.z) * r.nz;
+  if ((d0 < 0 && d1 < 0) || (d0 > 0 && d1 > 0) || d0 === d1) return 0;
+  const t = d0 / (d0 - d1);
+  const x = p0[0] + (p1[0] - p0[0]) * t - r.x,
+    y = p0[1] + (p1[1] - p0[1]) * t - r.y,
+    z = p0[2] + (p1[2] - p0[2]) * t - r.z;
+  if (Math.hypot(x, y, z) > r.r + slack) return 0;
+  return d1 >= d0 ? 1 : -1;
+}
+/** Closest distance from a point to the segment p0–p1. */
+export function segDist(p0: number[], p1: number[], q: number[]) {
+  const vx = p1[0] - p0[0],
+    vy = p1[1] - p0[1],
+    vz = p1[2] - p0[2];
+  const l2 = vx * vx + vy * vy + vz * vz || 1;
+  const t = clamp(((q[0] - p0[0]) * vx + (q[1] - p0[1]) * vy + (q[2] - p0[2]) * vz) / l2, 0, 1);
+  return Math.hypot(p0[0] + vx * t - q[0], p0[1] + vy * t - q[1], p0[2] + vz * t - q[2]);
+}
+/**
+ * How far (0..1) a camera can go from `from` toward `eye` without entering a solid block (it
+ * stops a little short), so chase cameras never clip into the world.
+ */
+export function clearReach(w: World, from: number[], eye: number[]) {
+  const len = Math.hypot(eye[0] - from[0], eye[1] - from[1], eye[2] - from[2]) || 1;
+  const steps = Math.ceil(len / 0.5);
+  for (let k = 1; k <= steps; k++) {
+    const f = k / steps;
+    if (solidAt(w, from[0] + (eye[0] - from[0]) * f, from[1] + (eye[1] - from[1]) * f, from[2] + (eye[2] - from[2]) * f)) return Math.max(0, f - 1.2 / len);
+  }
+  return 1;
+}
+
+// ——————————————————————————— Game state (snapshots) ———————————————————————————
+export type GlideMode = "race" | "trial" | "challenge";
+export type BotLevel = "rookie" | "club" | "pro";
+export const BOT_LEVELS: { id: BotLevel; name: string }[] = [
+  { id: "rookie", name: "Rookie" },
+  { id: "club", name: "Club" },
+  { id: "pro", name: "Pro" },
+];
+export const MODES: { id: GlideMode; name: string; note: string }[] = [
+  { id: "race", name: "Race", note: "Race the bots (and friends) through every checkpoint" },
+  { id: "trial", name: "Time trial", note: "Just you and the ghost of your best run" },
+  { id: "challenge", name: "Ring Challenge", note: "Free flight: as many rings as you can in 90 s" },
+];
+export const CHALLENGE_TIME = 90;
+export const MAX_FLYERS = 8;
+export const BOT_NAMES = ["Orbit", "Nova", "Dash", "Pixel", "Comet", "Juno", "Echo", "Zuma", "Blip", "Tango"];
+/** Wing colours (Sportle palette). */
+export const WINGS: [number, number, number][] = [
+  [0.92, 0.96, 0.22],
+  [0.33, 0.66, 0.98],
+  [1, 0.55, 0.18],
+  [0.86, 0.17, 0.27],
+  [0.55, 0.36, 0.95],
+  [0.2, 0.8, 0.5],
+  [0.95, 0.3, 0.62],
+  [0.97, 0.96, 0.93],
+];
+export const WING_NAMES = ["Sportle yellow", "Sky blue", "Sunset orange", "Rally red", "Grape", "Meadow", "Pink", "Snow"];
+export type Callout = { who: string; text: string; kind: string; at: number };
+export type Flyer = {
+  id: string;
+  name: string;
+  bot: BotLevel | null;
+  /** Keyboard flyer on a TV (no phone). */
+  kb: boolean;
+  display: string;
+  outfit: Outfit;
+  gear: Gear;
+  color: number;
+  connected: boolean;
+  ready: boolean;
+  /** Joined while a race was running: flies from the next race on. */
+  waiting: boolean;
+  /** Phone away: the glider is on autopilot until it is back. */
+  auto: boolean;
+  x: number;
+  y: number;
+  z: number;
+  /** Heading (rad, 0 = +x, π/2 = +z), flight-path angle (+ = climbing) and bank (+ = right). */
+  h: number;
+  p: number;
+  b: number;
+  v: number;
+  /** Steering as the server sees it (smoothed bank and pitch input). */
+  bankIn: number;
+  pitchIn: number;
+  boosts: number;
+  boostT: number;
+  brake: boolean;
+  /** Barrel roll (s left) and crash tumble (s left); respawn countdown (s) after a big crash. */
+  roll: number;
+  tumble: number;
+  respawn: number;
+  lift: number;
+  lap: number;
+  /** Checkpoints passed in total; the next one is cp % checks. */
+  cps: number;
+  /** Missed the next checkpoint: loop back to it. */
+  missed: boolean;
+  wrong: boolean;
+  /** Progress along the line (m, unwrapped) for placings and the minimap. */
+  u: number;
+  s: number;
+  place: number;
+  streak: number;
+  bestStreak: number;
+  rings: number;
+  finished: number;
+  best: number;
+  laps: number[];
+  crashes: number;
+  /** In snapshots: is this flyer's phone (or keyboard) live right now? */
+  live?: boolean;
+};
+export type Glide = {
+  game: "glide";
+  mode: GlideMode;
+  course: CourseId;
+  laps: number;
+  bots: number;
+  level: BotLevel;
+  phase: "lobby" | "countdown" | "race" | "results";
+  /** Race clock (s): negative in the countdown. */
+  clock: number;
+  paused: boolean;
+  message: string;
+  event: number;
+  callouts: Callout[];
+  shared: boolean;
+  flyers: Flyer[];
+  seed: number;
+  /** Ring Challenge: seconds left. */
+  left: number;
+};
+export const ordinal = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");

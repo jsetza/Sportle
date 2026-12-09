@@ -1,5 +1,64 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## Sportle Sky Glide: the eighth game (2026-12-09)
+
+Built from `docs/prompts/SPORTLE_GLIDE.md`. **Tested only with synthetic sensors** (unit tests, server simulations and headless Chrome pages that fire made-up orientation events). Not tried on a real phone or TV yet.
+
+**What exists:**
+- Hub card **Sky Glide** after Poker (original blocky card art); its flying preview is built only after settling on the card, and each pick shows the next course. `/glide` (TV) and `/glide/phone` (phone yoke).
+- **Original blocky world:** 2 m blocks (256 × 72 × 256 cells), colours and procedural patterns only. Four courses built from seeded generators: Sky Islands, Crystal Caverns, Canyon Run, Night Lantern Town. Each has a closed racing line marked by rings, a flight tube carved clear around it, updraft vents, crystals and a giant block SPORTLE sign over the start.
+- **Rendering:** 64 greedy-meshed chunks per course (faces next to air only, one draw per chunk), drawn through additive `renderer.ts` additions (`addChunk`/`drawChunks`, frustum and fog-distance culling, shadow light centred on the view). The chunk range follows the renderer's quality levels. Measured in node: world generation 17–36 ms, meshing ~270–340 ms for a whole course (spread over the first frames), 98k–252k vertices. `scripts/dev/find-zfighting-glide.ts` finds 0 coplanar overlapping faces on all four courses. The shared `find-zfighting.ts` still lists the earlier overlaps in other games' scenes; Glide adds none.
+- **Server (src/server/glide.ts, 120 Hz):** arcade flight. Pitch trades speed and height, with a minimum speed and a soft stall. Banking turns, with auto-level. BRAKE/FLARE, BOOST (3 charges), updrafts, a ground nose-up assist (on by default; off in tunnels), barrel roll, and edge turn-back.
+- **Rings and progress:** rings are tested on the path between ticks. Gold rings build a streak (a missed one breaks it; every fifth adds a charge), blue rings give a burst. Checkpoints count only in order; missing one shows a loop-back arrow. Wrong-way warnings, laps, FINAL LAP, placings and UP TO Nth callouts.
+- **Crashes:** a glancing hit bounces with a 0.7 s tumble. A hard hit, three bumps in 3 s, or water respawns at the last checkpoint after 1.5 s.
+- **Modes:** Race (0–7 bots, Rookie/Club/Pro), Time trial (ghost saved in the browser per course and lap count), and Ring Challenge (90 s). Split screen: 2 side by side, 3–4 as quadrants. More than 4 phones, or the shared layout, use one leader camera. Cameras: chase, close and broadcast, all pulled in by `clearReach` so they never sit inside blocks.
+- **Phone:** setup is 01 motion (explicit tap for iOS permission), 02 centre (tap, then 0.6 s still), 03 bank left/right, 04 tip forward/back. Then "✓ Saved on this phone" and Skip next time.
+  - YokeReader (shared/glideyoke.ts) has a dead zone, a gentle curve and 55 ms time-based smoothing. Both landscape grips work.
+  - Menu: Gentle/Normal/Sharp, Invert pitch, ground assist, and the optional flick barrel roll and shake recover (off by default). Pause is available when you are the only flyer.
+  - BOOST (right) and BRAKE (left). Haptics on Android, a flash on iPhone.
+  - Screen: attitude indicator, place, lap/checkpoint, streak, rings and speed. Touch fallback (thumb pad) when motion is missing.
+  - Input runs at ~40 Hz with ids applied once.
+- **TV keyboard flyer:** arrows/WASD, Space = boost, Shift = brake, with its own sequence numbers.
+- **Connection:** drop → autopilot → rejoin with the same phone. Mid-race joiners wait for the next race. A phone not in the race is ignored. The usual seq/timestamp admission applies.
+- **Shared files touched (additive):**
+  - src/server/rooms.ts (Room.glide, createGlideRoom, joinFlyer, input, housekeeping)
+  - src/server/index.ts (create/join/actions/static routes/loop)
+  - src/client/renderer.ts (chunk drawing, pattern 3, lightFocus)
+  - src/client/hub.ts (card, preview)
+  - src/client/style.css (appended)
+  - package.json (test:browser)
+
+**Tests:**
+- `tests/glide-yoke.test.ts` (6) covers:
+  - the real deviceorientation maths for both grips;
+  - centre and range, dead zone and curve, and setup refusing bad ranges;
+  - 60 Hz and 120 Hz matching within 0.03;
+  - invert and sensitivity;
+  - the gestures.
+- `tests/glide.test.ts` (15) covers:
+  - dive/climb, minimum speed and soft stall, bank/auto-level/brake, updraft, boost (each press once), ground assist on vs off;
+  - a ring hit between ticks, streaks and their break, blue rings;
+  - checkpoint order, loop-back, laps, FINAL LAP and finish; wrong way;
+  - a glancing bump vs a big crash, and respawn at the last checkpoint;
+  - course geometry: rings open, respawns clear with ground below, the sign;
+  - bots finishing all four courses (2 laps, 7 Club bots: winners in 45–140 s; the same seed gives the same race; Pro beats Rookie);
+  - Ring Challenge;
+  - room input checks and drop → autopilot → rejoin.
+- `scripts/glide-smoke.mjs` (in `npm run test:browser`, port 31532): hub → Sky Glide card, two synthetic phones (one per grip) join and set up, the menu fits 844×390, split screen. It also checks:
+  - banking left turns left, summed in server game time only while flying freely: about −0.6 rad in 0.6 s;
+  - tipping forward dives;
+  - BOOST;
+  - a ring, a checkpoint and the one lap (about 40 s), and the results board.
+- **Measured loopback delay** (synthetic tilt on the phone page → the server's bank input seen back on the phone, same Mac): **105–110 ms** over two runs. That is the loopback round trip only, not real-phone or Wi-Fi latency, and it does not mean the control feels instant.
+- Screenshots: `docs/screenshots/glide/` (hub card, each course, lobby, split screen, phone setup and flying, results).
+
+**Not done / limits:**
+- No real-phone or real-TV testing.
+- No online play between households (the room design is the same as the other games, so it can be added).
+- No barrel-roll trick scoring beyond the callout.
+- Ghosts are stored only in the TV's browser.
+- Sounds are synthesized wind/whoosh/tones, not recorded audio.
+
 ## Sportle Poker: the seventh game (2026-12-06)
 
 Built from `docs/prompts/SPORTLE_POKER.md`. **Play chips only** (no real money, purchases or prizes). **Tested only with synthetic phones** (unit tests, real HTTP/SSE tests and headless Chrome pages acting as phones). **Nothing here has been tried on a real phone or TV yet** (checklist: docs/DEVICE_TESTS.md, "Sportle Poker phone checks"); the tilt-to-peek and motion gestures are unmeasured on hardware and off by default.

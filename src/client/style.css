@@ -6237,3 +6237,190 @@ body.pkwatch .bcontrols {
 body.poker.myturn .pkphone {
   box-shadow: inset 0 0 0 3px #2ef2ff;
 }
+
+/* ——————————————— Sportle Sky Glide ——————————————— */
+.hubcard.glide .hc-art svg {
+  background: #4aa3f0;
+}
+.gview .gstats {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: rgba(8, 8, 16, 0.6);
+  font: 700 13px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #fff;
+  white-space: nowrap;
+}
+.gview .gstats:empty {
+  display: none;
+}
+.gview .gstats b {
+  font: italic 900 20px var(--display);
+  color: var(--ball);
+}
+.gview .gstats small {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 10px;
+}
+.gpips {
+  display: inline-flex;
+  gap: 4px;
+}
+.gpips i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 2px solid var(--blue);
+  background: transparent;
+}
+.gpips i.on {
+  background: var(--blue);
+  box-shadow: 0 0 8px rgba(84, 168, 250, 0.8);
+}
+.garrow {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.garrow.hidden {
+  display: none;
+}
+.garrow svg {
+  width: clamp(56px, 7vw, 96px);
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6));
+}
+.garrow b {
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(220, 43, 69, 0.85);
+  font: italic 900 clamp(16px, 2vw, 26px) var(--display);
+  color: #fff;
+  white-space: nowrap;
+}
+.kview.small .garrow b {
+  font-size: 14px;
+}
+.kview.small .gstats {
+  gap: 8px;
+  font-size: 11px;
+}
+/* Sky Glide phone: landscape yoke with big thumb buttons (same frame as the Kart wheel). */
+body.glidephone.joined .phone {
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+body.glidephone.joined .phead {
+  margin-bottom: 4px;
+}
+body.glidephone.racing .phead {
+  display: none;
+}
+.kbtn.gbrake {
+  border-color: var(--blue);
+  background: rgba(84, 168, 250, 0.14);
+}
+.kbtn.gboost {
+  border-color: var(--orange);
+  background: rgba(255, 140, 46, 0.12);
+}
+.kbtn.gboost.has {
+  box-shadow: 0 0 24px rgba(255, 140, 46, 0.55);
+}
+.kbtn.gboost .gpips i {
+  width: 18px;
+  height: 18px;
+}
+.grace .kmid {
+  grid-template-rows: auto 1fr auto auto;
+}
+.gatt {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.gatt.hidden,
+.gpad.hidden {
+  display: none;
+}
+.gatt.flash {
+  animation: kflash 0.25s ease-out;
+}
+.gattsvg {
+  width: min(100%, 170px);
+  max-height: 100%;
+}
+.gattsvg.big {
+  width: 130px;
+}
+.gpad {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 120px;
+  border-radius: 22px;
+  border: 2px dashed rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  touch-action: none;
+}
+.gpad i {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--ball);
+  box-shadow: 0 0 18px rgba(235, 245, 56, 0.5);
+  pointer-events: none;
+}
+.gpad small {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 700 10px/1.2 ui-monospace, Menlo, monospace;
+  color: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+.gphonestats {
+  display: flex;
+  gap: 12px;
+  font: 700 12px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.08em;
+}
+.gphonestats b {
+  font: italic 900 18px var(--display);
+  color: var(--ball);
+}
+.gmenu .gopts .optrow {
+  margin: 6px 0 2px;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .gmenu[open] {
+    grid-template-columns: 1fr 2fr;
+  }
+  .gmenu .kmcol.gopts {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+  }
+  .gmenu .gopts .optrow {
+    margin: 2px 0;
+  }
+  .gmenu .gopts .seg button {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

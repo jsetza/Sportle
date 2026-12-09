@@ -36,6 +36,24 @@ import {
 } from "./bowling.ts";
 import { LANES, MAX_BOWLERS } from "../shared/bowling.ts";
 import { createKartRoom, joinRacer } from "./rooms.ts";
+import { createGlideRoom, joinFlyer } from "./rooms.ts";
+import {
+  addFlyer as glideAddFlyer,
+  glideBackground,
+  glideLive,
+  glideView,
+  humans as glideHumans,
+  keyboardInput as glideKeys,
+  pauseGlide,
+  raceAgain as glideAgain,
+  removeFlyer as glideRemove,
+  setOptions as glideOptions,
+  startGlide,
+  stepGlide,
+  toLobby as glideLobby,
+} from "./glide.ts";
+import { WINGS } from "../shared/glide.ts";
+import type { BotLevel as GlideBot, CourseId as GlideCourse, GlideMode } from "../shared/glide.ts";
 import {
   botForNow,
   humans as kartHumans,
@@ -249,6 +267,8 @@ function view(r: Room, s?: Session) {
     const seat = s?.role === "controller" && s.playerId ? (r.poker.seats.find((x) => x?.id === s.playerId)?.seat ?? null) : null;
     return { code: r.code, game: "poker", state: pokerView(r.poker, seat), serverTime: Date.now() };
   }
+  if (r.glide)
+    return { code: r.code, game: "glide", state: glideView(r.glide), serverTime: Date.now() };
   if (r.derby)
     return { code: r.code, game: "derby", state: derbyView(r.derby), serverTime: Date.now() };
   if (r.golf)
@@ -339,6 +359,24 @@ const server = createServer(async (req, res) => {
       if (path.startsWith("/api/auth/")) return await auth(req, res, u, path, ip);
       if (req.method === "POST" && path === "/api/create") {
         const a = await body(req);
+        if (a.game === "glide") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const mode = (["race", "trial", "challenge"].includes(a.mode) ? a.mode : "race") as GlideMode;
+          const courseId = (["islands", "caverns", "canyon", "lantern"].includes(a.course) ? a.course : "islands") as GlideCourse;
+          const level = (["rookie", "club", "pro"].includes(a.level) ? a.level : "club") as GlideBot;
+          const laps = Number.isInteger(a.laps) && a.laps >= 1 && a.laps <= 3 ? a.laps : 2;
+          const bots = Number.isInteger(a.bots) && a.bots >= 0 && a.bots <= 7 ? a.bots : 5;
+          const r = createGlideRoom(mode, courseId, laps, bots, level);
+          if (a.shared === true) r.glide!.shared = true;
+          return json(res, {
+            ...view(r),
+            credential: r.host,
+            displayId: "host",
+            pair: r.pair,
+            pairExpires: r.pairExpires,
+            publicOrigin: publicURL,
+          });
+        }
         if (a.game === "kart") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
           const mode = (["race", "cup", "trial"].includes(a.mode) ? a.mode : "race") as KartMode;
@@ -587,6 +625,20 @@ const server = createServer(async (req, res) => {
           );
           r.updated = Date.now();
           r.box.event++;
+          return json(res, { ...view(r), ...result });
+        }
+        if (r.glide) {
+          const result = joinFlyer(
+            r,
+            name || "Flyer",
+            a.credential,
+            display,
+            (OUTFITS.some((o) => o.id === a.outfit) ? a.outfit : "classic") as Outfit,
+            cleanGear(a.gear),
+            Number.isInteger(a.color) ? ((a.color % WINGS.length) + WINGS.length) % WINGS.length : 0,
+          );
+          r.updated = Date.now();
+          r.glide.event++;
           return json(res, { ...view(r), ...result });
         }
         if (r.kart) {
@@ -840,6 +892,55 @@ const server = createServer(async (req, res) => {
         else return json(res, { error: "Unknown action" }, 404);
         return json(res, { ok: true });
       }
+      if (r.glide) {
+        const g = r.glide;
+        const gp = g.flyers.find((p) => p.id === session.playerId && !p.bot);
+        if (path === "/api/ready" && gp) {
+          if (!glideLive(gp)) throw Error("Turn on motion and set the centre first");
+          gp.ready = !!a.ready;
+          g.event++;
+          return json(res, { ok: true });
+        }
+        if (path === "/api/background" && gp) {
+          glideBackground(g, gp);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/pair" && session.role !== "controller") return json(res, issuePair(r, session, null));
+        // Keyboard flyers belong to the screen that added them (host or a household display).
+        if (path === "/api/glide/key" && session.role !== "controller") {
+          const kf = g.flyers.find((p) => p.id === a.id && p.kb && p.display === (session.displayId || "host"));
+          if (!kf) return json(res, { accepted: false });
+          return json(res, { accepted: glideKeys(g, kf, a) });
+        }
+        if (path === "/api/glide/keyboard" && session.role !== "controller") {
+          if (a.remove === true) {
+            const kf = g.flyers.find((p) => p.id === a.id && p.kb && p.display === (session.displayId || "host"));
+            if (kf && (g.phase === "lobby" || g.phase === "results")) glideRemove(g, kf.id);
+            return json(res, { ok: true });
+          }
+          const kf = glideAddFlyer(g, token().slice(0, 10), typeof a.name === "string" && a.name.trim() ? a.name.trim().slice(0, 16) : "Keyboard", "classic", cleanGear({}), Number.isInteger(a.color) ? a.color : 1, session.displayId || "host", true);
+          return json(res, { ok: true, id: kf.id });
+        }
+        // Pause: the host screen, or the phone of a lone flyer.
+        if (path === "/api/pause" || path === "/api/resume") {
+          if (session.role === "controller" && !(gp && glideHumans(g).length === 1))
+            return json(res, { error: "Only the host can pause a race with several flyers" }, 403);
+          pauseGlide(g, path === "/api/pause");
+          return json(res, { ok: true });
+        }
+        if (path === "/api/glide/layout" && session.role !== "controller") {
+          g.shared = !!a.shared;
+          g.event++;
+          return json(res, { ok: true });
+        }
+        if (session.role !== "host") return json(res, { error: "Host action only" }, 403);
+        if (path === "/api/start") startGlide(g);
+        else if (path === "/api/glide/again") glideAgain(g);
+        else if (path === "/api/glide/lobby") glideLobby(g);
+        else if (path === "/api/glide/options") glideOptions(g, a);
+        else return json(res, { error: "Unknown action" }, 404);
+        return json(res, { ok: true });
+      }
       if (r.kart) {
         const k = r.kart;
         const kp = k.racers.find((p) => p.id === session.playerId && !p.bot);
@@ -996,6 +1097,8 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "derby.html")
         : path === "/poker" || path === "/poker/phone"
           ? resolve(root, "poker.html")
+        : path === "/glide" || path === "/glide/phone"
+          ? resolve(root, "glide.html")
         : resolve(root, "." + decodeURIComponent(path));
     if (path.startsWith("/shared/")) file = resolve(source, "..", "." + path);
     const allowed =
@@ -1077,6 +1180,11 @@ function safely(r: Room, fn: () => void) {
       pausePoker(r.poker, true);
       r.poker.message = "Something went wrong at this table. Host: press Resume.";
     }
+    if (r.glide && !r.glide.paused && (r.glide.phase === "race" || r.glide.phase === "countdown")) {
+      r.glide.paused = true;
+      r.glide.message = "Something went wrong in this race. Host: press Resume.";
+      r.glide.event++;
+    }
     if (r.derby && !r.derby.paused) {
       r.derby.paused = true;
       r.derby.message = "Something went wrong in this round. Press Resume.";
@@ -1103,7 +1211,7 @@ function safely(r: Room, fn: () => void) {
       r.bowl.message = "Something went wrong in this game. Host: press Resume.";
       r.bowl.event++;
     }
-    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.state.paused) {
+    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -1122,7 +1230,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }

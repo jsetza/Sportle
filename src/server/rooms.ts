@@ -38,6 +38,8 @@ import { addPhone as addDerbyPhone, derbyAway, derbyFieldsOk, derbyInput, newDer
 import type { PokerMode, PokerOptions } from "../shared/poker.ts";
 import { addBot as addPokerBot, addSeat as addPokerSeat, newPoker, pokerAway, presence as pokerPresence, rejoin as pokerRejoin, setAccount as setPokerAccount } from "./poker.ts";
 import type { Poker } from "./poker.ts";
+import type { Glide, GlideMode, CourseId as GlideCourse, BotLevel as GlideBot } from "../shared/glide.ts";
+import { addFlyer, glideAway, glideFieldsOk, glideInput, newGlide, resetIds as glideResetIds } from "./glide.ts";
 export const token = () => randomBytes(24).toString("base64url");
 export type Session = {
   role: "host" | "display" | "controller";
@@ -74,6 +76,8 @@ export type Room = {
   derby?: Derby;
   /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
   poker?: Poker;
+  /** Set for a Sportle Sky Glide room (then `state` is an idle pickleball placeholder). */
+  glide?: Glide;
 };
 export const rooms = new Map<string, Room>();
 export const PAIR_TTL = 600000;
@@ -201,6 +205,31 @@ export function createDerbyRoom(mode: DerbyMode, names: string[]): Room {
   const r = createRoom("practice", "easy");
   r.derby = registerDerby(newDerby(mode, names));
   return r;
+}
+/** A Sportle Sky Glide room: same pairing, sessions and transport as the other games. */
+export function createGlideRoom(mode: GlideMode, course: GlideCourse, laps: number, bots: number, level: GlideBot): Room {
+  const r = createRoom("practice", "easy");
+  r.glide = newGlide(mode, course, laps, bots, level);
+  return r;
+}
+/** A phone joins (or rejoins) a Sky Glide room. Rejoining takes back the same glider, even mid-race. */
+export function joinFlyer(r: Room, name: string, credential: string | undefined, display: string, outfit: Outfit, gear: Gear, color: number) {
+  const g = r.glide!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    const f = g.flyers.find((q) => q.id === session?.playerId && !q.bot);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !f)
+      throw Error("Reconnect expired. Scan the QR again.");
+    f.outfit = outfit;
+    f.gear = gear;
+    glideResetIds(f);
+    g.event++;
+    return { credential, player: f, seq: session.lastSeq };
+  }
+  const f = addFlyer(g, token().slice(0, 10), name, outfit, gear, color, display);
+  const key = token();
+  r.sessions.set(key, { role: "controller", playerId: f.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  return { credential: key, player: f, seq: -1 };
 }
 /** A Sportle Poker room: same pairing, sessions and transport; per-viewer snapshots (index.ts). */
 export function createPokerRoom(mode: PokerMode, options: Partial<PokerOptions>, bots: number, seed?: number): Room {
@@ -558,6 +587,13 @@ export function acceptInput(
 ): boolean {
   if (!admitInput(s, a, now)) return false;
   r.updated = now;
+  if (r.glide) {
+    const f = r.glide.flyers.find((q) => q.id === s.playerId && !q.bot);
+    if (!f || !glideFieldsOk(a as unknown as Record<string, unknown>)) return false;
+    glideInput(r.glide, f, a as Input & Record<string, any>, now);
+    // A phone that joined mid-race isn't in this race: its steering is ignored until the next.
+    return !f.waiting;
+  }
   if (r.kart) {
     const p = r.kart.racers.find((p) => p.id === s.playerId && !p.bot);
     if (!p || !kartFieldsOk(a as unknown as Record<string, unknown>)) return false;
@@ -611,6 +647,7 @@ export function acceptInput(
 }
 export function housekeeping(r: Room, now = Date.now()) {
   if (r.kart) kartAway(r.kart, now);
+  if (r.glide) glideAway(r.glide, now);
   if (r.box) boxAway(r.box, now);
   if (r.golf) golfAway(r.golf, now);
   if (r.derby) derbyAway(r.derby, now);

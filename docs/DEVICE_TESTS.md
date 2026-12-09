@@ -167,6 +167,22 @@ Use `npm run tunnel`, pick **Home Run Derby** on the TV, then Solo Derby. Do eac
 11. Haptics: Android buzzes on a swing; iPhone flashes the screen.
 12. From the couch: is the HUD (pitch, score, home runs, streak) and the result card readable? Does the windup give a fair read of when to swing?
 
+## Sportle Sky Glide phone checks (added 2026-12-09, not yet tried on a real phone)
+
+Use `npm run tunnel`, pick **Sky Glide** on the TV, then Multiplayer. Use at least two real phones, ideally one **iPhone Safari** and one **Android Chrome**.
+
+1. Each phone scans the QR, picks a name, outfit and wing colour, and appears on the TV.
+2. **Setup:** iPhone asks for motion permission after the tap. Hold level and tap: the centre is set after a moment of stillness. Bank full left, full right, tip forward, tip back: each step moves on by itself. "✓ Saved on this phone"; reload: Skip works.
+3. **Both grips:** set up with the phone one way round, then the other. Does banking left always bank left, and tipping away always dive?
+4. **Feel:** Gentle / Normal / Sharp, Invert pitch. Is the dead zone right (straight flight without trying)? Can you hold a gentle bank? Comfortable range measured in setup: left ____°, right ____°, forward ____°, back ____°.
+5. **60 vs 120 Hz:** a high-refresh phone next to a 60 Hz one: do they feel the same?
+6. **Buttons:** BOOST and BRAKE with thumbs while holding the phone like a yoke; Android buzzes, iPhone flashes. The menu button is reachable but not hit by accident.
+7. **Optional gestures** (menu, off by default): flick up = barrel roll, shake = recover. Any false triggers while flying normally? ____
+8. **Touch fallback:** deny motion permission: "Use touch controls" works with the thumb pad.
+9. **Drop and rejoin:** lock a phone mid-race: the TV says autopilot is flying; unlock: the player is back in control of the same glider.
+10. **Delay:** film the phone and the TV at 120/240 fps; frames from a quick bank to the glider banking on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms. (Loopback with synthetic sensors on one machine only: about 105–110 ms from the tilt to the server's bank seen on the phone page.)
+11. From the couch: split screen for 2 and 4, the HUD (place, lap/checkpoint, streak, boosts), the loop-back arrow and the minimap. Does the chase camera ever go inside blocks? TV frame rate: ____ fps.
+
 ## Sportle Poker phone checks (added 2026-12-06, not yet tried on a real phone)
 
 Use `npm run tunnel`, pick **Poker** on the TV, then Friends here (and later Online table). Use at least two real phones, ideally one **iPhone Safari** and one **Android Chrome**. Play chips only.

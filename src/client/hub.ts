@@ -13,6 +13,8 @@ import { DerbyScene } from "./derbyscene.ts";
 import { PokerScene } from "./pokerscene.ts";
 import { LANES } from "../shared/bowling.ts";
 import { TRACKS } from "../shared/kart.ts";
+import { GlideScene } from "./glidescene.ts";
+import { COURSES as GLIDE_COURSES } from "../shared/glide.ts";
 
 const PICKLE_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <defs><linearGradient id="hpFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a0d18"/><stop offset="1" stop-color="#b3213b"/></linearGradient></defs>
@@ -131,6 +133,21 @@ const POKER_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <g transform="translate(160 182)"><rect x="-17" y="-30" width="34" height="56" rx="6" fill="#151524" stroke="#2ef2ff" stroke-width="2.5"/><rect x="-11" y="-22" width="10" height="15" rx="2" fill="#c11f5c"/><rect x="1" y="-22" width="10" height="15" rx="2" fill="#c11f5c"/></g>
 </svg>`;
 
+const GLIDE_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
+  <defs><linearGradient id="hgSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa3f0"/><stop offset="1" stop-color="#bfe6ff"/></linearGradient></defs>
+  <rect width="320" height="200" fill="url(#hgSky)"/>
+  <g fill="#fff" opacity=".85"><rect x="20" y="30" width="48" height="12"/><rect x="32" y="22" width="24" height="10"/><rect x="236" y="20" width="56" height="12"/><rect x="250" y="12" width="26" height="10"/></g>
+  <g><rect x="14" y="132" width="84" height="14" fill="#4caf50"/><rect x="22" y="146" width="68" height="14" fill="#8d5a32"/><rect x="34" y="160" width="44" height="14" fill="#7b7b86"/><rect x="46" y="174" width="20" height="12" fill="#7b7b86"/>
+    <rect x="30" y="110" width="8" height="22" fill="#7a4a24"/><rect x="20" y="94" width="28" height="18" fill="#2f8c3b"/></g>
+  <g><rect x="214" y="150" width="96" height="14" fill="#4caf50"/><rect x="224" y="164" width="76" height="14" fill="#8d5a32"/><rect x="238" y="178" width="48" height="14" fill="#7b7b86"/>
+    <rect x="270" y="128" width="8" height="22" fill="#7a4a24"/><rect x="260" y="112" width="28" height="18" fill="#2f8c3b"/></g>
+  <g fill="#ebf538" stroke="#a88a00" stroke-width="1"><rect x="116" y="56" width="10" height="10"/><rect x="126" y="56" width="10" height="10"/><rect x="136" y="56" width="10" height="10"/><rect x="146" y="56" width="10" height="10"/><rect x="156" y="56" width="10" height="10"/><rect x="166" y="56" width="10" height="10"/><rect x="176" y="56" width="10" height="10"/></g>
+  <g fill="none" stroke-width="7"><ellipse cx="150" cy="118" rx="14" ry="26" stroke="#ffc83c"/><ellipse cx="210" cy="96" rx="11" ry="20" stroke="#54a8fa"/></g>
+  <path d="M60 150 Q120 120 150 118 T240 90" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="4 6" opacity=".8"><animate attributeName="stroke-dashoffset" values="0;-40" dur="1s" repeatCount="indefinite"/></path>
+  <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -6;0 0" dur="1.6s" repeatCount="indefinite"/>
+    <g transform="translate(112 126) rotate(-12)"><rect x="-30" y="-3" width="60" height="6" fill="#ff8a1f"/><rect x="-6" y="-6" width="18" height="10" rx="3" fill="#dc2b45"/><rect x="10" y="-7" width="8" height="8" rx="2" fill="#f4f1ea"/><rect x="-16" y="-5" width="6" height="8" fill="#ff8a1f"/></g></g>
+</svg>`;
+
 const SOON_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <rect width="320" height="200" fill="#14141f"/>
   <g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-dasharray="8 8">
@@ -166,6 +183,7 @@ const CARDS: Card[] = [
   { id: "playGolf", tag: "a", href: "/golf", name: "Golf", line: "Your phone is the club", who: "1–4 players · take turns · or practise", art: GOLF_ART, cls: "golf" },
   { id: "playDerby", tag: "a", href: "/derby", name: "Home Run Derby", line: "Your phone is the bat", who: "1 player · or pass-and-play 2–4", art: DERBY_ART, cls: "derby" },
   { id: "playPoker", tag: "a", href: "/poker", name: "Poker", line: "Your phone is your hand", who: "2–8 players · bots · online · play chips only", art: POKER_ART, cls: "poker" },
+  { id: "playGlide", tag: "a", href: "/glide", name: "Sky Glide", line: "Your phone is the yoke", who: "1–8 players · split screen · bots", art: GLIDE_ART, cls: "glide" },
   { id: "playSoon", tag: "div", name: "More soon", line: "New games are on the way", who: "Coming later", art: SOON_ART, cls: "soon" },
 ];
 
@@ -235,14 +253,15 @@ export function mountHub(root: HTMLElement, opts: {
   // Bowling, Kart and Boxing scenes are built the first time they are picked, on their own canvas;
   // only the one on screen keeps rendering. Each pick of Kart shows the next track.
   type Preview = { wrap: HTMLElement; scene: Scene; next?: () => void };
-  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker", Preview | null>> = {};
-  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | null = null;
+  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide", Preview | null>> = {};
+  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | null = null;
   let golfNo = -1;
   let ringNo = -1;
   let kartTrack = -1;
+  let glideNo = -1;
   let laneNo = -1;
   const pause = (p: Preview) => cancelAnimationFrame(p.scene.raf);
-  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker"): Preview | null => {
+  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide"): Preview | null => {
     if (previews[game] !== undefined) return previews[game]!;
     const wrap = document.createElement("div");
     wrap.className = "hubscene";
@@ -250,7 +269,11 @@ export function mountHub(root: HTMLElement, opts: {
     wrap.appendChild(canvas);
     stage.appendChild(wrap);
     try {
-      if (game === "bowl") {
+      if (game === "glide") {
+        const scene = new GlideScene(canvas);
+        // Each pick flies the next course.
+        previews.glide = { wrap, scene, next: () => scene.setCourse(GLIDE_COURSES[(glideNo = (glideNo + 1) % GLIDE_COURSES.length)].id) };
+      } else if (game === "bowl") {
         const scene = new BowlScene(canvas);
         previews.bowl = { wrap, scene, next: () => scene.setLane(LANES[(laneNo = (laneNo + 1) % LANES.length)].id) };
       } else if (game === "poker") {
@@ -277,9 +300,9 @@ export function mountHub(root: HTMLElement, opts: {
   };
   const backdrop = (k: number) => {
     const cls = CARDS[k].cls;
-    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker") ? cls : null;
+    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker" || cls === "glide") ? cls : null;
     if (want === shown && want) return;
-    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker"] as const) {
+    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker", "glide"] as const) {
       const p = previews[g];
       if (p && g !== want) {
         pause(p);
@@ -382,6 +405,7 @@ export function mountHub(root: HTMLElement, opts: {
     else if (c.id === "playGolf") location.href = "/golf";
     else if (c.id === "playDerby") location.href = "/derby";
     else if (c.id === "playPoker") location.href = "/poker";
+    else if (c.id === "playGlide") location.href = "/glide";
   };
   cards.forEach((c, i) =>
     c.addEventListener("click", (e) => {

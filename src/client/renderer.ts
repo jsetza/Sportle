@@ -135,6 +135,15 @@ void main(){
     } else if (pattern > 1.5 && pattern < 2.5) {
       // Court: very faint grain.
       base *= 0.96 + 0.08 * hash(floor(vWorld.xz * 60.0));
+    } else if (pattern > 2.5 && pattern < 3.5) {
+      // Voxel blocks (Sky Glide, 2 m blocks): a slight per-block tint and a soft darker edge
+      // round each block, in world space, so big merged faces still read as cubes.
+      vec3 cell = floor(vWorld * 0.5 - N * 0.25);
+      vec3 f = fract(vWorld * 0.5);
+      vec3 an = abs(N);
+      vec2 uv = an.y > 0.5 ? f.xz : (an.x > 0.5 ? f.zy : f.xy);
+      float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+      base *= (0.92 + 0.12 * hash(cell.xz + cell.y * 17.0)) * mix(0.8, 1.0, smoothstep(0.0, 0.07, e));
     }
     float gloss = mix(12.0, 220.0, clamp(spec, 0.0, 1.0));
     float specNorm = (gloss + 8.0) / 40.0;
@@ -458,6 +467,55 @@ export class Renderer {
     gl.disable(gl.BLEND);
   }
   quad?: WebGLBuffer;
+  /**
+   * Extra static geometry in separately culled pieces (Sky Glide's voxel chunks): one buffer and
+   * one draw per chunk, skipped when its box is outside a view's frustum or beyond chunkRange.
+   */
+  chunks: { buf: WebGLBuffer; count: number; min: V3; max: V3 }[] = [];
+  chunkRange = Infinity;
+  /** Chunks drawn in the last frame (all views together). */
+  chunksDrawn = 0;
+  /** Centre of the shadow map (the court for most games; Sky Glide follows its glider). */
+  lightFocus: V3 = [0, 0, 0];
+  addChunk(data: Float32Array, min: V3, max: V3) {
+    const gl = this.gl;
+    const buf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    this.chunks.push({ buf, count: data.length / STRIDE, min, max });
+  }
+  clearChunks() {
+    for (const c of this.chunks) this.gl.deleteBuffer(c.buf);
+    this.chunks = [];
+  }
+  /** Is the box (partly) inside the frustum of `vp` and within chunkRange of `eye`? */
+  chunkVisible(c: { min: V3; max: V3 }, vp: number[], eye: number[]) {
+    const cx = (c.min[0] + c.max[0]) / 2,
+      cy = (c.min[1] + c.max[1]) / 2,
+      cz = (c.min[2] + c.max[2]) / 2;
+    const rad = Math.hypot(c.max[0] - cx, c.max[1] - cy, c.max[2] - cz);
+    if (Math.hypot(cx - eye[0], cy - eye[1], cz - eye[2]) - rad > this.chunkRange) return false;
+    for (let p = 0; p < 6; p++) {
+      const i = p >> 1,
+        sg = p & 1 ? -1 : 1;
+      const a = vp[3] + sg * vp[i],
+        b = vp[7] + sg * vp[4 + i],
+        cc = vp[11] + sg * vp[8 + i],
+        d = vp[15] + sg * vp[12 + i];
+      const x = a > 0 ? c.max[0] : c.min[0],
+        y = b > 0 ? c.max[1] : c.min[1],
+        z = cc > 0 ? c.max[2] : c.min[2];
+      if (a * x + b * y + cc * z + d < 0) return false;
+    }
+    return true;
+  }
+  drawChunks(vp: number[], eye: number[], positionsOnly = false) {
+    for (const c of this.chunks)
+      if (this.chunkVisible(c, vp, eye)) {
+        this.drawMesh(c.buf, c.count, positionsOnly);
+        this.chunksDrawn++;
+      }
+  }
   staticBuf: WebGLBuffer;
   staticCount = 0;
   dynBuf: WebGLBuffer;
@@ -757,7 +815,8 @@ export class Renderer {
   }
   /** Directional light camera covering the court and players. */
   computeLight(dir: V3) {
-    const eye: V3 = [-dir[0] * 40, -dir[1] * 40, -dir[2] * 40];
+    const fo = this.lightFocus;
+    const eye: V3 = [fo[0] - dir[0] * 40, fo[1] - dir[1] * 40, fo[2] - dir[2] * 40];
     const z = normalize(eye),
       up: V3 = Math.abs(z[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0],
       x = normalize(crossV(up, z)),
@@ -820,6 +879,7 @@ export class Renderer {
   ) {
     const gl = this.gl;
     this.autoTune();
+    this.chunksDrawn = 0;
     try {
       this.ensure(w, h);
     } catch (e) {
@@ -845,6 +905,7 @@ export class Renderer {
       g.enable(g.POLYGON_OFFSET_FILL);
       g.polygonOffset(1.5, 2);
       this.drawMesh(this.staticBuf, this.staticCount, true);
+      if (this.chunks.length) this.drawChunks(this.lightVP, this.lightFocus, true);
       const n = this.upload(this.dynBuf, views[0].dynamic);
       this.drawMesh(this.dynBuf, n, true);
       g.disable(g.POLYGON_OFFSET_FILL);
@@ -886,6 +947,7 @@ export class Renderer {
         gl.uniform1i(this.u(prog, "uRefl"), 1);
       }
       this.drawMesh(this.staticBuf, this.staticCount);
+      if (this.chunks.length) this.drawChunks(v.vp, v.eye);
       this.drawMesh(this.dynBuf, dynCount);
       this.drawDecals(v, !post2, light.exposure);
       gl.useProgram(prog);
