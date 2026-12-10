@@ -125,8 +125,8 @@ export function rng(seed: number) {
 }
 
 // ——————————————————————————— Courses ———————————————————————————
-export type CourseId = "islands" | "caverns" | "canyon" | "lantern";
-export type LightId = "day" | "dusk" | "desert" | "night";
+export type CourseId = "islands" | "caverns" | "canyon" | "lantern" | "temple";
+export type LightId = "day" | "dusk" | "desert" | "night" | "golden";
 type P3 = [number, number, number];
 type Island = { x: number; z: number; y: number; r: number; depth: number; trees?: number; falls?: number; top?: number };
 type Tower = { f: number; side: number; h: number; w: number };
@@ -152,6 +152,10 @@ export type CourseDef = {
   canyon?: { top: number; half: number };
   /** Night Lantern Town: ground height, towers beside the line, bridges between pairs. */
   town?: { ground: number; towers: Tower[]; bridges: number[] };
+  /** Sky Temple: a hollow floating temple the line flies through (fraction along the line, half size in m). */
+  temple?: { f: number; half: number; below: number; above: number };
+  /** Sea stacks beside the line: fraction along it and side (+1 right, -1 left). */
+  stacks?: { f: number; side: number }[];
   clouds: [number, number, number, number, number][];
 };
 export const COURSES: CourseDef[] = [
@@ -356,6 +360,68 @@ export const COURSES: CourseDef[] = [
     ],
   },
 ];
+COURSES.push({
+  id: "temple",
+  name: "Sky Temple",
+  note: "Launch off a sky spire, dive through a floating temple, slalom the sea stacks and ride the updrafts home",
+  light: "golden",
+  pts: [
+    [-186, 112, -168],
+    [-112, 108, -204],
+    [-30, 100, -196],
+    [42, 90, -168],
+    [104, 82, -134],
+    [168, 66, -88],
+    [200, 50, -10],
+    [176, 36, 74],
+    [110, 30, 128],
+    [40, 28, 176],
+    [-36, 28, 196],
+    [-104, 30, 160],
+    [-158, 42, 104],
+    [-206, 62, 40],
+    [-226, 84, -34],
+    [-220, 102, -110],
+  ],
+  sea: 12,
+  boosts: [0.13, 0.42, 0.6],
+  crystals: [0.2, 0.47, 0.71],
+  updrafts: [
+    { f: 0.79, rise: 22 },
+    { f: 0.84, rise: 22 },
+    { f: 0.89, rise: 20 },
+    { f: 0.94, rise: 16 },
+  ],
+  arches: [
+    { f: 0.38, r: 12, block: STONE },
+    { f: 0.56, r: 12, block: SAND },
+  ],
+  islands: [
+    // The launch spire under the start, then islands along the way; the line tunnels through the last.
+    { x: -196, z: -150, y: 100, r: 18, depth: 86, trees: 2, falls: 1 },
+    { x: -70, z: -150, y: 78, r: 20, depth: 26, trees: 3, falls: 1 },
+    { x: 186, z: 40, y: 34, r: 22, depth: 18, trees: 3, falls: 1 },
+    { x: -104, z: 160, y: 46, r: 30, depth: 30, trees: 5, falls: 2 },
+    { x: 0, z: 40, y: 64, r: 40, depth: 46, trees: 8, falls: 3 },
+    { x: -30, z: 120, y: 40, r: 18, depth: 16, trees: 2 },
+    { x: 100, z: 40, y: 92, r: 16, depth: 18, trees: 2, falls: 1 },
+  ],
+  temple: { f: 0.2, half: 24, below: 12, above: 14 },
+  stacks: [
+    { f: 0.44, side: 1 },
+    { f: 0.48, side: -1 },
+    { f: 0.52, side: 1 },
+    { f: 0.56, side: -1 },
+    { f: 0.6, side: 1 },
+    { f: 0.64, side: -1 },
+  ],
+  clouds: [
+    [-120, 126, -40, 44, 24],
+    [80, 130, -200, 40, 22],
+    [160, 124, 160, 46, 28],
+    [-200, 132, 180, 34, 26],
+  ],
+});
 export const courseDef = (id: string) => COURSES.find((c) => c.id === id) ?? COURSES[0];
 
 // ——————————————————————————— Racing line ———————————————————————————
@@ -828,6 +894,64 @@ function town(g: Gen, t: NonNullable<CourseDef["town"]>) {
     }
   }
 }
+/** Sky Temple: a hollow stepped temple floating over the sea, flown straight through. */
+function temple(g: Gen, t: NonNullable<CourseDef["temple"]>) {
+  const p = pointAt(g.line, t.f * g.line.L);
+  const [cx, cy, cz] = cellOf(p.x, p.y, p.z);
+  const h = Math.round(t.half / B),
+    y0 = cy - Math.round(t.below / B),
+    y1 = cy + Math.round(t.above / B);
+  for (let dz = -h; dz <= h; dz++)
+    for (let dx = -h; dx <= h; dx++) {
+      const wall = Math.abs(dx) === h || Math.abs(dz) === h;
+      const corner = Math.abs(dx) >= h - 1 && Math.abs(dz) >= h - 1;
+      // Floor and ceiling: two layers; walls: one, with tall window slots.
+      for (let iy = y0 - 1; iy <= y1 + 1; iy++) {
+        const slab = iy <= y0 || iy >= y1;
+        const slot = wall && !corner && (dx + dz) % 4 === 0 && iy > y0 + 2 && iy < y1 - 2;
+        if (slab) set(g, cx + dx, iy, cz + dz, iy === y1 + 1 && wall ? SIGN : (dx + dz) % 2 ? STONE : BRICK);
+        else if (wall && !slot) set(g, cx + dx, iy, cz + dz, iy === y1 - 1 ? SIGN : corner ? STONE : BRICK);
+      }
+      // Underside tapering into a rocky root.
+      const d = Math.max(Math.abs(dx), Math.abs(dz)) / h;
+      const root = Math.round((1 - d) * 10);
+      for (let k = 1; k <= root; k++) set(g, cx + dx, y0 - 1 - k, cz + dz, STONE);
+    }
+  // Stepped roof.
+  for (let k = 0; k < h; k += 2)
+    for (let dz = -h + k; dz <= h - k; dz++)
+      for (let dx = -h + k; dx <= h - k; dx++) set(g, cx + dx, y1 + 2 + (k >> 1), cz + dz, k % 4 ? ROOF2 : STONE);
+  // Columns inside, with lanterns and crystals on them.
+  for (const [ax, az] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]) {
+    const x = cx + ax * (h - 4),
+      z = cz + az * (h - 4);
+    for (let iy = y0 + 1; iy < y1; iy++) set(g, x, iy, z, iy === y0 + 4 ? LANTERN : STONE);
+    set(g, x, y0 + 1, z + az, CRYSTAL);
+  }
+  // A glowing floor pattern.
+  for (let dz = -h + 2; dz <= h - 2; dz++) for (let dx = -h + 2; dx <= h - 2; dx++) if ((Math.abs(dx) + Math.abs(dz)) % 6 === 0) set(g, cx + dx, y0, cz + dz, CRYSTAL2);
+}
+/** Sea stacks: tall rock columns standing in the water beside the line. */
+function stacks(g: Gen, list: NonNullable<CourseDef["stacks"]>) {
+  for (const st of list) {
+    const p = pointAt(g.line, st.f * g.line.L);
+    const off = TUBE_R + 5;
+    const [ix, , iz] = cellOf(p.x + p.rx * off * st.side, 0, p.z + p.rz * off * st.side);
+    const top = Math.floor((p.y + 18) / B);
+    for (let iy = 0; iy <= top; iy++)
+      for (let dz = -2; dz <= 2; dz++)
+        for (let dx = -2; dx <= 2; dx++) {
+          if (Math.abs(dx) + Math.abs(dz) > 3) continue;
+          set(g, ix + dx, iy, iz + dz, iy === top ? GRASS : iy % 5 === 0 ? SAND : STONE);
+        }
+    set(g, ix, top + 1, iz, LANTERN);
+  }
+}
 function clouds(g: Gen) {
   for (const [x, y, z, w, d] of g.def.clouds) {
     const R = rng(Math.round(x * 31 + z));
@@ -900,6 +1024,8 @@ function generate(def: CourseDef, line: Line, ups: Updraft[]): World {
   if (def.town) town(g, def.town);
   def.islands.forEach((is, k) => island(g, is, k * 17 + def.id.length));
   for (const a of def.arches) if (a.r > 0) arch(g, a.f, a.r, a.block);
+  if (def.temple) temple(g, def.temple);
+  if (def.stacks) stacks(g, def.stacks);
   clouds(g);
   carveTube(g);
   if (def.mountain) {

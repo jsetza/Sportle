@@ -50,6 +50,8 @@ export function glideLighting(id: LightId): Lighting {
     return { sky: lin([0.06, 0.08, 0.18]), fogNear: 70, fogFar: 330, sunDir: unit(-0.3, -0.8, 0.45), sunColor: [0.42, 0.5, 0.75], skyAmb: [0.07, 0.08, 0.15], groundAmb: [0.03, 0.025, 0.04], spots: [], exposure: 1.3, bloom: 0.22 };
   if (id === "dusk")
     return { sky: lin([0.66, 0.5, 0.8]), fogNear: 90, fogFar: 380, sunDir: unit(0.6, -0.5, 0.42), sunColor: [1.9, 1.3, 1.0], skyAmb: lin([0.66, 0.5, 0.8]).map((v) => v * 0.7 + 0.06) as V3, groundAmb: [0.08, 0.05, 0.09], spots: [], exposure: 1.08, bloom: 0.14 };
+  if (id === "golden")
+    return { sky: lin([0.78, 0.8, 0.96]), fogNear: 120, fogFar: 430, sunDir: unit(0.7, -0.5, 0.3), sunColor: [2.2, 1.75, 1.3], skyAmb: lin([0.78, 0.8, 0.96]).map((v) => v * 0.65 + 0.06) as V3, groundAmb: [0.12, 0.08, 0.07], spots: [], exposure: 1.05, bloom: 0.12 };
   if (id === "desert")
     return { sky: lin([0.96, 0.8, 0.6]), fogNear: 110, fogFar: 420, sunDir: unit(0.32, -0.82, 0.48), sunColor: [2.2, 1.9, 1.5], skyAmb: lin([0.96, 0.8, 0.6]).map((v) => v * 0.6 + 0.05) as V3, groundAmb: [0.14, 0.08, 0.05], spots: [], exposure: 1.0, bloom: 0.06 };
   return { sky: lin([0.55, 0.78, 1.0]), fogNear: 120, fogFar: 430, sunDir: unit(-0.42, -0.84, -0.34), sunColor: [2.1, 2.0, 1.8], skyAmb: lin([0.55, 0.78, 1.0]).map((v) => v * 0.75 + 0.06) as V3, groundAmb: [0.11, 0.1, 0.08], spots: [], exposure: 1.0, bloom: 0.08 };

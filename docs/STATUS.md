@@ -6,7 +6,7 @@ Built from `docs/prompts/SPORTLE_GLIDE.md`. **Tested only with synthetic sensors
 
 **What exists:**
 - Hub card **Sky Glide** after Poker (original blocky card art); its flying preview is built only after settling on the card, and each pick shows the next course. `/glide` (TV) and `/glide/phone` (phone yoke).
-- **Original blocky world:** 2 m blocks (256 × 72 × 256 cells), colours and procedural patterns only. Four courses built from seeded generators: Sky Islands, Crystal Caverns, Canyon Run, Night Lantern Town. Each has a closed racing line marked by rings, a flight tube carved clear around it, updraft vents, crystals and a giant block SPORTLE sign over the start.
+- **Original blocky world:** 2 m blocks (256 × 72 × 256 cells), colours and procedural patterns only. Five courses built from seeded generators: Sky Islands, Crystal Caverns, Canyon Run, Night Lantern Town, Sky Temple (added 2026-12-09: an original course with a long dive from a launch spire, a hollow floating temple flown straight through, sea stacks, a sea-cave tunnel under an island and four updrafts back up; club bots finish 2 laps in ~71–77 s, no crashes). Each has a closed racing line marked by rings, a flight tube carved clear around it, updraft vents, crystals and a giant block SPORTLE sign over the start.
 - **Rendering:** 64 greedy-meshed chunks per course (faces next to air only, one draw per chunk), drawn through additive `renderer.ts` additions (`addChunk`/`drawChunks`, frustum and fog-distance culling, shadow light centred on the view). The chunk range follows the renderer's quality levels. Measured in node: world generation 17–36 ms, meshing ~270–340 ms for a whole course (spread over the first frames), 98k–252k vertices. `scripts/dev/find-zfighting-glide.ts` finds 0 coplanar overlapping faces on all four courses. The shared `find-zfighting.ts` still lists the earlier overlaps in other games' scenes; Glide adds none.
 - **Server (src/server/glide.ts, 120 Hz):** arcade flight. Pitch trades speed and height, with a minimum speed and a soft stall. Banking turns, with auto-level. BRAKE/FLARE, BOOST (3 charges), updrafts, a ground nose-up assist (on by default; off in tunnels), barrel roll, and edge turn-back.
 - **Rings and progress:** rings are tested on the path between ticks. Gold rings build a streak (a missed one breaks it; every fifth adds a charge), blue rings give a burst. Checkpoints count only in order; missing one shows a loop-back arrow. Wrong-way warnings, laps, FINAL LAP, placings and UP TO Nth callouts.
@@ -41,7 +41,7 @@ Built from `docs/prompts/SPORTLE_GLIDE.md`. **Tested only with synthetic sensors
   - checkpoint order, loop-back, laps, FINAL LAP and finish; wrong way;
   - a glancing bump vs a big crash, and respawn at the last checkpoint;
   - course geometry: rings open, respawns clear with ground below, the sign;
-  - bots finishing all four courses (2 laps, 7 Club bots: winners in 45–140 s; the same seed gives the same race; Pro beats Rookie);
+  - bots finishing all five courses (2 laps, 7 Club bots: winners in 45–140 s; the same seed gives the same race; Pro beats Rookie);
   - Ring Challenge;
   - room input checks and drop → autopilot → rejoin.
 - `scripts/glide-smoke.mjs` (in `npm run test:browser`, port 31532): hub → Sky Glide card, two synthetic phones (one per grip) join and set up, the menu fits 844×390, split screen. It also checks:
@@ -50,7 +50,7 @@ Built from `docs/prompts/SPORTLE_GLIDE.md`. **Tested only with synthetic sensors
   - BOOST;
   - a ring, a checkpoint and the one lap (about 40 s), and the results board.
 - **Measured loopback delay** (synthetic tilt on the phone page → the server's bank input seen back on the phone, same Mac): **105–110 ms** over two runs. That is the loopback round trip only, not real-phone or Wi-Fi latency, and it does not mean the control feels instant.
-- Screenshots: `docs/screenshots/glide/` (hub card, each course, lobby, split screen, phone setup and flying, results).
+- Screenshots: `docs/screenshots/glide/` (hub card, each course, Sky Temple inside the temple and among the sea stacks, lobby, split screen, phone setup and flying, results).
 
 **Not done / limits:**
 - No real-phone or real-TV testing.

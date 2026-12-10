@@ -52,7 +52,7 @@ import {
   stepGlide,
   toLobby as glideLobby,
 } from "./glide.ts";
-import { WINGS } from "../shared/glide.ts";
+import { COURSES as GLIDE_COURSES, WINGS } from "../shared/glide.ts";
 import type { BotLevel as GlideBot, CourseId as GlideCourse, GlideMode } from "../shared/glide.ts";
 import {
   botForNow,
@@ -362,7 +362,7 @@ const server = createServer(async (req, res) => {
         if (a.game === "glide") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
           const mode = (["race", "trial", "challenge"].includes(a.mode) ? a.mode : "race") as GlideMode;
-          const courseId = (["islands", "caverns", "canyon", "lantern"].includes(a.course) ? a.course : "islands") as GlideCourse;
+          const courseId = (GLIDE_COURSES.some((c) => c.id === a.course) ? a.course : "islands") as GlideCourse;
           const level = (["rookie", "club", "pro"].includes(a.level) ? a.level : "club") as GlideBot;
           const laps = Number.isInteger(a.laps) && a.laps >= 1 && a.laps <= 3 ? a.laps : 2;
           const bots = Number.isInteger(a.bots) && a.bots >= 0 && a.bots <= 7 ? a.bots : 5;

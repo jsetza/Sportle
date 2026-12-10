@@ -26,7 +26,7 @@ import {
   ordinal,
 } from "../shared/glide.ts";
 import type { BotLevel, Course, CourseId, Flyer, Glide, GlideMode, Ring } from "../shared/glide.ts";
-import { WATER } from "../shared/glide.ts";
+import { COURSES, WATER } from "../shared/glide.ts";
 import { clamp } from "../shared/types.ts";
 import type { Gear, Input, Outfit } from "../shared/types.ts";
 
@@ -259,7 +259,7 @@ export function setOptions(g: Glide, a: Record<string, unknown>) {
     if (a.mode === "trial" && humans(g).length > 1) throw Error("Time trial is for one flyer");
     g.mode = a.mode;
   }
-  if (typeof a.course === "string" && ["islands", "caverns", "canyon", "lantern"].includes(a.course)) g.course = a.course as CourseId;
+  if (typeof a.course === "string" && COURSES.some((c) => c.id === a.course)) g.course = a.course as CourseId;
   if (Number.isInteger(a.laps)) g.laps = clamp(a.laps as number, 1, 3);
   if (Number.isInteger(a.bots)) g.bots = clamp(a.bots as number, 0, 7);
   if (a.level === "rookie" || a.level === "club" || a.level === "pro") g.level = a.level;

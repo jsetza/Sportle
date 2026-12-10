@@ -309,10 +309,10 @@ test("crashes: a glancing hit bounces with a short tumble; a big crash respawns 
   assert.ok(f.v >= FLIGHT.cruise - 1, "at cruise speed");
 });
 
-test("courses: four, 1–3 laps of ~1–2 minutes, rings reachable, checkpoints clear, solid ground under respawns", () => {
+test("courses: five, 1–3 laps of ~1–2 minutes, rings reachable, checkpoints clear, solid ground under respawns", () => {
   assert.deepEqual(
     COURSES.map((d) => d.id),
-    ["islands", "caverns", "canyon", "lantern"],
+    ["islands", "caverns", "canyon", "lantern", "temple"],
   );
   for (const d of COURSES) {
     const c = course(d.id);
