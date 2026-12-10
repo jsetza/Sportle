@@ -180,8 +180,21 @@ Use `npm run tunnel`, pick **Sky Glide** on the TV, then Multiplayer. Use at lea
 7. **Optional gestures** (menu, off by default): flick up = barrel roll, shake = recover. Any false triggers while flying normally? ____
 8. **Touch fallback:** deny motion permission: "Use touch controls" works with the thumb pad.
 9. **Drop and rejoin:** lock a phone mid-race: the TV says autopilot is flying; unlock: the player is back in control of the same glider.
-10. **Delay:** film the phone and the TV at 120/240 fps; frames from a quick bank to the glider banking on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms. (Loopback with synthetic sensors on one machine only: about 105–110 ms from the tilt to the server's bank seen on the phone page.)
+10. **Delay:** film the phone and the TV at 120/240 fps; frames from a quick bank to the glider banking on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms. (Loopback with synthetic sensors on one machine only: about 105–110 ms from the tilt to the server's bank seen on the phone page; 108 ms again after the 2026-12-09 visuals work.)
 11. From the couch: split screen for 2 and 4, the HUD (place, lap/checkpoint, streak, boosts), the loop-back arrow and the minimap. Does the chase camera ever go inside blocks? TV frame rate: ____ fps.
+12. **Look and smoothness on the real TV** (added 2026-12-09; measured so far only headless and on one Mac GPU):
+    - Open `/glide?stats=1` on the TV browser.
+    - Frame rate and p95 frame time: open sky ____, in a cave ____, at a cave exit ____, 4-way split ____.
+    - With Graphics on Auto, which level does it settle on? ____
+    - Any hitch at the start, a respawn or a course change?
+    - Any shimmer, cracks between blocks, or flicker on water or waterfalls?
+13. **Caves:**
+    - Does the screen get too dark or too bright going in?
+    - Is the exit flare pleasant or blinding?
+    - Is the camera ever inside rock, or too close in the squeeze?
+    - Can every ring in the cave be flown with a real yoke?
+14. **Sound** on TV speakers: the cave echo, the waterfall rush near a curtain, and the wind dropping in caves. Too loud or too quiet? ____
+15. **Gliders across the network:** over Wi-Fi and the tunnel, do other flyers move smoothly (no stutter or snapping)? Jitter buffer shown on the stats line: ____ ms.
 
 ## Sportle Poker phone checks (added 2026-12-06, not yet tried on a real phone)
 

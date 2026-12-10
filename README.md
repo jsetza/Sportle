@@ -204,11 +204,24 @@ Pick **Sky Glide** on the start screen (or open `/glide`). A third-person glidin
 
 - **Your phone is the yoke.** Hold it sideways in both hands, screen toward you (either way round). Turn it like a wheel to **bank**; tip the top edge **away to dive** (you speed up) and **toward you to climb** (you slow down, never below a minimum speed). **BOOST** on the right thumb (up to 3 charges), **BRAKE/FLARE** on the left (slower, tighter turns), a small menu button. Android buzzes, iPhone flashes.
 - **Setup:** tap to allow motion (iPhone asks), hold level and tap to set the centre, bank fully left and right, tip forward and back. "✓ Saved on this phone", and **Skip** next time. Gentle/Normal/Sharp, Invert pitch, the ground nose-up assist (on by default) and the optional flick-up barrel roll and shake-to-recover (both off) are in the phone menu, saved per phone. A dead zone and a gentle response curve; smoothing is time-based, so 60 Hz and 120 Hz phones fly the same. No motion sensors? **Touch controls** (a thumb pad + BOOST). No phone? Add a **keyboard flyer** on the TV (arrows/WASD, Up = dive, Space = boost, Shift = brake).
-- **Courses:** Sky Islands, Crystal Caverns, Canyon Run, Night Lantern Town and Sky Temple (launch off a sky spire, fly through a floating temple, slalom the sea stacks, then ride an updraft chain home), 1–3 laps of roughly 40–60 s each, with a minimap. Gold rings give a little speed and build a streak (a missed gold ring breaks it; every 5 in a row adds a boost charge), blue rings give a big burst, crystals add a charge, updraft vents lift you. **Checkpoint rings** must be flown in order: miss one and an arrow sends you back. A glancing hit bounces you with a short tumble; a big crash puts you back at the last checkpoint after about 1.5 s. No damage.
+- **Courses:** Sky Islands, Crystal Caverns, Canyon Run, Night Lantern Town and Sky Temple (launch off a sky spire, fly through a floating temple, slalom the sea stacks, then ride an updraft chain home). Every course flies outside → through a cave → back out: an ice cave under a snowy mountain, a crystal cave, a sandstone cave with glowing caps and lava, an old lantern-lit mine and a sea cave. Each cave has a narrow squeeze, a tall cathedral chamber, an underground lake, and a waterfall curtain at the exit that you fly straight through. 1–3 laps of roughly 40–60 s each, with a minimap. Gold rings give a little speed and build a streak (a missed gold ring breaks it; every 5 in a row adds a boost charge), blue rings give a big burst, crystals add a charge, updraft vents lift you. **Checkpoint rings** must be flown in order: miss one and an arrow sends you back. A glancing hit bounces you with a short tumble; a big crash puts you back at the last checkpoint after about 1.5 s. No damage.
 - **Modes:** Race against up to 7 bots (Rookie/Club/Pro), Time trial with a ghost of your best run saved in this browser, and Ring Challenge (90 s, most rings). Up to 8 phones; split screen for 2 (side by side) or 3–4 (quadrants); more, or "One shared view", follow the leader. Cameras: Chase, Close and TV broadcast (V); they stop short of blocks.
 - **Server-authoritative:** flight, rings (tested along the path between ticks), checkpoints, crashes and placings run on the server at 120 Hz. A phone that drops is flown by the autopilot until it rejoins. Online play between households is not built yet (the room design is the same as the other games).
 
-The world is built from 2 m blocks, greedy-meshed into one mesh per 64 m chunk with only the faces next to air; chunks behind the camera or past the fog are skipped. **Tested only with synthetic sensors in headless Chrome; not tried on a real phone yet** (see docs/DEVICE_TESTS.md).
+The world is built from 2 m blocks. A background worker builds and greedy-meshes it, nearest the camera first, into one mesh per 64 m chunk with only the faces next to air, so a course loads without freezing the screen. Chunks behind the camera or past the fog are skipped.
+
+Sky Glide's own shaders give it its look:
+- patterned block surfaces and baked ambient occlusion;
+- sky light that leaves caves dark, and glowing crystals and lanterns that light the walls;
+- a cloudy sky and fog;
+- animated water out to the horizon, and waterfalls;
+- wing-tip trails and a per-course colour grade.
+
+Flying into a cave, the eye adapts; on the way out there is a bright flare. In tight spots the camera pulls in and widens. Caves echo.
+
+**Graphics** in the top bar picks Auto, High, Medium or Low (saved in this browser), and `/glide?stats=1` shows the frame rate.
+
+**Tested only with synthetic sensors in headless Chrome, plus one GPU run on a Mac; not tried on a real phone or TV yet.** See docs/DEVICE_TESTS.md, and the Sky Glide section of docs/STATUS.md for measurements.
 
 ## Accounts (optional)
 

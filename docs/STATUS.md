@@ -2,12 +2,107 @@
 
 ## Sportle Sky Glide: the eighth game (2026-12-09)
 
+### Visuals, caves and smoothness (2026-12-09, from `docs/prompts/SPORTLE_GLIDE_VISUALS.md`)
+
+**Tested only headless** (Chromium with SwiftShader software GL, and once with the Mac's GPU through ANGLE Metal) and with synthetic snapshots/sensors. Not yet seen on a real TV or phone.
+
+**Graphics** (src/client/glidegfx.ts, drawn through opt-in hooks in renderer.ts):
+- **Block surfaces:** patterns in the shader per block (grass, dirt, strata, cave veins, crystal facets, frost sparkle, ice streaks, planks, brick, shingles, leaves, bark, lava, glow caps); fine detail fades with distance. All original.
+- **Light:** per-vertex ambient occlusion baked when chunks are meshed; faces merge only when all four corners match. A sky-light flood (daylight fades over ~24 m past an opening, so caves go dark) and coloured block light from crystals, lanterns, lava and glow caps (steep falloff, so they light nearby walls). Hemisphere ambient, warm bounce, rim light; the sun only where the sky is open, so **no shadow or sun leaks into caves**. Soft shadows (PCF on High), with texel snapping so they don't swim.
+- **Sky:** gradient, sun disc and glow, fbm clouds at 900 m (fewer octaves on lower quality), stars at night; fog by height and distance in the sky's colour; a mood per course (day, dusk, golden, desert, night). God rays are cheap only: the sun's glow in the sky and glowing light-shaft volumes under cave roof openings; no screen-space rays.
+- **Water:** waves, fresnel sky reflection, sun glints, shore foam and depth tint from a per-column water map; the sea continues past the map to the horizon (a ±7 km frame).
+- **Waterfalls:** falling-water blocks drawn with scrolling streaks and foam, mist puffs at the foot, and a rushing sound that rises as you get close.
+- **Gliders and effects:** smooth swept wings with dihedral; fading wing-tip ribbons; a soft boost flame; speed lines while boosting and a mild radial blur at high speed. Rings are glowing tori. **The big yellow/white particle cubes are gone:** effects are thin streaks and small sparks, and nothing is drawn within a few metres of any camera.
+- **Post:** per-course grade (lift/gamma/gain, saturation, contrast), vignette, the renderer's existing tone map, bloom and FXAA. **MSAA was not added** (FXAA only).
+- **GO! pill fixed:** "GO!", "Collect every ring…", "Flying" and "3 · 2 · 1" hide 2.5 s into the race; an empty message hides the pill. The browser smoke test checks it.
+
+**Worlds** (src/shared/glide.ts): every course now has an outside → cave → outside stretch:
+- Sky Islands: an ice cave through a snow-capped mountain with pines and ice outcrops; its floating islands' waterfalls now fall all the way to the sea.
+- Crystal Caverns: a crystal cave with a lava pocket.
+- Canyon Run: a sandstone cave with glow-cap and lava pockets.
+- Night Lantern Town: an old mine with timber frames and lanterns.
+- Sky Temple: a sea cave.
+- Chambers along each cave: a squeeze, a cathedral with columns, an underground lake, and lava or glow-cap pockets; stalactites and stalagmites never enter the flight tube; daylight shafts through cathedral roofs; the exit is a waterfall curtain you fly through (falling water isn't solid). Steep mountain faces are bare rock; snow is only on top surfaces above the snow line.
+- Light, fog and sound change smoothly between outside and caves. The eye adapts over ~0.9 s, with a bright bloom on the way out; fog pulls in and takes the cave's colour; a synthetic cave reverb mixes in by depth; the wind quietens in caves.
+- **The camera never clips:** in tight places the boom shortens (−35%) and the view widens (+6°); `clearReach` pulls it in at once and lets it out gently; broadcast falls back to a chase view in caves.
+- **Fairness:** rings never pass through blocks (cleared at build); the tube is clear; respawns have ground under them. Bots on Rookie, Club and Pro finish every course (2 laps, 7 bots) in **52–110 s with 0 crashes** (seeded):
+
+  | Course | Rookie | Club | Pro |
+  |---|---|---|---|
+  | Sky Islands | 88–90 s | 62–67 s | 56–57 s |
+  | Crystal Caverns | 80–82 s | 56–59 s | 52–54 s |
+  | Canyon Run | 109–110 s | 73–81 s | 68–72 s |
+  | Night Lantern Town | 96–98 s | 68–73 s | 62–65 s |
+  | Sky Temple | 102–103 s | 71–78 s | 65–67 s |
+
+**Smoothness:**
+- A Web Worker (src/client/glideworker.ts) generates the course, bakes its light and meshes chunks nearest the camera first. Uploads are spread over frames (~3 ms each). Once a course is up, the worker builds the other courses' worlds too and hands them over, so changing course doesn't build a world on the main thread. There is a main-thread fallback (a few ms of meshing per frame) if workers fail.
+- **Snapshot interpolation** on the server's clock (`serverTime` was already in each snapshot): an adaptive jitter buffer (about twice the recent lateness, 0–60 ms, eased), brief extrapolation when a snapshot is late, and corrections folded into an offset that fades out instead of snapping. Cameras are critically damped springs (frame-rate independent).
+- **Culling:** frustum and fog-distance culling per chunk (range by quality). Cheap level of detail: surface detail fades out with distance; no geometric LOD.
+- **Graphics quality:** an Auto/High/Medium/Low button on the TV top bar. It is the renderer's existing per-browser setting (`pov-quality`), so it is shared with the other games in the same browser. Auto steps down on slow frames, as before.
+- **`?stats=1`** shows fps, average/p95/worst frame time, quality, draws, vertices, chunks and the jitter buffer.
+- **Measured** with `scripts/dev/glide-fps.mjs` (1280×720, a glider flown through open sky → cave → exit at race speed with snapshots every 50 ms):
+
+  | Machine / GL | High | Medium | Low |
+  |---|---|---|---|
+  | Mac GPU (Apple M5, ANGLE Metal), Sky Islands | 60 fps, p95 17.5 ms, worst 18 ms | 60 fps, p95 17.6 ms, worst 18 ms | 60 fps, p95 17.5 ms, worst 18 ms |
+  | Mac GPU, Sky Temple | 60 fps, p95 17.1 ms, worst 20 ms | 60 fps, p95 16.8 ms, worst 18 ms | 60 fps, p95 16.8 ms, worst 17 ms |
+  | SwiftShader (CPU), Sky Islands | 10 fps, p95 105 ms | 10 fps, p95 100 ms | 13 fps, p95 99 ms |
+
+  - 60 fps is the vsync cap.
+  - Draws: ≤ 72 a frame, ≤ 0.5 M vertices (Low: ≤ 0.27 M).
+  - Course load: about 0.6 s in the worker. The worst frame during the first load is 77–109 ms (first-use shader compiles and the first world on the main thread).
+  - A later course change: about 0.5 s, worst frame 34–44 ms (it was ~160 ms before the worker pre-built worlds).
+  - SwiftShader numbers are only for comparing runs on this machine; a real TV's GPU and browser decide the real frame rate.
+- **Loopback delay re-measured:** 108 ms (synthetic tilt on the phone page → server bank seen back on the phone, same Mac), the same as the earlier 105–110 ms. The renderer changes don't touch the input path.
+
+**Bug checks:**
+- `scripts/dev/find-zfighting-glide.ts` now checks all five courses plus the outer ground/sea frame for:
+  - coplanar overlapping faces;
+  - faces hidden inside blocks;
+  - wrong-facing triangles;
+  - water or waterfall faces lying on other faces or not bordering air;
+  - T-junction cracks (inside chunks, across chunk seams and at the outer frame);
+  - rings through blocks.
+- It reports **0 problems**. A negative control works: with water edges left unsplit it finds 941 cracks.
+- Fixed along the way:
+  - water faces weren't split at chunk seams (cracks);
+  - sea water inside the map wasn't drawn (a sand "sea floor" showed through);
+  - five checkpoint rings clipped hills, a lantern or a crystal;
+  - an ice-cave material bug turned most walls into glowing crystal;
+  - a split-screen WebGL feedback loop (a reflection target was created before Glide's hooks were installed).
+- Particles never cover a view, and the stale GO!/countdown items are gone.
+- Not separately instrumented: pop-in, beyond chunks building nearest-first.
+
+**Other games unchanged:** `scripts/dev/renderer-same.mjs` draws a fixed scene through HEAD's `renderer.ts` and this one, at High/Medium/Low, one and two views, and all post effects. The result is **pixel-for-pixel identical** (exact hash per frame). A 1% vignette change is caught. Full-page screenshots of the games (`scripts/dev/other-games-shots.mjs`) differ even between two runs of the same code (live server state, CSS animations), so they aren't used as the proof.
+
+**Screenshots:** `docs/screenshots/glide/before/` (before) and `docs/screenshots/glide/after-*.png`: per course, open sky, cave inside, cave exit, water/waterfall and the snow/mountain approach, plus a split screen. Taken headless with SwiftShader.
+
+**Tests added:**
+- `tests/glidecave.test.ts` (6):
+  - caves are roofed between the mouths, with an underground lake and an exit waterfall;
+  - the flight tube is clear;
+  - waterfalls aren't solid and land on water or rock;
+  - bots on all three levels finish every course;
+  - mesher face rules;
+  - light: dark caves, bright sky, glowing blocks.
+- The Glide browser smoke test checks that the GO! pill and the countdown are gone mid-race.
+
+**Still needs a real TV or phone:**
+- frame rate on a real TV browser and on a 4-way split;
+- whether the cave exposure flare and the speed blur feel good;
+- the cave reverb and waterfall sound on TV speakers;
+- the camera in tight caves with a real yoke;
+- latency over Wi-Fi and the tunnel.
+
+### The game (first version)
+
 Built from `docs/prompts/SPORTLE_GLIDE.md`. **Tested only with synthetic sensors** (unit tests, server simulations and headless Chrome pages that fire made-up orientation events). Not tried on a real phone or TV yet.
 
 **What exists:**
 - Hub card **Sky Glide** after Poker (original blocky card art); its flying preview is built only after settling on the card, and each pick shows the next course. `/glide` (TV) and `/glide/phone` (phone yoke).
 - **Original blocky world:** 2 m blocks (256 × 72 × 256 cells), colours and procedural patterns only. Five courses built from seeded generators: Sky Islands, Crystal Caverns, Canyon Run, Night Lantern Town, Sky Temple (added 2026-12-09: an original course with a long dive from a launch spire, a hollow floating temple flown straight through, sea stacks, a sea-cave tunnel under an island and four updrafts back up; club bots finish 2 laps in ~71–77 s, no crashes). Each has a closed racing line marked by rings, a flight tube carved clear around it, updraft vents, crystals and a giant block SPORTLE sign over the start.
-- **Rendering:** 64 greedy-meshed chunks per course (faces next to air only, one draw per chunk), drawn through additive `renderer.ts` additions (`addChunk`/`drawChunks`, frustum and fog-distance culling, shadow light centred on the view). The chunk range follows the renderer's quality levels. Measured in node: world generation 17–36 ms, meshing ~270–340 ms for a whole course (spread over the first frames), 98k–252k vertices. `scripts/dev/find-zfighting-glide.ts` finds 0 coplanar overlapping faces on all four courses. The shared `find-zfighting.ts` still lists the earlier overlaps in other games' scenes; Glide adds none.
+- **Rendering:** 64 greedy-meshed chunks per course, now built in a worker and drawn by Sky Glide's own passes (see above). The shared `find-zfighting.ts` still lists the earlier overlaps in other games' scenes; Glide adds none.
 - **Server (src/server/glide.ts, 120 Hz):** arcade flight. Pitch trades speed and height, with a minimum speed and a soft stall. Banking turns, with auto-level. BRAKE/FLARE, BOOST (3 charges), updrafts, a ground nose-up assist (on by default; off in tunnels), barrel roll, and edge turn-back.
 - **Rings and progress:** rings are tested on the path between ticks. Gold rings build a streak (a missed one breaks it; every fifth adds a charge), blue rings give a burst. Checkpoints count only in order; missing one shows a loop-back arrow. Wrong-way warnings, laps, FINAL LAP, placings and UP TO Nth callouts.
 - **Crashes:** a glancing hit bounces with a 0.7 s tumble. A hard hit, three bumps in 3 s, or water respawns at the last checkpoint after 1.5 s.
@@ -23,9 +118,9 @@ Built from `docs/prompts/SPORTLE_GLIDE.md`. **Tested only with synthetic sensors
 - **Shared files touched (additive):**
   - src/server/rooms.ts (Room.glide, createGlideRoom, joinFlyer, input, housekeeping)
   - src/server/index.ts (create/join/actions/static routes/loop)
-  - src/client/renderer.ts (chunk drawing, pattern 3, lightFocus)
+  - src/client/renderer.ts (chunk drawing, pattern 3, lightFocus; 2026-12-09: opt-in `hooks` for extra passes, `shadowBox`, exported `QUAD_VS`/`COMPOSITE_FS`; all off unless a game sets `renderer.hooks`)
   - src/client/hub.ts (card, preview)
-  - src/client/style.css (appended)
+  - src/client/style.css (appended; 2026-12-09: `.gfps` stats readout)
   - package.json (test:browser)
 
 **Tests:**
@@ -35,7 +130,7 @@ Built from `docs/prompts/SPORTLE_GLIDE.md`. **Tested only with synthetic sensors
   - 60 Hz and 120 Hz matching within 0.03;
   - invert and sensitivity;
   - the gestures.
-- `tests/glide.test.ts` (15) covers:
+- `tests/glide.test.ts` (15; plus `tests/glidecave.test.ts` (6), above) covers:
   - dive/climb, minimum speed and soft stall, bank/auto-level/brake, updraft, boost (each press once), ground assist on vs off;
   - a ring hit between ticks, streaks and their break, blue rings;
   - checkpoint order, loop-back, laps, FINAL LAP and finish; wrong way;

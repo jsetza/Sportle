@@ -208,6 +208,14 @@ try {
   console.log("Ring collected");
   await a.waitForFunction(() => window.__glidePhone.state.flyers.find((q) => q.name === "Ana").cps >= 2, null, { timeout: slow(40000) });
   console.log("Checkpoint counted");
+  // Well into the race: the GO! pill and the countdown are gone from the TV (no stale HUD items).
+  const pill = await tv.evaluate(() => {
+    const m = document.getElementById("message");
+    return { shown: getComputedStyle(m).display !== "none", text: m.textContent, count: getComputedStyle(document.getElementById("gcount")).display !== "none" };
+  });
+  assert.ok(!(pill.shown && /^(GO!|Collect every ring|3 · 2 · 1)/.test(pill.text)), "GO! pill gone once the race is under way: " + JSON.stringify(pill));
+  assert.ok(!pill.count, "countdown hidden during the race");
+  console.log("No stale GO! pill or countdown");
   await a
     .waitForFunction(() => window.__glidePhone.state.flyers.find((q) => q.name === "Ana").finished > 0, null, { timeout: slow(120000) })
     .catch((e) => {

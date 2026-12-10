@@ -1,60 +1,56 @@
 /**
- * Sportle Sky Glide's 3D view, on the shared renderer (reuses the pickleball Scene: lighting,
- * shadows, bloom, the capsule characters, sounds). The block world comes from src/shared/glide.ts
- * and is meshed here into chunks of 32 × 32 columns: only faces that touch air, merged into big
- * quads (greedy meshing), one buffer and one draw per chunk, culled per view and by distance.
- * Every glider position comes from the server's snapshots; the screen only interpolates and adds
- * effects (cube trails, wind streaks, updraft particles, ring bursts).
+ * Sky Glide's 3D view, on the shared renderer (reuses the pickleball Scene: capsule characters,
+ * sounds, name tags). The block world comes from src/shared/glide.ts; a Web Worker
+ * (glideworker.ts) bakes its light and meshes it into chunks (glidemesh.ts), nearest the camera
+ * first, so a course loads without freezing the screen. The world, sky, water and waterfalls are
+ * drawn by Sky Glide's own passes (glidegfx.ts) through the renderer's opt-in hooks.
+ *
+ * Every glider position comes from the server's snapshots: the screen interpolates them on the
+ * server's clock (a small jitter buffer that adapts to how evenly snapshots arrive), extrapolates
+ * briefly when one is late and smooths away any correction instead of snapping. Cameras are
+ * critically damped springs; in tight caves the boom shortens and the view widens a little.
  *
  * Split screen: one view per local flyer (2 = side by side, 3–4 = quadrants); more flyers, or the
  * shared layout, use one view following the leader.
  */
-import { GLYPHS, Scene, camera, palette } from "./scene.ts";
+import { GLYPHS, Scene, palette } from "./scene.ts";
 import type { Lighting, Post, ViewDraw } from "./renderer.ts";
-import {
-  AIR,
-  B,
-  BLOCKS,
-  NX,
-  NY,
-  NZ,
-  OX,
-  OZ,
-  SIGN_AT,
-  WINGS,
-  blockAt,
-  cellIndex,
-  clearReach,
-  course,
-  pointAt,
-} from "../shared/glide.ts";
+import { B, BLOCKS, NX, NZ, OX, OZ, SIGN_AT, WINGS, blockAt, clearReach, course, pointAt, primeCourse } from "../shared/glide.ts";
 import type { Course, CourseId, Flyer, Glide, LightId } from "../shared/glide.ts";
 import { clamp } from "../shared/types.ts";
+import { GlideGfx, moodFor } from "./glidegfx.ts";
+import { CHUNK, bakeLight, meshChunk, outerFor, skyLightAt, waterMap } from "./glidemesh.ts";
+import type { ChunkMesh, LightField } from "./glidemesh.ts";
 
 type V = number[];
 type V3 = [number, number, number];
+type Pose = { x: number; y: number; z: number; h: number; p: number; b: number };
 export type GlideView = "chase" | "close" | "broadcast";
 export const GLIDE_VIEW_LABELS: Record<GlideView, string> = { chase: "Chase", close: "Close", broadcast: "TV broadcast" };
 export type Cam = { eye: number[]; target: number[]; fov: number };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const lin = (c: V): V3 => [c[0] ** 2.2, c[1] ** 2.2, c[2] ** 2.2];
 const unit = (x: number, y: number, z: number): V3 => {
   const l = Math.hypot(x, y, z);
   return [x / l, y / l, z / l];
 };
+const smooth01 = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 export const wingColor = (f: Pick<Flyer, "color">): V => (WINGS[f.color] ?? WINGS[0]).slice();
-/** Sky, sun and fog for each course. */
+/** Sun, light and fog distances for each course (the sky itself is the mood in glidegfx.ts). */
 export function glideLighting(id: LightId): Lighting {
+  const m = moodFor(id);
   if (id === "night")
-    return { sky: lin([0.06, 0.08, 0.18]), fogNear: 70, fogFar: 330, sunDir: unit(-0.3, -0.8, 0.45), sunColor: [0.42, 0.5, 0.75], skyAmb: [0.07, 0.08, 0.15], groundAmb: [0.03, 0.025, 0.04], spots: [], exposure: 1.3, bloom: 0.22 };
+    return { sky: m.horizon, fogNear: 60, fogFar: 360, sunDir: unit(-0.3, -0.8, 0.45), sunColor: [0.42, 0.5, 0.78], skyAmb: [0.08, 0.09, 0.17], groundAmb: [0.035, 0.03, 0.05], spots: [], exposure: 1.35, bloom: 0.2 };
   if (id === "dusk")
-    return { sky: lin([0.66, 0.5, 0.8]), fogNear: 90, fogFar: 380, sunDir: unit(0.6, -0.5, 0.42), sunColor: [1.9, 1.3, 1.0], skyAmb: lin([0.66, 0.5, 0.8]).map((v) => v * 0.7 + 0.06) as V3, groundAmb: [0.08, 0.05, 0.09], spots: [], exposure: 1.08, bloom: 0.14 };
+    return { sky: m.horizon, fogNear: 80, fogFar: 400, sunDir: unit(0.6, -0.42, 0.42), sunColor: [2.0, 1.3, 0.95], skyAmb: [0.32, 0.26, 0.42], groundAmb: [0.1, 0.06, 0.09], spots: [], exposure: 1.05, bloom: 0.13 };
   if (id === "golden")
-    return { sky: lin([0.78, 0.8, 0.96]), fogNear: 120, fogFar: 430, sunDir: unit(0.7, -0.5, 0.3), sunColor: [2.2, 1.75, 1.3], skyAmb: lin([0.78, 0.8, 0.96]).map((v) => v * 0.65 + 0.06) as V3, groundAmb: [0.12, 0.08, 0.07], spots: [], exposure: 1.05, bloom: 0.12 };
+    return { sky: m.horizon, fogNear: 100, fogFar: 450, sunDir: unit(0.7, -0.42, 0.3), sunColor: [2.3, 1.75, 1.2], skyAmb: [0.36, 0.4, 0.55], groundAmb: [0.13, 0.09, 0.07], spots: [], exposure: 1.02, bloom: 0.11 };
   if (id === "desert")
-    return { sky: lin([0.96, 0.8, 0.6]), fogNear: 110, fogFar: 420, sunDir: unit(0.32, -0.82, 0.48), sunColor: [2.2, 1.9, 1.5], skyAmb: lin([0.96, 0.8, 0.6]).map((v) => v * 0.6 + 0.05) as V3, groundAmb: [0.14, 0.08, 0.05], spots: [], exposure: 1.0, bloom: 0.06 };
-  return { sky: lin([0.55, 0.78, 1.0]), fogNear: 120, fogFar: 430, sunDir: unit(-0.42, -0.84, -0.34), sunColor: [2.1, 2.0, 1.8], skyAmb: lin([0.55, 0.78, 1.0]).map((v) => v * 0.75 + 0.06) as V3, groundAmb: [0.11, 0.1, 0.08], spots: [], exposure: 1.0, bloom: 0.08 };
+    return { sky: m.horizon, fogNear: 100, fogFar: 450, sunDir: unit(0.32, -0.82, 0.48), sunColor: [2.3, 1.95, 1.5], skyAmb: [0.42, 0.42, 0.5], groundAmb: [0.16, 0.09, 0.05], spots: [], exposure: 0.98, bloom: 0.06 };
+  return { sky: m.horizon, fogNear: 110, fogFar: 450, sunDir: unit(-0.42, -0.84, -0.34), sunColor: [2.15, 2.05, 1.85], skyAmb: [0.36, 0.48, 0.7], groundAmb: [0.12, 0.11, 0.08], spots: [], exposure: 1.0, bloom: 0.08 };
 }
 /** Which views the TV draws: one shared view in the lobby or with no local flyers, else one per flyer (≤ 4). */
 export function viewIds(local: string[], shared: boolean, phase: string | null) {
@@ -63,126 +59,60 @@ export function viewIds(local: string[], shared: boolean, phase: string | null) 
   if (v.length === 3) v.push("shared");
   return v;
 }
+/** View-projection for Sky Glide: a farther far plane than the court games (the fog hides the end). */
+export function glideCamera(aspect: number, eye: V, target: V, fov: number, far: number) {
+  const zx = eye[0] - target[0],
+    zy = eye[1] - target[1],
+    zz = eye[2] - target[2];
+  const zl = Math.hypot(zx, zy, zz) || 1;
+  const z = [zx / zl, zy / zl, zz / zl];
+  let x = [z[2], 0, -z[0]];
+  const xl = Math.hypot(x[0], x[2]) || 1;
+  x = [x[0] / xl, 0, x[2] / xl];
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const view = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1];
+  const f = 1 / Math.tan((fov * Math.PI) / 360),
+    near = 0.35;
+  const proj = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
+  const o = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let i = 0; i < 4; i++) o[c * 4 + r] += proj[i * 4 + r] * view[c * 4 + i];
+  return o;
+}
 
-// ——————————————————————————— Meshing ———————————————————————————
-export const CHUNK = 32;
-/**
- * Greedy-mesh one chunk of the world (CHUNK × CHUNK columns, full height): faces between a block
- * and air only, merged into the largest same-block rectangles. Returns floats (renderer STRIDE)
- * and the chunk's bounds, or null if it has no faces. Exported for tests.
- */
-export function meshChunk(world: Course["world"], cx: number, cz: number) {
-  const out: number[] = [];
-  const x0 = cx * CHUNK,
-    z0 = cz * CHUNK;
-  const lo: V3 = [Infinity, Infinity, Infinity],
-    hi: V3 = [-Infinity, -Infinity, -Infinity];
-  const at = (x: number, y: number, z: number) => {
-    if (y < 0) return 1;
-    if (x < 0 || z < 0 || x >= NX || z >= NZ || y >= NY) return AIR;
-    return world.cells[cellIndex(x, y, z)];
-  };
-  // Dimensions per axis: [x, y, z] extents of this chunk.
-  const size = [CHUNK, NY, CHUNK],
-    base = [x0, 0, z0];
-  const mask = new Int16Array(CHUNK * NY);
-  for (let axis = 0; axis < 3; axis++) {
-    const u = axis === 0 ? 2 : 0,
-      v = axis === 1 ? 2 : 1;
-    const nu = size[u],
-      nv = size[v];
-    for (const sg of [1, -1]) {
-      const n: V3 = [0, 0, 0];
-      n[axis] = sg;
-      for (let d = 0; d < size[axis]; d++) {
-        // Mask of visible faces on this slice.
-        let any = false;
-        for (let j = 0; j < nv; j++)
-          for (let i = 0; i < nu; i++) {
-            const c = [0, 0, 0];
-            c[axis] = base[axis] + d;
-            c[u] = base[u] + i;
-            c[v] = base[v] + j;
-            const b = at(c[0], c[1], c[2]);
-            let m = 0;
-            if (b !== AIR) {
-              c[axis] += sg;
-              if (at(c[0], c[1], c[2]) === AIR) m = b;
-            }
-            mask[j * nu + i] = m;
-            if (m) any = true;
-          }
-        if (!any) continue;
-        // Greedy rectangles.
-        for (let j = 0; j < nv; j++)
-          for (let i = 0; i < nu; ) {
-            const m = mask[j * nu + i];
-            if (!m) {
-              i++;
-              continue;
-            }
-            let w = 1;
-            while (i + w < nu && mask[j * nu + i + w] === m) w++;
-            let h = 1;
-            grow: while (j + h < nv) {
-              for (let k = 0; k < w; k++) if (mask[(j + h) * nu + i + k] !== m) break grow;
-              h++;
-            }
-            for (let hh = 0; hh < h; hh++) for (let k = 0; k < w; k++) mask[(j + hh) * nu + i + k] = 0;
-            quad(out, axis, u, v, sg, base[axis] + d + (sg > 0 ? 1 : 0), base[u] + i, base[v] + j, w, h, m, n, lo, hi);
-            i += w;
-          }
-      }
-    }
-  }
-  if (!out.length) return null;
-  return { data: new Float32Array(out), min: lo, max: hi };
-}
-function quad(out: number[], axis: number, u: number, v: number, sg: number, plane: number, i: number, j: number, w: number, h: number, block: number, n: V3, lo: V3, hi: V3) {
-  const bl = BLOCKS[block];
-  const corner = (a: number, b: number) => {
-    const c = [0, 0, 0];
-    c[axis] = plane;
-    c[u] = a;
-    c[v] = b;
-    const p: V3 = [OX + c[0] * B, c[1] * B, OZ + c[2] * B];
-    for (let k = 0; k < 3; k++) {
-      lo[k] = Math.min(lo[k], p[k]);
-      hi[k] = Math.max(hi[k], p[k]);
-    }
-    return p;
-  };
-  const p00 = corner(i, j),
-    p10 = corner(i + w, j),
-    p11 = corner(i + w, j + h),
-    p01 = corner(i, j + h);
-  const col = bl.color;
-  const push = (p: V3) => out.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], bl.spec, bl.emit, 0, 3);
-  void sg;
-  push(p00);
-  push(p10);
-  push(p11);
-  push(p00);
-  push(p11);
-  push(p01);
-}
+export { CHUNK, meshChunk };
+const QUALITY_KEY = "pov-quality";
+void QUALITY_KEY;
 
 // ——————————————————————————— Scene ———————————————————————————
 export class GlideScene extends Scene {
   courseId: CourseId = "islands";
   glide: Glide | null = null;
-  snaps: { g: Glide; at: number }[] = [];
+  /** Snapshots with their server time (ms) and arrival time. */
+  snaps: { g: Glide; st: number; at: number }[] = [];
   viewMode2: GlideView = "chase";
   /** Ids of this screen's flyers (one view each), or [] for the shared leader view. */
   local: string[] = [];
   shared = false;
-  cams = new Map<string, Cam>();
+  cams = new Map<string, Cam & { vel: number[]; reach: number }>();
   camAt = new Map<string, number>();
-  shown = new Map<string, { x: number; y: number; z: number; h: number; p: number; b: number }>();
-  trails = new Map<string, { x: number; y: number; z: number; at: number }[]>();
-  /** Chunks still to mesh for the current course (built a few per frame). */
-  pending: [number, number][] = [];
+  shown = new Map<string, Pose & { ex: number; ey: number; ez: number; raw: Pose }>();
+  trails = new Map<string, { l: V3; r: V3; at: number }[]>();
+  /** Chunk building: generation (a new course starts a new one), how many arrived, done? */
+  gen = 0;
   built = 0;
+  done = false;
+  buildMs = 0;
+  worker: Worker | null = null;
+  workerDone = false;
+  /** Chunks from the worker waiting for their GPU upload. */
+  uploads: ChunkMesh[] = [];
+  noWorker = false;
+  /** Main-thread fallback when workers are unavailable: chunks still to mesh. */
+  pending: [number, number][] = [];
+  light: LightField | null = null;
+  sky: Uint8Array | null = null;
+  gfx: GlideGfx | null = null;
   /** Time-trial ghost: samples (t, x, y, z, h, p, b) of the best run. */
   ghost: number[] | null = null;
   ghostStart = 0;
@@ -192,9 +122,22 @@ export class GlideScene extends Scene {
   lastCrash = new Map<string, number>();
   lastCps = new Map<string, number>();
   wind: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
+  rush: { gain: GainNode } | null = null;
+  bus: { in: GainNode; wet: GainNode } | null = null;
+  /** Cave darkness at the first view (0 = open sky, 1 = deep in a cave), smoothed. */
+  cave = 0;
+  exposure = 1;
+  /** Snapshot clock: offset (arrival − server time, ms), jitter estimate and the buffer in use. */
+  offset: number | null = null;
+  jitter = 8;
+  delay = 20;
+  /** Frame timing for ?stats=1 and the checks. */
+  frameTimes: number[] = [];
+  statsEl: HTMLDivElement | null = null;
+  showStats = /[?&]stats=1/.test(location.search);
   onViews: (rects: { id: string; x: number; y: number; w: number; h: number }[]) => void = () => {};
   setCourse(id: CourseId) {
-    if (id === this.courseId && this.pending.length + this.built > 0) return;
+    if (id === this.courseId && (this.built > 0 || this.gen > 0)) return;
     this.courseId = id;
     this.build();
   }
@@ -206,30 +149,106 @@ export class GlideScene extends Scene {
     this.gl.setStatic(new Float32Array(0));
     this.gl.setStaticFx(new Float32Array(0));
     this.gl.clearChunks();
+    const gfx = this.ensureGfx();
+    gfx?.clear();
     const c = course(this.courseId);
-    this.pending = [];
     this.built = 0;
-    for (let z = 0; z < NZ / CHUNK; z++) for (let x = 0; x < NX / CHUNK; x++) this.pending.push([x, z]);
-    // Rings as their own little chunks (static, culled like the world).
+    this.done = false;
+    this.workerDone = false;
+    this.uploads = [];
+    this.light = null;
+    this.sky = null;
+    this.gen++;
+    if (gfx) {
+      gfx.mood = moodFor(c.def.light);
+      const o = outerFor(c.def);
+      gfx.setOuter(o.y, o.water, o.block);
+      gfx.seaDepth = c.def.sea ? c.def.sea - 2 : 6;
+    }
+    const near = pointAt(c.line, 0);
+    this.startBuild(c, [near.x, near.z]);
+    // Rings: glowing tori, each its own little culled chunk.
     for (const r of c.rings) this.ringMesh(r);
     this.cams.clear();
     this.mat = [0.15, 0, 0, 0];
   }
-  /** Mesh up to `n` pending chunks, nearest to `near` first. */
-  meshSome(near: number[], n: number) {
-    if (!this.pending.length) return;
-    const c = course(this.courseId);
-    const d = (q: [number, number]) => (OX + (q[0] + 0.5) * CHUNK * B - near[0]) ** 2 + (OZ + (q[1] + 0.5) * CHUNK * B - near[2]) ** 2;
-    this.pending.sort((a, b) => d(a) - d(b));
-    for (let k = 0; k < n && this.pending.length; k++) {
-      const [x, z] = this.pending.shift()!;
-      const m = meshChunk(c.world, x, z);
-      if (m) this.gl.addChunk(m.data, m.min, m.max);
-      this.built++;
+  ensureGfx() {
+    if (!this.gfx && this.cams) {
+      this.gfx = new GlideGfx(this.gl);
+      if (this.gfx.ok) {
+        this.gl.hooks = this.gfx.hooks();
+        // Targets made before the hooks (a reflection target Sky Glide never uses) are rebuilt.
+        this.gl.dropTargets();
+      }
+    }
+    return this.gfx?.ok ? this.gfx : null;
+  }
+  startBuild(c: Course, near: [number, number]) {
+    const gen = this.gen;
+    if (!this.worker && !this.noWorker) {
+      try {
+        this.worker = new Worker("/glideworker.js", { type: "module" });
+        this.worker.onmessage = (e) => this.fromWorker(e.data);
+        this.worker.onerror = () => {
+          // Fall back to building here, a little each frame.
+          this.worker?.terminate();
+          this.worker = null;
+          this.noWorker = true;
+          this.startBuild(course(this.courseId), near);
+        };
+      } catch {
+        this.noWorker = true;
+      }
+    }
+    if (this.worker) {
+      this.worker.postMessage({ type: "build", gen, id: c.def.id, near });
+      return;
+    }
+    this.pending = [];
+    for (let z = 0; z < NZ / CHUNK; z++) for (let x = 0; x < NX / CHUNK; x++) this.pending.push([x, z]);
+  }
+  fromWorker(m: { type: string; gen: number; sky?: Uint8Array; water?: Uint8Array; mesh?: ChunkMesh | null; ms?: number; id?: string; cells?: Uint8Array; feat?: Course["features"] }) {
+    if (m.type === "world") {
+      primeCourse(m.id!, { world: { cells: m.cells! }, feat: m.feat! });
+      return;
+    }
+    if (m.gen !== this.gen) return;
+    if (m.type === "light") {
+      this.sky = m.sky!;
+      this.gfx?.setWaterMap(m.water!);
+    } else if (m.type === "chunk") {
+      // Uploaded a few at a time in render(), so a burst of chunks never stalls one frame.
+      if (m.mesh) this.uploads.push(m.mesh);
+      else this.built++;
+    } else if (m.type === "done") {
+      this.workerDone = true;
+      this.buildMs = m.ms ?? 0;
     }
   }
+  /** Fallback path (no workers): bake once, then mesh chunks nearest `near` within a time budget. */
+  meshSome(near: number[], budgetMs: number) {
+    if (this.worker || this.done || !this.pending.length) return;
+    const c = course(this.courseId);
+    const t = performance.now();
+    if (!this.light) {
+      this.light = bakeLight(c.world.cells);
+      this.sky = this.light.sky;
+      this.gfx?.setWaterMap(waterMap(c.world.cells));
+      return;
+    }
+    const o = outerFor(c.def);
+    const d = (q: [number, number]) => (OX + (q[0] + 0.5) * CHUNK * B - near[0]) ** 2 + (OZ + (q[1] + 0.5) * CHUNK * B - near[2]) ** 2;
+    this.pending.sort((a, b) => d(a) - d(b));
+    while (this.pending.length && performance.now() - t < budgetMs) {
+      const [x, z] = this.pending.shift()!;
+      const m = meshChunk(c.world.cells, this.light, x, z, o.y, o.water);
+      if (m) this.gfx?.addChunk(m);
+      this.built++;
+    }
+    if (!this.pending.length) this.done = true;
+  }
   get ready() {
-    return !this.pending.length;
+    return this.done;
   }
   ringMesh(r: Course["rings"][number]) {
     const keep = this.vertices;
@@ -244,36 +263,76 @@ export class GlideScene extends Scene {
     const bx = n[1] * az,
       by = n[2] * ax - n[0] * az,
       bz = -n[1] * ax;
-    const seg = r.kind === "check" ? 28 : 16;
-    const size = r.kind === "check" ? 1.5 : r.kind === "boost" ? 1.1 : 0.85;
+    const seg = r.kind === "check" ? 40 : 28,
+      tube = r.kind === "check" ? 0.55 : r.kind === "boost" ? 0.42 : 0.3,
+      sides = 8;
+    const emit = r.kind === "gold" ? 1.1 : r.kind === "boost" ? 1.7 : 1.0;
+    const ring = (a: number) => [Math.cos(a), Math.sin(a)];
     for (let k = 0; k < seg; k++) {
-      const a = (k / seg) * Math.PI * 2;
-      const x = r.x + (ax * Math.cos(a) + bx * Math.sin(a)) * r.r,
-        y = r.y + by * Math.sin(a) * r.r,
-        z = r.z + (az * Math.cos(a) + bz * Math.sin(a)) * r.r;
-      const col = r.kind === "gold" ? palette.gold : r.kind === "boost" ? palette.blue : k % 2 ? palette.white : palette.orange;
-      this.material(0.5, r.kind === "gold" ? 0.9 : r.kind === "boost" ? 1.6 : 1.0, 0, 0);
-      this.box(x, y, z, size, size, size, col);
+      const [c0, s0] = ring((k / seg) * Math.PI * 2),
+        [c1, s1] = ring(((k + 1) / seg) * Math.PI * 2);
+      const col = r.kind === "gold" ? palette.gold : r.kind === "boost" ? palette.blue : Math.floor(k / 5) % 2 ? palette.white : palette.orange;
+      this.material(0.6, emit, 0, 0);
+      for (let s = 0; s < sides; s++) {
+        const [cs0, ss0] = ring((s / sides) * Math.PI * 2),
+          [cs1, ss1] = ring(((s + 1) / sides) * Math.PI * 2);
+        // Point on the torus: centre + (R + t·cos φ)·(a cos θ + b sin θ) + t·sin φ·n.
+        const P = (ct: number, st: number, cp: number, sp: number): V => {
+          const rr = r.r + tube * cp;
+          return [r.x + (ax * ct + bx * st) * rr + n[0] * tube * sp, r.y + by * st * rr + n[1] * tube * sp, r.z + (az * ct + bz * st) * rr + n[2] * tube * sp];
+        };
+        const N = (ct: number, st: number, cp: number, sp: number): V => [(ax * ct + bx * st) * cp + n[0] * sp, by * st * cp + n[1] * sp, (az * ct + bz * st) * cp + n[2] * sp];
+        const q = [
+          [c0, s0, cs0, ss0],
+          [c1, s1, cs0, ss0],
+          [c1, s1, cs1, ss1],
+          [c0, s0, cs1, ss1],
+        ];
+        for (const i of [0, 1, 2, 0, 2, 3]) this.vertex(P(q[i][0], q[i][1], q[i][2], q[i][3]), N(q[i][0], q[i][1], q[i][2], q[i][3]), col);
+      }
     }
     const data = new Float32Array(this.vertices);
     const R = r.r + 2;
     this.gl.addChunk(data, [r.x - R, r.y - R, r.z - R], [r.x + R, r.y + R, r.z + R]);
     this.vertices = keep;
   }
+  /** Lighting for this frame: the course's, with the cave darkening and the eye adapting. */
   lighting(): Lighting {
     const c = course(this.courseId ?? "islands");
     const l = glideLighting(c.def.light);
     const q = this.gl.quality;
     const k = q === "high" ? 1 : q === "medium" ? 0.85 : 0.7;
-    this.gl.chunkRange = l.fogFar * k + 30;
-    return { ...l, fogNear: l.fogNear * k, fogFar: l.fogFar * k };
+    this.gl.chunkRange = l.fogFar * k + 24;
+    if (this.gfx) {
+      this.gfx.quality = q;
+      this.gfx.frame.cave = this.cave;
+    }
+    // Gliders and rings use the shared shader: dim their sun and sky inside caves.
+    const dim = 1 - 0.85 * this.cave;
+    const flare = clamp((this.exposure / (l.exposure * (1 + 0.35 * this.cave)) - 1) * 2.4, 0, 1);
+    return {
+      ...l,
+      fogNear: l.fogNear * k,
+      fogFar: l.fogFar * k,
+      exposure: this.exposure,
+      bloom: l.bloom + flare * 0.45,
+      sunColor: l.sunColor.map((v) => v * dim) as V3,
+      skyAmb: l.skyAmb.map((v) => v * (0.25 + 0.75 * dim)) as V3,
+    };
   }
-  update(s: Glide | any) {
+  update(s: Glide | any, serverTime?: number) {
     const g = s as Glide;
     const now = performance.now();
-    this.snaps.push({ g, at: now });
-    if (this.snaps.length > 4) this.snaps.shift();
-    if (g.course !== this.courseId || (!this.built && !this.pending.length)) this.setCourse(g.course);
+    const st = typeof serverTime === "number" && serverTime > 0 ? serverTime : Date.now();
+    // Clock offset: the fastest arrival sets it; it drifts up slowly if the path gets slower.
+    const o = now - st;
+    if (this.offset === null || o < this.offset) this.offset = o;
+    else this.offset += (o - this.offset) * 0.002;
+    const late = o - this.offset;
+    this.jitter = this.jitter * 0.95 + late * 0.05;
+    this.snaps.push({ g, st, at: now });
+    while (this.snaps.length > 8) this.snaps.shift();
+    if (g.course !== this.courseId || (!this.built && this.gen === 0)) this.setCourse(g.course);
     this.sounds(g);
     this.glide = g;
     this.state = null;
@@ -302,70 +361,160 @@ export class GlideScene extends Scene {
       this.lastCps.set(f.id, f.cps);
     }
   }
-  /** Soft wind that rises with the speed of this screen's gliders. */
-  windSound(speed: number, on: boolean) {
+  /** Sound effects go through a bus with a cave echo (a synthetic reverb) mixed in by depth. */
+  sfxOut() {
+    const out = super.sfxOut();
+    const a = this.audio!;
+    if (!this.bus) {
+      const input = a.createGain(),
+        wet = a.createGain(),
+        conv = a.createConvolver();
+      const len = Math.floor(a.sampleRate * 1.8);
+      const ir = a.createBuffer(2, len, a.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < 40 ? i / 40 : 1);
+      }
+      conv.buffer = ir;
+      wet.gain.value = 0;
+      input.connect(out);
+      input.connect(conv).connect(wet).connect(out);
+      this.bus = { in: input, wet };
+    }
+    return this.bus.in;
+  }
+  /** Soft wind that rises with speed (quieter in caves), and a rushing waterfall when one is near. */
+  windSound(speed: number, on: boolean, eye: number[]) {
     if (this.muted || !this.audio) {
       if (this.wind) this.wind.gain.gain.value = 0;
+      if (this.rush) this.rush.gain.gain.value = 0;
       return;
     }
     const a = this.audio;
-    if (!this.wind) {
+    const noiseLoop = (filterType: BiquadFilterType, freq: number) => {
       const len = a.sampleRate * 2;
       const buf = a.createBuffer(1, len, a.sampleRate);
       const d = buf.getChannelData(0);
       let p = 0;
       for (let i = 0; i < len; i++) {
         p = p * 0.96 + (Math.random() * 2 - 1) * 0.2;
-        d[i] = p;
+        d[i] = filterType === "bandpass" ? p : Math.random() * 2 - 1;
       }
       const src = a.createBufferSource();
       src.buffer = buf;
       src.loop = true;
       const filter = a.createBiquadFilter();
-      filter.type = "bandpass";
+      filter.type = filterType;
+      filter.frequency.value = freq;
       filter.Q.value = 0.7;
       const gain = a.createGain();
       gain.gain.value = 0;
       src.connect(filter).connect(gain).connect(this.sfxOut());
       src.start();
-      this.wind = { src, gain, filter };
-    }
+      return { src, gain, filter };
+    };
+    if (!this.wind) this.wind = noiseLoop("bandpass", 400);
+    if (!this.rush) this.rush = noiseLoop("lowpass", 1100);
     const t = a.currentTime;
     this.wind.filter.frequency.setTargetAtTime(300 + speed * 28, t, 0.2);
-    this.wind.gain.gain.setTargetAtTime(on ? clamp(0.05 + (speed - 14) * 0.006, 0.03, 0.26) : 0, t, 0.25);
+    this.wind.gain.gain.setTargetAtTime(on ? clamp(0.05 + (speed - 14) * 0.006, 0.03, 0.26) * (1 - 0.65 * this.cave) : 0, t, 0.25);
+    // Nearest waterfall (distance to its curtain, in metres).
+    const c = course(this.courseId);
+    let near = Infinity;
+    for (const f of c.features.falls) {
+      const dy = eye[1] > f.top ? eye[1] - f.top : eye[1] < f.foot ? f.foot - eye[1] : 0;
+      near = Math.min(near, Math.hypot(Math.max(0, Math.hypot(eye[0] - f.x, eye[2] - f.z) - f.w / 2), dy));
+    }
+    this.rush.gain.gain.setTargetAtTime(on || !this.glide ? clamp(0.16 * (1 - near / 70), 0, 0.16) : 0, t, 0.3);
+    this.bus?.wet.gain.setTargetAtTime(0.55 * this.cave, t, 0.3);
   }
-  /** Interpolated flyers: extrapolate a little from the latest snapshot along each one's flight. */
-  positions(now: number) {
+  /**
+   * Where each flyer is shown now: snapshots interpolated on the server's clock, a little behind
+   * it (the jitter buffer); extrapolated along the flight briefly when a snapshot is late; any
+   * jump when a correction arrives is folded into an offset that fades out (never a snap).
+   */
+  positions(now: number, dt: number) {
+    const out = new Map<string, Pose>();
     const last = this.snaps[this.snaps.length - 1];
-    const out = new Map<string, { x: number; y: number; z: number; h: number; p: number; b: number }>();
     if (!last) return out;
-    const ahead = Math.min(0.1, (now - last.at) / 1000);
+    // Buffer: about twice the recent lateness of snapshots, 0–60 ms, eased.
+    const want = clamp(this.jitter * 2 + 4, 0, 60);
+    this.delay += (want - this.delay) * (1 - Math.exp(-dt / 0.5));
+    const T = now - (this.offset ?? 0) - this.delay;
     const flying = last.g.phase === "race" || last.g.phase === "results";
+    const dec = 1 - Math.exp(-dt / 0.12);
     for (const f of last.g.flyers) {
       if (f.waiting) continue;
-      const moving = flying && !last.g.paused && f.respawn <= 0;
-      const cp = Math.cos(f.p);
-      const goal = {
-        x: f.x + (moving ? Math.cos(f.h) * cp * f.v * ahead : 0),
-        y: f.y + (moving ? (Math.sin(f.p) * f.v + f.lift) * ahead : 0),
-        z: f.z + (moving ? Math.sin(f.h) * cp * f.v * ahead : 0),
-        h: f.h,
-        p: f.p,
-        b: f.b,
-      };
-      const prev = this.shown.get(f.id);
-      let p = goal;
-      if (prev && Math.hypot(prev.x - goal.x, prev.y - goal.y, prev.z - goal.z) < 8) {
-        const k = 0.45;
-        p = { x: lerp(prev.x, goal.x, k), y: lerp(prev.y, goal.y, k), z: lerp(prev.z, goal.z, k), h: prev.h + angle(goal.h - prev.h) * k, p: lerp(prev.p, goal.p, k), b: lerp(prev.b, goal.b, k) };
+      // Bracketing snapshots that both have this flyer.
+      let a: Flyer | null = null,
+        b: Flyer | null = null,
+        ta = 0,
+        tb = 0;
+      for (let i = this.snaps.length - 1; i >= 0; i--) {
+        const s = this.snaps[i];
+        const q = s.g.flyers.find((x) => x.id === f.id);
+        if (!q) continue;
+        if (s.st >= T) {
+          b = q;
+          tb = s.st;
+        } else {
+          a = q;
+          ta = s.st;
+          break;
+        }
       }
-      this.shown.set(f.id, p);
-      out.set(f.id, p);
+      let p: Pose;
+      if (a && b && tb > ta) {
+        const k = clamp((T - ta) / (tb - ta), 0, 1);
+        p = { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), h: a.h + angle(b.h - a.h) * k, p: lerp(a.p, b.p, k), b: lerp(a.b, b.b, k) };
+      } else {
+        const q = a ?? b ?? f;
+        const t0 = a ? ta : b ? tb : last.st;
+        const ahead = clamp((T - t0) / 1000, 0, 0.12);
+        const moving = flying && !last.g.paused && q.respawn <= 0;
+        const cp = Math.cos(q.p);
+        p = {
+          x: q.x + (moving ? Math.cos(q.h) * cp * q.v * ahead : 0),
+          y: q.y + (moving ? (Math.sin(q.p) * q.v + q.lift) * ahead : 0),
+          z: q.z + (moving ? Math.sin(q.h) * cp * q.v * ahead : 0),
+          h: q.h,
+          p: q.p,
+          b: q.b,
+        };
+      }
+      const prev = this.shown.get(f.id);
+      let ex = 0,
+        ey = 0,
+        ez = 0;
+      if (prev) {
+        // A step much bigger than the flight could make in this frame is a correction: hide it.
+        const jump = Math.hypot(p.x - prev.raw.x, p.y - prev.raw.y, p.z - prev.raw.z);
+        const expect = (f.v + 6) * dt * 1.6 + 0.05;
+        ex = prev.ex * (1 - dec);
+        ey = prev.ey * (1 - dec);
+        ez = prev.ez * (1 - dec);
+        if (jump > expect && jump < 10) {
+          const shownX = prev.x,
+            shownY = prev.y,
+            shownZ = prev.z;
+          ex = shownX - p.x + (p.x - prev.raw.x) * 0;
+          ey = shownY - p.y;
+          ez = shownZ - p.z;
+          // Keep the expected motion of this frame.
+          const vx = Math.cos(p.h) * Math.cos(p.p) * f.v * dt,
+            vz = Math.sin(p.h) * Math.cos(p.p) * f.v * dt;
+          ex += vx;
+          ez += vz;
+        } else if (jump >= 10) ex = ey = ez = 0;
+      }
+      const s = { x: p.x + ex, y: p.y + ey, z: p.z + ez, h: p.h, p: p.p, b: p.b };
+      this.shown.set(f.id, { ...s, ex, ey, ez, raw: p });
+      out.set(f.id, s);
     }
     return out;
   }
-  /** A glider: the Sportle capsule character lying flat with blocky wings, built at the origin then placed. */
-  gliderModel(f: Pick<Flyer, "id" | "bot" | "outfit" | "gear" | "color" | "roll" | "tumble" | "finished">, pos: { x: number; y: number; z: number; h: number; p: number; b: number }, now: number) {
+  /** A glider: the Sportle capsule character lying flat with smooth tapered wings, built at the origin then placed. */
+  gliderModel(f: Pick<Flyer, "id" | "bot" | "outfit" | "gear" | "color" | "roll" | "tumble" | "finished">, pos: Pose, now: number) {
     const from = this.vertices.length;
     const wing = wingColor(f);
     this.material(0.55);
@@ -390,15 +539,45 @@ export class GlideScene extends Scene {
       v[k + 4] = nz;
       v[k + 5] = nx;
     }
-    // Blocky wings: three blocks a side with a little dihedral, darker tips, and a tail fin.
-    const tip: V = wing.map((c) => c * 0.6);
+    // Wings: a smooth swept panel each side (top and bottom), with dihedral and darker tips.
+    const tip: V = wing.map((c) => c * 0.62);
     this.material(0.5, 0.05);
     this.box(0.2, 0.32, 0, 0.6, 0.14, 0.6, [0.12, 0.12, 0.16]);
-    for (const side of [-1, 1])
-      for (let k = 0; k < 3; k++) {
-        const zz = side * (0.55 + k * 0.62);
-        this.box(0.25 - k * 0.08, 0.32 + k * 0.06, zz, 0.72 - k * 0.12, 0.1, 0.62, k === 2 ? tip : wing);
+    for (const side of [-1, 1]) {
+      // Root chord 0.9 m, tip chord 0.45 m, span 2.3 m, swept back, raised toward the tip.
+      const root: V[] = [
+        [0.62, 0.32, side * 0.3],
+        [-0.28, 0.32, side * 0.3],
+      ];
+      const tipP: V[] = [
+        [0.1, 0.52, side * 2.55],
+        [-0.38, 0.52, side * 2.55],
+      ];
+      const steps = 6;
+      for (let i = 0; i < steps; i++) {
+        const t0 = i / steps,
+          t1 = (i + 1) / steps;
+        const at = (t: number, e: number): V => [lerp(root[e][0], tipP[e][0], t), lerp(root[e][1], tipP[e][1], t) + Math.sin(t * Math.PI) * 0.04, lerp(root[e][2], tipP[e][2], t)];
+        const col = i >= steps - 1 ? tip : wing;
+        const th = 0.05 * (1 - t0 * 0.6);
+        const a0 = at(t0, 0),
+          a1 = at(t1, 0),
+          b1 = at(t1, 1),
+          b0 = at(t0, 1);
+        const up = (p: V, d: number): V => [p[0], p[1] + d, p[2]];
+        // Top and bottom faces (and a thin leading edge), normals mostly up/down.
+        for (const [s, ny] of [
+          [th, 1],
+          [-th, -1],
+        ] as const) {
+          const n: V = [0, ny, side * 0.05 * ny];
+          const q = [up(a0, s), up(a1, s), up(b1, s), up(b0, s)];
+          for (const k of ny > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) this.vertex(q[k], n, col);
+        }
+        const le = [up(a0, th), up(a1, th), up(a1, -th), up(a0, -th)];
+        for (const k of [0, 1, 2, 0, 2, 3]) this.vertex(le[k], [1, 0, 0], col);
       }
+    }
     this.box(-0.95, 0.36, 0, 0.36, 0.08, 0.9, wing);
     this.box(-0.98, 0.55, 0, 0.3, 0.32, 0.08, tip);
     const spin = (f.roll > 0 ? (1 - f.roll / 0.6) * Math.PI * 2 : 0) + (f.tumble > 0 ? Math.sin(now / 40) * 0.6 : 0);
@@ -437,72 +616,133 @@ export class GlideScene extends Scene {
       v[k + 5] = n[2];
     }
   }
-  /** Glow (additive): cube trails from the wing tips, boost flames, crash poofs. */
-  gliderFx(f: Flyer, pos: { x: number; y: number; z: number; h: number; p: number; b: number }, now: number) {
+  /** Is a point far enough from every camera to draw an effect there (effects never cover a view)? */
+  clearOf(eyes: number[][], x: number, y: number, z: number, r = 6) {
+    for (const e of eyes) if ((e[0] - x) ** 2 + (e[1] - y) ** 2 + (e[2] - z) ** 2 < r * r) return false;
+    return true;
+  }
+  /** A flat glowing quad between four points (additive), for ribbons and streaks. */
+  quadFx(a: V, b: V, c: V, d: V, col: V) {
+    const n: V = [0, 1, 0];
+    for (const p of [a, b, c, a, c, d]) this.vertex(p, n, col);
+  }
+  /** Glow (additive): soft ribbons from the wing tips, a boost flame, a respawn sparkle. */
+  gliderFx(f: Flyer, pos: Pose, now: number, eyes: number[][]) {
     const keep = this.vertices;
     this.vertices = this.fxv;
     const trail = this.trails.get(f.id) ?? [];
     const last = trail[trail.length - 1];
-    if (!last || now - last.at > 45) trail.push({ x: pos.x, y: pos.y, z: pos.z, at: now });
-    while (trail.length && now - trail[0].at > 900) trail.shift();
+    const span = 2.5;
+    const rx = -Math.sin(pos.h) * Math.cos(pos.b),
+      rz = Math.cos(pos.h) * Math.cos(pos.b),
+      ry = Math.sin(pos.b);
+    const tipL: V3 = [pos.x - rx * span, pos.y + 0.5 - ry * span, pos.z - rz * span],
+      tipR: V3 = [pos.x + rx * span, pos.y + 0.5 + ry * span, pos.z + rz * span];
+    if (!last || now - last.at > 30) trail.push({ l: tipL, r: tipR, at: now });
+    while (trail.length && now - trail[0].at > 700) trail.shift();
     this.trails.set(f.id, trail);
-    const col = wingColor(f);
-    const rx = -Math.sin(pos.h),
-      rz = Math.cos(pos.h);
-    trail.forEach((t, i) => {
-      const age = (now - t.at) / 900;
-      const s = 0.22 * (1 - age);
-      this.mat = [0, 1.4 * (1 - age), 0, 0];
-      for (const side of [-1, 1]) {
-        const o = side * 2.1 * Math.cos(pos.b);
-        this.box(t.x + rx * o, t.y + 0.3 - age * 0.6, t.z + rz * o, s, s, s, f.boostT > 0 ? palette.blue : col, i, i * 0.7, 0);
+    const col = f.boostT > 0 ? palette.blue : wingColor(f).map((c) => c * 0.6 + 0.4);
+    const pts = [...trail, { l: tipL, r: tipR, at: now }];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const p = pts[i],
+        q = pts[i + 1];
+      const age = (now - p.at) / 700;
+      const w = 0.12 * (1 - age);
+      this.mat = [0, 0.9 * (1 - age) * (1 - age), 0, 0];
+      for (const side of ["l", "r"] as const) {
+        const a = p[side],
+          b = q[side];
+        if (!this.clearOf(eyes, a[0], a[1], a[2], 2.5)) continue;
+        this.quadFx([a[0], a[1] - w, a[2]], [b[0], b[1] - w, b[2]], [b[0], b[1] + w, b[2]], [a[0], a[1] + w, a[2]], col);
       }
-    });
+    }
     if (f.boostT > 0) {
-      this.mat = [0, 2.4, 0, 0];
+      // A soft flame behind the tail.
+      this.mat = [0, 1.6, 1, 0];
       const c = Math.cos(pos.h),
         s = Math.sin(pos.h);
-      for (let k = 0; k < 4; k++) {
-        const d = 1.2 + k * 0.45 + Math.sin(now / 30 + k) * 0.1;
-        this.box(pos.x - c * d, pos.y + 0.2, pos.z - s * d, 0.4 - k * 0.07, 0.4 - k * 0.07, 0.4 - k * 0.07, k ? palette.orange : [1, 0.9, 0.6], 0, now / 200 + k, 0);
+      for (let k = 0; k < 3; k++) {
+        const d = 1.3 + k * 0.5 + Math.sin(now / 30 + k) * 0.08;
+        const x = pos.x - c * d,
+          y = pos.y + 0.25,
+          z = pos.z - s * d;
+        if (this.clearOf(eyes, x, y, z, 2)) this.box(x, y, z, 0.42 - k * 0.1, 0.42 - k * 0.1, 0.42 - k * 0.1, k ? palette.orange : [1, 0.9, 0.6], 0, now / 200 + k, 0);
       }
     }
     if (f.respawn > 0) {
-      this.mat = [0, 1.2, 0, 0];
+      this.mat = [0, 1.1, 1, 0];
       const k = 1.5 - f.respawn;
       for (let i = 0; i < 10; i++) {
         const a = i * 2.4;
-        this.box(pos.x + Math.cos(a) * k * 3, pos.y + Math.sin(i * 1.3) * k * 2, pos.z + Math.sin(a) * k * 3, 0.4, 0.4, 0.4, palette.white);
+        const x = pos.x + Math.cos(a) * k * 3,
+          y = pos.y + Math.sin(i * 1.3) * k * 2,
+          z = pos.z + Math.sin(a) * k * 3;
+        if (this.clearOf(eyes, x, y, z, 3)) this.box(x, y, z, 0.16, 0.16, 0.16, palette.white);
       }
     }
     this.vertices = keep;
     this.material(0.15);
   }
-  /** Updraft columns: glowing cubes rising (only near a camera). */
-  updraftFx(c: Course, eyes: number[][], now: number) {
+  /** Updraft shimmer, ring bursts, waterfall mist and daylight shafts in caves. */
+  worldFx(c: Course, eyes: number[][], now: number) {
     const keep = this.vertices;
     this.vertices = this.fxv;
+    const q = this.gl.quality;
+    const many = q === "high" ? 1 : q === "medium" ? 0.7 : 0.45;
     for (const u of c.updrafts) {
-      if (!eyes.some((e) => (e[0] - u.x) ** 2 + (e[2] - u.z) ** 2 < 260 * 260)) continue;
-      for (let k = 0; k < 36; k++) {
+      if (!eyes.some((e) => (e[0] - u.x) ** 2 + (e[2] - u.z) ** 2 < 220 * 220)) continue;
+      const n = Math.round(30 * many);
+      for (let k = 0; k < n; k++) {
         const a = k * 2.399,
           rr = u.r * (0.25 + ((k * 37) % 10) / 13);
         const span = u.y1 - u.y0;
-        const y = u.y0 + ((now / 1000) * (6 + (k % 5)) + k * 9.7) % span;
+        const y = u.y0 + (((now / 1000) * (6 + (k % 5)) + k * 9.7) % span);
         const fade = Math.sin((Math.PI * (y - u.y0)) / span);
-        this.mat = [0, 1.2 * fade, 0, 0];
-        this.box(u.x + Math.cos(a + now / 2500) * rr, y, u.z + Math.sin(a + now / 2500) * rr, 0.45, 0.45, 0.45, [1, 0.62, 0.25], 0, 0, a);
+        const x = u.x + Math.cos(a + now / 2500) * rr,
+          z = u.z + Math.sin(a + now / 2500) * rr;
+        if (!this.clearOf(eyes, x, y, z)) continue;
+        // Thin rising streaks, not cubes.
+        this.mat = [0, 0.8 * fade, 0, 0];
+        this.quadFx([x - 0.06, y, z], [x + 0.06, y, z], [x + 0.06, y + 1.6, z], [x - 0.06, y + 1.6, z], [1, 0.62, 0.3]);
+        this.quadFx([x, y, z - 0.06], [x, y, z + 0.06], [x, y + 1.6, z + 0.06], [x, y + 1.6, z - 0.06], [1, 0.62, 0.3]);
       }
     }
-    // Ring bursts: little cubes flying out of a ring someone went through.
-    this.bursts = this.bursts.filter((b) => now - b.at < 600);
+    // Ring bursts: small sparks flying out of a ring someone went through.
+    this.bursts = this.bursts.filter((b) => now - b.at < 500);
     for (const b of this.bursts) {
-      const k = (now - b.at) / 600;
-      this.mat = [0, 1.6 * (1 - k), 0, 0];
+      const k = (now - b.at) / 500;
+      this.mat = [0, 1.4 * (1 - k), 0, 0];
       for (let i = 0; i < 12; i++) {
         const a = i * 0.52;
-        this.box(b.x + Math.cos(a) * k * 6, b.y + Math.sin(a) * k * 6, b.z + Math.sin(a * 1.7) * k * 3, 0.35, 0.35, 0.35, b.col);
+        const x = b.x + Math.cos(a) * k * 6,
+          y = b.y + Math.sin(a) * k * 6,
+          z = b.z + Math.sin(a * 1.7) * k * 3;
+        if (this.clearOf(eyes, x, y, z, 4)) this.box(x, y, z, 0.14, 0.14, 0.14, b.col, i, i * 0.7, 0);
       }
+    }
+    // Waterfall mist: soft glowing puffs where the water lands.
+    for (const f of c.features.falls) {
+      if (!eyes.some((e) => (e[0] - f.x) ** 2 + (e[2] - f.z) ** 2 < 200 * 200)) continue;
+      const n = Math.round((f.w > 6 ? 7 : 3) * many);
+      for (let k = 0; k < n; k++) {
+        const t = ((now / 1000) * 0.35 + k / n) % 1;
+        const x = f.x + Math.sin(k * 2.1) * f.w * 0.4,
+          y = f.foot + 1 + t * 4,
+          z = f.z + Math.cos(k * 1.7) * f.w * 0.3;
+        if (!this.clearOf(eyes, x, y, z, 7)) continue;
+        this.mat = [0, 0.22 * Math.sin(t * Math.PI), 1, 0];
+        const s = 2 + t * 3;
+        this.box(x, y, z, s, s * 0.7, s, [0.85, 0.92, 1]);
+      }
+    }
+    // Daylight shafts through cave roofs: soft-edged glowing columns.
+    const sunny = c.def.light === "night" ? 0.25 : 0.6;
+    for (const s of c.features.shafts) {
+      if (!eyes.some((e) => (e[0] - s.x) ** 2 + (e[2] - s.z) ** 2 < 160 * 160)) continue;
+      const h = s.y1 - s.y0 + 10;
+      if (!this.clearOf(eyes, s.x, (s.y0 + s.y1) / 2, s.z, 4)) continue;
+      this.mat = [0, 0.16 * sunny, 1, 0];
+      this.box(s.x, s.y0 - 8 + h / 2, s.z, s.r * 2.2, h, s.r * 2.2, [1, 0.95, 0.82]);
     }
     this.vertices = keep;
     this.material(0.15);
@@ -561,17 +801,28 @@ export class GlideScene extends Scene {
     }
     this.material(0.15);
   }
+  /** How enclosed a point is (0 = open sky, 1 = deep in a cave), from the baked sky light. */
+  enclosed(p: number[]) {
+    if (!this.sky) return 0;
+    const ix = Math.floor((p[0] - OX) / B),
+      iy = Math.floor(p[1] / B),
+      iz = Math.floor((p[2] - OZ) / B);
+    if (ix < 0 || iz < 0 || ix >= NX || iz >= NZ || iy >= 72) return 0;
+    if (iy < 0) return 1;
+    const s = skyLightAt({ sky: this.sky } as LightField, p[0], p[1], p[2]);
+    return 1 - smooth01(0.3, 0.85, s);
+  }
   /** Camera for one view: chase, close or broadcast; the shared view follows the leader. */
-  camFor(key: string, f: Flyer | undefined, pos: { x: number; y: number; z: number; h: number; p: number; b: number } | undefined, c: Course, now: number, dt: number): Cam {
+  camFor(key: string, f: Flyer | undefined, pos: Pose | undefined, c: Course, now: number, dt: number): Cam {
     const g = this.glide;
     let goal: Cam;
     if (!g || !f || !pos || g.phase === "lobby") {
       // Menu and lobby: a slow drift past the start and the floating SPORTLE sign.
-      const s = -70 + ((now / 1000) * 4) % 60;
+      const s = -70 + (((now / 1000) * 4) % 60);
       const e = pointAt(c.line, s, -12 + Math.sin(now / 5000) * 6, 9);
       const t = pointAt(c.line, SIGN_AT, 0, 10);
       goal = { eye: [e.x, e.y, e.z], target: [t.x, t.y, t.z], fov: 58 };
-      this.cams.set(key, goal);
+      this.cams.set(key, { ...goal, vel: [0, 0, 0], reach: 1 });
       return goal;
     }
     const mode = key === "shared" && this.viewMode2 === "close" ? "chase" : this.viewMode2;
@@ -581,45 +832,68 @@ export class GlideScene extends Scene {
       fy = Math.sin(pos.p);
     const rx = -Math.sin(pos.h),
       rz = Math.cos(pos.h);
+    // Tight places (caves): a shorter boom and a slightly wider view.
+    const tight = this.enclosed([pos.x, pos.y, pos.z]);
     if (mode === "close") {
-      goal = { eye: [pos.x - fx * 2.8, pos.y + 1.1 - fy * 2.8, pos.z - fz * 2.8], target: [pos.x + fx * 20, pos.y + fy * 20 + 0.4, pos.z + fz * 20], fov: 76 + clamp(f.v - 24, 0, 24) * 0.4 };
+      goal = { eye: [pos.x - fx * 2.8, pos.y + 1.1 - fy * 2.8, pos.z - fz * 2.8], target: [pos.x + fx * 20, pos.y + fy * 20 + 0.4, pos.z + fz * 20], fov: 76 + clamp(f.v - 24, 0, 24) * 0.4 + tight * 4 };
     } else if (mode === "broadcast") {
       const step = 110;
       const at = Math.round(f.s / step) * step;
       const side = Math.floor(at / step) % 2 ? 1 : -1;
       const post = pointAt(c.line, at + 30, side * 30, 14);
       goal = { eye: [post.x, post.y, post.z], target: [pos.x, pos.y, pos.z], fov: 42 };
+      // A broadcast camera inside rock would see nothing: follow from behind in caves.
+      if (tight > 0.4 || clearReach(c.world, [pos.x, pos.y, pos.z], goal.eye) < 1) goal = { eye: [pos.x - fx * 9, pos.y + 2.4, pos.z - fz * 9], target: [pos.x + fx * 10, pos.y + 0.6, pos.z + fz * 10], fov: 66 };
     } else {
       // Behind and above, pulled back with speed, leaning into turns.
-      const far = (key === "shared" ? 1.4 : 1) * (8 + clamp(f.v - 20, 0, 30) * 0.12);
+      const far = (key === "shared" ? 1.4 : 1) * (8 + clamp(f.v - 20, 0, 30) * 0.12) * (1 - 0.35 * tight);
       const lean = pos.b;
       goal = {
-        eye: [pos.x - fx * far - rx * lean * 2, pos.y + 2.6 - fy * far * 0.6, pos.z - fz * far - rz * lean * 2],
+        eye: [pos.x - fx * far - rx * lean * 2, pos.y + 2.6 * (1 - 0.3 * tight) - fy * far * 0.6, pos.z - fz * far - rz * lean * 2],
         target: [pos.x + fx * 10 + rx * lean * 4, pos.y + fy * 10 + 0.8, pos.z + fz * 10 + rz * lean * 4],
-        fov: 62 + clamp(f.v - 22, 0, 26) * 0.45,
+        fov: 62 + clamp(f.v - 22, 0, 26) * 0.45 + tight * 6,
       };
     }
     const prev = this.cams.get(key);
     const idle = now - (this.camAt.get(key) ?? -1e9);
     this.camAt.set(key, now);
+    let vel = [0, 0, 0],
+      reach = 1;
     if (prev && idle < 300 && Math.hypot(prev.eye[0] - goal.eye[0], prev.eye[1] - goal.eye[1], prev.eye[2] - goal.eye[2]) < 50) {
-      const e = 1 - Math.exp(-dt * (mode === "close" ? 18 : mode === "broadcast" ? 3 : 6));
+      // Critically damped spring for the eye (smooth at any frame rate), quicker for close-up.
+      const w = mode === "close" ? 16 : mode === "broadcast" ? 3 : 7;
+      const eye = prev.eye.slice();
+      vel = prev.vel.slice();
+      let left = dt;
+      while (left > 1e-6) {
+        const h = Math.min(left, 1 / 120);
+        for (let i = 0; i < 3; i++) {
+          const acc = -2 * w * vel[i] - w * w * (eye[i] - goal.eye[i]);
+          vel[i] += acc * h;
+          eye[i] += vel[i] * h;
+        }
+        left -= h;
+      }
+      const e = 1 - Math.exp(-dt * w * 1.6);
       goal = {
-        eye: mode === "broadcast" ? goal.eye : prev.eye.map((v, i) => lerp(v, goal.eye[i], e)),
-        target: prev.target.map((v, i) => lerp(v, goal.target[i], Math.min(1, e * 1.6))),
-        fov: lerp(prev.fov, goal.fov, e),
+        eye: mode === "broadcast" && tight < 0.4 ? goal.eye : eye,
+        target: prev.target.map((v, i) => lerp(v, goal.target[i], Math.min(1, e))),
+        fov: lerp(prev.fov, goal.fov, 1 - Math.exp(-dt * 4)),
       };
+      reach = prev.reach;
     }
-    // Never inside a block: pull the camera in toward the glider until the way is clear.
-    if (mode !== "broadcast") {
+    // Never inside a block: pull the camera in toward the glider at once, let it out gently.
+    if (mode !== "broadcast" || tight > 0.4) {
       const from = [pos.x, pos.y + 0.8, pos.z];
       const k = clearReach(c.world, from, goal.eye);
-      if (k < 1) goal = { ...goal, eye: goal.eye.map((v, i) => from[i] + (v - from[i]) * Math.max(0.12, k)) };
+      reach = k < reach ? k : reach + (k - reach) * (1 - Math.exp(-dt * 2.5));
+      if (reach < 1) goal = { ...goal, eye: goal.eye.map((v, i) => from[i] + (v - from[i]) * Math.max(0.12, reach)) };
     }
-    this.cams.set(key, goal);
+    this.cams.set(key, { ...goal, vel, reach });
     return goal;
   }
   lastFrame2 = 0;
+  lastNear = 0;
   render = () => {
     this.raf = requestAnimationFrame(this.render);
     const canvas = this.canvas,
@@ -632,14 +906,20 @@ export class GlideScene extends Scene {
       canvas.height = h;
     }
     const now = performance.now();
-    const dt = Math.min(0.1, (now - this.lastFrame2) / 1000 || 0.016);
+    const rawDt = (now - this.lastFrame2) / 1000;
+    const dt = Math.min(0.1, rawDt || 0.016);
+    if (this.lastFrame2 && rawDt < 1) {
+      this.frameTimes.push(rawDt * 1000);
+      if (this.frameTimes.length > 600) this.frameTimes.shift();
+    }
     this.lastFrame2 = now;
+    const gfx = this.ensureGfx();
     const c = course(this.courseId ?? "islands");
     const g = this.glide;
     this.vertices = [];
     this.fxv = [];
     this.decals = [];
-    let pos = this.positions(now);
+    let pos = this.positions(now, dt);
     let flyers = (g?.flyers ?? []).filter((f) => !f.waiting);
     // Start screen preview: a glider flying the course on its own (no game running).
     if (!g) {
@@ -653,29 +933,51 @@ export class GlideScene extends Scene {
     }
     const views = g ? viewIds(this.local, this.shared, g.phase) : ["demo"];
     const leader = g ? flyers.find((f) => f.place === 1) : flyers[0];
-    // Cameras first (chunk meshing starts near them).
     const n = views.length;
     const cams: Cam[] = [];
     const rects: { id: string; x: number; y: number; w: number; h: number }[] = [];
     const draws: ViewDraw[] = [];
     let speedSum = 0,
-      speedN = 0;
+      speedN = 0,
+      boosting = false;
     views.forEach((id) => {
       const follow = id === "shared" || id === "demo" ? leader : flyers.find((f) => f.id === id);
       const fp = follow ? pos.get(follow.id) : undefined;
       if (follow && fp) {
         speedSum += follow.v;
         speedN++;
+        if (follow.boostT > 0) boosting = true;
       }
       cams.push(this.camFor(id, follow, fp, c, now, dt));
     });
-    if (!this.built && !this.pending.length) this.build();
-    this.meshSome(cams[0]?.eye ?? [0, 0, 0], this.built < 8 ? 8 : 4);
+    if (!this.built && this.gen === 0) this.build();
+    // Chunks nearest the first camera first.
+    if (this.worker && now - this.lastNear > 250 && !this.done) {
+      this.lastNear = now;
+      this.worker.postMessage({ type: "near", gen: this.gen, near: [cams[0].eye[0], cams[0].eye[2]] });
+    }
+    this.meshSome(cams[0]?.eye ?? [0, 0, 0], 6);
+    // GPU uploads: nearest first, about 3 ms a frame.
+    if (this.uploads.length) {
+      const t = performance.now();
+      while (this.uploads.length && performance.now() - t < 3) {
+        this.gfx?.addChunk(this.uploads.shift()!);
+        this.built++;
+      }
+    }
+    if (this.workerDone && !this.uploads.length) this.done = true;
+    // Cave darkness and the eye adapting: slow into the dark, a bright flare on the way out.
+    const enclosed = this.enclosed(cams[0].eye);
+    this.cave += (enclosed - this.cave) * (1 - Math.exp(-dt / 0.35));
+    const base = glideLighting(c.def.light).exposure;
+    const target = base * (1 + 0.35 * this.cave);
+    this.exposure += (target - this.exposure) * (1 - Math.exp(-dt / (target > this.exposure ? 0.9 : 0.7)));
+    const eyes = cams.map((q) => q.eye);
     for (const f of flyers) {
       const p = pos.get(f.id);
       if (!p) continue;
       if (f.respawn <= 0) this.gliderModel(f, p, now);
-      this.gliderFx(f, p, now);
+      this.gliderFx(f, p, now, eyes);
       if (!f.bot) this.tags.push({ id: f.id, name: f.name, team: 0, x: p.x, y: p.y + 1.6, z: p.z });
     }
     this.pickupModels(c, now);
@@ -705,13 +1007,13 @@ export class GlideScene extends Scene {
           break;
         }
     }
-    this.updraftFx(c, cams.map((q) => q.eye), now);
-    // The next checkpoint of each view's flyer pulses (a glowing ring inside the ring).
+    this.worldFx(c, eyes, now);
     this.material(0.15);
     const light = this.lighting();
     const dyn = new Float32Array(this.vertices);
     const fx = new Float32Array(this.fxv);
     const seen = new Set<string>();
+    const far = light.fogFar + 40;
     views.forEach((id, idx) => {
       let vx = 0,
         vy = 0,
@@ -727,7 +1029,7 @@ export class GlideScene extends Scene {
         vy = idx < 2 ? h - vh : 0;
       }
       const cam = cams[idx];
-      const vp = camera(vw / Math.max(1, vh), cam.eye, cam.target, cam.fov, 0);
+      const vp = glideCamera(vw / Math.max(1, vh), cam.eye, cam.target, cam.fov, far);
       const cw = canvas.clientWidth,
         ch = canvas.clientHeight;
       const ox = (vx / w) * cw,
@@ -742,13 +1044,38 @@ export class GlideScene extends Scene {
     this.gl.lightFocus = fp ? [fp.x, fp.y, fp.z] : [cams[0].eye[0], cams[0].eye[1], cams[0].eye[2]];
     this.view = { eye: cams[0].eye, target: cams[0].target, fov: cams[0].fov, shift: 0 };
     const speed = speedN ? speedSum / speedN : 0;
-    const post: Post = { rgbSplit: 0, speedLines: g ? clamp((speed - 30) / 16, 0, 1) * 0.8 : 0, flash: 0, vignette: 0.3 + clamp((speed - 30) / 16, 0, 1) * 0.2, focus: [0.5, 0.5] };
+    const fast = clamp((speed - 30) / 18, 0, 1);
+    if (gfx) gfx.frame.blur = g ? fast * 0.5 * (n > 1 ? 0.6 : 1) : 0;
+    const post: Post = { rgbSplit: 0, speedLines: g && boosting ? 0.55 : 0, flash: 0, vignette: 0.32 + fast * 0.12 + this.cave * 0.12, focus: [0.5, 0.5] };
+    if (gfx) {
+      gfx.draws = 0;
+      gfx.vertsDrawn = 0;
+    }
     this.gl.frame(w, h, light, draws, post, now / 1000);
     for (const [key, el] of this.tagEls) if (!seen.has(key)) el.style.display = "none";
     this.tags = [];
     this.onViews(g ? rects : []);
-    this.windSound(speed, !!g && (g.phase === "race" || g.phase === "countdown") && !g.paused);
+    this.windSound(speed, !!g && (g.phase === "race" || g.phase === "countdown") && !g.paused, cams[0].eye);
+    if (this.showStats) this.drawStats();
   };
+  /** Frame-time summary over the last few seconds (ms): average, 95th percentile, worst, fps. */
+  frameStats() {
+    const t = this.frameTimes.slice(-300);
+    if (!t.length) return { fps: 0, avg: 0, p95: 0, max: 0, n: 0 };
+    const s = [...t].sort((a, b) => a - b);
+    const avg = t.reduce((a, b) => a + b, 0) / t.length;
+    return { fps: 1000 / avg, avg, p95: s[Math.floor(s.length * 0.95)], max: s[s.length - 1], n: t.length };
+  }
+  drawStats() {
+    if (!this.statsEl) {
+      this.statsEl = document.createElement("div");
+      this.statsEl.className = "gfps";
+      document.body.appendChild(this.statsEl);
+    }
+    const s = this.frameStats();
+    const r = this.gl;
+    this.statsEl.textContent = `${s.fps.toFixed(0)} fps · ${s.avg.toFixed(1)} ms (p95 ${s.p95.toFixed(1)}, max ${s.max.toFixed(0)}) · ${r.pref === "auto" ? "Auto/" : ""}${r.quality} · ${this.gfx?.draws ?? 0} draws · ${((this.gfx?.vertsDrawn ?? 0) / 1000).toFixed(0)}k verts · chunks ${this.built}${this.done ? "" : "…"} · buffer ${this.delay.toFixed(0)} ms`;
+  }
   /** Name tags inside one view rectangle (CSS pixels, origin top-left). */
   placeTagsIn(vp: V, ox: number, oy: number, cw: number, ch: number, pass: number, seen: Set<string>, own: string) {
     for (const t of this.tags) {
@@ -780,6 +1107,6 @@ export class GlideScene extends Scene {
 export function groundUnder(c: Course, x: number, z: number) {
   const ix = Math.floor((x - OX) / B),
     iz = Math.floor((z - OZ) / B);
-  for (let iy = NY - 1; iy >= 0; iy--) if (BLOCKS[blockAt(c.world, ix, iy, iz)].solid) return (iy + 1) * B;
+  for (let iy = 71; iy >= 0; iy--) if (BLOCKS[blockAt(c.world, ix, iy, iz)].solid) return (iy + 1) * B;
   return 0;
 }

@@ -6424,3 +6424,17 @@ body.glidephone.racing .phead {
     padding-right: 8px;
   }
 }
+
+/* Sky Glide ?stats=1 frame-time readout */
+.gfps {
+  position: fixed;
+  z-index: 50;
+  left: 8px;
+  top: 52px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #d8ffe0;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
+  pointer-events: none;
+}

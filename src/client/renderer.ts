@@ -56,6 +56,39 @@ export interface Decal {
   key: string;
   corners: number[][];
 }
+/**
+ * Optional extra passes for one game (Sky Glide). All of them are off unless a game sets
+ * `renderer.hooks`, so every other game draws exactly as before.
+ */
+export interface FrameCtx {
+  /** The frame is drawn straight to the canvas (Low quality / no float buffers): tone map in the shader. */
+  direct: boolean;
+  w: number;
+  h: number;
+  time: number;
+  light: Lighting;
+  /** Shadow map (depth texture with compare mode) and its matrix, or null when off. */
+  shadow: WebGLTexture | null;
+  shadowTexel: number;
+  lightVP: number[];
+}
+export interface RenderHooks {
+  /** Extra shadow casters (the depth program is bound; draw positions only). */
+  shadow?(lightVP: number[]): void;
+  /** Per view, right after its area is cleared (a sky). */
+  sky?(v: ViewDraw, ctx: FrameCtx): void;
+  /** Per view, extra opaque geometry after the game's own meshes. */
+  opaque?(v: ViewDraw, ctx: FrameCtx): void;
+  /** Per view, see-through geometry after everything opaque and before the additive glow. */
+  transparent?(v: ViewDraw, ctx: FrameCtx): void;
+  /** A replacement for the composite (tone map) program, and its extra uniforms. */
+  composite?: WebGLProgram;
+  compositeUniforms?(p: WebGLProgram, ctx: FrameCtx): void;
+  /** Shadow map area: half-size (m), distance of the light camera behind the focus and depth range (m). */
+  shadowBox?: { r: number; back: number; far: number; snap: boolean };
+  /** Skip the planar court reflection pass (no reflective floors). */
+  noReflection?: boolean;
+}
 export interface ViewDraw {
   /** Pixel rectangle in the canvas (origin bottom-left). */
   rect: [number, number, number, number];
@@ -222,7 +255,7 @@ const DEPTH_VS = `
 in vec3 aPos; uniform mat4 uLightVP;
 void main(){ gl_Position = uLightVP * vec4(aPos, 1.0); }`;
 const DEPTH_FS = `out vec4 o; void main(){ o = vec4(1.0); }`;
-const QUAD_VS = `
+export const QUAD_VS = `
 in vec2 aQuad; out vec2 vUv;
 void main(){ vUv = aQuad * 0.5 + 0.5; gl_Position = vec4(aQuad, 0.0, 1.0); }`;
 const DOWN_FS = `
@@ -258,7 +291,7 @@ void main(){
          + 4.0 * texture(uSrc, vUv).rgb;
   o = vec4(s / 16.0, 1.0);
 }`;
-const COMPOSITE_FS = `
+export const COMPOSITE_FS = `
 in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uBloom;
 uniform float uBloomOn; uniform float uBloomStrength; uniform float uExposure;
 uniform float uVignette; uniform float uSplit; uniform float uLines; uniform float uFlash; uniform vec2 uFocus;
@@ -477,6 +510,8 @@ export class Renderer {
   chunksDrawn = 0;
   /** Centre of the shadow map (the court for most games; Sky Glide follows its glider). */
   lightFocus: V3 = [0, 0, 0];
+  /** Extra passes for one game (Sky Glide); null for every other game. */
+  hooks: RenderHooks | null = null;
   addChunk(data: Float32Array, min: V3, max: V3) {
     const gl = this.gl;
     const buf = gl.createBuffer()!;
@@ -762,7 +797,7 @@ export class Renderer {
     if (!s.post) return;
     this.hdrT = this.target(w, h, true, true);
     this.ldrT = this.target(w, h, false, false);
-    if (s.reflect)
+    if (s.reflect && !this.hooks?.noReflection)
       this.reflT = this.target(Math.ceil(w / 2), Math.ceil(h / 2), true, true);
     let bw = w,
       bh = h;
@@ -816,7 +851,9 @@ export class Renderer {
   /** Directional light camera covering the court and players. */
   computeLight(dir: V3) {
     const fo = this.lightFocus;
-    const eye: V3 = [fo[0] - dir[0] * 40, fo[1] - dir[1] * 40, fo[2] - dir[2] * 40];
+    const box = this.hooks?.shadowBox;
+    const back = box ? box.back : 40;
+    const eye: V3 = [fo[0] - dir[0] * back, fo[1] - dir[1] * back, fo[2] - dir[2] * back];
     const z = normalize(eye),
       up: V3 = Math.abs(z[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0],
       x = normalize(crossV(up, z)),
@@ -827,9 +864,15 @@ export class Renderer {
       x[2], y[2], z[2], 0,
       -dotV(x, eye), -dotV(y, eye), -dotV(z, eye), 1,
     ];
-    const r = 18,
+    const r = box ? box.r : 18,
       n = 1,
-      f = 110;
+      f = box ? box.far : 110;
+    if (box?.snap && this.shadow) {
+      // Move the light camera in whole shadow-map texels, so shadows don't crawl as it follows.
+      const t = (2 * r) / this.shadow.size;
+      view[12] = Math.round(view[12] / t) * t;
+      view[13] = Math.round(view[13] / t) * t;
+    }
     const proj = [
       1 / r, 0, 0, 0,
       0, 1 / r, 0, 0,
@@ -906,11 +949,15 @@ export class Renderer {
       g.polygonOffset(1.5, 2);
       this.drawMesh(this.staticBuf, this.staticCount, true);
       if (this.chunks.length) this.drawChunks(this.lightVP, this.lightFocus, true);
+      this.hooks?.shadow?.(this.lightVP);
       const n = this.upload(this.dynBuf, views[0].dynamic);
       this.drawMesh(this.dynBuf, n, true);
       g.disable(g.POLYGON_OFFSET_FILL);
     }
     const prog = post2 ? this.scene : (this.direct ?? this.scene);
+    const ctx: FrameCtx | null = this.hooks
+      ? { direct: !post2, w, h, time, light, shadow: this.shadow?.tex ?? null, shadowTexel: this.shadow ? 1 / this.shadow.size : 0, lightVP: this.lightVP }
+      : null;
     // ——— per view: reflection, then the lit scene, then additive effects ———
     const mainTarget = post2 ? this.hdrT! : null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, mainTarget ? mainTarget.fb : null);
@@ -940,6 +987,7 @@ export class Renderer {
         gl.bindFramebuffer(gl.FRAMEBUFFER, mainTarget!.fb);
       }
       gl.viewport(vx, vy, vw, vh);
+      if (ctx) this.hooks!.sky?.(v, ctx);
       this.useScene(prog, light, v, time, 0, 0, w, h);
       if (this.reflT) {
         gl.activeTexture(gl.TEXTURE1);
@@ -950,6 +998,10 @@ export class Renderer {
       if (this.chunks.length) this.drawChunks(v.vp, v.eye);
       this.drawMesh(this.dynBuf, dynCount);
       this.drawDecals(v, !post2, light.exposure);
+      if (ctx) {
+        this.hooks!.opaque?.(v, ctx);
+        this.hooks!.transparent?.(v, ctx);
+      }
       gl.useProgram(prog);
       // Additive glow (light shafts, trails, rings): no depth writes.
       gl.enable(gl.BLEND);
@@ -1002,7 +1054,7 @@ export class Renderer {
     // ——— composite: tone map, vignette, RGB split, speed lines ———
     g.bindFramebuffer(g.FRAMEBUFFER, this.ldrT!.fb);
     g.viewport(0, 0, w, h);
-    const c = this.composite!;
+    const c = this.hooks?.composite ?? this.composite!;
     g.useProgram(c);
     g.activeTexture(g.TEXTURE0);
     g.bindTexture(g.TEXTURE_2D, this.hdrT!.tex);
@@ -1020,6 +1072,7 @@ export class Renderer {
     g.uniform2f(this.u(c, "uFocus"), post.focus[0], post.focus[1]);
     g.uniform1f(this.u(c, "uTime"), time);
     g.uniform2f(this.u(c, "uAspect"), w / h, 1);
+    if (ctx) this.hooks!.compositeUniforms?.(c, ctx);
     this.quadDraw();
     // ——— FXAA to the canvas ———
     g.bindFramebuffer(g.FRAMEBUFFER, null);

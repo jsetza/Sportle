@@ -14,6 +14,8 @@ import { OUTFITS, cleanGear } from "../shared/types.ts";
 import type { Input } from "../shared/types.ts";
 import { wrap } from "../shared/motion.ts";
 import { GlideScene, GLIDE_VIEW_LABELS } from "./glidescene.ts";
+import { QUALITY_LABELS } from "./renderer.ts";
+import type { QualityPref } from "./renderer.ts";
 import type { GlideView } from "./glidescene.ts";
 import { drawQR } from "./qr.ts";
 import { mountSound } from "./soundpanel.ts";
@@ -97,7 +99,7 @@ else tv();
 // ——————————————————————————— TV ———————————————————————————
 function tv() {
   app.innerHTML = `<canvas id="court" aria-label="3D sky course"></canvas>
-<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music: House</button><button class="link" id="view" title="Change camera (V)">View: Chase</button><button class="link" id="layout" title="Split screen or one shared view">Screen: Split</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to fly</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
+<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music: House</button><button class="link" id="view" title="Change camera (V)">View: Chase</button><button class="link" id="layout" title="Split screen or one shared view">Screen: Split</button><button class="link" id="quality" title="Graphics quality (saved in this browser)">Graphics: Auto</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to fly</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
   <p class="tagline">Sky Glide. <b>Your phone is the yoke.</b></p>
@@ -150,6 +152,21 @@ function tv() {
     return;
   }
   if (location.hash === "#test") (window as any).__glideScene = scene;
+  // Graphics quality: Auto (adapts to the frame rate), High, Medium or Low; saved in this browser.
+  const qualityLabel = () => {
+    const r = scene.gl;
+    $("quality").textContent = "Graphics: " + QUALITY_LABELS[r.pref] + (r.pref === "auto" ? " (" + QUALITY_LABELS[r.quality] + ")" : "");
+  };
+  const askQ = new URLSearchParams(location.search).get("quality") as QualityPref | null;
+  if (askQ && askQ in QUALITY_LABELS) scene.gl.setQuality(askQ);
+  qualityLabel();
+  setInterval(qualityLabel, 2000);
+  $("quality").onclick = () => {
+    const order: QualityPref[] = ["auto", "high", "medium", "low"];
+    scene.gl.setQuality(order[(order.indexOf(scene.gl.pref) + 1) % order.length]);
+    qualityLabel();
+  };
+  if (!scene.gl.webgl2) put("message", "Sky Glide needs WebGL2 · try an up-to-date Chrome, Safari, Edge or Firefox");
   let cur: Glide | null = null;
   let host = false,
     pair = "",
@@ -278,7 +295,7 @@ function tv() {
     location.reload();
   };
   net.onState = (s) => {
-    if (s.game === "glide") render(s.state as Glide);
+    if (s.game === "glide") render(s.state as Glide, (s as { serverTime?: number }).serverTime);
   };
   act("refreshPair", async () => {
     pair = (await net.api("pair", {})).pair;
@@ -454,9 +471,9 @@ function tv() {
   }
   // ——— Rendering the state ———
   let lastCount = 99;
-  function render(g: Glide) {
+  function render(g: Glide, serverTime?: number) {
     cur = g;
-    scene.update(g);
+    scene.update(g, serverTime);
     const mine = g.flyers.filter((f) => !f.bot && !f.waiting && (f.display || "host") === displayId).map((f) => f.id);
     scene.local = mine;
     scene.shared = g.shared || mine.length > 4;
@@ -504,7 +521,10 @@ function tv() {
     );
     const def = COURSES.find((c) => c.id === g.course)!;
     $("lobbyHint").textContent = `${def.name} · ${MODES.find((m) => m.id === g.mode)!.name}${g.mode === "challenge" ? ` · ${CHALLENGE_TIME} s` : ` · ${g.laps} lap${g.laps > 1 ? "s" : ""}`}${g.mode === "race" ? ` · ${g.bots} bots` : ""}`;
-    put("message", esc(g.message));
+    // Start-of-race words ("GO!", "Collect every ring…", "Flying") fade after a couple of seconds; an empty message hides the pill.
+    const passing = /^(GO!|Collect every ring|Flying|3 · 2 · 1)/.test(g.message) && g.phase === "race" && g.clock > 2.5;
+    put("message", passing ? "" : esc(g.message));
+    $("message").classList.toggle("hidden", passing || !g.message);
     // Countdown: 3, 2, 1, GO.
     const cd = g.phase === "countdown" ? Math.ceil(-g.clock) : g.phase === "race" && g.clock < 0.8 ? 0 : -1;
     $("gcount").classList.toggle("hidden", cd < 0 || cd > 3);
