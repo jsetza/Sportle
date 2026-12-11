@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { sensors, play, drained, swingSamples, backswingOnly, stillSamples } from "./derby-phone.mjs";
 import { planSwing } from "../src/server/derby.ts";
+import { timingK, forgivingFor } from "../src/shared/derby.ts";
 
 const PORT = 31512;
 const SHOTS = process.env.SHOTS || "";
@@ -204,8 +205,9 @@ try {
     if (want === "space" || want === "button") {
       assert.equal(pl.src, "keyboard", want + " swing reached the server");
       got.add(want);
-    } else if (pl.errMs === e) {
-      // Delivered in time: the planned timing gives the planned result.
+    } else if (pl.errMs === e && pl.k === +timingK(e, forgivingFor(s, s.pitch.practice)).toFixed(3)) {
+      // Delivered in time: the planned timing gives the planned result. (A swing the server clamped
+      // for lag can round to the same ms with a slightly different timing; that one isn't graded.)
       const ok = want === "target" ? pl.target : pl.outcome === want && !pl.target;
       assert.ok(ok, `planned ${want} at ${e} ms`);
       got.add(want);
