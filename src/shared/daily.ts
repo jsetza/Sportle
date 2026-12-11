@@ -70,7 +70,7 @@ const games: Record<
       bots: 0,
     },
     goals: [7, 6, 5, 4].map((n) => ({
-      title: `Hole out in ${n} strokes or fewer on Gull’s first hole`,
+      title: `Hole out in ${n} strokes or fewer on Lighthouse`,
       target: n,
       atMost: true,
     })),

@@ -362,6 +362,9 @@ function musicFiles() {
   }
   return out;
 }
+// Only the date guard uses the fixture clock. Gameplay timestamps still use real time.
+const dailyDateNow = () => process.env.SPORTLE_TEST === "1" && process.env.SPORTLE_DAILY_TEST_DATE
+  ? Date.parse(process.env.SPORTLE_DAILY_TEST_DATE + "T12:00:00Z") : Date.now();
 const server = createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
@@ -413,7 +416,7 @@ const server = createServer(async (req, res) => {
       if (path === "/api/daily/result") return json(res, {error:"Results come from the game server"}, 405);
       if (req.method === "GET" && path === "/api/daily") {
         const date = u.searchParams.get("date") || new Date().toISOString().slice(0,10);
-        if (!allowedDate(date)) return json(res, {error:"Daily date is outside the allowed window"}, 400);
+        if (!allowedDate(date, dailyDateNow())) return json(res, {error:"Daily date is outside the allowed window"}, 400);
         return json(res, publicDaily(date));
       }
       if (req.method === "GET" && path === "/api/daily/me") {
@@ -424,7 +427,7 @@ const server = createServer(async (req, res) => {
       if (req.method === "POST" && path === "/api/create") {
         let a = await body(req);
         const date = a.daily;
-        if (date !== undefined && (typeof date !== "string" || !allowedDate(date)))
+        if (date !== undefined && (typeof date !== "string" || !allowedDate(date, dailyDateNow())))
           return json(res, {error:"Daily date is outside the allowed window"}, 400);
         const challenge = date === undefined ? null : dailyFor(date);
         if (challenge) {
@@ -877,7 +880,7 @@ const server = createServer(async (req, res) => {
           completeDaily(r, true);
           return json(res, {ok:true});
         }
-        if (/(?:options|rules|select|instant|settings|layout|force|demo|skip|bot|unbot|botstyle|order|team|lobby|retry|again|rematch|end|map|next)$/.test(path) && path !== "/api/derby/next" && path !== "/api/bomber/skip")
+        if (/(?:options|rules|select|instant|settings|layout|force|demo|skip|bot|unbot|botstyle|order|team|lobby|retry|again|rematch|end|map|next)$/.test(path) && !["/api/derby/next", "/api/derby/skip", "/api/bomber/skip"].includes(path))
           return json(res, {error:"Daily setup is fixed. Start a fresh attempt to retry."}, 409);
         if (path === "/api/start" && (daily.result || daily.gaveUp))
           return json(res, {error:"Start a fresh Daily attempt"}, 409);

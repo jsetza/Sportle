@@ -4,6 +4,16 @@ import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { patientBrowser } from "./patient.mjs";
+import { DAY, LAUNCH, dailyFor, dayIndex } from "../src/shared/daily.ts";
+import { planSwing } from "../src/server/derby.ts";
+
+let day = dayIndex(LAUNCH);
+let challenge = dailyFor(LAUNCH);
+while (challenge.game !== "derby" || challenge.target !== 1) {
+  challenge = dailyFor(new Date(++day * DAY).toISOString().slice(0, 10));
+}
+const fixture = challenge.date;
 
 const data = await mkdtemp(join(tmpdir(), "sportle-daily-"));
 const port = 31533;
@@ -14,6 +24,8 @@ const server = spawn(process.execPath, ["src/server/index.ts"], {
     HOST: "127.0.0.1",
     PORT: String(port),
     DATA_DIR: data,
+    SPORTLE_TEST: "1",
+    SPORTLE_DAILY_TEST_DATE: fixture,
   },
   stdio: "inherit",
 });
@@ -30,14 +42,17 @@ try {
       throw Error("Server did not start");
     await new Promise((r) => setTimeout(r, 100));
   }
-  browser = await chromium.launch({
-    executablePath: process.env.CHROME_PATH || undefined,
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  });
+  browser = patientBrowser(
+    await chromium.launch({
+      executablePath: process.env.CHROME_PATH || undefined,
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    }),
+  );
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
   });
   page.setDefaultTimeout(30000);
+  await page.clock.setFixedTime(new Date(fixture + "T12:00:00Z"));
   await page.goto(base);
   const play = page.getByRole("link", { name: "Play today’s Sportle" });
   await play.waitFor();
@@ -54,12 +69,60 @@ try {
     data: { date, solved: true },
   });
   assert.equal(forged.status(), 405);
-  await giveUp.click();
+  const host = await page.evaluate(
+    (date) => JSON.parse(sessionStorage.getItem("derby-host-daily-" + date)),
+    fixture,
+  );
+  const roomApi = (action, data) =>
+    fetch(base + "/api/" + action + "?room=" + host.room, {
+      method: data === undefined ? "GET" : "POST",
+      headers: {
+        authorization: "Bearer " + host.credential,
+        "content-type": "application/json",
+      },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+  const fixed = await roomApi("derby/options", { mode: "pass" });
+  assert.equal(fixed.status, 409);
+  assert.equal((await roomApi("start", {})).status, 200);
+  await roomApi("derby/skip", {});
+  let last = -1;
+  let swingId = 0;
+  const deadline = Date.now() + 100000;
+  while (Date.now() < deadline) {
+    const { state, daily } = await (await roomApi("state")).json();
+    if (daily.result) {
+      assert.equal(daily.result.solved, true);
+      break;
+    }
+    if (
+      state.phase === "pitch" &&
+      !state.pitch.practice &&
+      state.pitch.id !== last
+    ) {
+      last = state.pitch.id;
+      const error = planSwing(state, "hr") ?? planSwing(state, "target");
+      if (error !== null) {
+        const at = state.pitch.contactMs + error;
+        while (Date.now() < at)
+          await new Promise((r) =>
+            setTimeout(r, Math.min(10, at - Date.now())),
+          );
+        await roomApi("derby/swing", { id: ++swingId, t: at, pk: last });
+      }
+    } else if (state.phase === "result") await roomApi("derby/next", {});
+    await new Promise((r) => setTimeout(r, 50));
+  }
   const result = page
     .getByRole("dialog")
-    .filter({ hasText: "Gave up for today" });
+    .filter({ hasText: "Challenge solved" });
   await result.waitFor();
-  assert.match(await result.innerText(), /1 try.*0 day streak/s);
+  assert.match(await result.innerText(), /1 try.*1 day streak/s);
+  await result.getByRole("button", { name: "Share" }).click();
+  await result
+    .getByRole("status")
+    .filter({ hasText: /Result shared|Sportle #/ })
+    .waitFor();
   if (process.env.DAILY_SCREENSHOTS)
     await page.screenshot({ path: "docs/screenshots/daily/result.png" });
   await result
@@ -67,7 +130,7 @@ try {
     .click();
   await page.locator("#hub").waitFor({ state: "visible" });
   console.log(
-    "Daily landing → fixed room → give up → result → Unlimited passed",
+    "Daily landing → fixed Derby → keyboard win → shared result → Unlimited passed",
   );
 } finally {
   await browser?.close();
