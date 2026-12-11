@@ -1,3 +1,4 @@
+import {dailyStorageKey} from "./net.ts";
 /**
  * Sportle Poker: the TV table (/poker) and the phone hand (/poker/phone).
  * Same transport as the other games (authenticated HTTP + SSE snapshots with reconnect) and the
@@ -57,14 +58,14 @@ function tv() {
   void getAccount();
   const sel = (id: string, list: readonly number[], fmt: (n: number) => string, d: number) => `<select id="${id}">${list.map((n) => `<option value="${n}" ${n === d ? "selected" : ""}>${fmt(n)}</option>`).join("")}</select>`;
   app.innerHTML = `<canvas id="court" aria-label="3D poker table"></canvas>
-<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to play</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
+<header class="topbar"><span></span><nav><a class="link" href="/unlimited" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to play</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
   <p class="tagline">Poker. <b>Your phone is your hand.</b></p>
   <p class="pkfun" id="pkFun">♠ Play chips · just for fun. No real money, nothing to buy, no prizes.</p>
   <div id="setup">
     <div class="step" id="stepMode">
-      <a class="link back" href="/">← All games</a>
+      <a class="link back" href="/unlimited">← All games</a>
       <h2 class="stephead">Who's playing?</h2>
       <button class="choice" id="goLocal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/><circle cx="16.5" cy="8.5" r="3"/><path d="M2 21c1-3.6 3.4-5.4 6-5.4s5 1.8 6 5.4M14 15.8c2.6-.4 5.6 1 7 5.2"/></svg><span><b>Friends here</b><small>everyone scans this QR · 2–8 seats · bots optional</small></span><i>→</i></button>
       <button class="choice" id="goBots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/></svg><span><b>You vs bots</b><small>1–7 bots · Rookie, Club or Pro</small></span><i>→</i></button>
@@ -110,7 +111,7 @@ function tv() {
 <div class="pkinfo hidden" id="pkInfo"></div>
 <div class="pklog hidden" id="pkLog"></div>
 <div class="message" id="message">Pick who's playing to open a table.</div>
-<div class="gameover pkover2 hidden" id="gameover" role="dialog" aria-labelledby="goTitle"><small>FINAL STANDINGS</small><h2 id="goTitle">Game over</h2><div id="goBody"></div><button class="cta" id="again">Play again <span>↻</span></button><p class="fine">Play chips · the chips reset every game.</p><p class="fine goerr" id="goErr" role="alert"></p><a class="link" href="/" id="backGames">Back to Games</a></div>
+<div class="gameover pkover2 hidden" id="gameover" role="dialog" aria-labelledby="goTitle"><small>FINAL STANDINGS</small><h2 id="goTitle">Game over</h2><div id="goBody"></div><button class="cta" id="again">Play again <span>↻</span></button><p class="fine">Play chips · the chips reset every game.</p><p class="fine goerr" id="goErr" role="alert"></p><a class="link" href="/unlimited" id="backGames">Back to Games</a></div>
 <dialog id="howto"><h2>How to play</h2><ol><li><b>Open a table</b> and scan the QR with each phone (up to 8 seats). Add bots if you like. Online: other households open the invite link or enter the room code on their phones.</li><li><b>Your phone is your hand.</b> Your two cards stay hidden: press and hold on them to peek. Nobody else's phone or this TV ever gets your cards.</li><li><b>On your turn</b> the phone buzzes (or flashes): Fold, Check or Call, Bet/Raise (pick an amount, then confirm) or All-in.</li><li><b>No-limit Texas Hold'em</b>: two cards each, five shared cards (flop, turn, river), the best five-card hand wins. Blinds and the dealer button move round each hand. All-ins make side pots; ties split the pot.</li><li><b>Time to act</b>: when the timer runs out, the phone checks if it can, otherwise folds, and sits out until it acts again.</li><li>The game ends when one player has all the chips, or when the host ends it (standings by chips).</li></ol><p class="fine">Play chips only, just for fun: no real money, no buying chips, no prizes. Chips reset every game; signed-in players keep light stats (hands played and won, biggest pot).</p><button class="cta" id="howtoClose">Got it</button></dialog>`;
   let scene: PokerScene;
   try {
@@ -217,7 +218,7 @@ function tv() {
     host = true;
     pair = r.pair;
     publicOrigin = r.publicOrigin;
-    sessionStorage.setItem("poker-host", JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
+    sessionStorage.setItem(dailyStorageKey("poker-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
     render(r.state);
     entered();
   }
@@ -229,17 +230,17 @@ function tv() {
     net.credential = r.credential;
     pair = r.pair;
     watching = true;
-    sessionStorage.setItem("poker-watch", JSON.stringify({ room, credential: r.credential, pair }));
+    sessionStorage.setItem(dailyStorageKey("poker-watch"), JSON.stringify({ room, credential: r.credential, pair }));
     render(r.state);
     entered();
   }
   try {
-    const saved = JSON.parse(sessionStorage.getItem("poker-host") || "null") ?? JSON.parse(sessionStorage.getItem("poker-watch") || "null");
+    const saved = JSON.parse(sessionStorage.getItem(dailyStorageKey("poker-host")) || "null") ?? JSON.parse(sessionStorage.getItem(dailyStorageKey("poker-watch")) || "null");
     if (saved?.room && saved.credential) {
       net.room = saved.room;
       net.credential = saved.credential;
       pair = saved.pair;
-      host = !!sessionStorage.getItem("poker-host");
+      host = !!sessionStorage.getItem(dailyStorageKey("poker-host"));
       watching = !host;
       entered();
     } else if (params.get("watch")) watch(params.get("watch")!).catch(error);
@@ -248,8 +249,8 @@ function tv() {
   }
   net.onStatus = (s) => put("connection", esc(s) + " · " + net.room + (watching && !host ? " · spectator" : ""));
   net.onGone = () => {
-    sessionStorage.removeItem("poker-host");
-    sessionStorage.removeItem("poker-watch");
+    sessionStorage.removeItem(dailyStorageKey("poker-host"));
+    sessionStorage.removeItem(dailyStorageKey("poker-watch"));
     location.reload();
   };
   net.onState = (s) => {
@@ -269,8 +270,8 @@ function tv() {
     net.api("rematch", {}).catch((e) => ($("goErr").textContent = e instanceof Error ? e.message : String(e)));
   };
   act("leave", () => {
-    sessionStorage.removeItem("poker-host");
-    sessionStorage.removeItem("poker-watch");
+    sessionStorage.removeItem(dailyStorageKey("poker-host"));
+    sessionStorage.removeItem(dailyStorageKey("poker-watch"));
     net.stop();
     location.href = "/poker";
   });

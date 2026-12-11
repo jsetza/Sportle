@@ -232,6 +232,7 @@ export interface Hub {
  * after the first time in a browser tab). `onPickleball` runs when Pickleball is chosen.
  */
 export function mountHub(root: HTMLElement, opts: {
+    previewGame?: string;
     intro: boolean;
     startOpen: boolean;
     onPickleball: () => void;
@@ -278,7 +279,9 @@ export function mountHub(root: HTMLElement, opts: {
   const rail = el.querySelector<HTMLElement>("#hubRail")!;
   const cards = Array.from(rail.querySelectorAll<HTMLElement>(".hubcard"));
   const stage = el.querySelector<HTMLElement>("#hubStage")!;
-  let active = 0;
+  const previewPaths: Record<string,string> = { pickleball:"", bowling:"/bowling", kart:"/kart", boxing:"/boxing", golf:"/golf", derby:"/derby", poker:"/poker", glide:"/glide", jets:"/jets", bomber:"/bomber" };
+  const previewIndex = opts.previewGame ? CARDS.findIndex(c=>(c.href??"")===previewPaths[opts.previewGame!]) : 0;
+  let active = Math.max(0, previewIndex);
   let isOpen = false;
   let introTimer = 0;
 
@@ -491,6 +494,7 @@ export function mountHub(root: HTMLElement, opts: {
   };
   el.querySelector<HTMLElement>("#hubIntro")!.addEventListener("pointerdown", toPicker);
   addEventListener("keydown", (e) => {
+    if (opts.previewGame) return;
     if (!isOpen || e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
     if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.closest("dialog")) return;
@@ -534,7 +538,7 @@ export function mountHub(root: HTMLElement, opts: {
       return isOpen;
     },
   };
-  setActive(0);
+  setActive(active);
   if (opts.startOpen && opts.intro) {
     el.classList.add("intro");
     // The welcome plays for a few seconds, then the picker slides in (any key/tap skips).

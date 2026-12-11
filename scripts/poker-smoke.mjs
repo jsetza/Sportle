@@ -70,7 +70,7 @@ try {
   tv.on("pageerror", (e) => errors.push("tv: " + e.message));
 
   // ——— Start screen: Poker is the seventh card; Enter opens it ———
-  await tv.goto(BASE + "/");
+  await tv.goto(BASE + "/unlimited");
   await tv.locator("#hubIntro").waitFor({ state: "visible" });
   await tv.keyboard.press("x");
   await tv.locator("#hubPick").waitFor({ state: "visible" });

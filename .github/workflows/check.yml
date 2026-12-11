@@ -13,5 +13,11 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: npx playwright install --with-deps chromium
+      - name: Set up browser
+        run: |
+          if chrome="$(command -v google-chrome)"; then
+            echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
       - run: npm run test:browser

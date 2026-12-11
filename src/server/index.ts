@@ -1,3 +1,5 @@
+import {allowedDate, dailyFor} from "../shared/daily.ts";
+import {attachDaily, attemptFor, completeDaily, historyFor, publicDaily} from "./daily.ts";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
@@ -302,6 +304,14 @@ async function auth(req: any, res: ServerResponse, u: URL, path: string, ip: str
  * only its own hole cards; the TV, displays and anyone else get public state only.
  */
 function view(r: Room, s?: Session) {
+  const snapshot = gameView(r, s);
+  const attempt = attemptFor(r);
+  return attempt && (!s || s.role === "host") ? {
+    ...snapshot,
+    daily: {date: attempt.challenge.date, result: attempt.result, gaveUp: attempt.gaveUp, account: !!attempt.account},
+  } : snapshot;
+}
+function gameView(r: Room, s?: Session) {
   if (r.poker) {
     const seat = s?.role === "controller" && s.playerId ? (r.poker.seats.find((x) => x?.id === s.playerId)?.seat ?? null) : null;
     return { code: r.code, game: "poker", state: pokerView(r.poker, seat), serverTime: Date.now() };
@@ -352,6 +362,9 @@ function musicFiles() {
   }
   return out;
 }
+// Only the date guard uses the fixture clock. Gameplay timestamps still use real time.
+const dailyDateNow = () => process.env.SPORTLE_TEST === "1" && process.env.SPORTLE_DAILY_TEST_DATE
+  ? Date.parse(process.env.SPORTLE_DAILY_TEST_DATE + "T12:00:00Z") : Date.now();
 const server = createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
@@ -400,15 +413,45 @@ const server = createServer(async (req, res) => {
           return json(res, { error: "Too many requests" }, 429);
       }
       if (path.startsWith("/api/auth/")) return await auth(req, res, u, path, ip);
+      if (path === "/api/daily/result") return json(res, {error:"Results come from the game server"}, 405);
+      if (req.method === "GET" && path === "/api/daily") {
+        const date = u.searchParams.get("date") || new Date().toISOString().slice(0,10);
+        if (!allowedDate(date, dailyDateNow())) return json(res, {error:"Daily date is outside the allowed window"}, 400);
+        return json(res, publicDaily(date));
+      }
+      if (req.method === "GET" && path === "/api/daily/me") {
+        const account = currentAccount(req);
+        if (!account) return json(res, {error:"Sign in to see account progress"},401);
+        return json(res, {history: historyFor(account.id)});
+      }
       if (req.method === "POST" && path === "/api/create") {
-        const a = await body(req);
+        let a = await body(req);
+        const date = a.daily;
+        if (date !== undefined && (typeof date !== "string" || !allowedDate(date, dailyDateNow())))
+          return json(res, {error:"Daily date is outside the allowed window"}, 400);
+        const challenge = date === undefined ? null : dailyFor(date);
+        if (challenge) {
+          if ((a.game ?? "pickleball") !== challenge.game)
+            return json(res, {error:"Open today's sport from the Daily page"}, 409);
+          a = {...challenge.setup, game: challenge.game};
+        }
+        const created = (r: Room) => {
+          if (challenge) {
+            attachDaily(r, challenge, currentAccount(req)?.id);
+            if (r.bomber) {
+              r.bomber.mission = challenge.setup.mission as string;
+              r.bomber.phase = "briefing";
+            }
+          }
+          return view(r);
+        };
         if (a.game === "bomber") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
           const r = createBomberRoom();
           // Signed in: progress is the account's (merged with this browser's); else the browser's own copy.
           bomberOwner(r.bomber!, currentAccount(req)?.id ?? null, a.progress ?? null);
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -437,7 +480,7 @@ const server = createServer(async (req, res) => {
           });
           if (a.shared === true) r.jets!.shared = true;
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -455,7 +498,7 @@ const server = createServer(async (req, res) => {
           const r = createGlideRoom(mode, courseId, laps, bots, level);
           if (a.shared === true) r.glide!.shared = true;
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -472,7 +515,7 @@ const server = createServer(async (req, res) => {
           const r = createKartRoom(mode, trackId, bot, a.items !== false, laps);
           if (a.shared === true) r.kart!.shared = true;
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -485,10 +528,10 @@ const server = createServer(async (req, res) => {
           const mode = a.mode === "online" ? "online" : a.mode === "bots" ? "bots" : "local";
           const bots = Number.isInteger(a.bots) ? Math.max(0, Math.min(7, a.bots)) : 0;
           // Tests only (POKER_TEST=1): a seed for the bots' choices.
-          const seed = process.env.POKER_TEST === "1" && Number.isInteger(a.seed) ? a.seed : undefined;
+          const seed = challenge?.seed ?? (process.env.POKER_TEST === "1" && Number.isInteger(a.seed) ? a.seed : undefined);
           const r = createPokerRoom(mode, typeof a.options === "object" && a.options ? a.options : {}, bots, seed);
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -502,7 +545,7 @@ const server = createServer(async (req, res) => {
           const r = createDerbyRoom(a.mode === "pass" ? "pass" : "solo", names);
           derbyOwner(r.derby!, currentAccount(req)?.id ?? null);
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -520,7 +563,7 @@ const server = createServer(async (req, res) => {
           // Quick tests: no wind.
           if (a.calm === true) r.golf!.calm = true;
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -539,7 +582,7 @@ const server = createServer(async (req, res) => {
           const hp = Number.isFinite(a.hp) ? a.hp : undefined;
           const r = createBoxRoom(mode, ring, level, opponent, a.drill === "mitts" ? "mitts" : "bag", { roundTime, hp });
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -558,7 +601,7 @@ const server = createServer(async (req, res) => {
             a.players === "single" ? 1 : MAX_BOWLERS,
           );
           return json(res, {
-            ...view(r),
+            ...created(r),
             credential: r.host,
             displayId: "host",
             pair: r.pair,
@@ -589,7 +632,7 @@ const server = createServer(async (req, res) => {
               cleanRules(a.rules),
             );
         return json(res, {
-          ...view(r),
+          ...created(r),
           credential: r.host,
           displayId: "host",
           pair: r.pair,
@@ -624,6 +667,10 @@ const server = createServer(async (req, res) => {
       }
       if (path === "/api/join" && req.method === "POST") {
         const a = await body(req);
+        if (attemptFor(r) && (a.role === "display" || (!a.credential &&
+          [...r.sessions.values()].some(s => s.role === "controller" && s.expires > Date.now()))))
+          return json(res, {error:"Daily Sportle is for one player"}, 409);
+
         if (a.role === "display") {
           const credential = token();
           const s: Session = {
@@ -827,6 +874,17 @@ const server = createServer(async (req, res) => {
       if (req.method !== "POST") return json(res, { error: "Not found" }, 404);
       const a = await body(req);
       r.updated = Date.now();
+      const daily = attemptFor(r);
+      if (daily) {
+        if (path === "/api/daily/give-up" && session.role === "host") {
+          completeDaily(r, true);
+          return json(res, {ok:true});
+        }
+        if (/(?:options|rules|select|instant|settings|layout|force|demo|skip|bot|unbot|botstyle|order|team|lobby|retry|again|rematch|end|map|next)$/.test(path) && !["/api/derby/next", "/api/derby/skip", "/api/bomber/skip"].includes(path))
+          return json(res, {error:"Daily setup is fixed. Start a fresh attempt to retry."}, 409);
+        if (path === "/api/start" && (daily.result || daily.gaveUp))
+          return json(res, {error:"Start a fresh Daily attempt"}, 409);
+      }
       if (path === "/api/input")
         return json(res, { accepted: acceptInput(r, session, a) });
       if (path === "/api/move")
@@ -909,7 +967,11 @@ const server = createServer(async (req, res) => {
         }
         if (path === "/api/start" || path === "/api/rematch") {
           derbyOwner(d, currentAccount(req)?.id ?? null);
-          startDerby(d);
+          const smokeSeed = process.env.SPORTLE_TEST === "1"
+            ? Number(process.env.SPORTLE_DERBY_TEST_SEED)
+            : NaN;
+          startDerby(d, Date.now(), daily?.challenge.seed ??
+            (Number.isSafeInteger(smokeSeed) ? smokeSeed : undefined));
         } else if (path === "/api/derby/lobby") derbyLobby(d);
         else if (path === "/api/derby/options") derbyOptions(d, a);
         else if (path === "/api/derby/batterhand") derbySetHand(d, String(a.id || ""), a.hand === "left" ? "left" : "right");
@@ -1291,7 +1353,9 @@ const server = createServer(async (req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD")
       return json(res, { error: "Not found" }, 404);
     let file =
-      path === "/" || path === "/controller"
+      path === "/" && !u.searchParams.has("unlimited")
+        ? resolve(root, "daily.html")
+        : ["/", "/unlimited", "/pickleball", "/controller"].includes(path)
         ? resolve(root, "index.html")
         : path === "/bowling" || path === "/bowling/phone"
           ? resolve(root, "bowling.html")
@@ -1457,7 +1521,7 @@ const interval = setInterval(() => {
     acc -= 1 / 120;
   }
   if (++tick % 4 === 0) {
-    for (const r of rooms.values()) safely(r, () => housekeeping(r));
+    for (const r of rooms.values()) safely(r, () => { housekeeping(r); completeDaily(r); });
     for (const r of [...rooms.values()]) safely(r, () => rankedTick(r));
     for (const [res, { room, session }] of streams) {
       if (!rooms.has(room.code) || session.expires < Date.now()) {

@@ -23,7 +23,7 @@ try {
   const d = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   d.on("pageerror", (e) => errors.push(e.message));
-  await d.goto(`http://127.0.0.1:${PORT}/#test`);
+  await d.goto(`http://127.0.0.1:${PORT}/unlimited#test`);
   await d.locator("#play").click();
   await d.locator("#goOffline").click();
   await d.locator("label[for=m-here-solo]").click();

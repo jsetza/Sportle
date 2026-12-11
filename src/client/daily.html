@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daily Sportle</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/daily.css" />
+  </head>
+  <body class="daily-home">
+    <main class="daily-card">
+      <nav>
+        <a aria-current="page" href="/">Daily</a
+        ><a href="/unlimited">Sportle Unlimited →</a>
+      </nav>
+      <p id="daily-number">Daily Sportle</p>
+      <h1 id="daily-title">Loading today’s challenge…</h1>
+      <p id="daily-hint"></p>
+      <a id="daily-play" class="daily-play" hidden>Play today’s Sportle</a>
+      <p id="daily-clock"></p>
+      <p id="daily-stats"></p>
+      <details>
+        <summary>Stats by sport</summary>
+        <ul id="daily-games"></ul>
+      </details>
+      <label
+        ><input type="checkbox" id="daily-preference" /> Open Unlimited by
+        default</label
+      >
+    </main>
+    <script type="module" src="/daily-home.js"></script>
+  </body>
+</html>

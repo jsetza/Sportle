@@ -1,0 +1,226 @@
+export const GAMES = [
+  "pickleball",
+  "bowling",
+  "kart",
+  "boxing",
+  "golf",
+  "derby",
+  "poker",
+  "glide",
+  "jets",
+  "bomber",
+] as const;
+export type DailyGame = (typeof GAMES)[number];
+type Goal = { title: string; target: number; atMost?: boolean };
+const games: Record<
+  DailyGame,
+  { name: string; hint: string; setup: Record<string, unknown>; goals: Goal[] }
+> = {
+  pickleball: {
+    name: "Pickleball",
+    hint: "Swing your phone like a paddle.",
+    setup: { mode: "solo", difficulty: "easy", map: "arena" },
+    goals: [5, 7, 9, 11].map((n) => ({
+      title: `Win a match and score at least ${n} points`,
+      target: n,
+    })),
+  },
+  bowling: {
+    name: "Bowling",
+    hint: "Swing your phone underhand, keeping a firm grip.",
+    setup: { mode: "game", players: "single", lane: "neon" },
+    goals: [70, 90, 110, 130].map((n) => ({
+      title: `Bowl ${n} or more in ten frames`,
+      target: n,
+    })),
+  },
+  kart: {
+    name: "Kart",
+    hint: "Tilt your phone like a steering wheel.",
+    setup: {
+      mode: "race",
+      track: "court",
+      bot: "rookie",
+      laps: 1,
+      items: false,
+    },
+    goals: [5, 4, 3, 2].map((n) => ({
+      title: `Finish in the top ${n} without items`,
+      target: n,
+      atMost: true,
+    })),
+  },
+  boxing: {
+    name: "Boxing",
+    hint: "Use compact punches with your phone as a glove.",
+    setup: { mode: "solo", level: "rookie", opponent: "zola", roundTime: 35 },
+    goals: [8, 12, 16, 20].map((n) => ({
+      title: `Land ${n} punches in one fight`,
+      target: n,
+    })),
+  },
+  golf: {
+    name: "Golf",
+    hint: "Swing your phone like a golf club.",
+    setup: {
+      mode: "course",
+      course: "gull",
+      players: "single",
+      calm: true,
+      bots: 0,
+    },
+    goals: [7, 6, 5, 4].map((n) => ({
+      title: `Hole out in ${n} strokes or fewer on Lighthouse`,
+      target: n,
+      atMost: true,
+    })),
+  },
+  derby: {
+    name: "Home Run Derby",
+    hint: "Time a compact swing as the pitch reaches you.",
+    setup: { mode: "solo" },
+    goals: [1, 2, 3, 4].map((n) => ({
+      title: `Hit ${n} home ${n === 1 ? "run" : "runs"} in ten pitches`,
+      target: n,
+    })),
+  },
+  poker: {
+    name: "Poker",
+    hint: "Use your phone to play your hand. Play chips only.",
+    setup: {
+      mode: "bots",
+      bots: 3,
+      options: { stack: 1000, botLevel: "rookie" },
+    },
+    goals: [1000, 1050, 1100, 1150].map((n) => ({
+      title: `Hold ${n} chips after ten hands`,
+      target: n,
+    })),
+  },
+  glide: {
+    name: "Sky Glide",
+    hint: "Tilt your phone to steer through the rings.",
+    setup: {
+      mode: "trial",
+      course: "islands",
+      laps: 1,
+      bots: 0,
+      level: "rookie",
+    },
+    goals: [2, 4, 6, 8].map((n) => ({
+      title: `Finish Islands with ${n} rings or more`,
+      target: n,
+    })),
+  },
+  jets: {
+    name: "Sky Aces",
+    hint: "Tilt your phone to fly and use the fire button.",
+    setup: {
+      mode: "duel",
+      map: "archipelago",
+      level: "rookie",
+      bots: 1,
+      best: 3,
+    },
+    goals: [
+      { title: "Win a round in a Duel", target: 1 },
+      { title: "Win two rounds in a Duel", target: 2 },
+      { title: "Win a round in a Canyon Duel", target: 1 },
+      { title: "Win two rounds in a Canyon Duel", target: 2 },
+    ],
+  },
+  bomber: {
+    name: "Bomber Missions",
+    hint: "Tilt to fly and use the phone’s drop button.",
+    setup: {},
+    goals: [
+      { title: "Complete First Flight", target: 1 },
+      { title: "Earn two stars on First Flight", target: 2 },
+      { title: "Earn three stars on First Flight", target: 3 },
+      { title: "Earn two stars on Supply Line", target: 2 },
+    ],
+  },
+};
+export const LAUNCH = "2026-12-10";
+export const DAY = 86_400_000;
+export const dailyPath = (game: DailyGame) =>
+  game === "pickleball" ? "/pickleball" : "/" + game;
+export function dayIndex(key: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return NaN;
+  const ms = Date.parse(key + "T00:00:00Z");
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === key
+    ? ms / DAY
+    : NaN;
+}
+function hash(text: string) {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+// One seeded game order, four seeded goal rotations. A date has no dependency on saved state.
+const order = [...GAMES].sort(
+  (a, b) => hash("sportle-v1:" + a) - hash("sportle-v1:" + b),
+);
+export function dailyFor(date: string) {
+  const offset = dayIndex(date) - dayIndex(LAUNCH);
+  if (!Number.isInteger(offset) || offset < 0)
+    throw Error("Invalid Sportle date");
+  const game = order[offset % order.length];
+  const { name, hint, setup, goals } = games[game];
+  const variant = (Math.floor(offset / order.length) + (hash(game) % 4)) % 4;
+  return {
+    id: game + "-" + variant,
+    game,
+    number: offset + 1,
+    date,
+    name,
+    hint,
+    ...goals[variant],
+    difficulty: variant === 0 ? "easy" : variant === 3 ? "hard" : "medium",
+    setup: {
+      ...setup,
+      ...(game === "jets" && variant >= 2
+        ? { map: "canyon", time: "noon" }
+        : {}),
+      ...(game === "bomber"
+        ? { mission: variant === 3 ? "supply-line" : "first-flight" }
+        : {}),
+      ...(game === "pickleball"
+        ? { rules: { to: variant === 0 ? 5 : variant === 1 ? 7 : 11 } }
+        : {}),
+    },
+    seed: hash("daily-sportle:" + date) | 0,
+  };
+}
+export type Challenge = ReturnType<typeof dailyFor>;
+export const metGoal = (c: Challenge, value: number) =>
+  c.atMost ? value <= c.target : value >= c.target;
+export function allowedDate(date: string, now = Date.now()) {
+  return (
+    dayIndex(date) >= dayIndex(LAUNCH) &&
+    Math.abs(dayIndex(date) - Math.floor(now / DAY)) <= 1
+  );
+}
+export type DailyResult = { value: number; solved: boolean };
+export type DayProgress = {
+  tries: number;
+  solved: boolean;
+  solvedIn?: number;
+  best?: number;
+};
+export type History = Record<string, DayProgress>;
+export function streaks(history: History, today: string) {
+  const dates = Object.keys(history)
+    .filter((d) => history[d].solved && dayIndex(d) <= dayIndex(today))
+    .sort();
+  let run = 0,
+    best = 0,
+    previous = -Infinity;
+  for (const date of dates) {
+    const day = dayIndex(date);
+    run = day === previous + 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = day;
+  }
+  return { current: previous >= dayIndex(today) - 1 ? run : 0, best };
+}

@@ -50,7 +50,7 @@ try {
     b = await ctxB.newPage();
   for (const p of [tv, a, b]) p.on("pageerror", (e) => errors.push(e.message));
   // Start screen: Sky Glide is the eighth card (after Poker); Enter opens it.
-  await tv.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await tv.goto(BASE + "/unlimited", { waitUntil: "domcontentloaded" });
   await tv.locator("#hubIntro").waitFor({ state: "visible" });
   await tv.keyboard.press("x");
   await tv.locator("#hubPick").waitFor({ state: "visible" });

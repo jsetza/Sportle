@@ -390,3 +390,14 @@ GitHub stores the source. **GitHub Pages alone cannot run this game server.** Us
 - [iPhone Safari / Android Chrome checklist](docs/DEVICE_TESTS.md)
 - [Claude project context](CLAUDE.md)
 - [Copy-paste continuation prompt](docs/CLAUDE_PROMPT.md)
+
+## Daily Sportle and Unlimited
+
+The home page opens today's solo challenge. Everybody using the same local date gets
+the same sport, setup and goal. Your day changes at local midnight. Follow **Play
+today’s Sportle**, then pair a phone as usual. Results come from the game server.
+You can retry, share a spoiler-free result, or open every game directly via **Sportle
+Unlimited** at `/unlimited`. Pickleball is also at `/pickleball`.
+
+Signed-out progress stays in the browser. Signed-in attempts also save to
+`DATA_DIR/daily.json`. The stats view combines browser and account progress.
