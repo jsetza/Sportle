@@ -61,7 +61,7 @@ try {
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
     }
   // Start screen: Kart is the third card in the picker; Enter opens it.
-  await tv.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await tv.goto(BASE + "/unlimited", { waitUntil: "domcontentloaded" });
   await tv.locator("#hubIntro").waitFor({ state: "visible" });
   await tv.keyboard.press("x");
   await tv.locator("#hubPick").waitFor({ state: "visible" });

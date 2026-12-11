@@ -1,3 +1,5 @@
+import {dailyDate, showDaily} from "./daily-game.ts";
+export {dailyStorageKey} from "./daily-game.ts";
 export class Connection {
   room = "";
   credential = "";
@@ -45,7 +47,7 @@ export class Connection {
             ? { Authorization: "Bearer " + this.credential }
             : {}),
         },
-        body: data === undefined ? undefined : JSON.stringify(data),
+        body: data === undefined ? undefined : JSON.stringify(action === "create" && dailyDate ? { ...data as object, daily: dailyDate } : data),
       },
     );
     const text = await r.text();
@@ -66,6 +68,10 @@ export class Connection {
       throw e;
     }
     return a;
+  }
+  private deliver(snapshot: any) {
+    this.onState(snapshot);
+    showDaily(snapshot, () => this.api("daily/give-up", {}));
   }
   async clock() {
     const start = Date.now();
@@ -133,7 +139,7 @@ export class Connection {
               this.lastData = Date.now();
               failures = 0;
               this.onStatus("Connected");
-              this.onState(JSON.parse(part.slice(6)));
+              this.deliver(JSON.parse(part.slice(6)));
             }
           }
         }
@@ -167,7 +173,7 @@ export class Connection {
           const time = s?.state?.time ?? 0;
           if (time >= newest || s?.state?.phase === "lobby") {
             newest = time;
-            this.onState(s);
+            this.deliver(s);
           }
         } catch (e) {
           const status = (e as { status?: number }).status;

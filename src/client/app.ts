@@ -1,3 +1,4 @@
+import {dailyStorageKey} from "./net.ts";
 import { Connection } from "./net.ts";
 import { getAccount } from "./account.ts";
 import {
@@ -236,10 +237,10 @@ function display() {
         if (main) arena.render();
       },
       intro: !sessionStorage.getItem("sportle-intro") && !hash.has("test"),
-      startOpen: !sessionStorage.getItem("visual-host") && st !== "stepModes",
+      startOpen: !new URLSearchParams(location.search).has("daily") && !sessionStorage.getItem(dailyStorageKey("visual-host")) && st !== "stepModes",
       onPickleball: () => step("stepWhere"),
     });
-    if (st !== "stepModes" && !sessionStorage.getItem("visual-host")) step("stepIntro");
+    if (st !== "stepModes" && !sessionStorage.getItem(dailyStorageKey("visual-host"))) step("stepIntro");
   }
   $("goOffline").onclick = () => where("here");
   $("goOnline").onclick = () => where("online");
@@ -420,7 +421,7 @@ function display() {
   // The room is gone (server restarted/redeployed, or expired): back to the menu, say why.
   net.onGone = () => {
     kb.stop();
-    sessionStorage.removeItem("visual-host");
+    sessionStorage.removeItem(dailyStorageKey("visual-host"));
     sessionStorage.setItem(
       "pov-gone",
       "Room " +
@@ -1091,7 +1092,7 @@ function display() {
   action("rkCancel", () => net.api("ranked/cancel", {}));
   action("again", () => net.api("rematch", {}));
   $("goMenu").onclick = () => {
-    sessionStorage.removeItem("visual-host");
+    sessionStorage.removeItem(dailyStorageKey("visual-host"));
     location.reload();
   };
   const keyHints = (state: Match) => {
@@ -1157,7 +1158,7 @@ function display() {
     host = true;
     displayId = "host";
     sessionStorage.setItem(
-      "visual-host",
+      dailyStorageKey("visual-host"),
       JSON.stringify({
         room: net.room,
         credential: net.credential,
@@ -1195,7 +1196,7 @@ function display() {
     pairExpires = r.pairExpires;
     if (host)
       sessionStorage.setItem(
-        "visual-host",
+        dailyStorageKey("visual-host"),
         JSON.stringify({
           room: net.room,
           credential: net.credential,
@@ -1211,10 +1212,10 @@ function display() {
   action("resume", () => net.api("resume", {}));
   action("new", () => {
     kb.stop();
-    sessionStorage.removeItem("visual-host");
+    sessionStorage.removeItem(dailyStorageKey("visual-host"));
     location.reload();
   });
-  const saved = sessionStorage.getItem("visual-host");
+  const saved = sessionStorage.getItem(dailyStorageKey("visual-host"));
   if (saved) {
     try {
       const s = JSON.parse(saved);
@@ -1227,7 +1228,7 @@ function display() {
       displayId = "host";
       entered();
     } catch {
-      sessionStorage.removeItem("visual-host");
+      sessionStorage.removeItem(dailyStorageKey("visual-host"));
     }
   }
 }

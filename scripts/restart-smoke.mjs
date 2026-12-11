@@ -27,7 +27,7 @@ try {
   }));
   const d = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const phone = await (await browser.newContext()).newPage({ viewport: { width: 390, height: 844 } });
-  await d.goto(`http://127.0.0.1:${PORT}/#test`);
+  await d.goto(`http://127.0.0.1:${PORT}/unlimited#test`);
   await d.locator("#play").click();
   await d.locator("#goOffline").click();
   await d.locator("label[for=m-here-solo]").click();

@@ -1,3 +1,4 @@
+import {dailyStorageKey} from "./net.ts";
 /**
  * Sportle Sky Aces: the TV page (/jets) and the phone flight stick (/jets/phone). Same transport as
  * the other games (authenticated HTTP input + SSE snapshots, reconnect), the same pairing QR, and
@@ -108,13 +109,13 @@ function tv() {
   const jetPick = (name: string) => `<div class="difficulty" role="radiogroup" aria-label="${name}">` + "";
   void jetPick;
   app.innerHTML = `<canvas id="court" aria-label="3D sky battle"></canvas>
-<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music</button><button class="link" id="view" title="Change camera (V)">View: Chase</button><button class="link" id="layout" title="Split screen or one shared view">Screen: Split</button><button class="link" id="quality" title="Graphics quality (saved in this browser)">Graphics: Auto</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to fly</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
+<header class="topbar"><span></span><nav><a class="link" href="/unlimited" id="allGames">All games</a><button class="link" id="music">Music</button><button class="link" id="view" title="Change camera (V)">View: Chase</button><button class="link" id="layout" title="Split screen or one shared view">Screen: Split</button><button class="link" id="quality" title="Graphics quality (saved in this browser)">Graphics: Auto</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to fly</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
   <p class="tagline">Sky Aces. <b>Your phone is the flight stick.</b></p>
   <div id="setup">
     <div class="step" id="stepPlayers">
-      <a class="link back" href="/">← All games</a>
+      <a class="link back" href="/unlimited">← All games</a>
       <h2 class="stephead">Who's flying?</h2>
       <button class="choice" id="goSingle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span><b>Single player</b><small>Battle royale vs bots · Duel a bot · Training</small></span><i>→</i></button>
       <button class="choice" id="goMulti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/><circle cx="16.5" cy="8.5" r="3"/><path d="M2 21c1-3.6 3.4-5.4 6-5.4s5 1.8 6 5.4M14 15.8c2.6-.4 5.6 1 7 5.2"/></svg><span><b>Multiplayer</b><small>Up to 8 phones · split screen up to 4 · online with another home</small></span><i>→</i></button>
@@ -306,7 +307,7 @@ function tv() {
     publicOrigin = r.publicOrigin;
     displayId = r.displayId || "host";
     if (mode === "training") localStorage.setItem("jets-trained", "1");
-    sessionStorage.setItem("jets-host", JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair, displayId }));
+    sessionStorage.setItem(dailyStorageKey("jets-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair, displayId }));
     render(r.state);
     entered();
   });
@@ -320,27 +321,27 @@ function tv() {
     displayId = r.displayId;
     watching = true;
     publicOrigin = r.publicOrigin ?? publicOrigin;
-    sessionStorage.setItem("jets-watch", JSON.stringify({ room, credential: r.credential, pair, displayId }));
+    sessionStorage.setItem(dailyStorageKey("jets-watch"), JSON.stringify({ room, credential: r.credential, pair, displayId }));
     render(r.state);
     entered();
   }
   act("watchGo", () => watch($<HTMLInputElement>("watchCode").value));
   try {
-    const saved = JSON.parse(sessionStorage.getItem("jets-host") || "null") ?? JSON.parse(sessionStorage.getItem("jets-watch") || "null");
+    const saved = JSON.parse(sessionStorage.getItem(dailyStorageKey("jets-host")) || "null") ?? JSON.parse(sessionStorage.getItem(dailyStorageKey("jets-watch")) || "null");
     if (saved?.room && saved.credential) {
       net.room = saved.room;
       net.credential = saved.credential;
       pair = saved.pair;
       displayId = saved.displayId || "host";
-      host = !!sessionStorage.getItem("jets-host");
+      host = !!sessionStorage.getItem(dailyStorageKey("jets-host"));
       watching = !host;
       entered();
     } else if (params.get("watch")) watch(params.get("watch")!).catch(error);
   } catch {}
   net.onStatus = (s) => put("connection", esc(s) + " · " + net.room + (watching ? " · online guest screen" : ""));
   net.onGone = () => {
-    sessionStorage.removeItem("jets-host");
-    sessionStorage.removeItem("jets-watch");
+    sessionStorage.removeItem(dailyStorageKey("jets-host"));
+    sessionStorage.removeItem(dailyStorageKey("jets-watch"));
     location.reload();
   };
   net.onState = (s) => {
@@ -357,8 +358,8 @@ function tv() {
   act("pause", () => net.api("pause", {}));
   act("resume", () => net.api("resume", {}));
   act("leave", () => {
-    sessionStorage.removeItem("jets-host");
-    sessionStorage.removeItem("jets-watch");
+    sessionStorage.removeItem(dailyStorageKey("jets-host"));
+    sessionStorage.removeItem(dailyStorageKey("jets-watch"));
     net.stop();
     location.href = "/jets";
   });

@@ -115,10 +115,10 @@ export function setHand(d: Derby, id: string | null, hand: Hand) {
   b.hand = hand;
   d.event++;
 }
-export function startDerby(d: Derby, now = Date.now()) {
+export function startDerby(d: Derby, now = Date.now(), seed = randomBytes(4).readUInt32LE(0) | 0) {
   if (d.phase !== "lobby" && d.phase !== "over") throw Error("Already playing");
   for (const b of d.batters) Object.assign(b, batter(b.id, b.name, b.hand));
-  d.seed = randomBytes(4).readUInt32LE(0) | 0;
+  d.seed = seed;
   d.pitches = pitchList(d.seed);
   d.turn = 0;
   d.pitchNo = 0;

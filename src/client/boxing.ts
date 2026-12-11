@@ -1,3 +1,4 @@
+import {dailyStorageKey} from "./net.ts";
 /**
  * Sportle Boxing: the TV page (/boxing) and the phone glove (/boxing/phone). Same transport as
  * the other games (authenticated HTTP input + SSE snapshots, reconnect), the same pairing QR and
@@ -73,13 +74,13 @@ else tv();
 // ——————————————————————————— TV ———————————————————————————
 function tv() {
   app.innerHTML = `<canvas id="court" aria-label="3D boxing ring"></canvas>
-<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="view" title="Change camera (V)">View: Behind you</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to box</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
+<header class="topbar"><span></span><nav><a class="link" href="/unlimited" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="view" title="Change camera (V)">View: Behind you</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to box</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
   <p class="tagline">Boxing. <b>Your phone is the glove.</b></p>
   <div id="setup">
     <div class="step" id="stepPlayers">
-      <a class="link back" href="/">← All games</a>
+      <a class="link back" href="/unlimited">← All games</a>
       <h2 class="stephead">Who's boxing?</h2>
       <button class="choice" id="goSolo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span><b>Solo vs bots</b><small>Climb a ladder of ${BOTS.length} opponents</small></span><i>→</i></button>
       <button class="choice" id="goVersus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/><circle cx="16.5" cy="8.5" r="3"/><path d="M2 21c1-3.6 3.4-5.4 6-5.4s5 1.8 6 5.4M14 15.8c2.6-.4 5.6 1 7 5.2"/></svg><span><b>2 players</b><small>One TV, one QR · split screen</small></span><i>→</i></button>
@@ -228,12 +229,12 @@ function tv() {
     host = true;
     pair = r.pair;
     publicOrigin = r.publicOrigin;
-    sessionStorage.setItem("box-host", JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
+    sessionStorage.setItem(dailyStorageKey("box-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
     render(r.state);
     entered();
   });
   try {
-    const saved = JSON.parse(sessionStorage.getItem("box-host") || "null");
+    const saved = JSON.parse(sessionStorage.getItem(dailyStorageKey("box-host")) || "null");
     if (saved?.room && saved.credential) {
       net.room = saved.room;
       net.credential = saved.credential;
@@ -244,7 +245,7 @@ function tv() {
   } catch {}
   net.onStatus = (s) => put("connection", esc(s) + " · " + net.room);
   net.onGone = () => {
-    sessionStorage.removeItem("box-host");
+    sessionStorage.removeItem(dailyStorageKey("box-host"));
     location.reload();
   };
   net.onState = (s) => {
@@ -268,7 +269,7 @@ function tv() {
   act("pause", () => net.api("pause", {}));
   act("resume", () => net.api("resume", {}));
   act("leave", () => {
-    sessionStorage.removeItem("box-host");
+    sessionStorage.removeItem(dailyStorageKey("box-host"));
     net.stop();
     location.href = "/boxing";
   });

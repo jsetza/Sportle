@@ -1,0 +1,101 @@
+.daily-home {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #101219;
+  color: #faf9f3;
+  padding: 1rem;
+}
+.daily-card {
+  z-index: 1002;
+  width: min(100%, 38rem);
+  padding: clamp(1.4rem, 5vw, 3rem);
+  background: #14171ff5;
+  color: #faf9f3;
+  border: 1px solid #ffffff32;
+  border-radius: 1.25rem;
+  box-shadow: 0 1rem 5rem #0009;
+}
+.daily-card h1 {
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  line-height: 1.03;
+  margin: 0.65em 0 0.35em;
+}
+.daily-card nav,
+.daily-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.daily-card a,
+.daily-links a {
+  color: #ecf342;
+}
+.daily-card p,
+.daily-card label {
+  margin: 1rem 0;
+  line-height: 1.45;
+}
+.daily-card details {
+  margin: 1rem 0;
+}
+.daily-play {
+  display: inline-block;
+  background: #ecf342;
+  color: #161809 !important;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
+}
+.daily-play[hidden] {
+  display: none;
+}
+.daily-nav {
+  position: fixed;
+  top: 0.65rem;
+  right: 1rem;
+  z-index: 1001;
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.42rem 0.65rem;
+  background: #14171f;
+  border-radius: 0.4rem;
+  color: white;
+  font-size: 0.8rem;
+}
+.daily-nav a {
+  color: #f7f7ef;
+}
+.daily-banner {
+  position: fixed;
+  z-index: 1001;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.45rem;
+  background: #14171f;
+  color: #ecf342;
+  font-size: 0.85rem;
+}
+.daily-banner button {
+  margin-left: 0.65rem;
+}
+.daily-result {
+  margin: auto;
+  max-width: calc(100vw - 2rem);
+}
+.daily-result::backdrop {
+  background: #08090cba;
+}
+.daily-home .hub {
+  pointer-events: none;
+}
+.daily-home .hubfeature,
+.daily-home .hubstrip {
+  display: none;
+}

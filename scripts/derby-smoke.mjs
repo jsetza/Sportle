@@ -68,7 +68,7 @@ try {
   for (const p of [tv, ph]) p.on("pageerror", (e) => errors.push(e.message));
 
   // ——— Start screen: Home Run Derby is the sixth card; Enter opens it ———
-  await tv.goto(BASE + "/");
+  await tv.goto(BASE + "/unlimited");
   await tv.locator("#hubIntro").waitFor({ state: "visible" });
   await tv.keyboard.press("x");
   await tv.locator("#hubPick").waitFor({ state: "visible" });

@@ -1,3 +1,4 @@
+import {dailyStorageKey} from "./net.ts";
 /**
  * Sportle Bomber Missions: the TV page (/bomber) and the crew phones (/bomber/phone). Same
  * transport as the other games (authenticated HTTP input + SSE snapshots, reconnect) and the same
@@ -82,12 +83,12 @@ else tv();
 // ——————————————————————————— TV ———————————————————————————
 function tv() {
   app.innerHTML = `<canvas id="court" aria-label="3D bomber mission"></canvas>
-<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="view" title="Change camera (V)">View: Chase</button><button class="link" id="film" title="Old-film look on the early missions">Film look: On</button><button class="link" id="score" title="The era's own music">Score: Era</button><button class="link" id="music">Music</button><button class="link" id="quality">Graphics: Auto</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to fly</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
+<header class="topbar"><span></span><nav><a class="link" href="/unlimited" id="allGames">All games</a><button class="link" id="view" title="Change camera (V)">View: Chase</button><button class="link" id="film" title="Old-film look on the early missions">Film look: On</button><button class="link" id="score" title="The era's own music">Score: Era</button><button class="link" id="music">Music</button><button class="link" id="quality">Graphics: Auto</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to fly</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel bpanel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
   <p class="tagline">Bomber Missions. <b>Your phone is the yoke.</b></p>
   <div id="setup">
-    <a class="link back" href="/">← All games</a>
+    <a class="link back" href="/unlimited">← All games</a>
     <h2 class="stephead">A story through aviation history</h2>
     <p class="fine">Twelve missions in four chapters: canvas biplanes in 1918, carrier bombers over the Pacific, four-engine heavies over Europe and the first jet bombers. One phone flies; a second can man the tail turret; a third can navigate.</p>
     <button class="cta" id="create">Open the hangar <span>→</span></button>
@@ -254,13 +255,13 @@ function tv() {
     net.credential = r.credential;
     pair = r.pair;
     publicOrigin = r.publicOrigin;
-    sessionStorage.setItem("bomber-host", JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
+    sessionStorage.setItem(dailyStorageKey("bomber-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
     render(r.state);
     entered();
     if (scoreOn) gesture();
   });
   try {
-    const saved = JSON.parse(sessionStorage.getItem("bomber-host") || "null");
+    const saved = JSON.parse(sessionStorage.getItem(dailyStorageKey("bomber-host")) || "null");
     if (saved?.room && saved.credential) {
       net.room = saved.room;
       net.credential = saved.credential;
@@ -270,7 +271,7 @@ function tv() {
   } catch {}
   net.onStatus = (s) => put("connection", esc(s) + " · " + net.room);
   net.onGone = () => {
-    sessionStorage.removeItem("bomber-host");
+    sessionStorage.removeItem(dailyStorageKey("bomber-host"));
     location.reload();
   };
   net.onState = (s) => {
@@ -281,7 +282,7 @@ function tv() {
     pairing();
   });
   act("leave", () => {
-    sessionStorage.removeItem("bomber-host");
+    sessionStorage.removeItem(dailyStorageKey("bomber-host"));
     net.stop();
     location.href = "/bomber";
   });

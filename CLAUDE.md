@@ -42,3 +42,10 @@ Node 24+, TypeScript, native DOM/WebGL, HTTP POST input + persistent SSE snapsho
 Do not replace real connectivity with simulated multiplayer. Synthetic sensors belong only in tests. Do not claim exact paddle position or real-world velocity. Keep authoritative rules/physics on the server and retain timestamp/sequence validation. Do not present untested physical-device behavior as tested. Explain assisted serving and other simplifications honestly. Prefer incremental improvements over a full stack rewrite unless measurements justify it.
 
 Current milestone implementations are functional local prototype paths; hardware and public-host acceptance are still pending. Use docs/STATUS.md as the truthful handoff, and update it with actual results after each meaningful change.
+
+## Daily Sportle
+
+- `src/shared/daily.ts` defines the 40 templates, daily selection, date guard and streak math.
+- `src/server/daily.ts` binds attempts to rooms and evaluates authoritative game outcomes.
+- `src/client/daily-home.ts`, `daily-game.ts` and `daily-progress.ts` handle the landing page, game banner, results and local history.
+- `tests/daily.test.ts` and `scripts/daily-smoke.mjs` cover selection, results and navigation.

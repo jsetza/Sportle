@@ -34,7 +34,7 @@ try {
   const errors = [];
   for (const p of [display, phone])
     p.on("pageerror", (e) => errors.push(e.message));
-  await display.goto("http://127.0.0.1:31492/#test");
+  await display.goto("http://127.0.0.1:31492/unlimited#test");
   // Start screen: Play → Offline → (Motion lab is preselected) → Create game.
   await display.locator("#play").click();
   // "← All games" goes back to the game picker; Pickleball again opens the steps.

@@ -820,3 +820,15 @@ Playwright's browser download is blocked in the sandbox; the system Chrome was u
 - Owner request: the supplied `src/client/music/house.wav` loop is removed, along with its credits in the settings dialog, How to play, README and `src/client/music/README.md`.
 - All the synthesised styles stay: House, Chill pop, Synthwave and Lo-fi. The default (loading screen, menus and every game) is now **Chill pop**.
 - A browser that had already saved "House" plays the synthesised House loop, not the removed file.
+
+## Daily Sportle
+
+Added the Daily front page, the Unlimited route, forty templates, server-owned
+room setup and results, stats, and sharing. The focused tests simulate two years
+of challenge rotation and verify that results are recorded once. Local TypeScript
+and the production build passed. The workspace denied local TCP listeners, so
+the HTTP tests and browser smoke could not run here. The Daily browser smoke checks
+the give-up flow. Successful real-phone play, browser screenshots and completion
+coverage for every sport still need verification. Browser and account history are
+merged for display. Earlier signed-out results are not imported into the account's
+server-side records.

@@ -1,3 +1,4 @@
+import {dailyStorageKey} from "./net.ts";
 /**
  * Sportle Home Run Derby: the TV page (/derby) and the phone bat (/derby/phone).
  * Same transport as the other games (authenticated HTTP input + SSE snapshots, reconnect) and the
@@ -53,13 +54,13 @@ else tv();
 function tv() {
   void getAccount();
   app.innerHTML = `<canvas id="court" aria-label="3D ballpark"></canvas>
-<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to play</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
+<header class="topbar"><span></span><nav><a class="link" href="/unlimited" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to play</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
   <p class="tagline">Home Run Derby. <b>Your phone is the bat.</b></p>
   <div id="setup">
     <div class="step" id="stepPlayers">
-      <a class="link back" href="/">← All games</a>
+      <a class="link back" href="/unlimited">← All games</a>
       <h2 class="stephead">Who's batting?</h2>
       <button class="choice" id="goSolo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span><b>Solo Derby</b><small>10 pitches · beat your personal best</small></span><i>→</i></button>
       <button class="choice" id="goPass"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/><circle cx="16.5" cy="8.5" r="3"/><path d="M2 21c1-3.6 3.4-5.4 6-5.4s5 1.8 6 5.4M14 15.8c2.6-.4 5.6 1 7 5.2"/></svg><span><b>Pass-and-Play</b><small>2–4 players · one phone · same pitches</small></span><i>→</i></button>
@@ -92,7 +93,7 @@ function tv() {
 <div class="dresult hidden" id="result" aria-live="assertive"></div>
 <div class="dctl hidden" id="ctl"><button class="ghost hidden" id="keepKb">Keep playing with the keyboard</button><button class="ghost hidden" id="skipPractice">Skip practice ▸▸</button><button class="ghost hidden" id="next">Next pitch ▸</button><button class="dswing" id="swingBtn" aria-keyshortcuts="Space"><b>SWING</b><small>or press Space</small></button></div>
 <div class="message" id="message" aria-live="polite">Pick Solo Derby or Pass-and-Play to start.</div>
-<div class="gameover dover hidden" id="gameover" role="dialog" aria-labelledby="goTitle"><small>FINAL</small><h2 id="goTitle">Derby over</h2><div id="goBody"></div><button class="cta" id="again">Play again <span>↻</span></button><p class="fine goerr" id="goErr" role="alert"></p><a class="link" href="/" id="backGames">Back to Games</a></div>
+<div class="gameover dover hidden" id="gameover" role="dialog" aria-labelledby="goTitle"><small>FINAL</small><h2 id="goTitle">Derby over</h2><div id="goBody"></div><button class="cta" id="again">Play again <span>↻</span></button><p class="fine goerr" id="goErr" role="alert"></p><a class="link" href="/unlimited" id="backGames">Back to Games</a></div>
 <dialog id="howto"><h2>How to play</h2><ol><li><b>Create a derby</b>. Scan the QR with your phone for a motion bat, or just press <kbd>Space</kbd> (or the Swing button) to swing.</li><li><b>Set up the phone</b>: turn on motion, pick your batting hand, hold the phone still for a moment, then make one comfortable practice swing. Hold the phone securely and clear some space around you.</li><li><b>Watch the pitcher</b>: same windup every time. Swing as the ball reaches the plate. One swing per pitch.</li><li><b>Timing aims the ball</b>: a little early pulls it (left field for a right-hander), right on time goes to center, a little late goes the other way. Too early or late misses or fouls.</li><li><b>Score</b>: fair hit ${SCORING.inPlay}, home run ${SCORING.homeRun}, glowing target on a home run +${SCORING.target}, ${SCORING.longBallFt}+ ft +${SCORING.longBall}. Ten pitches; three slower practice pitches first (skippable).</li></ol><p class="fine">Distances are the game's feet on an imaginary ballpark. The phone's sensors tell the game when you swing and how hard compared with your own practice swing; they don't measure real bat speed.</p><button class="cta" id="howtoClose">Got it</button></dialog>`;
   let scene: DerbyScene;
   try {
@@ -196,12 +197,12 @@ function tv() {
     host = true;
     pair = r.pair;
     publicOrigin = r.publicOrigin;
-    sessionStorage.setItem("derby-host", JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
+    sessionStorage.setItem(dailyStorageKey("derby-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
     render(r.state);
     entered();
   }
   try {
-    const saved = JSON.parse(sessionStorage.getItem("derby-host") || "null");
+    const saved = JSON.parse(sessionStorage.getItem(dailyStorageKey("derby-host")) || "null");
     if (saved?.room && saved.credential) {
       net.room = saved.room;
       net.credential = saved.credential;
@@ -217,7 +218,7 @@ function tv() {
   });
   net.onStatus = (s) => put("connection", esc(s) + " · " + net.room);
   net.onGone = () => {
-    sessionStorage.removeItem("derby-host");
+    sessionStorage.removeItem(dailyStorageKey("derby-host"));
     location.reload();
   };
   net.onState = (s) => {
@@ -238,7 +239,7 @@ function tv() {
   act("skipPractice", () => net.api("derby/skip", {}));
   act("next", () => net.api("derby/next", {}));
   act("leave", () => {
-    sessionStorage.removeItem("derby-host");
+    sessionStorage.removeItem(dailyStorageKey("derby-host"));
     net.stop();
     location.href = "/derby";
   });

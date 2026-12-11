@@ -103,7 +103,7 @@ try {
   for (const p of [tv, a, b]) p.on("pageerror", (e) => errors.push(e.message));
   for (const p of [tv, a, b]) p.on("console", (m) => /Content Security Policy/.test(m.text()) && p.url().includes("/jets") && errors.push("CSP on " + p.url() + ": " + m.text().slice(0, 120))); // (the hub's own inline styles are not checked here)
   // Start screen: Sky Aces is the ninth card (after Sky Glide); Enter opens it.
-  await tv.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await tv.goto(BASE + "/unlimited", { waitUntil: "domcontentloaded" });
   await tv.locator("#hubIntro").waitFor({ state: "visible" });
   await tv.keyboard.press("x");
   await tv.locator("#hubPick").waitFor({ state: "visible" });

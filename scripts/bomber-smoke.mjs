@@ -53,7 +53,7 @@ try {
   for (const p of [tv, a, g]) p.on("pageerror", (e) => errors.push(e.message));
   for (const p of [tv, a, g]) p.on("console", (m) => /Content Security Policy/.test(m.text()) && p.url().includes("/bomber") && errors.push("CSP on " + p.url() + ": " + m.text().slice(0, 120)));
   // Start screen: Bomber Missions is the tenth card (after Sky Aces); Enter opens it.
-  await tv.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+  await tv.goto(BASE + "/unlimited", { waitUntil: "domcontentloaded" });
   await tv.locator("#hubIntro").waitFor({ state: "visible" });
   await tv.keyboard.press("x");
   await tv.locator("#hubPick").waitFor({ state: "visible" });
