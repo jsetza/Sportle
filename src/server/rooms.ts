@@ -40,6 +40,12 @@ import { addBot as addPokerBot, addSeat as addPokerSeat, newPoker, pokerAway, pr
 import type { Poker } from "./poker.ts";
 import type { Glide, GlideMode, CourseId as GlideCourse, BotLevel as GlideBot } from "../shared/glide.ts";
 import { addFlyer, glideAway, glideFieldsOk, glideInput, newGlide, resetIds as glideResetIds } from "./glide.ts";
+import type { Aces } from "../shared/jets.ts";
+import type { JetType } from "../shared/aircraft.ts";
+import { addPilot, jetsAway, jetsFieldsOk, jetsInput, lagReport, newAces, resetIds as jetsResetIds } from "./jets.ts";
+import type { AcesOptions } from "./jets.ts";
+import type { Bomber, Role as BomberRole } from "../shared/bomber.ts";
+import { addSeat, bomberAway, bomberFieldsOk, bomberInput, lagReport as bomberLag, newBomber, resetIds as bomberResetIds } from "./bomber.ts";
 export const token = () => randomBytes(24).toString("base64url");
 export type Session = {
   role: "host" | "display" | "controller";
@@ -78,6 +84,10 @@ export type Room = {
   poker?: Poker;
   /** Set for a Sportle Sky Glide room (then `state` is an idle pickleball placeholder). */
   glide?: Glide;
+  /** Set for a Sportle Sky Aces room (then `state` is an idle pickleball placeholder). */
+  jets?: Aces;
+  /** Set for a Sportle Bomber Missions room (then `state` is an idle pickleball placeholder). */
+  bomber?: Bomber;
 };
 export const rooms = new Map<string, Room>();
 export const PAIR_TTL = 600000;
@@ -230,6 +240,54 @@ export function joinFlyer(r: Room, name: string, credential: string | undefined,
   const key = token();
   r.sessions.set(key, { role: "controller", playerId: f.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
   return { credential: key, player: f, seq: -1 };
+}
+/** A Sportle Sky Aces room: same pairing, sessions and transport as the other games. */
+export function createJetsRoom(o: Partial<AcesOptions>): Room {
+  const r = createRoom("practice", "easy");
+  r.jets = newAces(o);
+  return r;
+}
+/** A phone joins (or rejoins) a Sky Aces room. Rejoining takes back the same jet, even mid-match. */
+export function joinPilot(r: Room, name: string, credential: string | undefined, display: string, outfit: Outfit, gear: Gear, color: number, type: JetType) {
+  const a = r.jets!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    const j = a.jets.find((q) => q.id === session?.playerId && !q.bot);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !j)
+      throw Error("Reconnect expired. Scan the QR again.");
+    j.outfit = outfit;
+    j.gear = gear;
+    jetsResetIds(j);
+    a.event++;
+    return { credential, player: j, seq: session.lastSeq };
+  }
+  const j = addPilot(a, token().slice(0, 10), name, outfit, gear, color, type, display);
+  const key = token();
+  r.sessions.set(key, { role: "controller", playerId: j.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  return { credential: key, player: j, seq: -1 };
+}
+/** A Sportle Bomber Missions room: one bomber, up to three phones (pilot, gunner, navigator). */
+export function createBomberRoom(progress: unknown = null): Room {
+  const r = createRoom("practice", "easy");
+  r.bomber = newBomber(progress);
+  return r;
+}
+/** A phone joins (or rejoins) a bomber: it takes back its own seat after a reload. */
+export function joinBomber(r: Room, name: string, credential: string | undefined, display: string, role: BomberRole | "auto", outfit = "") {
+  const b = r.bomber!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    const seat = b.seats.find((q) => q.id === session?.playerId && !q.kb);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !seat)
+      throw Error("Reconnect expired. Scan the QR again.");
+    bomberResetIds(seat);
+    b.event++;
+    return { credential, player: seat, seq: session.lastSeq };
+  }
+  const seat = addSeat(b, token().slice(0, 10), name, role, display, outfit);
+  const key = token();
+  r.sessions.set(key, { role: "controller", playerId: seat.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  return { credential: key, player: seat, seq: -1 };
 }
 /** A Sportle Poker room: same pairing, sessions and transport; per-viewer snapshots (index.ts). */
 export function createPokerRoom(mode: PokerMode, options: Partial<PokerOptions>, bots: number, seed?: number): Room {
@@ -587,6 +645,19 @@ export function acceptInput(
 ): boolean {
   if (!admitInput(s, a, now)) return false;
   r.updated = now;
+  if (r.bomber) {
+    const seat = r.bomber.seats.find((q) => q.id === s.playerId && !q.kb);
+    if (!seat || !bomberFieldsOk(a as unknown as Record<string, unknown>)) return false;
+    // A phone that isn't in this mission (joined mid-flight) is ignored until the next start.
+    return bomberInput(r.bomber, seat, a as Input & Record<string, any>, now);
+  }
+  if (r.jets) {
+    const j = r.jets.jets.find((q) => q.id === s.playerId && !q.bot);
+    if (!j || !jetsFieldsOk(a as unknown as Record<string, unknown>)) return false;
+    jetsInput(r.jets, j, a as Input & Record<string, any>, now);
+    // A phone that joined mid-match isn't in this match: its stick is ignored until the next.
+    return !j.waiting;
+  }
   if (r.glide) {
     const f = r.glide.flyers.find((q) => q.id === s.playerId && !q.bot);
     if (!f || !glideFieldsOk(a as unknown as Record<string, unknown>)) return false;
@@ -646,8 +717,28 @@ export function acceptInput(
   return true;
 }
 export function housekeeping(r: Room, now = Date.now()) {
+  if (r.bomber) {
+    bomberAway(r.bomber, now);
+    // Log the measured input delay (phone timestamp → server) every 30 s while flying.
+    const lagAt = (r as Room & { lagAt?: number }).lagAt ?? 0;
+    if (r.bomber.phase === "play" && now - lagAt > 30000) {
+      (r as Room & { lagAt?: number }).lagAt = now;
+      const rep = bomberLag(r.bomber);
+      if (rep) console.log(`[bomber ${r.code}] input delay (phone timestamp → server): ${rep}`);
+    }
+  }
   if (r.kart) kartAway(r.kart, now);
   if (r.glide) glideAway(r.glide, now);
+  if (r.jets) {
+    jetsAway(r.jets, now);
+    // Log the measured input delay (phone timestamp → server) every 30 s while flying.
+    const lagAt = (r as Room & { lagAt?: number }).lagAt ?? 0;
+    if (r.jets.phase === "play" && now - lagAt > 30000) {
+      (r as Room & { lagAt?: number }).lagAt = now;
+      const rep = lagReport(r.jets);
+      if (rep) console.log(`[jets ${r.code}] input delay (phone timestamp → server): ${rep}`);
+    }
+  }
   if (r.box) boxAway(r.box, now);
   if (r.golf) golfAway(r.golf, now);
   if (r.derby) derbyAway(r.derby, now);

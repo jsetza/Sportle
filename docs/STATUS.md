@@ -1,5 +1,81 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## Sportle Bomber Missions: the tenth game (2026-12-10)
+
+Built from `docs/prompts/SPORTLE_BOMBER.md`. **Tested only with synthetic sensors**: unit tests, server simulations, and headless Chrome pages that fire made-up orientation events and render with software WebGL (SwiftShader). Not tried on a real phone, a real GPU or a TV yet. Nothing committed.
+
+- 12 missions in four chapters (1918, 1942, 1943–44, 1944–1950s), Instant Action, stars, checkpoints, medals, unlocks; progress per account, else in the browser. Fictional sides with original emblems, military targets only, crews always parachute out.
+- Server (src/server/bomber.ts) on the 120 Hz loop; wired additively into rooms.ts (createBomberRoom, joinBomber, input checks) and index.ts (/api/bomber/*, `/bomber`, `/bomber/phone`). A test-only planner (`POST /api/bomber/demo`, only when SPORTLE_TEST=1) flies missions for the smoke test and screenshots.
+- Pilot phone (YokeReader setup, throttle, bay, drop tap/hold, sight, era special, flares, extinguisher, escort call), gunner phone (upright pointing → turret, FIRE, scope), navigator phone (map marks). Touch fallback and TV keyboard.
+- Hub card **Bomber Missions** after Sky Aces with original SVG art and a flying preview.
+- Shared code changed additively: jetgfx.ts (custom-world terrain via `setWorld`, sepia/grain uniforms; Sky Aces unchanged, its smoke passes), aircraft.ts (heavy-craft cruise floor). renderer.ts not changed.
+- Tests: tests/bomber.test.ts (30 tests: bombsight vs impact, torpedo/skip/dive windows, engines, fire, fuel/RTB, flak, triggers, every mission winnable by the planner, unlocks, progress per account, Instant Action, turret, AI gunner, late joiners, drop/rejoin).
+- Browser smoke (scripts/bomber-smoke.mjs, in `npm run test:browser`): hub → Bomber; pilot + gunner phones join and set up; First Flight starts; take-off; banking banks the plane; turret aims and fires; bay opens and DROP releases; a practice bomb hits; mission complete with stars; Supply Line unlocks; progress saved in the browser; no page, CSP or server errors.
+- **Loopback latency (synthetic sensors, one machine, headless Chrome; the delay until the phone page sees the server's change):** tilt → bank 76–100 ms, gunner aim → turret 64–159 ms (includes the turret reader’s smoothing), FIRE → firing 38–78 ms, DROP → bomb released 77–86 ms (four runs). Not measured on real phones or over Wi-Fi/cellular.
+- Screenshots: docs/screenshots/bomber/ (campaign map, briefing, one mission per chapter, bombsight, debrief, hub, pilot/gunner/navigator phones), made by scripts/dev/bomber-shots.mjs.
+- Not done / limits: no real-device test of the yoke, gunner pointing or haptics; bombing feel not tuned on hardware; the AI planner is a test tool, not a player-facing autopilot beyond the drop-out autopilot.
+
+## Sportle Sky Aces: the ninth game (2026-12-10)
+
+Built from `docs/prompts/SPORTLE_JETS.md`. **Tested only with synthetic sensors**: unit tests, server simulations, and headless Chrome pages that fire made-up orientation events and render with software WebGL (SwiftShader). Not tried on a real phone, a real GPU or a TV yet. Nothing committed.
+
+**What exists**
+- Hub card **Sky Aces** after Sky Glide, with original SVG art. Its flying preview is built only after you settle on the card; each pick shows the next map.
+- Pages: `/jets` (TV) and `/jets/phone` (phone flight stick).
+- Modes: Battle Royale (solo/duos, re-launch once), 1v1 Duel (best of 3/5, head-on, pickups off unless chosen), Team Dogfight (2v2/4v4, respawns, first to N), Training (a six-step lesson with drones) and Free Flight.
+- Maps: Archipelago, Red Canyon and Frozen Fjords, each at dawn, noon, sunset or night.
+- Bots: Rookie, Veteran and Ace, with personas.
+- Server (src/server/jets.ts, 120 Hz):
+  - arcade flight from src/shared/aircraft.ts: G-limited turn rate, energy bleed, an afterburner that cancels drag, an air brake, a ground nudge and edge turn-back;
+  - guns with heat and overheat, with hits swept between ticks;
+  - heat-seekers (rear-aspect lock) and radar missiles (any aspect, notched by a hard turn);
+  - flares (one decoy roll per batch), swarm rockets and pulse mines (EMP);
+  - crates and supply drops, armour/HP, shield, repair and overdrive;
+  - takedowns, with an ejection and parachute every time;
+  - a five-stage storm, placings, a friendly kill feed, callouts, autopilot when a phone drops, and household displays for online play.
+- Shared modules kept clean for the planned Bomber game: src/shared/aircraft.ts, src/shared/munitions.ts and src/client/aircraftmesh.ts. These have no Sky Aces UI or rules in them.
+- Graphics (src/client/jetgfx.ts): Sky Aces' own passes through the renderer's existing opt-in hooks. **renderer.ts was not changed.** jetgfx.ts is imported only by jetscene.ts, and a unit test checks this.
+  - PBR-lite (GGX + Fresnel) jets and ships;
+  - a procedural sky with sun, moon, stars and aurora;
+  - heightfield terrain chunks with three levels of detail, skirts and culling;
+  - an ocean with glint and ship wakes;
+  - billboard clouds with white-out, afterburner flames with shock diamonds, contrails, cosmetic tracers, missile smoke ribbons, flares, explosions, damage smoke and camera shake;
+  - a composite grade with a red damage edge, a storm tint and a light speed blur;
+  - a HUD canvas: pipper and heat bar, lock circle/box, enemy and teammate markers, a missile warning arrow, a zone arrow, and the cockpit pitch ladder and canopy frame.
+
+**Tests**
+- `tests/jets.test.ts` (19): flight, guns, overheat, heat/radar locks, flares, notching, EMP, damage/eject/respawn, the storm, a royale win, a best-of-3 duel, pickups on every map, bots on every map, input validation (seq, stale, range, bad fields, ghost sessions), autopilot and rejoin, and module isolation. `npm run check`: 314 tests pass.
+- `scripts/jets-smoke.mjs` is now part of `npm run test:browser` (port 31533, about 2 minutes). It checks:
+  - hub → Sky Aces;
+  - two synthetic phones join and finish setup, and the split screen shows two views;
+  - banking left turns left;
+  - FIRE GUNS fires;
+  - Ana chases Ben to LOCKED! and fires a missile;
+  - Ben's flares decoy it (it retries once if the 80% flare roll fails);
+  - a jet goes down and a parachute appears;
+  - the storm shrinks;
+  - a Duel against a rookie bot ends a round and shows CHAMPION! results;
+  - there are no page or server errors and no CSP errors on the Sky Aces pages.
+- `scripts/dev/find-zfighting-jets.ts`: no coplanar overlaps or wrong windings in any jet (3 types × 3 levels of detail), missile, ship or crate mesh. It found and fixed touching canopy-frame cubes. Shorelines: 4.5 ha (Archipelago) and 3.1 ha (Fjords) of terrain lie within 0.5 m of the sea. The terrain shader drops what is under water and the ocean is drawn with a polygon offset.
+
+**Measured** (loopback, synthetic sensors, one Mac, timed inside the phone page; not real-phone numbers):
+- tilt → the server's bank first seen on the phone: 50 ms in the full-suite run (this includes the jet's roll response). Earlier runs timed from the test script, with Playwright round trips included, gave 92–96 ms.
+- FIRE press → first round in a snapshot: 124 ms in the full-suite run. This is on a loaded machine: SwiftShader was rendering the TV and two phone pages at once.
+
+The server fires its first round within one gun tick (≤ 71 ms at 14 rounds/s).
+
+**Screenshots** (`docs/screenshots/jets/`, headless SwiftShader):
+- each map at two times of day (`map-*.png`, from `scripts/dev/jets-shots.mjs`);
+- the hub card, lobby, lock, dogfight, takedown, split screen, phone controls, missile warning on the phone, and Duel results (from `SHOTS=docs/screenshots/jets node scripts/jets-smoke.mjs`).
+
+**Simplifications and limits (honest list)**
+- Flight is arcade: there is no stall or spin, and pitch is a flight-path angle. Turn rate comes from bank and is G-limited.
+- Guns: hits are on the server; tracers on the TV are drawn from each jet's firing flag, not from the server's rounds.
+- Online play between households uses the same display-pairing path as Poker. The unit tests cover rooms, but no browser test runs two TVs for Sky Aces yet.
+- Not browser-tested: Team Dogfight, Training and Free Flight (unit and server tests only), the cockpit/missile/cinematic cameras (they render, but are not asserted), the keyboard pilot, touch controls and the flick barrel roll.
+- Frame rate on a real GPU/TV has not been measured. SwiftShader runs it slowly but correctly. Auto quality and the `/jets?stats=1` readout exist.
+- Props (the dam, bridges and sea stacks) are plain shaded geometry and are not covered by the z-fighting script.
+
 ## Sportle Sky Glide: the eighth game (2026-12-09)
 
 ### Visuals, caves and smoothness (2026-12-09, from `docs/prompts/SPORTLE_GLIDE_VISUALS.md`)
@@ -738,3 +814,9 @@ Built from `docs/prompts/SPORTLE_BOWLING.md`. **Nothing here has been tried on a
 ## Environment notes
 
 Playwright's browser download is blocked in the sandbox; the system Chrome was used via CHROME_PATH. Do not commit `node_modules`, `dist`, `.env`, browser profiles, or test session credentials.
+
+## Music: supplied house track removed (2026-12-10)
+
+- Owner request: the supplied `src/client/music/house.wav` loop is removed, along with its credits in the settings dialog, How to play, README and `src/client/music/README.md`.
+- All the synthesised styles stay: House, Chill pop, Synthwave and Lo-fi. The default (loading screen, menus and every game) is now **Chill pop**.
+- A browser that had already saved "House" plays the synthesised House loop, not the removed file.

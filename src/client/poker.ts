@@ -57,7 +57,7 @@ function tv() {
   void getAccount();
   const sel = (id: string, list: readonly number[], fmt: (n: number) => string, d: number) => `<select id="${id}">${list.map((n) => `<option value="${n}" ${n === d ? "selected" : ""}>${fmt(n)}</option>`).join("")}</select>`;
   app.innerHTML = `<canvas id="court" aria-label="3D poker table"></canvas>
-<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music: House</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to play</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
+<header class="topbar"><span></span><nav><a class="link" href="/" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to play</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
   <p class="tagline">Poker. <b>Your phone is your hand.</b></p>

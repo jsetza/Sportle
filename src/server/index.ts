@@ -37,6 +37,45 @@ import {
 import { LANES, MAX_BOWLERS } from "../shared/bowling.ts";
 import { createKartRoom, joinRacer } from "./rooms.ts";
 import { createGlideRoom, joinFlyer } from "./rooms.ts";
+import { createJetsRoom, joinPilot } from "./rooms.ts";
+import { createBomberRoom, joinBomber } from "./rooms.ts";
+import {
+  bomberBackground,
+  bomberKeyboard,
+  bomberView,
+  pauseBomber,
+  resetKeyboard as bomberKeyboardReset,
+  retry as bomberRetry,
+  selectInstant as bomberInstant,
+  selectMission as bomberSelect,
+  setOwner as bomberOwner,
+  setPlanner as bomberPlanner,
+  setRole as bomberRole,
+  setSettings as bomberSettings,
+  skipIntro as bomberSkip,
+  startMission as bomberStart,
+  stepBomberLoop,
+  toMap as bomberMap,
+} from "./bomber.ts";
+import {
+  acesView,
+  addPilot as jetsAddPilot,
+  again as jetsAgain,
+  humans as jetsHumans,
+  jetsBackground,
+  jetsLive,
+  keyboardInput as jetsKeys,
+  pauseAces,
+  removePilot as jetsRemove,
+  setJet as jetsSetJet,
+  setOptions as jetsOptions,
+  startAces,
+  stepAces,
+  toLobby as jetsLobby,
+} from "./jets.ts";
+import { FACTIONS, MAPS as JET_MAPS } from "../shared/jets.ts";
+import type { BotLevel as JetBot, MapId as JetMap, Mode as JetMode, TimeId as JetTime } from "../shared/jets.ts";
+import type { JetType } from "../shared/aircraft.ts";
 import {
   addFlyer as glideAddFlyer,
   glideBackground,
@@ -267,6 +306,10 @@ function view(r: Room, s?: Session) {
     const seat = s?.role === "controller" && s.playerId ? (r.poker.seats.find((x) => x?.id === s.playerId)?.seat ?? null) : null;
     return { code: r.code, game: "poker", state: pokerView(r.poker, seat), serverTime: Date.now() };
   }
+  if (r.bomber)
+    return { code: r.code, game: "bomber", state: bomberView(r.bomber), serverTime: Date.now() };
+  if (r.jets)
+    return { code: r.code, game: "jets", state: acesView(r.jets), serverTime: Date.now() };
   if (r.glide)
     return { code: r.code, game: "glide", state: glideView(r.glide), serverTime: Date.now() };
   if (r.derby)
@@ -359,6 +402,49 @@ const server = createServer(async (req, res) => {
       if (path.startsWith("/api/auth/")) return await auth(req, res, u, path, ip);
       if (req.method === "POST" && path === "/api/create") {
         const a = await body(req);
+        if (a.game === "bomber") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const r = createBomberRoom();
+          // Signed in: progress is the account's (merged with this browser's); else the browser's own copy.
+          bomberOwner(r.bomber!, currentAccount(req)?.id ?? null, a.progress ?? null);
+          return json(res, {
+            ...view(r),
+            credential: r.host,
+            displayId: "host",
+            pair: r.pair,
+            pairExpires: r.pairExpires,
+            publicOrigin: publicURL,
+          });
+        }
+        if (a.game === "jets") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const mode = (["royale", "duel", "team", "training", "free"].includes(a.mode) ? a.mode : "royale") as JetMode;
+          const map = (JET_MAPS.some((m) => m.id === a.map) ? a.map : "archipelago") as JetMap;
+          const time = (["dawn", "noon", "sunset", "night"].includes(a.time) ? a.time : "sunset") as JetTime;
+          const level = (["rookie", "veteran", "ace"].includes(a.level) ? a.level : "veteran") as JetBot;
+          const r = createJetsRoom({
+            mode,
+            map,
+            time,
+            level,
+            squads: a.squads === "duos" ? "duos" : "solo",
+            bots: Number.isInteger(a.bots) && a.bots >= 0 && a.bots <= 15 ? a.bots : 11,
+            best: a.best === 5 ? 5 : 3,
+            pickups: a.pickups === true,
+            teamSize: a.teamSize === 4 ? 4 : 2,
+            target: Number.isInteger(a.target) && a.target >= 3 && a.target <= 30 ? a.target : 10,
+            ff: a.ff === true,
+          });
+          if (a.shared === true) r.jets!.shared = true;
+          return json(res, {
+            ...view(r),
+            credential: r.host,
+            displayId: "host",
+            pair: r.pair,
+            pairExpires: r.pairExpires,
+            publicOrigin: publicURL,
+          });
+        }
         if (a.game === "glide") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
           const mode = (["race", "trial", "challenge"].includes(a.mode) ? a.mode : "race") as GlideMode;
@@ -627,6 +713,28 @@ const server = createServer(async (req, res) => {
           r.box.event++;
           return json(res, { ...view(r), ...result });
         }
+        if (r.bomber) {
+          const role = a.role === "pilot" || a.role === "gunner" || a.role === "nav" ? a.role : "auto";
+          const result = joinBomber(r, name || "Crew", a.credential, display, role, OUTFITS.some((o) => o.id === a.outfit) ? a.outfit : "classic");
+          r.updated = Date.now();
+          r.bomber.event++;
+          return json(res, { ...view(r), ...result });
+        }
+        if (r.jets) {
+          const result = joinPilot(
+            r,
+            name || "Pilot",
+            a.credential,
+            display,
+            (OUTFITS.some((o) => o.id === a.outfit) ? a.outfit : "classic") as Outfit,
+            cleanGear(a.gear),
+            Number.isInteger(a.color) ? ((a.color % FACTIONS.length) + FACTIONS.length) % FACTIONS.length : 0,
+            (["swift", "talon", "bulwark"].includes(a.jet) ? a.jet : "talon") as JetType,
+          );
+          r.updated = Date.now();
+          r.jets.event++;
+          return json(res, { ...view(r), ...result });
+        }
         if (r.glide) {
           const result = joinFlyer(
             r,
@@ -892,6 +1000,106 @@ const server = createServer(async (req, res) => {
         else return json(res, { error: "Unknown action" }, 404);
         return json(res, { ok: true });
       }
+      if (r.bomber) {
+        const b = r.bomber;
+        const seat = b.seats.find((q) => q.id === session.playerId && !q.kb);
+        if (path === "/api/background" && seat) {
+          bomberBackground(b, seat);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/bomber/role" && seat) return json(res, { ok: bomberRole(b, seat, a.role) });
+        if (path === "/api/pair" && session.role !== "controller") return json(res, issuePair(r, session, null));
+        // The TV keyboard flies the bomber while no pilot phone is aboard.
+        if (path === "/api/bomber/key" && session.role !== "controller") return json(res, { accepted: bomberKeyboard(b, a) });
+        // Pause: the host screen or the pilot's phone (its Pause/Menu button).
+        if (path === "/api/pause" || path === "/api/resume") {
+          if (session.role === "controller" && seat?.role !== "pilot") return json(res, { error: "Only the pilot or the host can pause" }, 403);
+          pauseBomber(b, path === "/api/pause");
+          return json(res, { ok: true });
+        }
+        // Skip the flyover or the bomb cam (anyone aboard, or the screen).
+        if (path === "/api/bomber/skip") {
+          if (b.phase === "intro") bomberSkip(b);
+          else b.bombCam = 0;
+          b.event++;
+          return json(res, { ok: true });
+        }
+        if (session.role !== "host") return json(res, { error: "Host action only" }, 403);
+        if (path === "/api/bomber/hello") {
+          bomberKeyboardReset(b);
+          bomberOwner(b, currentAccount(req)?.id ?? null, a.progress ?? null);
+        } else if (path === "/api/bomber/select") {
+          if (!bomberSelect(b, a.mission)) throw Error("That mission is still locked");
+        } else if (path === "/api/bomber/instant") bomberInstant(b, a);
+        else if (path === "/api/start") {
+          if (!bomberStart(b)) throw Error("Pick a mission first");
+        } else if (path === "/api/bomber/retry") bomberRetry(b, a.checkpoint === true);
+        else if (path === "/api/bomber/map") bomberMap(b);
+        else if (path === "/api/bomber/settings") bomberSettings(b, a);
+        else if (path === "/api/bomber/demo") {
+          // The scripted planner flies (the browser smoke check only; never on a real server).
+          if (process.env.SPORTLE_TEST !== "1") return json(res, { error: "Test servers only" }, 403);
+          bomberPlanner(b, a.on === true, Number(a.speed) || 1);
+        } else return json(res, { error: "Unknown action" }, 404);
+        return json(res, { ok: true });
+      }
+      if (r.jets) {
+        const g = r.jets;
+        const gp = g.jets.find((p) => p.id === session.playerId && !p.bot);
+        if (path === "/api/ready" && gp) {
+          if (!jetsLive(gp)) throw Error("Turn on motion and set the centre first");
+          gp.ready = !!a.ready;
+          g.event++;
+          return json(res, { ok: true });
+        }
+        if (path === "/api/background" && gp) {
+          jetsBackground(g, gp);
+          return json(res, { ok: true });
+        }
+        // A pilot picks a jet and paint between matches (phone, or the screen for its keyboard pilot).
+        if (path === "/api/jets/jet") {
+          const who = gp ?? (session.role !== "controller" ? g.jets.find((p) => p.id === a.id && p.kb && p.display === (session.displayId || "host")) : undefined);
+          if (!who) return json(res, { error: "No such pilot" }, 404);
+          if (g.phase !== "lobby" && g.phase !== "results") throw Error("Pick a jet between matches");
+          jetsSetJet(g, who, a.jet, a.color);
+          return json(res, { ok: true });
+        }
+        if (path === "/api/pair" && session.role !== "controller") return json(res, issuePair(r, session, null));
+        // Keyboard pilots belong to the screen that added them (host or a household display).
+        if (path === "/api/jets/key" && session.role !== "controller") {
+          const kf = g.jets.find((p) => p.id === a.id && p.kb && p.display === (session.displayId || "host"));
+          if (!kf) return json(res, { accepted: false });
+          return json(res, { accepted: jetsKeys(g, kf, a) });
+        }
+        if (path === "/api/jets/keyboard" && session.role !== "controller") {
+          if (a.remove === true) {
+            const kf = g.jets.find((p) => p.id === a.id && p.kb && p.display === (session.displayId || "host"));
+            if (kf && (g.phase === "lobby" || g.phase === "results")) jetsRemove(g, kf.id);
+            return json(res, { ok: true });
+          }
+          const kf = jetsAddPilot(g, token().slice(0, 10), typeof a.name === "string" && a.name.trim() ? a.name.trim().slice(0, 16) : "Keyboard", "classic", cleanGear({}), Number.isInteger(a.color) ? a.color : 1, (["swift", "talon", "bulwark"].includes(a.jet) ? a.jet : "talon") as JetType, session.displayId || "host", true);
+          return json(res, { ok: true, id: kf.id });
+        }
+        // Pause: the host screen, or the phone of a lone pilot.
+        if (path === "/api/pause" || path === "/api/resume") {
+          if (session.role === "controller" && !(gp && jetsHumans(g).length === 1))
+            return json(res, { error: "Only the host can pause a match with several pilots" }, 403);
+          pauseAces(g, path === "/api/pause");
+          return json(res, { ok: true });
+        }
+        if (path === "/api/jets/layout" && session.role !== "controller") {
+          g.shared = !!a.shared;
+          g.event++;
+          return json(res, { ok: true });
+        }
+        if (session.role !== "host") return json(res, { error: "Host action only" }, 403);
+        if (path === "/api/start") startAces(g);
+        else if (path === "/api/jets/again") jetsAgain(g);
+        else if (path === "/api/jets/lobby") jetsLobby(g);
+        else if (path === "/api/jets/options") jetsOptions(g, a);
+        else return json(res, { error: "Unknown action" }, 404);
+        return json(res, { ok: true });
+      }
       if (r.glide) {
         const g = r.glide;
         const gp = g.flyers.find((p) => p.id === session.playerId && !p.bot);
@@ -1099,6 +1307,10 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "poker.html")
         : path === "/glide" || path === "/glide/phone"
           ? resolve(root, "glide.html")
+        : path === "/bomber" || path === "/bomber/phone"
+          ? resolve(root, "bomber.html")
+        : path === "/jets" || path === "/jets/phone"
+          ? resolve(root, "jets.html")
         : resolve(root, "." + decodeURIComponent(path));
     if (path.startsWith("/shared/")) file = resolve(source, "..", "." + path);
     const allowed =
@@ -1180,6 +1392,16 @@ function safely(r: Room, fn: () => void) {
       pausePoker(r.poker, true);
       r.poker.message = "Something went wrong at this table. Host: press Resume.";
     }
+    if (r.bomber && !r.bomber.paused && (r.bomber.phase === "play" || r.bomber.phase === "intro")) {
+      r.bomber.paused = true;
+      r.bomber.message = "Something went wrong in this mission. Host: press Resume.";
+      r.bomber.event++;
+    }
+    if (r.jets && !r.jets.paused && (r.jets.phase === "play" || r.jets.phase === "countdown" || r.jets.phase === "round")) {
+      r.jets.paused = true;
+      r.jets.message = "Something went wrong in this match. Host: press Resume.";
+      r.jets.event++;
+    }
     if (r.glide && !r.glide.paused && (r.glide.phase === "race" || r.glide.phase === "countdown")) {
       r.glide.paused = true;
       r.glide.message = "Something went wrong in this race. Host: press Resume.";
@@ -1211,7 +1433,7 @@ function safely(r: Room, fn: () => void) {
       r.bowl.message = "Something went wrong in this game. Host: press Resume.";
       r.bowl.event++;
     }
-    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.state.paused) {
+    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -1230,7 +1452,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }

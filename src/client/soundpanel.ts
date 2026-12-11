@@ -1,6 +1,6 @@
 /**
  * Music & sound for Sportle Bowling and Kart, the same as Pickleball: a Music button that cycles
- * the styles (House is the licensed file in src/client/music/ when present), a Sound on/off
+ * the styles (any style can play a licensed file from src/client/music/ when present), a Sound on/off
  * button and a "Music & sound" dialog with music style, music volume, sound effects on/off and
  * volume. Choices use the same localStorage keys as Pickleball, so they carry across games.
  * Browsers block audio until the page gets a tap or key, so music starts on the first one.
@@ -49,7 +49,7 @@ export function mountSound(opts: {
   const dlg = document.createElement("dialog");
   dlg.className = "settings";
   dlg.id = "settings";
-  dlg.innerHTML = `<h2>Music &amp; sound</h2><label for="setMusic">Music</label><select id="setMusic">${MUSIC_STYLES.map((s) => `<option value="${s.id}">${s.name}</option>`).join("")}<option value="off">Off</option></select><label for="setMusicVol">Music volume <b id="setMusicVolV"></b></label><input id="setMusicVol" type="range" min="0" max="100" step="1"><label class="check"><input id="setSfx" type="checkbox"> Sound effects (${opts.sfxNote})</label><label for="setSfxVol">Sound effects volume <b id="setSfxVolV"></b></label><input id="setSfxVol" type="range" min="0" max="100" step="1"><p class="fine">House music: “COULD BE WRONG (Edit)” by LOSTBOYJAY, used with the artist’s permission. Settings are saved in this browser and shared by every Sportle game.</p><button class="cta" id="settingsClose">Done</button>`;
+  dlg.innerHTML = `<h2>Music &amp; sound</h2><label for="setMusic">Music</label><select id="setMusic">${MUSIC_STYLES.map((s) => `<option value="${s.id}">${s.name}</option>`).join("")}<option value="off">Off</option></select><label for="setMusicVol">Music volume <b id="setMusicVolV"></b></label><input id="setMusicVol" type="range" min="0" max="100" step="1"><label class="check"><input id="setSfx" type="checkbox"> Sound effects (${opts.sfxNote})</label><label for="setSfxVol">Sound effects volume <b id="setSfxVolV"></b></label><input id="setSfxVol" type="range" min="0" max="100" step="1"><p class="fine">Settings are saved in this browser and shared by every Sportle game.</p><button class="cta" id="settingsClose">Done</button>`;
   document.body.appendChild(dlg);
   const q = <T extends HTMLElement>(id: string) => dlg.querySelector<T>("#" + id)!;
   const music = new Music();
@@ -57,7 +57,7 @@ export function mountSound(opts: {
   music.setVolume(vol("pov-music-vol", 80) / 100);
   scene.setSfxVolume(vol("pov-sfx-vol", 80) / 100);
   scene.muted = read("visual-sound") === "off";
-  let choice: Pick = (ORDER as string[]).includes(read("visual-music") || "") ? (read("visual-music") as Pick) : "house";
+  let choice: Pick = (ORDER as string[]).includes(read("visual-music") || "") ? (read("visual-music") as Pick) : "chill";
   let acted = false;
   const sync = () => {
     const name = MUSIC_STYLES.find((m) => m.id === choice)?.name;

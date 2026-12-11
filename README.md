@@ -1,8 +1,8 @@
-# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf, home run derby, poker and sky gliding
+# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf, home run derby, poker, sky gliding and jet dogfights
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of eight 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
+An experimental browser-based hub of nine 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
 - **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
 - **Bowling**: your phone is the ball ([details](#sportle-bowling)).
@@ -12,10 +12,12 @@ An experimental browser-based hub of eight 3D phone-controlled games. A TV or la
 - **Home Run Derby**: your phone is the bat ([details](#sportle-home-run-derby)).
 - **Poker**: your phone is your hand ([details](#sportle-poker)). No-limit Hold'em with play chips only.
 - **Sky Glide**: your phone is the flight yoke ([details](#sportle-sky-glide)).
+- **Sky Aces**: your phone is the flight stick ([details](#sportle-sky-aces)). A family-friendly jet battle royale: jets burst into smoke and every pilot ejects under a parachute.
+- **Bomber Missions**: your phone is the yoke and the bomb bay ([details](#sportle-bomber-missions)). A 12-mission story campaign through aviation history for 1–3 crew phones (pilot, gunner, navigator), with fictional sides and military targets only; crews always parachute out.
 
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 289 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 344 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
@@ -223,6 +225,77 @@ Flying into a cave, the eye adapts; on the way out there is a bright flare. In t
 
 **Tested only with synthetic sensors in headless Chrome, plus one GPU run on a Mac; not tried on a real phone or TV yet.** See docs/DEVICE_TESTS.md, and the Sky Glide section of docs/STATUS.md for measurements.
 
+## Sportle Sky Aces
+
+Pick **Sky Aces** on the start screen (or open `/jets`). A family-friendly fighter-jet battle for up to 16 jets (phones plus bots), with original jets, maps and art. Jets burst into smoke when they go down and every pilot ejects under a parachute. There is no blood and no real-world militaries, aircraft or insignia.
+
+- **Your phone is the flight stick.** Hold it sideways, screen toward you, like Sky Glide's yoke (the same stick reader): turn it like a wheel to **bank**, tip the top edge away to **dive** and toward you to **climb**.
+  - Right thumb: **FIRE GUNS** (hold; they heat up and overheat) and **MISSILE** (tap when LOCKED).
+  - **SWITCH** cycles heat-seekers, radar missiles, swarm rockets and pulse mines.
+  - Left thumb: **AFTERBURNER** (hold, uses boost), **AIR BRAKE** (hold, turn tighter) and **FLARES** (tap to fool heat-seekers).
+  - A pause/menu button. Hold the attitude dial to look at your target.
+  - Android buzzes; iPhone flashes a red edge when you're hit.
+  - The phone shows health and armour, weapon and ammo, lock state, a missile warning with its direction, boost, flares, jets left and the storm timer.
+- **Setup:** allow motion, set the centre, bank left and right, tip forward and back. You'll see "✓ Saved on this phone", and **Skip** next time.
+  - The menu has Gentle/Normal/Sharp, Invert pitch, the ground nudge (on), Auto-level (off), "Flick = barrel roll" (off) and Look at target. These are saved per phone.
+  - No motion sensors? Use **touch controls**.
+  - No phone? Add a **keyboard pilot** on the TV: WASD/arrows (W/Up = dive), Space = guns, F = missile, Q = switch, Shift = afterburner, B = air brake, E = flares, R = barrel roll, C = look at target, V = camera. With the mouse, the left button fires the guns and the right button fires a missile.
+- **Jets:**
+  - **Swift**: fast and agile, but fragile.
+  - **Talon**: all-rounder.
+  - **Bulwark**: slow and tough, with more missile slots.
+  - Each comes in a choice of paint, with Sportle yellow on the tail and wing tips. The Sportle capsule pilot sits under the canopy.
+- **Modes:**
+  - **Battle Royale**, solo or duos (a downed partner re-launches once if the other survives). It holds 8–16 jets with bots at Rookie/Veteran/Ace. The storm closes in over five stages; stay inside the safe zone; last jet flying wins.
+  - **1v1 Duel**: a head-on start, best of 3 or 5, with no pickups unless you turn them on. It can be played online between two homes.
+  - **Team Dogfight**: 2v2 or 4v4 with respawns, first to N takedowns.
+  - **Training**: a guided lesson with harmless drones.
+  - **Free Flight**.
+- **Maps:**
+  - **Archipelago**: islands, sea stacks, and a SPORTLE carrier you launch from.
+  - **Red Canyon**: a canyon run with a dam and bridges.
+  - **Frozen Fjords**: narrow fjords and snowy peaks.
+  - Each map can be flown at dawn, noon, sunset or night (stars, a moon and an aurora).
+  - Pickup crates float in open sky: missiles, repair, shield, flares, boost and overdrive. Supply drops come in mid-match.
+- **Cameras** (V): Chase, Cockpit (with a pitch ladder and canopy frame), Missile cam and Cinematic. Hold C or the phone's dial to look at the target. The camera never goes inside terrain.
+  - Split screen: 2 side by side, 3–4 in quadrants.
+  - "One shared view" follows the action.
+  - **Online:** another home's TV picks "Join another home's game" with the room code. It gets its own QR, and shows its own phones' views.
+- **Server-authoritative:** flight (arcade, G-limited turns, energy bleed, afterburner), guns (swept hits between ticks), missile guidance, locks, flares, radar notching, damage, ejection, the storm and placings all run on the server at 120 Hz. Gun tracers on screen are cosmetic. A phone that drops is flown by the autopilot until it rejoins.
+
+**Graphics:** Sky Aces has its own shader path (src/client/jetgfx.ts), drawn through the renderer's existing opt-in hooks:
+- PBR-lite metal and paint on the jets and ships;
+- a procedural sky with sun, moon, stars and aurora;
+- billboard clouds you can fly through (white-out);
+- an ocean with sun glint and ship wakes;
+- heightfield terrain in chunks, with level of detail and culling;
+- afterburner flames, contrails, tracers, missile smoke, flares, explosions, damage smoke and camera shake.
+
+Graphics Auto/High/Medium/Low is in the top bar; `/jets?stats=1` shows the frame rate.
+
+**Tested only with synthetic sensors in headless Chrome (software WebGL); not tried on a real phone, a real GPU or a TV yet.** See docs/DEVICE_TESTS.md and the Sky Aces section of docs/STATUS.md.
+
+## Sportle Bomber Missions
+
+Pick **Bomber Missions** on the start screen (or open `/bomber`). The TV opens the hangar and shows a QR for `/bomber/phone`. A story campaign of 12 missions in four chapters, flown by the fictional Sportle League against the fictional Iron Pact (original emblems, no real insignia; military targets only, and every downed crew parachutes out):
+
+- **Canvas Wings (1918):** First Flight (take-off, rings, practice targets), Supply Line, The Observation Balloons.
+- **Pacific Thunder (1942):** Carrier Strike (dive-bomb or torpedo), Island Airfield, Typhoon Convoy.
+- **Fortress Europe (1943–44):** The Long Run (four-engine formation), Bouncing Bomb (skip bombing at a dam), Bridge Too Far.
+- **Northern Lights (1944–1950s):** Arctic Convoy, Radar Shield (flares), The Iron Fortress (made up, three stages).
+
+Each mission has objectives, bonus goals, things to leave alone, 1–3 stars, checkpoints and medals; finishing one unlocks the next. Progress is saved to your account when signed in, otherwise in the browser. **Instant Action** builds a random sortie; the **Mission Select** map shows the chapters.
+
+**Crew phones:** the **pilot** holds the phone like a yoke (the same YokeReader setup as Sky Glide: centre, bank range, tip range) with THROTTLE −/+, BOMB BAY, DROP (tap = one bomb, hold = stick), BOMBSIGHT (hold), the era's special (TORPEDO, ROCKETS or SKIP BOMB), FLARES (1950s), the fire EXTINGUISHER and "Escort, cover me!". The **gunner** points the phone upright at the screen: it aims the turret, FIRE shoots, and a small turret view shows on the phone and as an inset on the TV (an AI gunner fills in when no one is there). The optional **navigator** taps targets on a map to mark them in the bombsight. Touch fallback on every phone; keyboard flying on the TV (arrows bank and climb, W/S throttle, B bay, Space drop, Shift bombsight, V camera).
+
+**Bombing:** the server computes where a bomb would land (with drag and wind); the bombsight shows it on **Easy**, or a no-wind sight on **Hard**. Terrain nudge (on by default) keeps you off hills. Engines can be hurt, catch fire and stop; fuel runs down and a low tank calls you home.
+
+**TV:** chase, cockpit, bombsight and cinematic cameras, a skippable bomb cam and flyover, the gunner inset; an era film look (sepia and grain, switchable); original WebAudio era music (march, swing, night, arctic, finale) or the hub's music, engine drone, flak, bomb whistles and radio callouts.
+
+Code: src/shared/bomber.ts (TUNING, ballistics, bombsight, torpedo/skip/dive windows, turret aim, scoring and stars, progress), src/shared/bombermissions.ts (the 12 missions and Instant Action), src/server/bomber.ts (120 Hz missions, triggers, fighters, flak, damage, AI gunner, planner), src/client/bomber.ts (TV + phones), src/client/bomberscene.ts, src/client/bombermesh.ts, src/client/bomberscore.ts. It reuses Sky Aces' src/shared/aircraft.ts, src/shared/munitions.ts, src/client/aircraftmesh.ts and src/client/jetgfx.ts (additive: a custom-world terrain and a film-grade pass). Screenshots: docs/screenshots/bomber/.
+
+**Tested only with synthetic sensors in headless Chrome (software WebGL); not tried on a real phone, a real GPU or a TV yet.** See docs/DEVICE_TESTS.md and the Bomber section of docs/STATUS.md.
+
 ## Accounts (optional)
 
 The **Sign in** button (top right on the TV, and on each phone's join card) offers **Log in**, **Sign up** (name, email, password) and, when the server has Google credentials, **Continue with Google**. Playing never needs an account. Signed in, your name is filled in when you join and your ranked rating follows you to any phone you sign in on. To enable Google, create an OAuth client (Web application) in Google Cloud Console with the redirect URI `<PUBLIC_ORIGIN>/api/auth/google/callback`, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (see `.env.example`). How accounts are stored and protected: [SECURITY.md](SECURITY.md).
@@ -252,7 +325,7 @@ The **Sign in** button (top right on the TV, and on each phone's join card) offe
 - **Face photo (optional):** "Your face on the player" opens the screen's camera with an oval guide; the photo is kept in this browser only (localStorage), never uploaded, and only this screen shows it on its player 1. "Use a drawn face" removes it.
 - **Presentation:** Scoreboard (YOU [0][0] OPPONENT, team-coloured edges, serving dot, game pips), context pills (WARM-UP · n TO GO, GAME/MATCH POINT, SIDE OUT), slanted "YOU vs …" match intro with a close-up then a swoop to the play camera (serving waits 2.6 s), POINT!/GAME!/MATCH! banners with confetti in the winner's colour, cheering characters, a crowd roar and a short camera move, flip-animated score digits.
 - **Graphics:** lit 3D arena on WebGL2 (per-pixel lighting, soft shadows, court reflections, bloom, tone mapping, FXAA). The top-bar **Graphics** button picks Auto (default, lowers itself if frames run slow), High, Medium or Low. Browsers without WebGL2 get a simpler lit view.
-- **Music & sound settings:** the top-bar **Music & sound** button opens a panel with the music style (or Off), music volume, sound effects on/off and sound-effects volume (a sample hit plays when you let go of the slider). Saved per browser. House music is "COULD BE WRONG (Edit)" by LOSTBOYJAY, used with the artist's permission.
+- **Music & sound settings:** the top-bar **Music & sound** button opens a panel with the music style (or Off), music volume, sound effects on/off and sound-effects volume (a sample hit plays when you let go of the slider). Saved per browser.
 - **Your own music file:** put a licensed audio file at `src/client/music/house.mp3` (or .m4a/.ogg/.wav; also `chill`, `synthwave`, `lofi`) and that Music style plays it on loop instead of the synthesised loop — quieter on the menu, fuller in a match. The server lists available files in `/api/config` and serves audio with byte ranges (needed by Safari). Only add music you have the rights to publish (see `src/client/music/README.md`).
 - **Music:** original background music synthesised live in the browser (Web Audio, no audio files), louder drums during play. It starts on your first click/key; toggle with **Music** in the top bar (remembered).
 - **Keyboard movement:** on each display, <kbd>W A S D</kbd> moves that screen's player 1 and the <kbd>arrow keys</kbd> move player 2 (screen-relative: up = away from the camera). "Player 1/2" means the phones paired through that screen's QR, in join order; the host screen also controls phones that joined by typing the room code. The phone remains the paddle. A player switches to manual movement on their first key press and keeps it for the match; the server applies the same speed limit (4.3 m/s), keeps players on their own side, and still enforces kitchen volley and momentum faults. With four phones on one screen, players 3–4 stay on auto-positioning.

@@ -210,3 +210,39 @@ Use `npm run tunnel`, pick **Poker** on the TV, then Friends here (and later Onl
 8. **Online:** a phone in another household (cellular) joins with the room code and plays from the compact table view only. Is the board, pot and every seat readable? Action delay: ____ ms.
 9. **Optional:** tilt-to-peek (tilt the phone toward you) and the motion gestures (double tap face down = check, flick = fold, push = all-in, each confirmed): any false triggers while holding the phone normally? ____
 10. From the couch: are the seat panels, board, pots and the win banner readable on the TV?
+
+## Sportle Bomber Missions phone checks (added 2026-12-10, not yet tried on a real phone)
+
+Use `npm run tunnel`, pick **Bomber Missions** on the TV and open the hangar. Use up to three real phones (pilot, gunner, navigator), ideally one **iPhone Safari** and one **Android Chrome**.
+
+1. Pilot: scan the QR, pick Pilot, enable motion, finish the yoke setup (centre, bank, tip). Does the plane bank and climb the way the phone does? Tilt → bank delay felt: ____
+2. Pilot: THROTTLE +/−, BOMB BAY, DROP tap (one bomb) and hold (stick), BOMBSIGHT hold. Any missed taps? DROP → release felt: ____
+3. Gunner: pick Gunner, hold the phone upright pointing at the TV, set centre. Does the turret follow? Is FIRE responsive? Is the phone scope readable?
+4. Navigator: tap a target on the map; does the mark show in the bombsight on the TV?
+5. Hits: Android vibrates on a hit; iPhone shows a red edge flash instead.
+6. First Flight to the end: rings and practice targets; stars shown and Supply Line unlocked.
+7. Carrier Strike: torpedo window and dive cue readable? Bouncing Bomb: skip-bomb window readable?
+8. Drop a phone mid-mission (lock it): autopilot takes over; unlock and rejoin.
+9. From the couch: HUD, objectives, radio lines and the bombsight readable on the TV? Film look on/off?
+
+## Sportle Sky Aces phone checks (added 2026-12-10, not yet tried on a real phone)
+
+Use `npm run tunnel`, pick **Sky Aces** on the TV, then Multiplayer. Use at least two real phones, ideally one **iPhone Safari** and one **Android Chrome**.
+
+1. **Join and setup:** scan the QR, pick a name, jet and paint. The phone asks to turn sideways (landscape) until it is. Tap to allow motion (iPhone asks). Set the centre, bank left and right, tip forward and back. "✓ Saved on this phone" appears. Rejoin next match: the centre tap or **Skip** is enough.
+2. **Stick feel:** banking the phone left banks and turns the jet left; tipping the top edge away dives and toward you climbs. Is Normal right for a couch? Try Gentle and Sharp. Any drift when held still? ____
+3. **Buttons with thumbs:** check that FIRE GUNS (hold), MISSILE, SWITCH, AFTERBURNER (hold), AIR BRAKE (hold) and FLARES can be pressed without looking, while holding the phone as a stick. Do held buttons ever stick on (release outside the button, a second finger)? ____
+4. **Lock and missile:** get behind a bot until LOCKED! (the MISSILE button glows), tap MISSILE: FOX TWO! and the missile flies on the TV.
+5. **Missile warning:** when a bot fires at you, does the phone show MISSILE LEFT/RIGHT/BEHIND with a red frame? Do FLARES plus a hard turn give MISSILE DODGED!?
+6. **Haptics:** Android buzzes on presses and hits. iPhone (no vibration in Safari) flashes a red edge when hit.
+7. **Takedown:** being shot down shows the parachute, then spectating (Watch next, Cheer). In Duos, the partner re-launches if the other survives.
+8. **Optional:** with "Flick = barrel roll" on, does a quick flick roll the jet, and are there any false rolls in normal flying? Auto-level on/off. ____
+9. **Touch controls:** on a phone without motion (or menu → Use touch controls), does the thumb pad fly the jet?
+10. **Drop and rejoin:** lock a phone mid-match: the TV says autopilot is flying; unlock: the player is back in control of the same jet.
+11. **Delay:** film the phone and the TV at 120/240 fps.
+    - Frames from a quick bank to the jet banking on the TV. Wi-Fi: ____ ms. Tunnel: ____ ms.
+    - Frames from pressing FIRE to tracers on the TV: ____ ms.
+    - Loopback with synthetic sensors on one machine only, timed in the phone page, for comparison: tilt → server bank 50 ms (this includes the jet's roll rate); FIRE press → first round in a snapshot 124 ms (on a loaded machine).
+12. **Online Duel:** a second home's TV picks "Join another home's game" with the room code, and its phone joins from that TV's QR. Both TVs show their own pilot. Is it smooth over cellular? ____
+13. **TV performance:** open `/jets?stats=1` on the TV browser in Battle Royale with 15 bots. Note fps, p95 and the Auto level, and whether split screen for 2 and 4 stays smooth. ____
+14. From the couch: are the HUD (health, weapon, lock, storm timer, jets left), the kill feed and the minimap readable? Is the cockpit view comfortable?

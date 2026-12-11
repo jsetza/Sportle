@@ -15,6 +15,9 @@ import { LANES } from "../shared/bowling.ts";
 import { TRACKS } from "../shared/kart.ts";
 import { GlideScene } from "./glidescene.ts";
 import { COURSES as GLIDE_COURSES } from "../shared/glide.ts";
+import { JetScene } from "./jetscene.ts";
+import { MAPS as JET_MAPS, TIMES as JET_TIMES } from "../shared/jets.ts";
+import { BomberScene } from "./bomberscene.ts";
 
 const PICKLE_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <defs><linearGradient id="hpFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a0d18"/><stop offset="1" stop-color="#b3213b"/></linearGradient></defs>
@@ -148,6 +151,35 @@ const GLIDE_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
     <g transform="translate(112 126) rotate(-12)"><rect x="-30" y="-3" width="60" height="6" fill="#ff8a1f"/><rect x="-6" y="-6" width="18" height="10" rx="3" fill="#dc2b45"/><rect x="10" y="-7" width="8" height="8" rx="2" fill="#f4f1ea"/><rect x="-16" y="-5" width="6" height="8" fill="#ff8a1f"/></g></g>
 </svg>`;
 
+const JETS_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
+  <defs><linearGradient id="hjSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3f7a"/><stop offset=".6" stop-color="#e98a5a"/><stop offset="1" stop-color="#ffd08a"/></linearGradient></defs>
+  <rect width="320" height="200" fill="url(#hjSky)"/>
+  <circle cx="250" cy="120" r="22" fill="#ffe7a8" opacity=".9"/>
+  <path d="M0 168 L40 150 L80 160 L120 140 L170 158 L220 146 L270 162 L320 150 V200 H0 Z" fill="#3b3550"/>
+  <rect y="176" width="320" height="24" fill="#2b4f78"/>
+  <g fill="none" stroke="#fff" stroke-width="2" opacity=".75"><path d="M30 120 Q90 112 138 92"/><path d="M34 128 Q94 118 140 100"/></g>
+  <path d="M200 60 Q230 80 268 70" fill="none" stroke="#e0e0e0" stroke-width="5" opacity=".6"/>
+  <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -5;0 0" dur="1.4s" repeatCount="indefinite"/>
+    <g transform="translate(160 86) rotate(-16)"><path d="M-34 0 L30 -3 L40 0 L30 3 Z" fill="#dfe3ea"/><path d="M-6 -2 L-20 -26 L-12 -26 L8 -2 Z" fill="#c9ced8"/><path d="M-6 2 L-20 22 L-12 22 L8 2 Z" fill="#aeb4c0"/><path d="M-30 -2 L-38 -14 L-32 -14 L-24 -2 Z" fill="#ebf538"/><ellipse cx="18" cy="-3" rx="8" ry="3" fill="#5ad1ff"/><circle cx="-38" cy="0" r="4" fill="#ff9a3c"/></g></g>
+  <g transform="translate(92 50) rotate(10) scale(.55)"><path d="M-34 0 L30 -3 L40 0 L30 3 Z" fill="#dc2b45"/><path d="M-6 -2 L-20 -26 L-12 -26 L8 -2 Z" fill="#b8213a"/><path d="M-30 -2 L-38 -14 L-32 -14 L-24 -2 Z" fill="#ebf538"/></g>
+  <g stroke="#ffe066" stroke-width="2"><path d="M200 82 L214 80"/><path d="M222 79 L236 77"/></g>
+  <g transform="translate(64 150)"><path d="M-14 0 A14 10 0 0 1 14 0 Z" fill="#ebf538"/><path d="M-12 0 L0 14 L12 0" fill="none" stroke="#fff" stroke-width="1"/><rect x="-3" y="12" width="6" height="8" rx="3" fill="#54a8fa"/></g>
+</svg>`;
+
+const BOMBER_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
+  <defs><linearGradient id="hbSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5a3e"/><stop offset=".55" stop-color="#c9a46a"/><stop offset="1" stop-color="#ead7a8"/></linearGradient></defs>
+  <rect width="320" height="200" fill="url(#hbSky)"/>
+  <circle cx="66" cy="58" r="20" fill="#fff3c8" opacity=".85"/>
+  <path d="M0 160 L50 146 L96 154 L150 138 L210 152 L262 140 L320 150 V200 H0 Z" fill="#5a6a3e"/>
+  <path d="M0 176 L320 168 V200 H0 Z" fill="#3f4f2c"/>
+  <g fill="#2c2a2c" opacity=".75"><circle cx="226" cy="62" r="7"/><circle cx="236" cy="58" r="5"/><circle cx="250" cy="74" r="6"/></g>
+  <g><animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur="1.8s" repeatCount="indefinite"/>
+    <g transform="translate(150 96) rotate(-6)"><path d="M-58 0 Q-50 -8 30 -8 Q52 -6 58 0 Q52 6 30 8 Q-50 8 -58 0 Z" fill="#8a9a6a"/><path d="M-8 -6 L-22 -50 L-6 -50 L14 -6 Z" fill="#7a8a5a"/><path d="M-8 6 L-22 46 L-6 46 L14 6 Z" fill="#6a7a4c"/><g fill="#4a4f40"><rect x="0" y="-40" width="14" height="7" rx="3"/><rect x="2" y="-26" width="14" height="7" rx="3"/><rect x="2" y="19" width="14" height="7" rx="3"/><rect x="0" y="33" width="14" height="7" rx="3"/></g><path d="M-50 -2 L-62 -20 L-54 -20 L-44 -2 Z" fill="#7a8a5a"/><ellipse cx="44" cy="0" rx="8" ry="4" fill="#9fd4ff" opacity=".85"/><path d="M-14 -46 L-4 -40 L-14 -34 Z" fill="#ebf538"/></g></g>
+  <g transform="translate(160 128)"><rect x="-4" y="0" width="8" height="14" rx="4" fill="#3a3a30"/><path d="M0 16 L0 44" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 4" opacity=".6"/></g>
+  <g transform="translate(250 150)"><rect x="-16" y="-10" width="32" height="12" fill="#5a4a3a"/><path d="M-18 -10 L0 -20 L18 -10 Z" fill="#6a3a2a"/></g>
+  <g transform="translate(70 150)"><path d="M-12 0 A12 9 0 0 1 12 0 Z" fill="#f4f1ea"/><path d="M-10 0 L0 12 L10 0" fill="none" stroke="#fff" stroke-width="1"/><rect x="-2.5" y="11" width="5" height="7" rx="2.5" fill="#ebf538"/></g>
+</svg>`;
+
 const SOON_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <rect width="320" height="200" fill="#14141f"/>
   <g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-dasharray="8 8">
@@ -184,6 +216,8 @@ const CARDS: Card[] = [
   { id: "playDerby", tag: "a", href: "/derby", name: "Home Run Derby", line: "Your phone is the bat", who: "1 player · or pass-and-play 2–4", art: DERBY_ART, cls: "derby" },
   { id: "playPoker", tag: "a", href: "/poker", name: "Poker", line: "Your phone is your hand", who: "2–8 players · bots · online · play chips only", art: POKER_ART, cls: "poker" },
   { id: "playGlide", tag: "a", href: "/glide", name: "Sky Glide", line: "Your phone is the yoke", who: "1–8 players · split screen · bots", art: GLIDE_ART, cls: "glide" },
+  { id: "playJets", tag: "a", href: "/jets", name: "Sky Aces", line: "Your phone is the flight stick", who: "1–8 players · 16 jets · split screen · online", art: JETS_ART, cls: "jets" },
+  { id: "playBomber", tag: "a", href: "/bomber", name: "Bomber Missions", line: "Fly a story through aviation history", who: "1–3 crew phones · 12 missions · pilot, gunner, navigator", art: BOMBER_ART, cls: "bomber" },
   { id: "playSoon", tag: "div", name: "More soon", line: "New games are on the way", who: "Coming later", art: SOON_ART, cls: "soon" },
 ];
 
@@ -253,15 +287,16 @@ export function mountHub(root: HTMLElement, opts: {
   // Bowling, Kart and Boxing scenes are built the first time they are picked, on their own canvas;
   // only the one on screen keeps rendering. Each pick of Kart shows the next track.
   type Preview = { wrap: HTMLElement; scene: Scene; next?: () => void };
-  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide", Preview | null>> = {};
-  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | null = null;
+  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "bomber", Preview | null>> = {};
+  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "bomber" | null = null;
   let golfNo = -1;
   let ringNo = -1;
   let kartTrack = -1;
   let glideNo = -1;
+  let jetNo = -1;
   let laneNo = -1;
   const pause = (p: Preview) => cancelAnimationFrame(p.scene.raf);
-  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide"): Preview | null => {
+  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "bomber"): Preview | null => {
     if (previews[game] !== undefined) return previews[game]!;
     const wrap = document.createElement("div");
     wrap.className = "hubscene";
@@ -269,7 +304,25 @@ export function mountHub(root: HTMLElement, opts: {
     wrap.appendChild(canvas);
     stage.appendChild(wrap);
     try {
-      if (game === "glide") {
+      if (game === "bomber") {
+        const scene = new BomberScene(canvas);
+        scene.preview = true;
+        // Each pick shows the next mission's world with its era bomber.
+        previews.bomber = { wrap, scene, next: () => scene.nextPreview() };
+      } else if (game === "jets") {
+        const scene = new JetScene(canvas);
+        scene.preview = true;
+        // Each pick shows the next map at its own time of day.
+        const looks = ["sunset", "noon", "dawn"] as const;
+        previews.jets = {
+          wrap,
+          scene,
+          next: () => {
+            jetNo = (jetNo + 1) % JET_MAPS.length;
+            scene.setMap(JET_MAPS[jetNo].id, JET_TIMES.find((t) => t.id === looks[jetNo % looks.length])!.id);
+          },
+        };
+      } else if (game === "glide") {
         const scene = new GlideScene(canvas);
         // Each pick flies the next course.
         previews.glide = { wrap, scene, next: () => scene.setCourse(GLIDE_COURSES[(glideNo = (glideNo + 1) % GLIDE_COURSES.length)].id) };
@@ -300,9 +353,9 @@ export function mountHub(root: HTMLElement, opts: {
   };
   const backdrop = (k: number) => {
     const cls = CARDS[k].cls;
-    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker" || cls === "glide") ? cls : null;
+    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker" || cls === "glide" || cls === "jets" || cls === "bomber") ? cls : null;
     if (want === shown && want) return;
-    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker", "glide"] as const) {
+    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker", "glide", "jets", "bomber"] as const) {
       const p = previews[g];
       if (p && g !== want) {
         pause(p);
@@ -406,6 +459,8 @@ export function mountHub(root: HTMLElement, opts: {
     else if (c.id === "playDerby") location.href = "/derby";
     else if (c.id === "playPoker") location.href = "/poker";
     else if (c.id === "playGlide") location.href = "/glide";
+    else if (c.id === "playJets") location.href = "/jets";
+    else if (c.id === "playBomber") location.href = "/bomber";
   };
   cards.forEach((c, i) =>
     c.addEventListener("click", (e) => {

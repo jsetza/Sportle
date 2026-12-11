@@ -199,7 +199,7 @@ export class Music {
   step = 0;
   nextTime = 0;
   playing = false;
-  style: MusicStyle = "house";
+  style: MusicStyle = "chill";
   /** 0 = menu (calmer), 1 = match (full drums, brighter). */
   intensity = 0;
   get step16() {

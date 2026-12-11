@@ -6438,3 +6438,828 @@ body.glidephone.racing .phead {
   font: 12px/1.4 ui-monospace, Menlo, monospace;
   pointer-events: none;
 }
+
+/* ——————————————— Sportle Sky Aces ——————————————— */
+.hubcard.jets .hc-art svg {
+  background: #2a3f7a;
+}
+.jhudcanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+.jview .kplace {
+  top: 64px;
+  bottom: auto;
+  font-size: clamp(34px, 4.6vw, 64px);
+}
+.jview.small .kplace {
+  top: 10px;
+}
+.jtop {
+  position: absolute;
+  right: 18px;
+  top: 64px;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font: italic 900 clamp(18px, 2vw, 28px) var(--display);
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.jtop small {
+  font: 700 11px ui-monospace, Menlo, monospace;
+  color: rgba(255, 255, 255, 0.75);
+}
+.jview.small .jtop {
+  top: 10px;
+  font-size: 16px;
+}
+.jstat {
+  position: absolute;
+  left: 18px;
+  bottom: 76px;
+  width: min(280px, 38%);
+}
+.jbars {
+  display: grid;
+  gap: 4px;
+}
+.jbar {
+  display: block;
+  width: 100%;
+  height: 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+  fill: #5aff8c;
+}
+.jbar .bg,
+.jboost .bg,
+.jprog .bg {
+  fill: rgba(0, 0, 0, 0.5);
+}
+.jbar.arm {
+  fill: #8fc6ff;
+}
+.jbar.hp.low {
+  fill: #ff5040;
+}
+.jshield {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: rgba(84, 168, 250, 0.85);
+  font: 800 11px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.1em;
+}
+.jdown {
+  font: italic 900 clamp(18px, 2vw, 28px) var(--display);
+  color: #ffd23f;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.jweap {
+  position: absolute;
+  right: 18px;
+  bottom: 22px;
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  font: 700 13px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.06em;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+.jweap b {
+  font: italic 900 22px var(--display);
+  color: var(--ball);
+}
+.jweap small {
+  color: rgba(255, 255, 255, 0.7);
+}
+.jboost {
+  display: block;
+  width: 120px;
+  height: 6px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.jboost {
+  fill: var(--orange);
+}
+.jboost.heat {
+  fill: #ffd23f;
+}
+.jlock {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  transform: translateX(-50%);
+  font: 700 14px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+}
+.jlocked,
+.jwarn {
+  padding: 4px 12px;
+  border-radius: 10px;
+  font: italic 900 clamp(18px, 2.2vw, 30px) var(--display);
+}
+.jlocked {
+  background: rgba(220, 43, 69, 0.85);
+}
+.jlocking {
+  color: #ffd23f;
+}
+.jwarn {
+  background: rgba(220, 43, 69, 0.92);
+  animation: jblink 0.32s steps(2) infinite;
+}
+.jwarn.soft {
+  background: rgba(255, 140, 46, 0.85);
+  font-size: 16px;
+  animation: none;
+}
+@keyframes jblink {
+  50% {
+    opacity: 0.45;
+  }
+}
+.jmap {
+  top: 64px;
+  bottom: auto;
+  right: 50%;
+  transform: translateX(50%);
+  width: min(170px, 16vw);
+}
+body.kquad .jmap {
+  top: 50%;
+  transform: translate(50%, -50%);
+}
+.jfeed {
+  position: fixed;
+  left: 14px;
+  top: 64px;
+  z-index: 4;
+  display: grid;
+  gap: 3px;
+  pointer-events: none;
+  font: 700 13px/1.3 Inter, system-ui, sans-serif;
+}
+.jfeed div {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(8, 8, 16, 0.62);
+  color: #fff;
+}
+.jfeed .kind-down {
+  background: rgba(220, 43, 69, 0.55);
+}
+.jfeed.hidden,
+.jzone.hidden,
+.jlesson.hidden {
+  display: none;
+}
+body:not(.kquad) .jfeed {
+  top: 140px;
+}
+.jzone {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  z-index: 4;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 10px;
+  background: rgba(60, 20, 90, 0.72);
+  font: 700 13px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #fff;
+  pointer-events: none;
+}
+.jzone b {
+  color: #e2c4ff;
+}
+.jlesson {
+  position: fixed;
+  left: 50%;
+  top: 64px;
+  z-index: 4;
+  transform: translateX(-50%);
+  width: min(520px, 80vw);
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(8, 8, 16, 0.75);
+  color: #fff;
+  pointer-events: none;
+}
+.jlesson small {
+  font: 700 11px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: var(--ball);
+}
+.jlesson b {
+  font: italic 900 24px var(--display);
+}
+.jlesson p {
+  margin: 0;
+  font: 500 15px/1.35 Inter, system-ui, sans-serif;
+}
+.jprog {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 4px;
+  overflow: hidden;
+  fill: var(--ball);
+}
+/* Sky Aces phone: landscape stick, guns and missile on the right thumb, burner/brake/flares on the left. */
+.jrace {
+  grid-template-columns: minmax(130px, 1fr) minmax(180px, 1.2fr) minmax(130px, 1fr);
+}
+.jcol {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+  min-height: 0;
+}
+.jcol .kbtn {
+  align-self: stretch;
+  height: auto;
+  min-height: 0;
+}
+.jrow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.kbtn.jsmall {
+  height: min(28dvh, 110px);
+  border-radius: 20px;
+}
+.kbtn.jsmall b {
+  font-size: clamp(13px, 2.6vw, 18px);
+}
+.kbtn.jfire {
+  border-color: #ffd23f;
+  background: rgba(255, 210, 63, 0.14);
+}
+.kbtn.jfire.over {
+  border-color: #ff5040;
+  background: rgba(255, 80, 64, 0.2);
+}
+.kbtn.jmissile {
+  border-color: #ff5040;
+  background: rgba(255, 80, 64, 0.12);
+}
+.kbtn.jmissile.has {
+  box-shadow: 0 0 26px rgba(255, 80, 64, 0.7);
+  background: rgba(255, 80, 64, 0.32);
+}
+.kbtn.jburn {
+  border-color: var(--orange);
+  background: rgba(255, 140, 46, 0.12);
+}
+.kbtn.jbrake {
+  border-color: var(--blue);
+  background: rgba(84, 168, 250, 0.14);
+}
+.kbtn.jflare {
+  border-color: #fff;
+}
+.kbtn small .jboost {
+  width: 80px;
+}
+.jpbars {
+  width: 90%;
+}
+.jplock {
+  min-height: 1.4em;
+  font: 700 12px ui-monospace, Menlo, monospace;
+  text-align: center;
+}
+.jplock .jlocked,
+.jplock .jwarn {
+  font-size: 18px;
+}
+.jspec {
+  display: flex;
+  gap: 8px;
+}
+.jspec.hidden {
+  display: none;
+}
+.jedge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 10px rgba(255, 40, 40, 0.85), inset 0 0 60px rgba(255, 40, 40, 0.6);
+}
+.jedge.hidden {
+  display: none;
+}
+.jrace.warned {
+  box-shadow: inset 0 0 0 4px rgba(255, 80, 64, 0.8);
+  border-radius: 12px;
+}
+
+/* ——————————————— Sportle Bomber Missions ——————————————— */
+.hubcard.bomber .hc-art svg {
+  background: #6b5a3e;
+}
+.bomber .bmap,
+.bomber .bbrief,
+.bomber .bdebrief {
+  position: fixed;
+  z-index: 3;
+  top: 76px;
+  right: clamp(16px, 3vw, 40px);
+  left: calc(min(520px, 42vw) + 12px);
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  padding: 22px 26px;
+  border-radius: 22px;
+  background: rgba(14, 14, 22, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+.bomber .bmap.hidden,
+.bomber .bbrief.hidden,
+.bomber .bdebrief.hidden,
+.bomber .bhud.hidden,
+.bomber .bpause.hidden,
+.bomber .bcallout.hidden,
+.bomber .bcue.hidden,
+.bomber .bintro.hidden,
+.bomber .bskipcam.hidden {
+  display: none;
+}
+.bmap header small,
+.bbrief > small,
+.bdebrief > small {
+  font: 700 12px ui-monospace, Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: var(--ball, #ebf538);
+}
+.bmap h2,
+.bbrief h2,
+.bdebrief h2 {
+  font: italic 900 clamp(28px, 3.4vw, 46px) var(--display);
+  margin: 4px 0 8px;
+}
+.bchapters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.bchap {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.bchap.ch1 {
+  border-top: 4px solid #c9a46a;
+}
+.bchap.ch2 {
+  border-top: 4px solid #3f8fe0;
+}
+.bchap.ch3 {
+  border-top: 4px solid #7a8b5a;
+}
+.bchap.ch4 {
+  border-top: 4px solid #5aff8c;
+}
+.bchap h3 {
+  margin: 0 0 4px;
+  font: 800 18px var(--display);
+}
+.bchap > small {
+  font: 700 11px ui-monospace, Menlo, monospace;
+  opacity: 0.7;
+}
+.bmis {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+}
+.bmis:hover:not(:disabled),
+.bmis:focus-visible {
+  border-color: var(--ball, #ebf538);
+  background: rgba(235, 245, 56, 0.12);
+}
+.bmis small {
+  opacity: 0.7;
+}
+.bmis.locked {
+  opacity: 0.45;
+  cursor: default;
+}
+.bmis .block {
+  font: 700 11px ui-monospace, Menlo, monospace;
+}
+.bstars {
+  color: #ffd24a;
+  letter-spacing: 0.1em;
+}
+.bstars i {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.22);
+}
+.bdstars .bstars {
+  font-size: 54px;
+}
+.bbrief ul {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+.bbrief li.bonus {
+  color: #ffe58a;
+}
+.bbrief li.avoid {
+  color: #9fe0ff;
+}
+.bhist {
+  font-style: italic;
+  opacity: 0.8;
+}
+.bdebrief table {
+  width: 100%;
+  margin: 10px 0;
+  border-collapse: collapse;
+}
+.bdebrief td {
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.bnew {
+  color: #ffd24a;
+  font-weight: 800;
+}
+.bhud {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  color: #fff;
+}
+.bhud button {
+  pointer-events: auto;
+}
+.bobj {
+  position: absolute;
+  left: 18px;
+  top: 64px;
+  max-width: min(420px, 36vw);
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.bobj > b {
+  font: italic 900 20px var(--display);
+}
+.bobj > small {
+  float: right;
+  font: 700 14px ui-monospace, Menlo, monospace;
+}
+.bobj ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+.bobj li.done {
+  color: #5aff8c;
+}
+.bobj li.failed {
+  color: #ff7060;
+  text-decoration: line-through;
+}
+.bobj li.bonus:not(.done):not(.failed) {
+  color: #ffe58a;
+}
+.bradio {
+  position: absolute;
+  left: 18px;
+  bottom: 84px;
+  max-width: min(520px, 44vw);
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
+}
+.bradio p {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.bradio b {
+  color: var(--ball, #ebf538);
+}
+.bgauges {
+  position: absolute;
+  right: 18px;
+  bottom: 20px;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  font: 700 13px ui-monospace, Menlo, monospace;
+}
+.bgauges > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.bgauges b {
+  font-size: 18px;
+}
+.bgauges .on {
+  color: var(--ball, #ebf538);
+}
+.bmeter {
+  width: 90px;
+  height: 9px;
+  vertical-align: middle;
+  fill: #5aff8c;
+}
+.bmeter .bg {
+  fill: rgba(255, 255, 255, 0.15);
+}
+.bmeter.fuel {
+  fill: #54a8fa;
+}
+.bmeter.low {
+  fill: #ff5040;
+}
+.bengs {
+  display: inline-flex;
+  gap: 4px;
+}
+.bengs i {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font: 800 11px ui-monospace, Menlo, monospace;
+  font-style: normal;
+  background: #2f8a4a;
+  color: #fff;
+}
+.bengs i.hurt {
+  background: #c99a2a;
+}
+.bengs i.fire {
+  background: #ff5a1f;
+  box-shadow: 0 0 10px #ff8a1f;
+}
+.bengs i.out {
+  background: #333;
+  color: #888;
+}
+.brtb,
+.bauto {
+  color: #ffb0a0;
+}
+.bauto {
+  color: #ffe58a;
+}
+.bcue {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font: 800 18px ui-monospace, Menlo, monospace;
+}
+.bcue.ok {
+  background: rgba(40, 160, 70, 0.8);
+}
+.bintro {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font: italic 900 clamp(26px, 3.4vw, 48px) var(--display);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+}
+.bskipcam {
+  position: absolute;
+  right: 18px;
+  top: 64px;
+}
+.bcallout {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  font: italic 900 clamp(30px, 5vw, 72px) var(--display);
+  color: #fff;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  text-align: center;
+}
+.bcallout.kind-good {
+  color: #5aff8c;
+}
+.bcallout.kind-bad {
+  color: #ff7060;
+}
+.bcallout.kind-big {
+  color: var(--ball, #ebf538);
+}
+.bcallout.kind-info {
+  font-size: clamp(22px, 3vw, 40px);
+}
+.bpause {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.bmlist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 10px 0 16px;
+}
+.bmedal {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 4px;
+  opacity: 0.55;
+}
+.bmedal.on {
+  opacity: 1;
+}
+.bmedal svg {
+  width: 48px;
+  height: 66px;
+}
+.bmedal small {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.binstant {
+  display: grid;
+  gap: 6px;
+}
+.binstant:not([open]) {
+  display: none;
+}
+/* Bomber phones: the pilot's yoke and bomb buttons, the gunner's scope, the navigator's map. */
+.bfly .jcol.left {
+  grid-template-rows: auto auto auto auto;
+  align-content: center;
+}
+.bfly .kbtn.jsmall {
+  height: min(19dvh, 84px);
+}
+.bfly .kbtn.bbay.on {
+  border-color: var(--ball, #ebf538);
+  background: rgba(235, 245, 56, 0.25);
+}
+.bfly .kbtn.has {
+  box-shadow: 0 0 22px rgba(90, 255, 140, 0.7);
+  border-color: #5aff8c;
+}
+.bthr {
+  font: 700 12px ui-monospace, Menlo, monospace;
+  text-align: center;
+}
+.bthr .jboost {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 4px;
+}
+.bdmg {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+.bdmg .bmeter {
+  width: 64px;
+}
+.bcuep {
+  min-height: 1.4em;
+  font: 800 14px ui-monospace, Menlo, monospace;
+  text-align: center;
+}
+.bcuep .ok {
+  color: #5aff8c;
+}
+.bcuep .bad {
+  color: #ff7060;
+}
+.bnavmap,
+.bscope {
+  width: min(46dvh, 100%);
+  aspect-ratio: 1;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  touch-action: none;
+}
+.bscope {
+  aspect-ratio: 3 / 2;
+}
+.bnavmap.hidden,
+.bscope.hidden,
+.bfly .hidden {
+  display: none;
+}
+.bfly .kplacep {
+  font-size: clamp(16px, 3.2vw, 26px);
+}
+/* Gunner and navigator hold the phone upright: one column (view, then the big buttons). */
+body.bomberphone[data-role="nav"] .bfly,
+body.bomberphone[data-role="gunner"] .bfly {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: auto;
+  align-content: start;
+  height: auto;
+  min-height: 0;
+  gap: 10px;
+}
+body.bomberphone[data-role="nav"] .bfly .kmid,
+body.bomberphone[data-role="gunner"] .bfly .kmid {
+  order: 0;
+}
+body.bomberphone[data-role="nav"] .bfly .jcol.right,
+body.bomberphone[data-role="gunner"] .bfly .jcol.right {
+  order: 1;
+}
+body.bomberphone[data-role="nav"] .bfly .jcol.left,
+body.bomberphone[data-role="gunner"] .bfly .jcol.left {
+  order: 2;
+}
+body.bomberphone[data-role="nav"] .bfly .jcol,
+body.bomberphone[data-role="gunner"] .bfly .jcol {
+  grid-template-rows: auto;
+}
+body.bomberphone[data-role="gunner"] .bfly .kbtn.jfire {
+  height: 24dvh;
+  min-height: 120px;
+}
+body.bomberphone[data-role="nav"] .bfly .jrow,
+body.bomberphone[data-role="gunner"] .bfly .jrow {
+  grid-template-columns: 1fr;
+}
+body.bomberphone[data-role="gunner"] .bscope {
+  width: 100%;
+}
+body.bomberphone[data-role="nav"] .bnavmap {
+  width: min(100%, 52dvh);
+}
+.bomber #crew li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.bomber #crew li small {
+  position: static;
+  font: 700 11px ui-monospace, Menlo, monospace;
+  opacity: 0.75;
+}
+.bomber #crew li.away {
+  opacity: 0.6;
+}
