@@ -4,7 +4,7 @@ import { mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { patientBrowser } from "./patient.mjs";
+import { patientBrowser, slow } from "./patient.mjs";
 import { DAY, LAUNCH, dailyFor, dayIndex } from "../src/shared/daily.ts";
 import { planSwing } from "../src/server/derby.ts";
 
@@ -50,7 +50,10 @@ try {
   );
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
+    timezoneId: "UTC",
   });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.clock.setFixedTime(new Date(fixture + "T12:00:00Z"));
   await page.goto(base);
   const play = page.getByRole("link", { name: "Play today’s Sportle" });
@@ -88,11 +91,20 @@ try {
   let solved = false;
   let last = -1;
   let swingId = 0;
-  const deadline = Date.now() + 100000;
+  let progress = "";
+  const deadline = Date.now() + slow(100000);
   while (Date.now() < deadline) {
-    const { state, daily } = await (await roomApi("state")).json();
+    const response = await roomApi("state");
+    assert.ok(response.ok, `Daily state returned HTTP ${response.status}`);
+    const { state, daily } = await response.json();
+    progress = `${state.phase} · pitch ${state.pitchNo + 1} · ${state.batters[0].hrs} HR`;
     if (daily.result) {
-      assert.equal(daily.result.solved, true);
+      assert.equal(
+        daily.result.solved,
+        true,
+        `Daily result: ${JSON.stringify(daily.result)}`,
+      );
+      console.log("Server completed Daily Derby:", daily.result);
       solved = true;
       break;
     }
@@ -114,11 +126,19 @@ try {
     } else if (state.phase === "result") await roomApi("derby/next", {});
     await new Promise((r) => setTimeout(r, 50));
   }
-  assert.ok(solved, "Server did not finish the Daily Derby before the deadline");
+  assert.ok(
+    solved,
+    `Daily Derby timed out at ${progress}. Browser errors: ${pageErrors.join("; ")}`,
+  );
   const result = page
     .getByRole("dialog")
     .filter({ hasText: "Challenge solved" });
-  await result.waitFor();
+  await result.waitFor().catch((error) => {
+    throw Error(
+      `Server finished, but the Daily result dialog did not open. Browser errors: ${pageErrors.join("; ")}`,
+      { cause: error },
+    );
+  });
   assert.match(await result.innerText(), /1 try.*1 day streak/s);
   await result.getByRole("button", { name: "Share" }).click();
   await result
