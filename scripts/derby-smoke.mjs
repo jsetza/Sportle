@@ -25,7 +25,7 @@ const SHOTS = process.env.SHOTS || "";
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "derby-smoke-"));
 const child = spawn(process.execPath, ["src/server/index.ts"], {
-  env: { ...process.env, HOST: "127.0.0.1", PORT: String(PORT), DATA_DIR: DATA },
+  env: { ...process.env, HOST: "127.0.0.1", PORT: String(PORT), DATA_DIR: DATA, SPORTLE_TEST: "1", SPORTLE_DERBY_TEST_SEED: "1" },
   stdio: ["ignore", "pipe", "pipe"],
 });
 const serverErr = [];
@@ -185,6 +185,7 @@ try {
     assert.equal(s.pitch.practice, false, "official pitch");
     const want = wants.find((w) => !got.has(w)) ?? "hr";
     let e = null;
+    let planned = want;
     if (want === "space") {
       await until("pitch near contact", async () => Date.now() >= s.pitch.contactMs - 40, 5000);
       await tv.keyboard.press("Space");
@@ -192,28 +193,34 @@ try {
       await until("pitch near contact", async () => Date.now() >= s.pitch.contactMs - 40, 5000);
       await tv.locator("#swingBtn").dispatchEvent("pointerdown");
     } else {
-      e = planSwing(s, want) ?? planSwing(s, "hr");
-      const at = s.pitch.contactMs + e;
-      while (Date.now() < at) await sleep(Math.min(10, at - Date.now()));
-      await tv.evaluate((t) => window.__derbyTv.swingAt(t), at);
+      e = planSwing(s, want);
+      if (e === null) {
+        planned = "hr";
+        e = planSwing(s, planned);
+      }
+      if (e !== null) {
+        const at = s.pitch.contactMs + e;
+        while (Date.now() < at) await sleep(Math.min(10, at - Date.now()));
+        await tv.evaluate((t) => window.__derbyTv.swingAt(t), at);
+      }
     }
     const r = await resultOf(s.pitch.id);
     const pl = r.play;
     points += pl.points;
-    console.log(`pitch ${n + 1}: want ${want}${e === null ? "" : ` at ${e} ms`} → ${pl.src} ${pl.timing} (${pl.errMs} ms) ${pl.outcome}${pl.target ? " TARGET" : ""}${pl.distance ? ` ${Math.round(pl.distance)} ft` : ""} +${pl.points}`);
+    console.log(`pitch ${n + 1}: want ${want}${e === null ? " (no planned swing)" : `, planned ${planned} at ${e} ms`} → ${pl.src} ${pl.timing} (${pl.errMs} ms) ${pl.outcome}${pl.target ? " TARGET" : ""}${pl.distance ? ` ${Math.round(pl.distance)} ft` : ""} +${pl.points}`);
     if (want === "space" || want === "button") {
       assert.equal(pl.src, "keyboard", want + " swing reached the server");
       got.add(want);
-    } else if (pl.errMs === e) {
+    } else if (e !== null && pl.src === "keyboard" && pl.errMs === e) {
       // Delivered in time: the planned timing gives the planned result.
-      const ok = want === "target" ? pl.target : pl.outcome === want && !pl.target;
-      assert.ok(ok, `planned ${want} at ${e} ms`);
-      got.add(want);
-      if (want === "target") {
+      const ok = planned === "target" ? pl.target : pl.outcome === planned && !pl.target;
+      assert.ok(ok, `planned ${planned} at ${e} ms`);
+      got.add(planned);
+      if (planned === "target") {
         assert.ok(pl.points >= 150, "target home run scores the bonus: " + pl.points);
         await shot(tv, "target-hr", 100);
       }
-    } else console.log(`  (swing arrived late: judged at ${pl.errMs} ms, not counted)`);
+    } else if (e !== null) console.log(`  (swing timing differed: judged at ${pl.errMs} ms, not counted)`);
     // Space during a result moves on (or the hold ends by itself).
     if (r.phase === "result" && n % 2 === 0) await tv.keyboard.press("Space");
   }

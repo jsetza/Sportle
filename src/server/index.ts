@@ -967,7 +967,11 @@ const server = createServer(async (req, res) => {
         }
         if (path === "/api/start" || path === "/api/rematch") {
           derbyOwner(d, currentAccount(req)?.id ?? null);
-          startDerby(d, Date.now(), daily?.challenge.seed);
+          const smokeSeed = process.env.SPORTLE_TEST === "1"
+            ? Number(process.env.SPORTLE_DERBY_TEST_SEED)
+            : NaN;
+          startDerby(d, Date.now(), daily?.challenge.seed ??
+            (Number.isSafeInteger(smokeSeed) ? smokeSeed : undefined));
         } else if (path === "/api/derby/lobby") derbyLobby(d);
         else if (path === "/api/derby/options") derbyOptions(d, a);
         else if (path === "/api/derby/batterhand") derbySetHand(d, String(a.id || ""), a.hand === "left" ? "left" : "right");

@@ -51,7 +51,6 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
   });
-  page.setDefaultTimeout(30000);
   await page.clock.setFixedTime(new Date(fixture + "T12:00:00Z"));
   await page.goto(base);
   const play = page.getByRole("link", { name: "Play today’s Sportle" });
@@ -86,6 +85,7 @@ try {
   assert.equal(fixed.status, 409);
   assert.equal((await roomApi("start", {})).status, 200);
   await roomApi("derby/skip", {});
+  let solved = false;
   let last = -1;
   let swingId = 0;
   const deadline = Date.now() + 100000;
@@ -93,6 +93,7 @@ try {
     const { state, daily } = await (await roomApi("state")).json();
     if (daily.result) {
       assert.equal(daily.result.solved, true);
+      solved = true;
       break;
     }
     if (
@@ -113,6 +114,7 @@ try {
     } else if (state.phase === "result") await roomApi("derby/next", {});
     await new Promise((r) => setTimeout(r, 50));
   }
+  assert.ok(solved, "Server did not finish the Daily Derby before the deadline");
   const result = page
     .getByRole("dialog")
     .filter({ hasText: "Challenge solved" });
