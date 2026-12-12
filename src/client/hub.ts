@@ -233,6 +233,8 @@ export interface Hub {
  */
 export function mountHub(root: HTMLElement, opts: {
     previewGame?: string;
+    /** Attract mode: advance to the next action game every this many ms until someone touches the hub. */
+    tour?: number;
     intro: boolean;
     startOpen: boolean;
     onPickleball: () => void;
@@ -259,6 +261,7 @@ export function mountHub(root: HTMLElement, opts: {
       <p class="hf-line" id="hubLine"></p>
       <p class="hf-who" id="hubWho"></p>
       <button class="hf-go" id="hubGo">Play <span>▶</span></button>
+      <span class="hf-tour" id="hubTour" aria-hidden="true"><i></i></span>
       <p class="hf-hint">← → to browse · Enter to play</p>
     </div>
     <div class="hubstrip">
@@ -494,7 +497,6 @@ export function mountHub(root: HTMLElement, opts: {
   };
   el.querySelector<HTMLElement>("#hubIntro")!.addEventListener("pointerdown", toPicker);
   addEventListener("keydown", (e) => {
-    if (opts.previewGame) return;
     if (!isOpen || e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
     if (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.closest("dialog")) return;
@@ -508,7 +510,7 @@ export function mountHub(root: HTMLElement, opts: {
     if (e.key === "ArrowLeft") goTo(active - 1);
     else if (e.key === "ArrowRight") goTo(active + 1);
     else if (e.key === "Enter" || e.key === " ") {
-      if (t.closest(".topbar")) return;
+      if (t.closest(".topbar, .dh-top, .dc-card, .dc-pill")) return;
       launch(active);
     } else return;
     e.preventDefault();
@@ -547,5 +549,33 @@ export function mountHub(root: HTMLElement, opts: {
   }
   if (opts.startOpen) hub.show();
   else hub.hide();
+  if (opts.tour) {
+    // Attract mode: the action games take turns on screen. Any touch, click, key or wheel on the
+    // page stops the tour and leaves the player in charge.
+    const order = ["playJets", "playKart", "playBoxing", "playGlide", "playBomber", "playDerby", "playGolf", "playBowling"]
+      .map((id) => cards.findIndex((c) => c.id === id))
+      .filter((i) => i >= 0);
+    const bar = el.querySelector<HTMLElement>("#hubTour")!;
+    el.style.setProperty("--tour", opts.tour + "ms");
+    el.classList.add("touring");
+    const restartBar = () => {
+      bar.classList.remove("run");
+      void bar.offsetWidth;
+      bar.classList.add("run");
+    };
+    restartBar();
+    const timer = setInterval(() => {
+      if (!isOpen || document.hidden) return;
+      const at = order.indexOf(active);
+      goTo(order[(at + 1) % order.length]);
+      restartBar();
+    }, opts.tour);
+    const stop = () => {
+      clearInterval(timer);
+      el.classList.remove("touring");
+      for (const e of ["pointerdown", "keydown", "wheel"]) removeEventListener(e, stop, true);
+    };
+    for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, stop, { capture: true, passive: true });
+  }
   return hub;
 }

@@ -242,6 +242,11 @@ function display() {
     });
     if (st !== "stepModes" && !sessionStorage.getItem(dailyStorageKey("visual-host"))) step("stepIntro");
   }
+  // From the Daily page's Pickleball card: straight to Pickleball's own menu.
+  if (location.hash === "#pickleball") {
+    history.replaceState(null, "", location.pathname + location.search);
+    step("stepWhere");
+  }
   $("goOffline").onclick = () => where("here");
   $("goOnline").onclick = () => where("online");
   for (const b of Array.from(

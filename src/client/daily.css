@@ -1,11 +1,299 @@
+/* ——— Daily Sportle front page: an action tour of the games with today's challenge on top ——— */
 .daily-home {
   min-height: 100dvh;
+  margin: 0;
+  background: #09090f;
+  color: #faf9f3;
+  overflow: hidden;
+}
+/* Top bar: logo left, Daily / Unlimited / Sign in right. */
+.dh-top {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1003;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px clamp(16px, 4vw, 40px);
+  pointer-events: none;
+}
+.dh-top > * {
+  pointer-events: auto;
+}
+.dh-logo {
+  font-family: var(--display);
+  font-weight: 900;
+  font-style: italic;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  color: #fff;
+  text-decoration: none;
+  text-shadow: 0 2px 14px #0008;
+}
+.dh-logo span {
+  color: var(--ball);
+}
+.dh-top nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #0c0d14b8;
+  backdrop-filter: blur(8px);
+  border: 1px solid #ffffff1f;
+}
+.dh-top nav a,
+.dh-top nav .link {
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: #f2f2ea;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+.dh-top nav a[aria-current="page"] {
+  background: var(--ball);
+  color: #111;
+}
+
+/* ——— The tour: bigger, louder titles; a slow push-in on the scene; a flash on each cut ——— */
+.daily-home .hubscene.on canvas {
+  animation: dhPush var(--tour, 6500ms) linear both;
+}
+@keyframes dhPush {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+.daily-home .hubstage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.daily-home .hubpick:has(.hubfeature.hf-in) .hubstage::after {
+  animation: dhFlash 0.35s ease-out;
+}
+@keyframes dhFlash {
+  0% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.daily-home .hubfeature {
+  max-width: min(760px, 58vw);
+}
+.daily-home .hf-kicker::before {
+  content: "● ";
+  color: #ff4d4d;
+  animation: dhLive 1.2s steps(2, jump-none) infinite;
+}
+.daily-home .hub.touring .hf-kicker::after {
+  content: " · Now showing";
+  color: #fff9;
+}
+@keyframes dhLive {
+  50% {
+    opacity: 0.2;
+  }
+}
+.daily-home .hf-name {
+  font-size: clamp(52px, 10vw, 150px);
+  text-transform: uppercase;
+  background: linear-gradient(100deg, #fff 30%, var(--ball) 50%, #fff 70%) 0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 24px #000a);
+}
+.daily-home .hubfeature.hf-in .hf-name {
+  animation:
+    dhSlam 0.55s both cubic-bezier(0.2, 0.9, 0.25, 1.2),
+    dhShine 1.6s 0.3s both ease-out;
+}
+@keyframes dhSlam {
+  from {
+    opacity: 0;
+    transform: translateX(-60px) skewX(-14deg) scale(1.25);
+    filter: blur(8px);
+  }
+}
+@keyframes dhShine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.daily-home .hf-line {
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+/* Tour progress: a thin bar that fills while each game is on screen. */
+.hf-tour {
+  display: none;
+}
+.hub.touring .hf-tour {
+  display: block;
+  width: min(260px, 40vw);
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: #ffffff2e;
+  overflow: hidden;
+}
+.hf-tour i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--ball);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.hf-tour.run i {
+  animation: dhBar var(--tour, 6500ms) linear both;
+}
+@keyframes dhBar {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ——— Today's challenge: a compact card that pops in at the top right ——— */
+.dc-card {
+  position: fixed;
+  z-index: 1002;
+  top: 70px;
+  right: clamp(12px, 3vw, 40px);
+  width: min(360px, calc(100vw - 24px));
+  padding: 16px 18px 14px;
+  border-radius: 18px;
+  color: #faf9f3;
+  background: linear-gradient(160deg, #1d2030f2, #11131bf2);
+  box-shadow:
+    0 20px 60px #000a,
+    0 0 0 1px #ffffff1c inset;
+  isolation: isolate;
+  opacity: 0;
+  transform: translateY(-14px) scale(0.92);
+  pointer-events: none;
+}
+/* An animated glowing rim. */
+.dc-card::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: 20px;
+  padding: 2px;
+  background: conic-gradient(from var(--dc-a, 0deg), var(--ball), #ff8a3d, #ff4d8d, #7b6cff, var(--ball));
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: dcSpin 4s linear infinite;
+}
+@property --dc-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes dcSpin {
+  to {
+    --dc-a: 360deg;
+  }
+}
+.dc-card.dc-in {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 0.35s,
+    transform 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.35);
+}
+.dc-card.dc-hidden {
+  opacity: 0;
+  transform: translateY(-14px) scale(0.92);
+  pointer-events: none;
+}
+.dc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dc-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ball);
+  color: #111;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dc-solved .dc-badge {
+  background: #3ddc84;
+}
+.dc-number {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff9;
+}
+.dc-min {
+  margin-left: auto;
   display: grid;
   place-items: center;
-  background: #101219;
-  color: #faf9f3;
-  padding: 1rem;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff14;
+  color: #fffc;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
 }
+.dc-min:hover {
+  background: #ffffff2a;
+}
+.dc-game {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ball);
+}
+.dc-card h1 {
+  margin: 4px 0 4px;
+  font-family: var(--display);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+}
+.dc-hint {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #fffb;
+}
+/* The result dialog in each game (and its buttons). */
 .daily-card {
   z-index: 1002;
   width: min(100%, 38rem);
@@ -39,6 +327,7 @@
 .daily-card details {
   margin: 1rem 0;
 }
+/* The base button (also used by the result dialog in each game). */
 .daily-play {
   display: inline-block;
   background: #ecf342;
@@ -53,6 +342,160 @@
 }
 .daily-play[hidden] {
   display: none;
+}
+.dc-card .daily-play {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--ball);
+  color: #111 !important;
+  font-weight: 900;
+  font-size: 17px;
+  text-decoration: none;
+  overflow: hidden;
+  box-shadow: 0 8px 24px #ebf53840;
+  animation: dcPulse 2s ease-in-out infinite;
+}
+.dc-card .daily-play::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, #fff9 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: dcGleam 2.8s 1s ease-in-out infinite;
+}
+.dc-card .daily-play:hover {
+  filter: brightness(1.06);
+}
+.dc-card .daily-play[hidden] {
+  display: none;
+}
+@keyframes dcPulse {
+  50% {
+    box-shadow: 0 8px 34px #ebf53880, 0 0 0 5px #ebf53822;
+  }
+}
+@keyframes dcGleam {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+.dc-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #fffa;
+}
+.dc-streak {
+  font-weight: 900;
+  font-size: 15px;
+  color: #ffb347;
+}
+.dc-clock {
+  font-variant-numeric: tabular-nums;
+}
+.dc-card details {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #fffb;
+}
+.dc-card summary {
+  cursor: pointer;
+  color: #fff8;
+}
+.dc-card details p,
+.dc-card details label {
+  display: block;
+  margin: 6px 0;
+}
+.dc-card ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+/* Hidden card → a small pill to bring it back. */
+.dc-pill {
+  position: fixed;
+  z-index: 1002;
+  top: 70px;
+  right: clamp(12px, 3vw, 40px);
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ball);
+  color: #111;
+  font: inherit;
+  font-weight: 900;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px #0008;
+  animation: dcPulse 2s ease-in-out infinite;
+}
+.dc-pill[hidden] {
+  display: none;
+}
+/* Narrow screens: the card sits under the top bar, the title stays above the strip. */
+@media (max-width: 700px) {
+  .dh-top {
+    padding: 10px 12px;
+  }
+  .dh-logo {
+    font-size: 20px;
+  }
+  .dh-top nav a,
+  .dh-top nav .link {
+    padding: 5px 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .daily-home .hf-hint {
+    display: none;
+  }
+  .dc-card {
+    top: 62px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    padding: 12px 14px;
+  }
+  .dc-card h1 {
+    font-size: 20px;
+  }
+  .dc-hint {
+    display: none;
+  }
+  .dc-card details {
+    display: none;
+  }
+  .daily-home .hubfeature {
+    max-width: 100%;
+  }
+  .daily-home .hf-name {
+    font-size: clamp(40px, 13vw, 64px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-card::before,
+  .dc-card .daily-play,
+  .dc-card .daily-play::after,
+  .dc-pill,
+  .daily-home .hubscene.on canvas,
+  .daily-home .hubfeature.hf-in .hf-name,
+  .daily-home .hf-kicker::before {
+    animation: none !important;
+  }
 }
 .daily-nav {
   position: fixed;
@@ -91,13 +534,6 @@
 }
 .daily-result::backdrop {
   background: #08090cba;
-}
-.daily-home .hub {
-  pointer-events: none;
-}
-.daily-home .hubfeature,
-.daily-home .hubstrip {
-  display: none;
 }
 .daily-court-preview {
   position: fixed;

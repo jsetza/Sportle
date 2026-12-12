@@ -839,3 +839,26 @@ server-side records.
   - Checked in Chrome on this Mac with a keyboard flyer, not with a real phone.
 - **Sky Aces and Bomber Missions:** the existing cockpit camera is now labelled **First person**, so it's easy to find.
 - `npm run check` (348 tests) and the Glide smoke test pass.
+
+## Front page: action tour + compact daily card (2026-12-11)
+
+Owner request: the Daily card took up too much of the screen.
+
+**The tour.** `/` now opens on the game hub as a full-screen **action tour**:
+- Each game's live 3D preview takes a turn on screen: Sky Aces, Kart, Boxing, Sky Glide, Bomber, Derby, Golf, then Bowling.
+- It switches every 6.5 s, with a big title that slams in, a flash on each cut, a slow push-in and a progress bar.
+- It starts on today's daily game. Any touch, click, key or wheel stops the tour.
+- Players can browse the strip and play any game. The Pickleball card opens Pickleball's menu on `/unlimited#pickleball`.
+- Built with a new `tour` option on `mountHub`.
+
+**The daily card.** Today's challenge is now a compact card at the top right that pops in:
+- a glowing animated rim and a pulsing Play button;
+- a 🔥 streak, a live countdown, and a "Solved in N tries" / "Try again" state;
+- stats behind a toggle;
+- an × that hides it to a small "Today's challenge" pill for the rest of the day.
+
+The card has its own class (`dc-card`). Each game's result dialog keeps its original `daily-card` styles.
+
+**Checked:**
+- In Chrome on this Mac, at desktop and phone sizes.
+- `npm run check`, plus the Daily, Pickleball and Keyboard browser smokes.

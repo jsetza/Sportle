@@ -8,26 +8,35 @@
     <link rel="stylesheet" href="/daily.css" />
   </head>
   <body class="daily-home">
-    <main class="daily-card">
+    <header class="dh-top">
+      <a class="dh-logo" href="/" aria-label="Sportle">SPORT<span>LE</span></a>
       <nav>
         <a aria-current="page" href="/">Daily</a
-        ><a href="/unlimited">Sportle Unlimited →</a>
+        ><a href="/unlimited">Unlimited</a>
       </nav>
-      <p id="daily-number">Daily Sportle</p>
+    </header>
+    <aside class="dc-card" id="daily-card" aria-label="Today’s challenge">
+      <div class="dc-head">
+        <span class="dc-badge" id="daily-badge">Today’s challenge</span>
+        <span class="dc-number" id="daily-number">Daily Sportle</span>
+        <button type="button" class="dc-min" id="daily-min" aria-label="Hide today’s challenge">×</button>
+      </div>
+      <p class="dc-game" id="daily-game"></p>
       <h1 id="daily-title">Loading today’s challenge…</h1>
-      <p id="daily-hint"></p>
-      <a id="daily-play" class="daily-play" hidden>Play today’s Sportle</a>
-      <p id="daily-clock"></p>
-      <p id="daily-stats"></p>
+      <p class="dc-hint" id="daily-hint"></p>
+      <a id="daily-play" class="daily-play" hidden aria-label="Play today’s Sportle"><span aria-hidden="true">▶</span> Play today’s Sportle</a>
+      <div class="dc-row">
+        <span class="dc-streak" id="daily-streak" title="Day streak">🔥 0</span>
+        <span class="dc-clock" id="daily-clock"></span>
+      </div>
       <details>
-        <summary>Stats by sport</summary>
+        <summary>Your stats</summary>
+        <p id="daily-stats"></p>
         <ul id="daily-games"></ul>
+        <label><input type="checkbox" id="daily-preference" /> Open Unlimited by default</label>
       </details>
-      <label
-        ><input type="checkbox" id="daily-preference" /> Open Unlimited by
-        default</label
-      >
-    </main>
+    </aside>
+    <button type="button" class="dc-pill" id="daily-pill" hidden><span aria-hidden="true">🔥</span> Today’s challenge</button>
     <script type="module" src="/daily-home.js"></script>
   </body>
 </html>
