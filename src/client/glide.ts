@@ -204,7 +204,7 @@ function tv() {
   $("fullscreen").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   $("panelToggle").onclick = () => document.body.classList.toggle("panel-open");
   // ——— Camera and layout ———
-  const VIEWS: GlideView[] = ["chase", "close", "broadcast"];
+  const VIEWS: GlideView[] = ["chase", "first", "close", "broadcast"];
   const setView = (v: GlideView) => {
     scene.viewMode2 = v;
     $("view").textContent = "View: " + GLIDE_VIEW_LABELS[v];

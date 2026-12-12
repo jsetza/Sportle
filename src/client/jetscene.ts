@@ -25,7 +25,7 @@ import { LAYOUT } from "./aircraftmesh.ts";
 type V3 = [number, number, number];
 type Pose = { x: number; y: number; z: number; h: number; p: number; b: number };
 export type JetView = "chase" | "cockpit" | "missile" | "cinematic";
-export const JET_VIEW_LABELS: Record<JetView, string> = { chase: "Chase", cockpit: "Cockpit", missile: "Missile cam", cinematic: "Cinematic" };
+export const JET_VIEW_LABELS: Record<JetView, string> = { chase: "Chase", cockpit: "First person", missile: "Missile cam", cinematic: "Cinematic" };
 export type Cam = { eye: V3; target: V3; up: V3; fov: number; near: number };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

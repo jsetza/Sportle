@@ -832,3 +832,10 @@ the keyboard Derby completion and share flow. Successful real-phone play, browse
 coverage for every sport still need verification. Browser and account history are
 merged for display. Earlier signed-out results are not imported into the account's
 server-side records.
+
+## First-person views for the flying games (2026-12-11)
+
+- **Sky Glide:** a new **First person** view (View button or V): you see from the glider's eyes. The horizon banks with the wings and the view widens with speed. Split screen keeps it per player; the shared leader view falls back to Chase.
+  - Checked in Chrome on this Mac with a keyboard flyer, not with a real phone.
+- **Sky Aces and Bomber Missions:** the existing cockpit camera is now labelled **First person**, so it's easy to find.
+- `npm run check` (348 tests) and the Glide smoke test pass.

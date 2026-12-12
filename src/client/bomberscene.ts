@@ -27,7 +27,7 @@ import type { MapId, TimeId } from "../shared/jets.ts";
 type V3 = [number, number, number];
 type Pose = { x: number; y: number; z: number; h: number; p: number; b: number };
 export type BomberCam = "chase" | "cockpit" | "cinematic";
-export const BOMBER_CAM_LABELS: Record<BomberCam, string> = { chase: "Chase", cockpit: "Cockpit", cinematic: "Cinematic" };
+export const BOMBER_CAM_LABELS: Record<BomberCam, string> = { chase: "Chase", cockpit: "First person", cinematic: "Cinematic" };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];

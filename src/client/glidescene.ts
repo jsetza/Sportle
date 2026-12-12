@@ -25,9 +25,9 @@ import type { ChunkMesh, LightField } from "./glidemesh.ts";
 type V = number[];
 type V3 = [number, number, number];
 type Pose = { x: number; y: number; z: number; h: number; p: number; b: number };
-export type GlideView = "chase" | "close" | "broadcast";
-export const GLIDE_VIEW_LABELS: Record<GlideView, string> = { chase: "Chase", close: "Close", broadcast: "TV broadcast" };
-export type Cam = { eye: number[]; target: number[]; fov: number };
+export type GlideView = "chase" | "first" | "close" | "broadcast";
+export const GLIDE_VIEW_LABELS: Record<GlideView, string> = { chase: "Chase", first: "First person", close: "Close", broadcast: "TV broadcast" };
+export type Cam = { eye: number[]; target: number[]; fov: number; roll?: number };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const unit = (x: number, y: number, z: number): V3 => {
@@ -60,7 +60,7 @@ export function viewIds(local: string[], shared: boolean, phase: string | null) 
   return v;
 }
 /** View-projection for Sky Glide: a farther far plane than the court games (the fog hides the end). */
-export function glideCamera(aspect: number, eye: V, target: V, fov: number, far: number) {
+export function glideCamera(aspect: number, eye: V, target: V, fov: number, far: number, roll = 0) {
   const zx = eye[0] - target[0],
     zy = eye[1] - target[1],
     zz = eye[2] - target[2];
@@ -69,7 +69,16 @@ export function glideCamera(aspect: number, eye: V, target: V, fov: number, far:
   let x = [z[2], 0, -z[0]];
   const xl = Math.hypot(x[0], x[2]) || 1;
   x = [x[0] / xl, 0, x[2] / xl];
-  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  let y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  if (roll) {
+    // First person: the horizon tilts with the glider's bank.
+    const c = Math.cos(roll),
+      s = Math.sin(roll);
+    const rx = x.map((v, i) => v * c + y[i] * s),
+      ry = y.map((v, i) => y[i] * c - x[i] * s);
+    x = rx;
+    y = ry;
+  }
   const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const view = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1];
   const f = 1 / Math.tan((fov * Math.PI) / 360),
@@ -825,7 +834,7 @@ export class GlideScene extends Scene {
       this.cams.set(key, { ...goal, vel: [0, 0, 0], reach: 1 });
       return goal;
     }
-    const mode = key === "shared" && this.viewMode2 === "close" ? "chase" : this.viewMode2;
+    const mode = key === "shared" && (this.viewMode2 === "close" || this.viewMode2 === "first") ? "chase" : this.viewMode2;
     const cp = Math.cos(pos.p),
       fx = Math.cos(pos.h) * cp,
       fz = Math.sin(pos.h) * cp,
@@ -834,7 +843,13 @@ export class GlideScene extends Scene {
       rz = Math.cos(pos.h);
     // Tight places (caves): a shorter boom and a slightly wider view.
     const tight = this.enclosed([pos.x, pos.y, pos.z]);
-    if (mode === "close") {
+    if (mode === "first") {
+      // From the pilot's eyes, just ahead of the head so the body stays behind the camera; the
+      // horizon rolls with the bank and the view widens with speed.
+      const up = [-fx * fy / Math.max(0.2, cp), cp, -fz * fy / Math.max(0.2, cp)];
+      const eye = [pos.x + fx * 0.9 + up[0] * 0.45, pos.y + fy * 0.9 + up[1] * 0.45, pos.z + fz * 0.9 + up[2] * 0.45];
+      goal = { eye, target: [eye[0] + fx * 30, eye[1] + fy * 30, eye[2] + fz * 30], fov: 80 + clamp(f.v - 22, 0, 26) * 0.5 + tight * 4, roll: pos.b };
+    } else if (mode === "close") {
       goal = { eye: [pos.x - fx * 2.8, pos.y + 1.1 - fy * 2.8, pos.z - fz * 2.8], target: [pos.x + fx * 20, pos.y + fy * 20 + 0.4, pos.z + fz * 20], fov: 76 + clamp(f.v - 24, 0, 24) * 0.4 + tight * 4 };
     } else if (mode === "broadcast") {
       const step = 110;
@@ -859,7 +874,7 @@ export class GlideScene extends Scene {
     this.camAt.set(key, now);
     let vel = [0, 0, 0],
       reach = 1;
-    if (prev && idle < 300 && Math.hypot(prev.eye[0] - goal.eye[0], prev.eye[1] - goal.eye[1], prev.eye[2] - goal.eye[2]) < 50) {
+    if (mode !== "first" && prev && idle < 300 && Math.hypot(prev.eye[0] - goal.eye[0], prev.eye[1] - goal.eye[1], prev.eye[2] - goal.eye[2]) < 50) {
       // Critically damped spring for the eye (smooth at any frame rate), quicker for close-up.
       const w = mode === "close" ? 16 : mode === "broadcast" ? 3 : 7;
       const eye = prev.eye.slice();
@@ -1029,7 +1044,7 @@ export class GlideScene extends Scene {
         vy = idx < 2 ? h - vh : 0;
       }
       const cam = cams[idx];
-      const vp = glideCamera(vw / Math.max(1, vh), cam.eye, cam.target, cam.fov, far);
+      const vp = glideCamera(vw / Math.max(1, vh), cam.eye, cam.target, cam.fov, far, cam.roll ?? 0);
       const cw = canvas.clientWidth,
         ch = canvas.clientHeight;
       const ox = (vx / w) * cw,
