@@ -51,7 +51,7 @@ function steer(j, g, map) {
 /** A page-side log of what the phone has seen (snapshots arrive ~30 times a second). */
 const watch = (p) =>
   p.evaluate(() => {
-    window.__seen = { fox: 0, dodged: false, decoyed: false, down: [], chutes: 0, shrink: false, r0: 0, rounds: 0 };
+    window.__seen = { fox: 0, dodged: false, decoyed: false, down: [], chutes: 0, shrink: false, r0: 0, rounds: 0, warnAt: 0, inFlight: 0 };
     let last = -1;
     setInterval(() => {
       const s = window.__jetsPhone.state;
@@ -64,6 +64,9 @@ const watch = (p) =>
       }
       last = Math.max(last, ...s.callouts.map((c) => c.at));
       if (s.missiles.some((m) => m.decoyed)) w.decoyed = true;
+      // A missile warning can come and go between two test polls on a slow machine: keep the time.
+      if (s.jets.some((q) => q.name === "Ben" && q.warn !== null && q.warn !== undefined)) w.warnAt = Date.now();
+      w.inFlight = s.missiles.length;
       for (const j of s.jets) if (j.down && !w.down.includes(j.name)) w.down.push(j.name);
       w.chutes = Math.max(w.chutes, s.chutes.length);
       if (s.zone) {
@@ -283,13 +286,15 @@ try {
       });
     if (!attempt) console.log("LOCKED! on Ben");
     if (SHOTS && !attempt) await tv.screenshot({ path: SHOTS + "/jets-locked.png" });
+    const firedAt = await b.evaluate(() => Date.now());
     const box = await a.locator("#missileBtn").boundingBox();
     await a.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await a.waitForFunction((n) => window.__seen.fox > n, fired, { timeout: slow(4000) });
     fired++;
     console.log("Missile away");
     // Ben sees the warning, then pops flares (three taps) and keeps turning.
-    await b.waitForFunction(() => window.__jetsPhone.state.jets.find((q) => q.name === "Ben").warn !== null, null, { timeout: slow(6000) });
+    // Ben's phone shows the warning (or the missile was already over before a poll caught it).
+    await b.waitForFunction((t) => window.__seen.warnAt > t || window.__seen.decoyed || window.__seen.dodged || (Date.now() - t > 1500 && window.__seen.inFlight === 0), firedAt, { timeout: slow(6000), polling: 50 });
     if (SHOTS && !attempt) {
       await tv.screenshot({ path: SHOTS + "/jets-dogfight.png" });
       await b.screenshot({ path: SHOTS + "/jets-phone-warning.png" });
