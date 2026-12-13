@@ -474,6 +474,10 @@ export class FishScene extends Scene {
       }));
     for (const el of this.tagEls.values()) el.style.display = "none";
     this.placeTags(vp, 0, c.clientWidth, 0, new Set());
+    this.tags.forEach((tag, i) => {
+      const label = this.tagEls.get(tag.id + "@0");
+      if (label) label.style.color = label.style.borderColor = colors[i];
+    });
     this.gl.frame(
       w,
       h,

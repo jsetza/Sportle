@@ -207,6 +207,7 @@ function standings(id: string, players: Player[]) {
     if (p.stage === "fight") {
       const m = document.createElement("meter");
       m.value = p.tension;
+      m.classList.toggle("danger", p.tension > 0.88 || p.tension < 0.07);
       m.low = 0.12;
       m.high = 0.78;
       m.optimum = 0.45;
@@ -284,6 +285,10 @@ net.onState = (r) => {
       me.line.toFixed(1) + " m · " + Math.round(me.tension * 100) + "% tension",
     );
     $<HTMLMeterElement>("stress").value = me.tension;
+    $("stress").classList.toggle(
+      "danger",
+      me.tension > 0.88 || me.tension < 0.07,
+    );
     hide("action", fighting);
     hide("crank", !fighting);
     hide("retrieve", !["nibble", "wait"].includes(stage));
@@ -299,7 +304,7 @@ net.onState = (r) => {
               ? "Wait…"
               : "HOOK",
     );
-    $("crank").style.transform = "rotate(" + (reader.turn + spin) + "deg)";
+    $("handle").style.transform = "rotate(" + (reader.turn + spin) + "deg)";
     return;
   }
   if (s.phase === "lobby") {

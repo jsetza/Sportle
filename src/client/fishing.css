@@ -298,3 +298,30 @@ body.lake {
   max-height: 78dvh;
   overflow: auto;
 }
+#crank {
+  position: relative;
+}
+#handle {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#handle::before {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffca66;
+  margin: 15px auto;
+  box-shadow: 0 2px 5px #042440;
+}
+.lake meter.danger::-webkit-meter-suboptimum-value {
+  background: #ff465c;
+}
+.lake meter.danger::-moz-meter-bar {
+  background: #ff465c;
+}
+.lake meter.danger {
+  filter: drop-shadow(0 0 5px #ff465c);
+}
