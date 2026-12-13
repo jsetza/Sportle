@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Fishing · Sportle</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/fishing.css" />
+  </head>
+  <body class="lake">
+    <canvas id="water"></canvas>
+    <header>
+      <a href="/unlimited">SPORT<span>LE</span> / FISHING</a>
+      <nav>
+        <button id="account">Sign in</button
+        ><button id="book">Catch book</button><button id="music">Music</button
+        ><button id="sound">Sound</button><button id="mix">Mix</button
+        ><button id="pause" hidden>Pause</button>
+      </nav>
+    </header>
+    <main>
+      <section id="setup">
+        <small>01 &nbsp; / &nbsp; CHOOSE YOUR WATER</small>
+        <h1>Fishing</h1>
+        <p>Your phone is the rod. Every catch swims home.</p>
+        <div class="grid">
+          <label>Game<select id="mode"></select></label
+          ><label>Spot<select id="spot"></select></label
+          ><label>Light<select id="time"></select></label
+          ><label id="timer"
+            >Minutes<select id="minutes">
+              <option>5</option>
+              <option>10</option>
+            </select></label
+          ><label>Bot anglers<select id="bots"></select></label
+          ><label id="skill">Bot skill<select id="level"></select></label>
+        </div>
+        <button class="go" id="create">Create game →</button>
+        <details>
+          <summary>Join another household’s TV</summary>
+          <input id="other" placeholder="Room code" /><button id="watch">
+            Join display
+          </button>
+        </details>
+      </section>
+      <section id="lobby" hidden>
+        <small>02 &nbsp; / &nbsp; PAIR YOUR RODS</small>
+        <h1 id="code"></h1>
+        <canvas id="qr" hidden></canvas>
+        <p id="hint"></p>
+        <button id="refresh">Refresh QR</button>
+        <div id="roster"></div>
+        <div id="kit"></div>
+        <button id="keyboard">+ Keyboard player</button
+        ><button id="start" class="go">Start fishing</button>
+      </section>
+      <section id="pair" hidden>
+        <small>SPORTLE / ROD</small>
+        <h1>Join fishing</h1>
+        <input id="room" placeholder="Room code" maxlength="6" /><input
+          id="name"
+          maxlength="18"
+          placeholder="Your name"
+        /><button class="go" id="joinRod">Connect</button>
+      </section>
+      <section id="train" hidden>
+        <small>ROD SETUP</small>
+        <h2>Point at the TV</h2>
+        <p>
+          Portrait, screen facing you. Use small wrist movements. Hold on tight.
+          Use the wrist strap if your case has one.
+        </p>
+        <p id="guide"></p>
+        <button id="enable" class="go">Enable motion controls</button
+        ><button id="center" hidden>Center rod</button
+        ><button id="practice" hidden>
+          Hold · swing back, flick and release</button
+        ><button id="touch">Use touch controls</button>
+        <div class="grid">
+          <label>Rod<select id="rod"></select></label
+          ><label>Bait<select id="bait"></select></label>
+        </div>
+        <p>2 catches unlock Popper, 3 Heavy, 5 Jig and Fly.</p>
+        <button class="go" id="ready" disabled>Ready</button>
+      </section>
+      <section id="pad" hidden>
+        <small id="state"></small>
+        <h2 id="call"></h2>
+        <meter
+          id="stress"
+          min="0"
+          max="1"
+          low=".13"
+          high=".75"
+          optimum=".42"
+        ></meter>
+        <p id="meters"></p>
+        <button id="action" class="go">CAST</button
+        ><button id="crank" hidden>↻<br />REEL</button>
+        <div class="row">
+          <button id="left">←</button><button id="dip">Dip</button
+          ><button id="right">→</button>
+        </div>
+        <button id="retrieve">Reel in</button
+        ><button id="recenter">Recenter</button
+        ><button id="reconnect">Reconnect</button>
+      </section>
+      <section id="end" hidden>
+        <small>RESULTS</small>
+        <h1 id="winner"></h1>
+        <div id="final"></div>
+        <a href="/fishing" class="go">Fish again</a>
+      </section>
+    </main>
+    <div id="hud" hidden>
+      <div id="board"></div>
+      <div id="sub"></div>
+      <div id="news"></div>
+      <div id="keys">
+        Hold Space, release to cast · ↑ hook · T twitch · R retrieve · Space
+        reel · ← → steer · ↓ dip · tap Space to drill
+      </div>
+    </div>
+    <progress id="power" max="1" hidden></progress
+    ><button id="photo" hidden>Save catch photo</button>
+    <dialog id="journal">
+      <button id="close">Close</button>
+      <h2>Catch book</h2>
+      <div id="entries"></div>
+    </dialog>
+    <output id="error"></output>
+    <script type="module" src="/fishing.js"></script>
+  </body>
+</html>

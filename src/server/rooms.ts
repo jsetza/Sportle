@@ -80,6 +80,7 @@ export type Room = {
   golf?: Golf;
   /** Set for a Sportle Home Run Derby room (then `state` is an idle pickleball placeholder). */
   derby?: Derby;
+  fishing?: Lake;
   /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
   poker?: Poker;
   /** Set for a Sportle Sky Glide room (then `state` is an idle pickleball placeholder). */
@@ -209,6 +210,31 @@ export function createGolfRoom(mode: GolfMode, course: CourseId, bot: GolfBot, b
   const r = createRoom("practice", "easy");
   r.golf = newGolf(mode, course, bot, bots, cap);
   return r;
+}
+import {add,lake} from "./fishing.ts"
+import type {Lake} from "../shared/fishing.ts"
+export function createFishingRoom(a:Record<string,unknown>,daily=false){
+ const r=createRoom("practice","easy")
+ r.fishing=lake(a,daily)
+ return r
+}
+export function joinFishing(r: Room, name: string, credential: string | undefined) {
+  const d = r.fishing!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    const p = d.players.find((q) => q.id === session?.playerId);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !p)
+      throw Error("Reconnect expired. Scan the QR again.");
+    p.connected = true;
+    p.lastSeen = Date.now();
+
+    session.lastSwingId = -1;
+    return { credential, player: p, seq: p.seq };
+  }
+  const p = add(d, token().slice(0, 10), name);
+  const key = token();
+  r.sessions.set(key, { role: "controller", playerId: p.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  return { credential: key, player: p, seq: -1 };
 }
 /** A Sportle Home Run Derby room: same pairing, sessions and transport as the other games. */
 export function createDerbyRoom(mode: DerbyMode, names: string[]): Room {

@@ -1,0 +1,283 @@
+body.lake {
+  background: radial-gradient(ellipse at top, #134d55, #041627);
+  color: #f7f5ea;
+  font: 500 16px/1.42 system-ui;
+  margin: 0;
+  overflow: auto;
+  height: 100dvh;
+}
+.lake [hidden] {
+  display: none !important;
+}
+#water {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.lake header,
+.lake nav,
+.lake .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lake header {
+  position: relative;
+  padding: 14px 3vw;
+  background: #061a2bdd;
+  z-index: 5;
+}
+.lake a,
+.lake small {
+  font-weight: 850;
+  letter-spacing: 0.07em;
+  text-decoration: none;
+  color: white;
+}
+.lake span,
+.lake small {
+  color: #73edcf;
+}
+.lake main {
+  position: relative;
+  margin: 4vh 5vw 90px;
+  width: min(412px, 90vw);
+}
+.lake section,
+.lake dialog,
+#board,
+#news,
+#keys {
+  background: #061c2eed;
+  border: 1px solid #befff729;
+  border-radius: 24px;
+  color: white;
+  padding: clamp(16px, 3vh, 30px);
+  box-shadow: 0 14px 48px #02152538;
+}
+.lake h1,
+.lake h2 {
+  font-size: clamp(38px, 6vh, 70px);
+  letter-spacing: -0.055em;
+  line-height: 1.04;
+  margin: 12px 0;
+}
+.lake h2 {
+  font-size: 32px;
+}
+.lake p {
+  color: #cae2e8;
+  margin: 12px 0;
+}
+.lake button,
+.lake select,
+.lake input,
+.lake .go {
+  border: 1px solid #a6ecff33;
+  background: #17384a;
+  color: white;
+  border-radius: 13px;
+  padding: 12px;
+  font: 700 15px system-ui;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.lake button:hover {
+  filter: brightness(1.18);
+}
+.lake button:disabled {
+  opacity: 0.5;
+}
+.lake select,
+.lake input {
+  display: block;
+  width: 100%;
+  margin: 5px 0;
+}
+.lake label {
+  color: #a0c6cf;
+  font-size: 13px;
+}
+.lake .grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.lake .go {
+  display: block;
+  width: 100%;
+  background: #76f4cc;
+  color: #063331;
+  font-size: 19px;
+  padding: 16px;
+  margin: 14px 0;
+  text-align: center;
+}
+.lake summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+#qr {
+  width: min(24vh, 220px);
+  border-radius: 16px;
+}
+#roster,
+#final,
+#entries {
+  white-space: pre-line;
+  line-height: 2;
+  margin: 10px 0;
+}
+#board,
+#news,
+#keys,
+#sub,
+#photo,
+#error,
+#power {
+  position: fixed;
+  z-index: 4;
+}
+#board {
+  top: 100px;
+  left: 3%;
+  padding: 15px;
+  min-width: 205px;
+  line-height: 1.7;
+}
+#news,
+#keys,
+#power {
+  bottom: 9%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 20px;
+  font-weight: 800;
+  text-align: center;
+  font-size: clamp(18px, 2vw, 34px);
+}
+#keys {
+  bottom: 2%;
+  font-size: 14px;
+  width: max-content;
+  max-width: 95%;
+}
+#sub {
+  right: 3%;
+  top: 16%;
+  width: clamp(180px, 23vw, 360px);
+}
+#sub svg {
+  border: 2px solid #9bebe9;
+  border-radius: 20px;
+  display: block;
+  margin: 6px 0;
+  width: 100%;
+}
+#photo {
+  right: 3%;
+  bottom: 20%;
+  background: #ffc863;
+  color: #132534;
+}
+#error {
+  left: 3%;
+  bottom: 4%;
+  background: #802d40;
+  border-radius: 10px;
+  max-width: 92vw;
+}
+#error:not(:empty) {
+  padding: 10px;
+}
+#power {
+  bottom: 24%;
+  padding: 0;
+  width: 40vw;
+  accent-color: #f9be5d;
+}
+#action,
+#practice {
+  min-height: 100px;
+  font-size: 23px;
+}
+#pad {
+  text-align: center;
+}
+#crank {
+  width: 190px;
+  height: 190px;
+  background: radial-gradient(circle, #17384a 48%, #56d7bb 49%, #135e62 54%);
+  border-radius: 50%;
+  margin: 10px;
+  font-size: 25px;
+}
+.lake meter {
+  width: 100%;
+  height: 24px;
+}
+#pad .row button {
+  width: 30%;
+  margin-bottom: 12px;
+  font-size: 20px;
+}
+#news:empty,
+#sub:empty {
+  display: none;
+}
+.lake .pulse {
+  animation: buzz 0.28s alternate infinite;
+}
+@keyframes buzz {
+  to {
+    background: #b05432;
+    transform: scale(1.02);
+  }
+}
+@media (max-width: 680px) {
+  .lake header {
+    font-size: 13px;
+  }
+  .lake header button {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .lake main {
+    margin: 12px auto 70px;
+  }
+  .lake .grid {
+    gap: 4px;
+  }
+  .lake section {
+    padding: 15px;
+  }
+  .lake select {
+    font-size: 14px;
+    padding: 10px 4px;
+  }
+  #keys {
+    display: none;
+  }
+  #board {
+    font-size: 12px;
+    min-width: 0;
+  }
+  #news {
+    width: 90%;
+  }
+}
+.lake .daily-nav {
+  display: none;
+}
+.lake:has(.daily-banner) #keys {
+  bottom: 85px;
+}
+.lake:has(.daily-banner) #news {
+  bottom: 140px;
+}

@@ -138,7 +138,8 @@ import {
 } from "./golf.ts";
 import { COURSES, MAX_GOLFERS } from "../shared/golf.ts";
 import type { BotLevel as GolfBot, CourseId, GolfMode } from "../shared/golf.ts";
-import { createDerbyRoom, joinDerbyPhone } from "./rooms.ts";
+import {stepFishing,identify,input as rodInput,start as startFishing,add as addRod} from "./fishing.ts";
+import { createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone } from "./rooms.ts";
 import {
   advance as derbyAdvance,
   derbyBackground,
@@ -322,6 +323,7 @@ function gameView(r: Room, s?: Session) {
     return { code: r.code, game: "jets", state: acesView(r.jets), serverTime: Date.now() };
   if (r.glide)
     return { code: r.code, game: "glide", state: glideView(r.glide), serverTime: Date.now() };
+  if(r.fishing)return {code:r.code,game:"fishing",state:r.fishing,serverTime:Date.now()}
   if (r.derby)
     return { code: r.code, game: "derby", state: derbyView(r.derby), serverTime: Date.now() };
   if (r.golf)
@@ -539,6 +541,11 @@ const server = createServer(async (req, res) => {
             publicOrigin: publicURL,
           });
         }
+        if (a.game === "fishing"){
+          if(rooms.size>=100)throw Error("Server room limit reached")
+          const r=createFishingRoom(a,!!challenge)
+          return json(res,{...created(r),credential:r.host,pair:r.pair,publicOrigin:publicURL})
+        }
         if (a.game === "derby") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
           const names = Array.isArray(a.names) ? a.names.filter((n: unknown) => typeof n === "string").map((n: string) => n.trim().slice(0, 16) || "Player") : [];
@@ -725,6 +732,12 @@ const server = createServer(async (req, res) => {
           r.updated = Date.now();
           return json(res, { ...view(r, r.sessions.get(result.credential)), ...result });
         }
+        if(r.fishing){
+          const result=joinFishing(r,name||"Angler",a.credential)
+          if(!a.credential)identify(result.player,currentAccount(req)?.id)
+          r.updated=Date.now()
+          return json(res,{...view(r,r.sessions.get(result.credential)),...result})
+        }
         if (r.derby) {
           const result = joinDerbyPhone(r, name || "Batter", a.hand === "left" ? "left" : "right", a.credential);
           r.updated = Date.now();
@@ -884,6 +897,21 @@ const server = createServer(async (req, res) => {
           return json(res, {error:"Daily setup is fixed. Start a fresh attempt to retry."}, 409);
         if (path === "/api/start" && (daily.result || daily.gaveUp))
           return json(res, {error:"Start a fresh Daily attempt"}, 409);
+      }
+      if(r.fishing){
+        const g=r.fishing,host=session.role==="host"
+        if(path==="/api/pair"&&session.role!=="controller")return json(res,issuePair(r,session,null))
+        const p=g.players.find(q=>q.id===(host?"keyboard":session.playerId))
+        if(path==="/api/fishing/input")return json(res,{accepted:rodInput(g,p,a)})
+        if(path==="/api/background"&&p)p.connected=false
+        else if(path==="/api/fishing/keyboard"&&host&&!p){
+          const k=addRod(g,"keyboard","Keyboard")
+          identify(k,currentAccount(req)?.id)
+          k.ready=true
+        }else if(path==="/api/start"&&host)startFishing(g)
+        else if((host||p)&&(path==="/api/pause"||path==="/api/resume"))g.paused=path==="/api/pause"
+        else return json(res,{error:"Unavailable action"},403)
+        return json(res,{ok:true})
       }
       if (path === "/api/input")
         return json(res, { accepted: acceptInput(r, session, a) });
@@ -1365,6 +1393,7 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "boxing.html")
         : path === "/golf" || path === "/golf/phone"
           ? resolve(root, "golf.html")
+        : path === "/fishing" || path === "/fishing/phone" ? resolve(root,"fishing.html")
         : path === "/derby" || path === "/derby/phone"
           ? resolve(root, "derby.html")
         : path === "/poker" || path === "/poker/phone"
@@ -1497,7 +1526,7 @@ function safely(r: Room, fn: () => void) {
       r.bowl.message = "Something went wrong in this game. Host: press Resume.";
       r.bowl.event++;
     }
-    if (!r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
+    if (!r.fishing && !r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -1516,7 +1545,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.fishing ? stepFishing(r.fishing) : r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }

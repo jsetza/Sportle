@@ -32,7 +32,7 @@ test("Daily selection is deterministic, rotates through all sports and respects 
     previous = c.game;
     games.add(c.game);
   }
-  assert.equal(last.size, 40);
+  assert.equal(last.size, 43);
   assert.equal(games.size, GAMES.length);
 });
 test("Date guard validates calendar days and accepts both sides of local midnight", () => {
