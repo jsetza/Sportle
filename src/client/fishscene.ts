@@ -1,3 +1,4 @@
+import { surface, wave } from "../shared/fishing.ts";
 import { Scene, camera } from "./scene.ts";
 import {
   colors,
@@ -170,9 +171,7 @@ export class FishScene extends Scene {
           );
     }
     const height = (x: number, z: number) =>
-      ice
-        ? 0
-        : (sea ? 0.12 : 0.028) * sin(x * 1.3 + t * 2 + z) * cos(z * 2 + t);
+      ice ? 0 : wave(spot) * sin(x * 1.3 + t * 2 + z) * cos(z * 2 + t);
     this.mat = [low ? 0.1 : 0.84, 0, 0, 0];
     for (let z = -54; z < 14; z += 2)
       for (let x = -50; x < 50; x += 2) {
@@ -216,24 +215,59 @@ export class FishScene extends Scene {
     this.mat = [0.15, 0, 0, 0];
     if (!ice) {
       for (let j = 0; j < 16; j++)
-        this.box(0, 0.25, j * 0.48 - 0.28, 11, 0.24, 0.46, [
-          0.58 + 0.04 * (j % 2),
-          0.36,
-          0.23,
-        ]);
+        this.box(
+          0,
+          surface.dockY,
+          j * 0.48 - 0.28,
+          11,
+          surface.dockThickness,
+          0.46,
+          [0.58 + 0.04 * (j % 2), 0.36, 0.23],
+        );
       for (const x of [-5.25, 5.25])
         this.box(x, 0.32, 0, 0.3, 1.6, 0.3, [0.33, 0.21, 0.14]);
     }
+    if (g && !ice && !sea)
+      for (const q of g.shoal)
+        this.blob(
+          q.x,
+          0.05,
+          -q.z,
+          0.56,
+          0.012,
+          0.15,
+          [0.06, 0.4, 0.44],
+          0,
+          3,
+          6,
+        );
+    if (g?.weather === 1) light.fogFar = 42;
+    if (g?.weather === 2 && !low)
+      for (let j = 0; j < 80; j++) {
+        const y = 8 - ((t * (ice ? 1 : 5) + j * 7.81) % 8);
+        this.blob(
+          13 * sin(j * 81) + 0.2 * y,
+          y,
+          -j % 28,
+          0.018,
+          ice ? 0.025 : 0.12,
+          0.018,
+          [0.81, 0.94, 1],
+          0,
+          2,
+          4,
+        );
+      }
     if (spot === 0) {
       for (let j = 0; j < 22; j++) {
         const x = -5 + sin(j * 25) * 2,
           z = -13 + cos(j * 3) * 4;
         this.blob(
           x,
-          0.07 + j * 0.002,
+          surface.padY + j * 0.002,
           z,
           0.45,
-          0.035,
+          surface.padRadiusY,
           0.34,
           [0.28, 0.64, 0.27],
           0,
@@ -276,7 +310,18 @@ export class FishScene extends Scene {
         skin = [0.98, 0.7, 0.49],
         y = ice ? 0 : 0.37;
       if (ice)
-        this.blob(x, 0.02, -2, 0.85, 0.03, 0.85, [0.04, 0.2, 0.3], 0, 3, 14);
+        this.blob(
+          x,
+          surface.iceY,
+          -2,
+          0.85,
+          surface.iceRadiusY,
+          0.85,
+          [0.04, 0.2, 0.3],
+          0,
+          3,
+          14,
+        );
       this.blob(x, 0.65 + y, 0, 0.36, 0.57, 0.31, col);
       dot(x, 1.36 + y, 0, 0.35, skin);
       this.blob(x, 1.61 + y, 0, 0.43, 0.18, 0.43, col);
@@ -364,6 +409,15 @@ export class FishScene extends Scene {
             2,
             6,
           );
+        if (p.stage === "wait" && p.age < 0.45)
+          for (let j = 0; j < 10; j++)
+            dot(
+              p.x + cos(j) * p.age * 2,
+              3 * p.age * (1 - p.age / 0.45),
+              z + sin(j) * p.age * 2,
+              0.05,
+              [0.85, 1, 1],
+            );
         if (p.jump > 0) {
           this.creature(p.kind, p.x, p.jump * 1.8, z, t);
           for (let j = 0; j < 12; j++)

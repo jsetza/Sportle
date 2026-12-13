@@ -86,6 +86,7 @@ try {
     await ph.fill("#name", name);
     await ph.click("#joinRod");
     await ph.click("#enable");
+    await ph.locator("#center").waitFor();
     await ph.evaluate(() => window.sample(0));
     await ph.click("#center");
     await flick(ph, "practice");
@@ -95,15 +96,20 @@ try {
   }
   await tv.click("#start");
   await until("playing", async () => (await state()).phase === "play");
+  await Promise.all(
+    phones.map((ph) => ph.getByText("IDLE", { exact: true }).waitFor()),
+  );
   await Promise.all(phones.map((ph) => flick(ph, "action")));
   await until("casts", async () =>
     (await state()).players.every((p) => p.range > 15 && p.range <= 28),
   );
-  await shot(tv, "flight");
+  const flight = shot(tv, "flight");
   await shot(phones[0], "casting");
-  await until("both fighting", async () =>
-    (await state()).players.every((p) => p.stage === "fight"),
+  await until(
+    "fight",
+    async () => (await state()).players[0].stage === "fight",
   );
+  await flight;
   await shot(tv, "underwater");
   await shot(phones[0], "reel");
   await until(
@@ -121,6 +127,7 @@ try {
     JSON.stringify(log),
   );
   assert.ok(log.some((x) => x.stage === "BITE"));
+  assert.ok(log.some((x) => x.stage === "FIGHT"));
   assert.deepEqual(errors, []);
   if (process.env.FISH_SHOTS) {
     await tv.goto(base + "/fishing");

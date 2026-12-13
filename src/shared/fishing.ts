@@ -231,6 +231,8 @@ export type Lake = {
   seed: number;
   spot: number;
   time: number;
+  weather: number;
+  shoal: { x: number; z: number }[];
   mode: number;
   level: number;
   bots: number;
@@ -264,8 +266,13 @@ export class RodReader {
   speed = 0;
   last = 0;
   lastHook = -500;
+  lastTwitch = -500;
+  sweep = 0;
+  lastPhaseAt = -500;
   previous = 0;
+  captureTime = 0;
   start(t: number) {
+    this.captureTime = t;
     this.peak = 0;
     this.back = false;
     this.capture.start(t);
@@ -275,6 +282,8 @@ export class RodReader {
     f.motion({ x: 0, y: 0, z: 0 }, { alpha, beta, gamma }, 0, t);
     const dt = clamp(t - this.last, 1, 100);
     this.last = t;
+    if (this.capture.active && t - this.captureTime > 4000)
+      this.capture.cancel();
     if (this.capture.active) {
       if (beta > 45) this.back = true;
       if (-beta > this.peak) {
@@ -288,12 +297,22 @@ export class RodReader {
     this.previous = phase;
     this.speed *= Math.exp(-dt / 105);
     if (Math.hypot(beta, gamma) > 30 && Math.abs(delta) < 70) {
+      if (t - this.lastPhaseAt > 180) this.sweep = 0;
+      this.lastPhaseAt = t;
+      this.sweep = clamp(this.sweep + delta, -240, 240);
       this.turn += delta;
       this.speed += Math.abs(delta) / 48;
     }
     if (!this.capture.active && t - this.lastHook > 350 && beta > 52) {
-      this.lastHook = t;
-      return beta > 145 ? "hook" : "twitch";
+      // A real yank ramps through the twitch band before it crosses the hook threshold.
+      if (beta > 145) {
+        this.lastHook = t;
+        return "hook";
+      }
+      if (t - this.lastTwitch > 300) {
+        this.lastTwitch = t;
+        return "twitch";
+      }
     }
     return "";
   }
@@ -316,6 +335,16 @@ export class RodReader {
     return clamp(this.filter.angle.roll / 30, -1, 1);
   }
   get reel() {
-    return this.last && Math.abs(this.turn) > 90 ? clamp(this.speed) : 0;
+    return this.last && Math.abs(this.sweep) > 90 ? clamp(this.speed) : 0;
   }
 }
+
+export const surface = {
+  dockY: 0.25,
+  dockThickness: 0.24,
+  padY: 0.078,
+  padRadiusY: 0.035,
+  iceY: 0.02,
+  iceRadiusY: 0.012,
+};
+export const wave = (spot: number) => [0.028, 0.028, 0.12, 0][spot];

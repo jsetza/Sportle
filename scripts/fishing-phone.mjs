@@ -50,7 +50,10 @@ export function install() {
   };
 }
 export async function flick(page, id) {
-  const b = await page.locator("#" + id).boundingBox();
+  const control = page.locator("#" + id);
+  await control.waitFor({ state: "visible" });
+  await control.scrollIntoViewIfNeeded();
+  const b = await control.boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await page.evaluate(async () => {

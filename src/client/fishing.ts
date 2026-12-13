@@ -68,7 +68,7 @@ function go(key: string, power = 0, aim = 0, lag = 0) {
 }
 let pending = 0;
 function send() {
-  if (!mine || document.hidden || pending >= 3) return;
+  if (!mine || document.hidden || pending >= 3 || g?.phase === "over") return;
   const now = Date.now() + net.offset;
   const live = motion && performance.now() - lastMotion < 175;
   const reel = Math.max(
@@ -241,6 +241,7 @@ net.onState = (r) => {
   }
   const sorted = [...s.players].sort((a, b) => bag(b) - bag(a));
   if (s.phase === "over") {
+    hide("photo");
     panel("end");
     hide("hud");
     text("winner", s.winner + (s.winner.includes(" & ") ? " tie!" : " wins!"));
@@ -248,6 +249,8 @@ net.onState = (r) => {
     return;
   }
   if (phone && me) {
+    hide("gearPanel", s.daily);
+    if (s.daily) text("gearHint", "Daily uses a Medium rod and Worm.");
     panel(!trained ? "train" : "pad");
     const stage = me.stage,
       fighting = stage === "fight";
@@ -294,6 +297,10 @@ net.onState = (r) => {
   }
   if (s.phase === "lobby") {
     panel("lobby");
+    text(
+      "summary",
+      spots[s.spot] + " · " + modes[s.mode] + " · " + s.bots + " bots",
+    );
     if (mine === "keyboard" && !s.daily && !$("kit").children.length)
       $("kit").append($("rod").parentElement!, $("bait").parentElement!);
 
@@ -315,6 +322,8 @@ net.onState = (r) => {
   title.textContent =
     spots[s.spot] +
     " · " +
+    times[s.time] +
+    " · " +
     (s.mode === 1
       ? Math.ceil(s.seconds - s.elapsed) + "s · Best 3"
       : modes[s.mode]);
@@ -322,7 +331,11 @@ net.onState = (r) => {
   const hooked = s.players.filter((p) =>
     ["nibble", "fight", "bite"].includes(p.stage),
   );
-  $("sub").innerHTML = hooked.slice(0, 2).map(inset).join("");
+  $("sub").innerHTML = hooked
+    .sort((a, b) => Number(b.stage === "fight") - Number(a.stage === "fight"))
+    .slice(0, 2)
+    .map(inset)
+    .join("");
   const photo = s.players.find((p) => p.stage === "photo");
   hide("photo", !photo);
   const messages = s.players
@@ -370,7 +383,7 @@ press("reconnect", () => {
   send();
 });
 function hold() {
-  if (held >= 0 || g?.paused) return;
+  if (held >= 0 || g?.paused || g?.phase !== "play") return;
   if (me?.stage === "drill") return go("drill");
   if (me?.stage === "wait" && phone) return go("twitch");
   if (phone && ["nibble", "bite"].includes(me?.stage || "")) return go("hook");

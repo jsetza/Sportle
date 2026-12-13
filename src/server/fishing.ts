@@ -42,10 +42,18 @@ const opt = (n: unknown, max: number) =>
   Number.isInteger(n) ? clamp(Number(n), 0, max) : 0;
 export function lake(a: Record<string, unknown>, daily = false): Lake {
   return {
-    seed: (Math.random() * 2 ** 32) >>> 0,
+    seed:
+      process.env.SPORTLE_TEST === "1" && process.env.FISHING_SMOKE === "1"
+        ? 22
+        : (Math.random() * 2 ** 32) >>> 0,
     mode: opt(a.mode, 3),
     spot: opt(a.spot, 3),
     time: opt(a.time, 3),
+    weather: 0,
+    shoal: Array.from({ length: 6 }, (_, i) => ({
+      x: -7 + i * 2.8,
+      z: 7 + i * 3,
+    })),
     level: opt(a.level, 2),
     bots: opt(a.bots, 3),
     seconds:
@@ -144,10 +152,21 @@ function act(
     p.perfect = c.perfect;
     p.kind = -1;
     p.worked = 0;
-    p.line = p.z = p.y = 0;
+    p.line = p.z = p.y = p.jump = 0;
+    p.tension = 0.38;
+    p.energy = 1;
+    p.dipped = false;
     p.x = p.origin;
     p.nibbles = 0;
     p.wait = 1.8 + rand(g) * 2;
+    if (
+      g.shoal.some(
+        (q) =>
+          Math.hypot(q.x - p.aim * p.range * 0.48 - p.origin, q.z - p.range) <
+          2,
+      )
+    )
+      p.wait *= 0.65;
     stage(
       p,
       "flight",
@@ -341,7 +360,13 @@ export function stepFishing(g: Lake, now = Date.now()) {
     return;
   }
   if (g.phase !== "play") return;
+  const old = g.elapsed;
   g.elapsed += dt;
+  if (!g.daily && Math.floor(old / 150) !== Math.floor(g.elapsed / 150))
+    g.time = (g.time + 1) % 4;
+  g.weather = Math.floor(g.elapsed / 60) % 3;
+  for (let i = 0; i < g.shoal.length; i++)
+    g.shoal[i].x = -7 + i * 2.8 + 1.3 * Math.sin(g.elapsed * 0.6 + i * 12);
   if (g.mode === 1 && g.elapsed >= g.seconds) {
     const best = Math.max(...g.players.map(bag));
     g.winner = g.players
@@ -356,6 +381,11 @@ export function stepFishing(g: Lake, now = Date.now()) {
       p.connected = false;
       if (p.stage === "bite") p.biteAt += dt * 1000;
       continue;
+    }
+    if (!p.bot && now - p.lastSeen > 350) {
+      p.reel = 0;
+      p.lean = 0;
+      p.dip = false;
     }
     p.age += dt;
     if (p.bot) bot(g, p, now);

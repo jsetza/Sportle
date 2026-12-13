@@ -48,6 +48,7 @@
       </section>
       <section id="lobby" hidden>
         <small>02 &nbsp; / &nbsp; PAIR YOUR RODS</small>
+        <div id="summary"></div>
         <h1 id="code"></h1>
         <canvas id="qr" hidden></canvas>
         <p id="hint"></p>
@@ -79,11 +80,11 @@
         ><button id="practice" hidden>
           Hold · swing back, flick and release</button
         ><button id="touch">Use touch controls</button>
-        <div class="grid">
+        <div class="grid" id="gearPanel">
           <label>Rod<select id="rod"></select></label
           ><label>Bait<select id="bait"></select></label>
         </div>
-        <p>2 catches unlock Popper, 3 Heavy, 5 Jig and Fly.</p>
+        <p id="gearHint">2 catches unlock Popper, 3 Heavy, 5 Jig and Fly.</p>
         <button class="go" id="ready" disabled>Ready</button>
       </section>
       <section id="pad" hidden>

@@ -281,3 +281,20 @@ body.lake {
 .lake:has(.daily-banner) #news {
   bottom: 140px;
 }
+#kit {
+  display: flex;
+  gap: 10px;
+}
+#kit label {
+  flex: 1;
+}
+#journal {
+  max-height: 85dvh;
+}
+#entries {
+  color: #ffcd74;
+}
+#lobby {
+  max-height: 78dvh;
+  overflow: auto;
+}
