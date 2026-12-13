@@ -862,3 +862,12 @@ The card has its own class (`dc-card`). Each game's result dialog keeps its orig
 **Checked:**
 - In Chrome on this Mac, at desktop and phone sizes.
 - `npm run check`, plus the Daily, Pickleball and Keyboard browser smokes.
+
+## Fishing · development branch
+
+The hub and tour open the fishing renderer. The server runs four waters, ten species, four modes, bots and three Daily templates. Two households use the same room and authoritative fish state. The host can add one keyboard angler. A disconnected rod freezes while the tournament clock continues. The Catch Book uses account files under DATA_DIR/fishing or browser storage for guests. Sign in before pairing. Guest unlocks are for casual play and rely on device storage. Dailies override gear.
+
+- **Synthetic only** for rod calibration, gyro circles, hooks and phone timing. No physical iPhone Safari or Android Chrome measurements yet. Test Wi-Fi and cellular before making responsiveness claims.
+- Local browser checks used the keyboard and a separate controller tab with touch controls to create a room, ready, cast and hook. The local Chrome and Playwright launchers aborted on macOS Mach port registration, so full browser coverage runs in GitHub Actions.
+- Loopback probe, 30 synthetic tilt samples on the development server, median 35.4 ms and p95 36.5 ms from input through authenticated HTTP to the display SSE snapshot. Run `PORT=31627 node scripts/fishing-latency.mjs` against a dev server on that port. Excludes physical sensor sampling, Wi-Fi, rendering and screen refresh.
+- The surface clearance check covers the vertical envelopes of water, dock boards, lily pads and ice holes. It does not detect all mesh overlaps. Water uses animated low-poly normals and approximated sky tint/glints. The inset is stylized SVG. The saved card is illustrated. The optional side cast and a dedicated fishing soundtrack are deferred. The shared music panel and generated ambience are available.

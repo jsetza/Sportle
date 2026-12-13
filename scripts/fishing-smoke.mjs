@@ -83,28 +83,44 @@ try {
     ph.on("pageerror", (e) => errors.push(String(e)));
     await ph.addInitScript(install);
     await ph.goto(base + "/fishing/phone?room=" + code);
+    if (name === "Brook") await shot(ph, "join");
     await ph.fill("#name", name);
     await ph.click("#joinRod");
     await ph.click("#enable");
     await ph.locator("#center").waitFor();
     await ph.evaluate(() => window.sample(0));
     await ph.click("#center");
+    await ph.locator("#practice").waitFor({ timeout: slow(5000) });
     await flick(ph, "practice");
     if (name === "Brook") await shot(ph, "setup");
     await ph.click("#ready");
     await ph.evaluate((snap) => window.fight(snap), name === "Finn");
   }
+  await shot(phones[0], "ready");
   await tv.click("#start");
   await until("playing", async () => (await state()).phase === "play");
   await Promise.all(
     phones.map((ph) => ph.getByText("IDLE", { exact: true }).waitFor()),
   );
+  await shot(phones[0], "idle");
   await Promise.all(phones.map((ph) => flick(ph, "action")));
   await until("casts", async () =>
     (await state()).players.every((p) => p.range > 15 && p.range <= 28),
   );
   const flight = shot(tv, "flight");
   await shot(phones[0], "casting");
+  const steps = process.env.FISH_SHOTS
+    ? (async () => {
+        for (const phase of ["WAIT", "NIBBLE", "BITE", "RELEASE"]) {
+          try {
+            await phones[0]
+              .getByText(phase, { exact: true })
+              .waitFor({ timeout: phase === "RELEASE" ? 18000 : 4000 });
+            await shot(phones[0], phase.toLowerCase());
+          } catch {}
+        }
+      })()
+    : undefined;
   await until(
     "fight",
     async () => (await state()).players[0].stage === "fight",
@@ -120,7 +136,9 @@ try {
   await shot(tv, "photo");
   await shot(phones[0], "landed");
   await until("scores", async () => (await state()).phase === "over", 36000);
+  await steps;
   await tv.locator("#winner").waitFor();
+  await shot(phones[0], "results");
   const log = await phones[1].evaluate(() => window.events);
   assert.ok(
     log.some((x) => x.msg.includes("SNAP")),
@@ -143,7 +161,11 @@ try {
 } catch (e) {
   console.error(errors);
   for (const p of phones)
-    console.error(await p.evaluate(() => window.events).catch(() => []));
+    console.error(
+      await p
+        .evaluate(() => [document.body.innerText, window.events])
+        .catch(() => []),
+    );
   throw e;
 } finally {
   await browser?.close();

@@ -131,9 +131,14 @@ const games: Record<
     ],
   },
   fishing: {
-    name:"Fishing",hint:"Cast, lift on BITE and reel in short bursts.",
-    setup:{mode:1,spot:0,time:2,bots:0,minutes:5},
-    goals:[{title:"Land 2 fish in five minutes",target:2},{title:"Land 3 fish in five minutes",target:3},{title:"Make 5 perfect casts in five minutes",target:5}]
+    name: "Fishing",
+    hint: "Cast, lift on BITE and reel in short bursts.",
+    setup: { mode: 1, spot: 0, time: 2, bots: 0, minutes: 5 },
+    goals: [
+      { title: "Land 2 fish in five minutes", target: 2 },
+      { title: "Land 3 fish in five minutes", target: 3 },
+      { title: "Make 5 perfect casts in five minutes", target: 5 },
+    ],
   },
   bomber: {
     name: "Bomber Missions",
@@ -163,9 +168,15 @@ function hash(text: string) {
   for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
 }
-// One seeded game order, four seeded goal rotations. A date has no dependency on saved state.
-const order = [...GAMES].sort(
-  (a, b) => a === "fishing" ? 1 : b === "fishing" ? -1 : hash("sportle-v1:" + a) - hash("sportle-v1:" + b),
+// Append Fishing after the original ten days. Each sport rotates through its own goals. A date has no dependency on saved state.
+const order = [...GAMES].sort((a, b) =>
+  a === b
+    ? 0
+    : a === "fishing"
+      ? 1
+      : b === "fishing"
+        ? -1
+        : hash("sportle-v1:" + a) - hash("sportle-v1:" + b),
 );
 export function dailyFor(date: string) {
   const offset = dayIndex(date) - dayIndex(LAUNCH);
@@ -173,7 +184,9 @@ export function dailyFor(date: string) {
     throw Error("Invalid Sportle date");
   const game = order[offset % order.length];
   const { name, hint, setup, goals } = games[game];
-  const variant = (Math.floor(offset / order.length) + (hash(game) % goals.length)) % goals.length;
+  const variant =
+    (Math.floor(offset / order.length) + (hash(game) % goals.length)) %
+    goals.length;
   return {
     id: game + "-" + variant,
     game,

@@ -170,7 +170,7 @@ export class Connection {
           const s = await this.api("state");
           errors = 0;
           this.onStatus("Connected");
-          const time = s?.state?.time ?? 0;
+          const time = s?.game === "fishing" ? s.serverTime : s?.state?.time ?? 0;
           if (time >= newest || s?.state?.phase === "lobby") {
             newest = time;
             this.deliver(s);

@@ -20,7 +20,7 @@ jobs:
           else
             npx playwright install --with-deps chromium
           fi
-      - run: npm run test:browser
+      - run: npm run test:fishing
         env:
           FISH_SHOTS: "1"
       - uses: actions/upload-artifact@v4
@@ -29,3 +29,4 @@ jobs:
           name: fishing-screenshots
           path: docs/screenshots/fishing/
           if-no-files-found: ignore
+      - run: npm run test:other-games

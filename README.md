@@ -2,7 +2,7 @@
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of nine 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
+An experimental browser-based hub of eleven 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
 - **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
 - **Bowling**: your phone is the ball ([details](#sportle-bowling)).
@@ -295,6 +295,26 @@ Each mission has objectives, bonus goals, things to leave alone, 1–3 stars, ch
 Code: src/shared/bomber.ts (TUNING, ballistics, bombsight, torpedo/skip/dive windows, turret aim, scoring and stars, progress), src/shared/bombermissions.ts (the 12 missions and Instant Action), src/server/bomber.ts (120 Hz missions, triggers, fighters, flak, damage, AI gunner, planner), src/client/bomber.ts (TV + phones), src/client/bomberscene.ts, src/client/bombermesh.ts, src/client/bomberscore.ts. It reuses Sky Aces' src/shared/aircraft.ts, src/shared/munitions.ts, src/client/aircraftmesh.ts and src/client/jetgfx.ts (additive: a custom-world terrain and a film-grade pass). Screenshots: docs/screenshots/bomber/.
 
 **Tested only with synthetic sensors in headless Chrome (software WebGL); not tried on a real phone, a real GPU or a TV yet.** See docs/DEVICE_TESTS.md and the Bomber section of docs/STATUS.md.
+
+## Fishing
+
+Open **Fishing** from Unlimited or visit `/fishing`. Create a game, scan the same QR on each phone and enter a name. A second TV can join via **Join another household’s TV** with the room code. Either display can pair rods, and the host starts once everyone is ready. For phone testing, serve from a public HTTPS origin and set PUBLIC_ORIGIN. Use **+ Keyboard player** on the host to try it locally.
+
+Hold the phone in portrait with the top pointing toward the TV. Allow motion, center, then hold the practice button for one compact backswing and forward flick. Release the button as the flick peaks. Keep hold of the phone. The saved range sets your power curve. You can also select touch controls.
+
+| Action | Phone | Keyboard |
+| --- | --- | --- |
+| Cast | Hold CAST, flick and release, or hold to charge in touch mode | Hold Space, aim with ← → and release |
+| Work the lure | Small lift or tap Twitch | T |
+| Retrieve before a bite | Reel in | R |
+| Set on BITE, after the nibble | Quick lift or tap Hook | ↑ |
+| Reel | Small wrist circles or spin the dial | Hold Space in bursts |
+| Counter a run or jump | Lean away, dip on jumps or use buttons | ← → and ↓ |
+| Drill on ice | Four rhythmic taps, then cast and jig | Tap Space four times, cast and tap T |
+
+Keep tension near the middle. Ease off when the line goes red. Free Fishing has no timer. Tournament compares the three heaviest fish per player after 5 or 10 minutes and shares tied wins. Big Fish Hunt rewards the first rare catch at each spot. Equip a Spinner and twitch it. Challenge Ladder trains one angler at Sunny Lake. Daily adds three solo goals with fixed gear. All catches are released. Save a card during the catch display. Sign in **before joining** to keep the rod’s Catch Book and unlocks across devices. Guests keep them in browser storage.
+
+Run `node --test tests/fishing.test.ts`, `node scripts/dev/find-zfighting-fishing.ts` and `node scripts/fishing-smoke.mjs`. Set FISH_SHOTS=1 for browser screenshots. The smoke test shortens its tournament on an isolated test server. See docs/DEVICE_TESTS.md before tuning motion.
 
 ## Accounts (optional)
 

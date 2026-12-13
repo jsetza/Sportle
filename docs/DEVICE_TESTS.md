@@ -246,3 +246,14 @@ Use `npm run tunnel`, pick **Sky Aces** on the TV, then Multiplayer. Use at leas
 12. **Online Duel:** a second home's TV picks "Join another home's game" with the room code, and its phone joins from that TV's QR. Both TVs show their own pilot. Is it smooth over cellular? ____
 13. **TV performance:** open `/jets?stats=1` on the TV browser in Battle Royale with 15 bots. Note fps, p95 and the Auto level, and whether split screen for 2 and 4 stays smooth. ____
 14. From the couch: are the HUD (health, weapon, lock, storm timer, jets left), the kill feed and the minimap readable? Is the cockpit view comfortable?
+
+## Fishing · repeat on iPhone Safari and Android Chrome
+
+Record model, OS, browser, network and sample rate. These are pending physical checks.
+
+- [ ] Open the HTTPS lobby and scan from both phones. Try manual room code, duplicate nicknames, a second TV, backgrounding mid-fight and rejoining the original slot. Confirm only the host can start and that a held line survives a short drop.
+- [ ] Hold in portrait, screen toward you, top toward TV. Hold on tight. Use the wrist strap if your case has one. Allow motion on a tap. Center and perform one compact practice flick. Release only the button. Confirm range persists after reload. Test denial and touch-only setup.
+- [ ] Compare gentle/strong casts, left/right aim, early/perfect/late release and 30 seconds of stillness. Try both hands. Confirm a small twitch differs from a quick upward hook set. Watch for false triggers on a slow lift.
+- [ ] Verify Android nibble buzz where supported, iOS pulse and the short BITE window. Compare Wi-Fi and cellular using a recording of both screens. Log physical movement to visible response including display delay.
+- [ ] Test wrist circles in both directions at two speeds, stopping, and alternating tilts that should not crank. Repeat with thumb crank and touch steering. Counter a run, dip during a jump, force slack, force a snap and land a fish.
+- [ ] Complete a family tournament. Verify best three, simultaneous fights, catch photo download, release, signed-in PB and guest unlocks. Test all spots at night, drill rhythm, ladder and Daily retry.

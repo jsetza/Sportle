@@ -47,7 +47,7 @@ export function lake(a: Record<string, unknown>, daily = false): Lake {
         ? 22
         : (Math.random() * 2 ** 32) >>> 0,
     mode: opt(a.mode, 3),
-    spot: opt(a.spot, 3),
+    spot: a.mode === 3 ? 0 : opt(a.spot, 3),
     time: opt(a.time, 3),
     weather: 0,
     shoal: Array.from({ length: 6 }, (_, i) => ({
@@ -55,7 +55,7 @@ export function lake(a: Record<string, unknown>, daily = false): Lake {
       z: 7 + i * 3,
     })),
     level: opt(a.level, 2),
-    bots: opt(a.bots, 3),
+    bots: daily || a.mode === 3 ? 0 : opt(a.bots, 3),
     seconds:
       process.env.SPORTLE_TEST === "1" && process.env.FISHING_SMOKE === "1"
         ? 32
@@ -220,7 +220,10 @@ export function input(
   p.seq = a.seq;
   p.lastSeen = now;
   p.connected = true;
-  if (g.paused || g.phase === "over") return true;
+  if (g.paused || g.phase === "over") {
+    if (Number.isSafeInteger(a.action)) p.action = Math.max(a.action, p.action);
+    return true;
+  }
   if (g.phase === "lobby" && a.ready === true) {
     if (!g.daily) {
       const saved = owners.has(p) ? p.book.count : opt(a.unlocked, 10);
@@ -357,6 +360,15 @@ export function stepFishing(g: Lake, now = Date.now()) {
     for (const p of g.players) if (now - p.lastSeen > 4000) p.connected = false;
   if (g.paused) {
     for (const p of g.players) if (p.stage === "bite") p.biteAt += dt * 1000;
+    return;
+  }
+  // The winning catch still gets its release animation after scoring stops.
+  if (g.phase === "over") {
+    for (const p of g.players) {
+      if (p.stage === "photo" && (p.age += dt) > 4)
+        stage(p, "release", "Swimming home");
+      else if (p.stage === "release" && (p.age += dt) > 1.6) stage(p, "idle");
+    }
     return;
   }
   if (g.phase !== "play") return;

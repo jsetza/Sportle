@@ -173,6 +173,7 @@ function connect(r: any) {
     hide("keyboard", !host);
     hide("start", !host);
   }
+  if (r.state.mode === 2) $<HTMLSelectElement>("bait").value = "1";
   void net.clock().catch(error);
   net.onState(r);
   void net.stream();
@@ -231,6 +232,7 @@ net.onState = (r) => {
     if (s.phase === "lobby" && me.book.count > book.count) {
       book = me.book;
       gear();
+      if (s.mode === 2) $<HTMLSelectElement>("bait").value = "1";
     }
     if (prev !== me.stage) {
       if (phone && ["bite", "nibble", "photo"].includes(me.stage))
@@ -241,7 +243,7 @@ net.onState = (r) => {
   }
   const sorted = [...s.players].sort((a, b) => bag(b) - bag(a));
   if (s.phase === "over") {
-    hide("photo");
+    hide("photo", phone || !s.players.some((p) => p.stage === "photo"));
     panel("end");
     hide("hud");
     text("winner", s.winner + (s.winner.includes(" & ") ? " tie!" : " wins!"));
@@ -250,6 +252,11 @@ net.onState = (r) => {
   }
   if (phone && me) {
     hide("gearPanel", s.daily);
+    if (s.mode === 2 && !trained)
+      text(
+        "gearHint",
+        "For the giant, choose Spinner and twitch during the wait.",
+      );
     if (s.daily) text("gearHint", "Daily uses a Medium rod and Worm.");
     panel(!trained ? "train" : "pad");
     const stage = me.stage,
@@ -368,6 +375,13 @@ net.onState = (r) => {
   );
 };
 net.onGone = error;
+net.onStatus = (status) => text("signal", status === "Connected" ? "" : status);
+window.addEventListener("blur", () => {
+  held = -1;
+  thumb = lean = 0;
+  dip = false;
+  reader.capture.cancel();
+});
 press("pause", () => net.api(g?.paused ? "resume" : "pause", {}));
 press("refresh", async () => pair((await net.api("pair", {})).pair));
 press("keyboard", async () => {
@@ -379,7 +393,7 @@ press("keyboard", async () => {
 press("start", () => net.api("start", {}));
 press("reconnect", () => {
   net.kick();
-  void net.clock();
+  void net.clock().catch(error);
   send();
 });
 function hold() {
@@ -597,6 +611,12 @@ if (phone) {
   fill("bots", ["None", "1", "2", "3"]);
   fill("level", ["Easy", "Normal", "Expert"], 1);
   function options() {
+    const ladder = n("mode") === 3;
+    for (const key of ["spot", "bots"]) {
+      const select = $<HTMLSelectElement>(key);
+      select.disabled = ladder;
+      if (ladder) select.value = "0";
+    }
     hide("timer", n("mode") !== 1);
     hide("skill", !n("bots"));
     scene!.spot = n("spot");

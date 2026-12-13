@@ -1,3 +1,5 @@
+import { add, lake } from "./fishing.ts";
+import type { Lake } from "../shared/fishing.ts";
 import { randomBytes } from "node:crypto";
 import {
   match,
@@ -211,8 +213,6 @@ export function createGolfRoom(mode: GolfMode, course: CourseId, bot: GolfBot, b
   r.golf = newGolf(mode, course, bot, bots, cap);
   return r;
 }
-import {add,lake} from "./fishing.ts"
-import type {Lake} from "../shared/fishing.ts"
 export function createFishingRoom(a:Record<string,unknown>,daily=false){
  const r=createRoom("practice","easy")
  r.fishing=lake(a,daily)
@@ -227,8 +227,6 @@ export function joinFishing(r: Room, name: string, credential: string | undefine
       throw Error("Reconnect expired. Scan the QR again.");
     p.connected = true;
     p.lastSeen = Date.now();
-
-    session.lastSwingId = -1;
     return { credential, player: p, seq: p.seq };
   }
   const p = add(d, token().slice(0, 10), name);

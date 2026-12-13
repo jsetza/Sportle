@@ -300,8 +300,7 @@ async function auth(req: any, res: ServerResponse, u: URL, path: string, ip: str
   }
 }
 /**
- * A room's snapshot for one viewer. Every game but Poker sends the same snapshot to everyone
- * (the session is ignored). Poker is a hidden-information game: a phone gets public state plus
+ * A room's snapshot for one viewer. Fishing only shares a catch book with its owner. Poker is a hidden-information game: a phone gets public state plus
  * only its own hole cards; the TV, displays and anyone else get public state only.
  */
 function view(r: Room, s?: Session) {
@@ -323,7 +322,11 @@ function gameView(r: Room, s?: Session) {
     return { code: r.code, game: "jets", state: acesView(r.jets), serverTime: Date.now() };
   if (r.glide)
     return { code: r.code, game: "glide", state: glideView(r.glide), serverTime: Date.now() };
-  if(r.fishing)return {code:r.code,game:"fishing",state:r.fishing,serverTime:Date.now()}
+  if (r.fishing) {
+    const mine = s?.role === "host" ? "keyboard" : s?.playerId;
+    const players = r.fishing.players.map(p => p.id === mine ? p : { ...p, book: {count:0, best:{}} });
+    return { code: r.code, game: "fishing", state: { ...r.fishing, players }, serverTime: Date.now() };
+  }
   if (r.derby)
     return { code: r.code, game: "derby", state: derbyView(r.derby), serverTime: Date.now() };
   if (r.golf)
