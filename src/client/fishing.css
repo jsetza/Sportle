@@ -1,5 +1,14 @@
+/* Sportle Fishing: glassy panels over the 3D lake (TV) and a themed rod screen (phone). */
 body.lake {
-  background: radial-gradient(ellipse at top, #134d55, #041627);
+  --panel: #071d2f;
+  --glass: #071d2fc4;
+  --edge: #c4fff52b;
+  --teal: #73edcf;
+  --gold: #ffc863;
+  --accent: var(--teal);
+  background:
+    radial-gradient(ellipse 120% 70% at 50% -10%, #1d6a72 0%, transparent 60%),
+    linear-gradient(#0b3446, #041627 70%);
   color: #f7f5ea;
   font: 500 16px/1.42 system-ui;
   margin: 0;
@@ -27,72 +36,106 @@ body.lake {
 }
 .lake header {
   position: relative;
-  padding: 14px 3vw;
-  background: #061a2bdd;
+  padding: 14px 3vw 26px;
+  background: linear-gradient(#041322e6, #04132200);
   z-index: 5;
+}
+.lake header > a {
+  font-size: 15px;
+  text-shadow: 0 2px 10px #0008;
+}
+.lake header button {
+  background: #0b2a3dc0;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 9px 15px;
+  font-size: 14px;
 }
 .lake a,
 .lake small {
   font-weight: 850;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   text-decoration: none;
   color: white;
 }
 .lake span,
 .lake small {
-  color: #73edcf;
+  color: var(--teal);
 }
 .lake main {
   position: relative;
-  margin: 4vh 5vw 90px;
-  width: min(412px, 90vw);
+  margin: 2vh 4vw 90px;
+  width: min(420px, 90vw);
 }
 .lake section,
-.lake dialog,
-#board,
-#news,
-#keys {
-  background: #061c2eed;
-  border: 1px solid #befff729;
-  border-radius: 24px;
+.lake dialog {
+  background: var(--glass);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  border: 1px solid var(--edge);
+  border-radius: 28px;
   color: white;
-  padding: clamp(16px, 3vh, 30px);
-  box-shadow: 0 14px 48px #02152538;
+  padding: clamp(18px, 3vh, 30px);
+  box-shadow:
+    0 24px 60px #02101c66,
+    inset 0 1px 0 #ffffff1c;
+  animation: rise 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
 }
 .lake h1,
 .lake h2 {
-  font-size: clamp(38px, 6vh, 70px);
+  font-size: clamp(40px, 6.4vh, 72px);
+  font-weight: 900;
   letter-spacing: -0.055em;
-  line-height: 1.04;
-  margin: 12px 0;
+  line-height: 1.02;
+  margin: 10px 0;
+}
+.lake section h1 {
+  background: linear-gradient(100deg, #fff 20%, #9ff6e2 55%, var(--gold) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .lake h2 {
   font-size: 32px;
 }
 .lake p {
   color: #cae2e8;
-  margin: 12px 0;
+  margin: 10px 0;
 }
 .lake button,
 .lake select,
 .lake input,
 .lake .go {
-  border: 1px solid #a6ecff33;
-  background: #17384a;
+  border: 1px solid #a6ecff2e;
+  background: #15364bcc;
   color: white;
-  border-radius: 13px;
+  border-radius: 14px;
   padding: 12px;
   font: 700 15px system-ui;
   cursor: pointer;
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
+  transition:
+    transform 0.12s,
+    filter 0.15s,
+    background 0.2s;
 }
 .lake button:hover {
   filter: brightness(1.18);
 }
+.lake button:active {
+  transform: scale(0.97);
+}
 .lake button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 .lake select,
 .lake input {
@@ -100,9 +143,19 @@ body.lake {
   width: 100%;
   margin: 5px 0;
 }
+.lake select {
+  appearance: none;
+  -webkit-appearance: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2373edcf' stroke-width='2' fill='none'/%3E%3C/svg%3E")
+      no-repeat right 14px center,
+    #12324598;
+  padding-right: 34px;
+}
 .lake label {
   color: #a0c6cf;
   font-size: 13px;
+  font-weight: 650;
 }
 .lake .grid {
   display: grid;
@@ -110,14 +163,36 @@ body.lake {
   gap: 10px;
 }
 .lake .go {
+  position: relative;
+  overflow: hidden;
   display: block;
   width: 100%;
-  background: #76f4cc;
-  color: #063331;
+  background: linear-gradient(120deg, #8cf8d6, #4fd9e6);
+  color: #05302f;
   font-size: 19px;
+  font-weight: 850;
   padding: 16px;
   margin: 14px 0;
   text-align: center;
+  border: 0;
+  box-shadow:
+    0 10px 30px #3ee2c444,
+    inset 0 1px 0 #ffffffaa;
+}
+.lake .go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, #ffffff8c 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: sheen 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes sheen {
+  60%,
+  100% {
+    transform: translateX(120%);
+  }
 }
 .lake summary {
   cursor: pointer;
@@ -125,141 +200,622 @@ body.lake {
 }
 #qr {
   width: min(24vh, 220px);
-  border-radius: 16px;
+  border-radius: 18px;
+  padding: 8px;
+  background: white;
+  box-shadow: 0 0 0 4px #73edcf55;
+}
+#code {
+  letter-spacing: 0.08em;
 }
 #roster,
 #final,
 #entries {
-  white-space: pre-line;
-  line-height: 2;
   margin: 10px 0;
 }
+#entries {
+  white-space: pre-line;
+  line-height: 2;
+  color: #ffcd74;
+}
+/* ——— TV HUD ——— */
 #board,
 #news,
 #keys,
 #sub,
 #photo,
 #error,
-#power {
+#power,
+#catch {
   position: fixed;
   z-index: 4;
 }
 #board {
-  top: 100px;
+  top: 84px;
   left: 3%;
-  padding: 15px;
-  min-width: 205px;
-  line-height: 1.7;
+  min-width: 230px;
+  padding: 14px 16px;
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  box-shadow: 0 18px 44px #02101c55;
 }
-#news,
-#keys,
-#power {
+#board > small {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 6px;
+  opacity: 0.9;
+}
+.st {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 7px 0 7px 14px;
+  position: relative;
+  border-top: 1px solid #ffffff12;
+}
+.st:first-of-type {
+  border-top: 0;
+}
+.st::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 10px var(--c);
+}
+.st b {
+  color: var(--c);
+  font-weight: 850;
+}
+.st span {
+  color: #e8f4f2;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#roster .st span,
+#final .st span {
+  text-align: left;
+}
+#final .st {
+  font-size: 19px;
+}
+#final .st:first-of-type b::after {
+  content: "  🏆";
+}
+.tbar {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 8px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #ff6b7a66 0 7%, #3fe3a466 7% 78%, #ffb34766 78% 88%, #ff465c66 88%);
+}
+.tbar em {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #3fe3a4, #fff);
+  box-shadow: 0 0 8px #fff;
+  transition: width 0.12s;
+}
+.tbar.danger em {
+  background: #ff465c;
+  box-shadow: 0 0 12px #ff465c;
+  animation: blink 0.25s alternate infinite;
+}
+@keyframes blink {
+  to {
+    opacity: 0.45;
+  }
+}
+#news {
   bottom: 9%;
   left: 50%;
   transform: translateX(-50%);
-  padding: 9px 20px;
-  font-weight: 800;
+  padding: 12px 28px;
+  border-radius: 999px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
   text-align: center;
-  font-size: clamp(18px, 2vw, 34px);
+  font-size: clamp(18px, 2.1vw, 36px);
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--edge);
+  box-shadow: 0 16px 40px #02101c66;
+  max-width: 92vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#news[data-kind="tip"] {
+  font-size: clamp(15px, 1.4vw, 22px);
+  font-weight: 750;
+  color: #d6eef0;
+}
+#news[data-kind="hot"] {
+  background: linear-gradient(120deg, #ff7a3dea, #ff4e6aea);
+  border-color: #ffd0b0;
+  box-shadow: 0 0 40px #ff6a4a88;
+}
+#news[data-kind="fight"] {
+  background: linear-gradient(120deg, #0d8f88ea, #155d9cea);
+  border-color: #8ff5ea;
+}
+#news[data-kind="gold"] {
+  background: linear-gradient(120deg, #ffd56bf0, #ff9e45f0);
+  color: #3b2104;
+  border-color: #fff2c0;
+  box-shadow: 0 0 50px #ffc85a99;
+}
+#news[data-kind="bad"] {
+  background: linear-gradient(120deg, #6b1830ee, #3a1238ee);
+  border-color: #ff8aa0;
+}
+#news.pop {
+  animation: pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes pop {
+  from {
+    transform: translateX(-50%) scale(0.6);
+    opacity: 0;
+  }
 }
 #keys {
   bottom: 2%;
-  font-size: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 18px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #b9d6dc;
+  background: #04131fa0;
+  border-radius: 999px;
   width: max-content;
   max-width: 95%;
 }
-#sub {
-  right: 3%;
-  top: 16%;
-  width: clamp(180px, 23vw, 360px);
+#power {
+  bottom: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40vw;
+  height: 14px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  background: #04131fb0;
+  box-shadow: 0 0 0 2px #ffffff30;
 }
-#sub svg {
-  border: 2px solid #9bebe9;
-  border-radius: 20px;
+#power::-webkit-progress-bar {
+  background: transparent;
+}
+#power::-webkit-progress-value {
+  background: linear-gradient(90deg, #7ef3d0, #ffc863 70%, #ff6a4a);
+  border-radius: 99px;
+}
+#power::-moz-progress-bar {
+  background: linear-gradient(90deg, #7ef3d0, #ffc863 70%, #ff6a4a);
+}
+/* Underwater windows: the scene draws a live 3D view into each .uw-win. */
+#sub {
+  z-index: 6;
+  right: 3%;
+  top: 92px;
+  width: clamp(220px, 26vw, 400px);
+}
+#sub:empty {
+  display: none;
+}
+.uw {
+  position: relative;
+  margin: 8px 7px 22px;
+  animation: dive 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes dive {
+  from {
+    opacity: 0;
+    transform: translateX(30px) scale(0.92);
+  }
+}
+.uw-win {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+}
+.uw-win::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 2px var(--c),
+    inset 0 0 24px #00000055,
+    0 0 0 7px var(--panel),
+    0 0 0 8px #ffffff22,
+    0 18px 40px 6px #02101c88;
+}
+.uw.fight .uw-win::after {
+  animation: tug 0.9s ease-in-out infinite;
+}
+@keyframes tug {
+  50% {
+    box-shadow:
+      inset 0 0 0 3px var(--c),
+      inset 0 0 30px #00000066,
+      0 0 0 7px var(--panel),
+      0 0 0 8px var(--c),
+      0 18px 40px 6px #02101c88;
+  }
+}
+.uw.rare .uw-win::after {
+  box-shadow:
+    inset 0 0 0 2px var(--gold),
+    inset 0 0 30px #ffc86355,
+    0 0 0 7px var(--panel),
+    0 0 0 9px var(--gold),
+    0 0 40px 10px #ffc86355;
+}
+.uw-cap {
+  position: relative;
+  margin: 0 -7px;
+  padding: 11px 15px 12px;
+  background: var(--panel);
+  border-radius: 0 0 22px 22px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.uw-cap b {
+  color: var(--c);
+  font-weight: 850;
+  font-size: clamp(13px, 1.1vw, 17px);
+}
+.uw-cap span {
+  color: #cfe6ea;
+  font-size: 13px;
+  font-weight: 700;
+}
+.uw-cap i {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 6px;
+  background: #ffffff1a;
+  overflow: hidden;
+}
+.uw-cap em {
   display: block;
-  margin: 6px 0;
-  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #ff6b7a, #ffc863 45%, #7ef3d0);
+  transition: width 0.2s;
+}
+.uw:not(.fight) .uw-cap i {
+  display: none;
+}
+/* The catch card. */
+#catch {
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: min(520px, 80vw);
+  text-align: center;
+  padding: 18px 34px 20px;
+  border-radius: 28px;
+  background:
+    radial-gradient(circle at 50% -40%, color-mix(in srgb, var(--fc) 55%, transparent), transparent 70%),
+    var(--glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 2px solid color-mix(in srgb, var(--fc) 70%, white);
+  box-shadow:
+    0 0 60px color-mix(in srgb, var(--fc) 45%, transparent),
+    0 24px 60px #02101c88;
+}
+#catch.pop {
+  animation: catchIn 0.7s cubic-bezier(0.2, 1.5, 0.35, 1) both;
+}
+@keyframes catchIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-30px) scale(0.7) rotate(-3deg);
+  }
+}
+#catch small {
+  color: var(--c);
+  font-size: 14px;
+}
+#catch h3 {
+  margin: 2px 0 0;
+  font-size: clamp(40px, 5vw, 74px);
+  font-weight: 950;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: white;
+  text-shadow: 0 4px 24px #0008;
+}
+#catch strong {
+  display: block;
+  font-size: clamp(30px, 3.4vw, 50px);
+  font-weight: 900;
+  color: var(--fc);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 24px color-mix(in srgb, var(--fc) 60%, transparent);
+}
+#catch p {
+  margin: 6px 0 0;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-size: 13px;
+  color: #e9f6f4;
+}
+#catch.rare {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    conic-gradient(from var(--rare-a, 0deg), #ff8a8a, #ffd56b, #7ef3d0, #8fb3ff, #e29cff, #ff8a8a) border-box;
+  animation:
+    catchIn 0.7s cubic-bezier(0.2, 1.5, 0.35, 1) both,
+    rare 3s linear infinite;
+}
+@property --rare-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes rare {
+  to {
+    --rare-a: 360deg;
+  }
 }
 #photo {
   right: 3%;
   bottom: 20%;
-  background: #ffc863;
-  color: #132534;
+  background: linear-gradient(120deg, #ffe08a, #ffb347);
+  color: #2c1a03;
+  border: 0;
+  border-radius: 999px;
+  padding: 14px 22px;
+  font-size: 16px;
+  box-shadow: 0 10px 30px #ffb34766;
 }
 #error {
   left: 3%;
   bottom: 4%;
   background: #802d40;
-  border-radius: 10px;
+  border-radius: 12px;
   max-width: 92vw;
 }
 #error:not(:empty) {
-  padding: 10px;
+  padding: 10px 14px;
 }
-#power {
-  bottom: 24%;
-  padding: 0;
-  width: 40vw;
-  accent-color: #f9be5d;
+#news:empty {
+  display: none;
 }
-#action,
-#practice {
-  min-height: 100px;
-  font-size: 23px;
+/* ——— Phone (rod) ——— */
+.lake[data-stage="wait"] {
+  --accent: #6fc9ff;
+}
+.lake[data-stage="nibble"] {
+  --accent: #ffc863;
+}
+.lake[data-stage="bite"] {
+  --accent: #ff6a4a;
+}
+.lake[data-stage="fight"] {
+  --accent: #7ef3d0;
+}
+.lake[data-stage="photo"],
+.lake[data-stage="release"] {
+  --accent: #ffd56b;
+}
+.lake[data-stage="lost"] {
+  --accent: #ff7b93;
+}
+body.lake:has(#pad:not([hidden])) {
+  background:
+    radial-gradient(ellipse 90% 50% at 50% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    repeating-radial-gradient(circle at 30% 120%, #ffffff06 0 14px, transparent 14px 40px),
+    linear-gradient(#0b3446, #041627 75%);
+  transition: background 0.4s;
 }
 #pad {
   text-align: center;
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow:
+    0 0 50px color-mix(in srgb, var(--accent) 22%, transparent),
+    inset 0 1px 0 #ffffff1c;
 }
-#crank {
-  width: 190px;
-  height: 190px;
-  background: radial-gradient(circle, #17384a 48%, #56d7bb 49%, #135e62 54%);
-  border-radius: 50%;
-  margin: 10px;
-  font-size: 25px;
+#pad #state {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+}
+#pad h2 {
+  font-size: clamp(28px, 8vw, 40px);
+  margin: 14px 0 10px;
 }
 .lake meter {
   width: 100%;
-  height: 24px;
+  height: 18px;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 99px;
+  overflow: hidden;
+  background: linear-gradient(90deg, #ff6b7a55 0 7%, #3fe3a455 7% 78%, #ffb34755 78% 88%, #ff465c55 88%);
+  box-shadow: inset 0 0 0 1px #ffffff26;
+}
+.lake meter::-webkit-meter-bar {
+  background: transparent;
+  border: 0;
+  height: 18px;
+}
+.lake meter::-webkit-meter-optimum-value,
+.lake meter::-webkit-meter-suboptimum-value,
+.lake meter::-webkit-meter-even-less-good-value {
+  background: linear-gradient(90deg, #3fe3a4, #e9fff8);
+  border-radius: 99px;
+}
+.lake meter::-moz-meter-bar {
+  background: linear-gradient(90deg, #3fe3a4, #e9fff8);
+  border-radius: 99px;
+}
+.lake meter.danger::-webkit-meter-optimum-value,
+.lake meter.danger::-webkit-meter-suboptimum-value,
+.lake meter.danger::-webkit-meter-even-less-good-value {
+  background: #ff465c;
+}
+.lake meter.danger::-moz-meter-bar {
+  background: #ff465c;
+}
+.lake meter.danger {
+  filter: drop-shadow(0 0 8px #ff465c);
+  animation: blink 0.22s alternate infinite;
+}
+#meters {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#action,
+#practice {
+  min-height: 112px;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+#action {
+  width: 100%;
+  border-radius: 999px;
+  border: 0;
+  color: #04232a;
+  background: radial-gradient(circle at 50% 20%, #ffffffaa, transparent 55%), var(--accent);
+  box-shadow:
+    0 14px 40px color-mix(in srgb, var(--accent) 45%, transparent),
+    inset 0 -6px 0 #00000026;
+  margin: 12px 0;
+}
+.lake .pulse #action {
+  animation: ring 0.7s ease-out infinite;
+}
+.lake[data-stage="bite"] .pulse #action {
+  animation:
+    ring 0.45s ease-out infinite,
+    shake 0.18s linear infinite;
+  color: white;
+}
+@keyframes ring {
+  from {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent),
+      inset 0 -6px 0 #00000026;
+  }
+  to {
+    box-shadow:
+      0 0 0 26px transparent,
+      inset 0 -6px 0 #00000026;
+  }
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-3px) rotate(-1deg);
+  }
+  75% {
+    transform: translateX(3px) rotate(1deg);
+  }
+}
+#crank {
+  position: relative;
+  width: 210px;
+  height: 210px;
+  margin: 14px auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 0;
+  font-size: 24px;
+  font-weight: 900;
+  color: #dffcf4;
+  background:
+    radial-gradient(circle, #163d50 0 44%, transparent 45%),
+    repeating-conic-gradient(#2c6d78 0 6deg, #1c4f5c 6deg 12deg),
+    #1c4f5c;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent),
+    0 0 40px color-mix(in srgb, var(--accent) 45%, transparent),
+    inset 0 8px 18px #ffffff22,
+    inset 0 -10px 20px #0006;
+}
+#handle {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#handle::before {
+  content: "";
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3c4, #ffc863 55%, #c98a1c);
+  margin: 10px auto;
+  box-shadow: 0 4px 10px #042440;
+}
+#pad .row {
+  flex-wrap: nowrap;
+  gap: 8px;
 }
 #pad .row button {
-  width: 30%;
-  margin-bottom: 12px;
+  flex: 1;
+  margin-bottom: 10px;
   font-size: 20px;
+  min-height: 56px;
 }
-#news:empty,
-#sub:empty {
-  display: none;
+#pad > button:not(#action):not(#crank) {
+  margin: 4px 2px;
+  font-size: 14px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: #0e2c3dcc;
 }
 .lake .pulse {
-  animation: buzz 0.28s alternate infinite;
-}
-@keyframes buzz {
-  to {
-    background: #b05432;
-    transform: scale(1.02);
-  }
+  animation: none;
 }
 @media (max-width: 680px) {
   .lake header {
     font-size: 13px;
+    padding-bottom: 14px;
   }
   .lake header button {
-    padding: 7px;
+    padding: 7px 11px;
     font-size: 12px;
   }
   .lake main {
-    margin: 12px auto 70px;
+    margin: 10px auto 70px;
   }
   .lake .grid {
     gap: 4px;
   }
   .lake section {
-    padding: 15px;
+    padding: 16px;
   }
   .lake select {
     font-size: 14px;
-    padding: 10px 4px;
+    padding: 10px 30px 10px 8px;
   }
   #keys {
     display: none;
@@ -270,6 +826,7 @@ body.lake {
   }
   #news {
     width: 90%;
+    white-space: normal;
   }
 }
 .lake .daily-nav {
@@ -291,37 +848,30 @@ body.lake {
 #journal {
   max-height: 85dvh;
 }
-#entries {
-  color: #ffcd74;
+#journal::backdrop {
+  background: #020b14aa;
+  backdrop-filter: blur(4px);
 }
 #lobby {
   max-height: 78dvh;
   overflow: auto;
 }
-#crank {
-  position: relative;
+@media (prefers-reduced-motion: reduce) {
+  .lake *,
+  .lake *::before,
+  .lake *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
-#handle {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+/* Tension only matters while a fish is on. */
+.lake:not([data-stage="fight"]) #stress {
+  visibility: hidden;
+  height: 0;
+  margin: 0;
 }
-#handle::before {
-  content: "";
-  display: block;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #ffca66;
-  margin: 15px auto;
-  box-shadow: 0 2px 5px #042440;
-}
-.lake meter.danger::-webkit-meter-suboptimum-value {
-  background: #ff465c;
-}
-.lake meter.danger::-moz-meter-bar {
-  background: #ff465c;
-}
-.lake meter.danger {
-  filter: drop-shadow(0 0 5px #ff465c);
+/* Let the catch card own the top of the screen for a moment. */
+body:has(#catch:not([hidden])) #board {
+  opacity: 0.2;
+  transition: opacity 0.3s;
 }

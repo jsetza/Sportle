@@ -871,4 +871,58 @@ The hub and tour open the fishing renderer. The server runs four waters, ten spe
 - Local browser checks used the keyboard and a separate controller tab with touch controls to create a room, ready, cast and hook. GitHub run [49054128608](https://github.com/jsetza/Sportle/actions/runs/49054128608) passed the two-phone synthetic Fishing browser test. The screenshots under docs/screenshots/fishing come from that run, before the stationary reel label and color adjustments. The brief BITE event was logged but missed by screenshot capture. The local Chrome and Playwright launchers aborted on macOS Mach port registration, so full browser coverage runs in GitHub Actions.
 - Built-server loopback check with two displays, two controllers and two bots verified start authority and consistent casts. Remote households still need a WAN test.
 - Loopback probe, 30 synthetic tilt samples on the development server, median 35.4 ms and p95 36.5 ms from input through authenticated HTTP to the display SSE snapshot. Run `PORT=31627 node scripts/fishing-latency.mjs` against a dev server on that port. Excludes physical sensor sampling, Wi-Fi, rendering and screen refresh.
-- The surface clearance check covers the vertical envelopes of water, dock boards, lily pads and ice holes. It does not detect all mesh overlaps. Water uses animated low-poly normals and approximated sky tint/glints. The inset is stylized SVG. The saved card is illustrated. The optional side cast and a dedicated fishing soundtrack are deferred. The shared music panel and generated ambience are available.
+- The surface clearance check covers the vertical envelopes of water, dock boards, lily pads and ice holes. It does not detect all mesh overlaps. Graphics are described under "Fishing · graphics pass" below. The optional side cast and a dedicated fishing soundtrack are deferred. The shared music panel and generated ambience are available.
+
+## Fishing · graphics pass
+
+Owner request: the Fishing UI and game looked plain. Rebuilt the look without touching rules, physics or the server.
+
+**Scene (`fishscene.ts`).**
+- The world is built once per spot and time of day:
+  - shoreline terrain with sand, grass, rock and snowy peaks;
+  - pine and leafy trees, and shore rocks;
+  - a dock with posts, lanterns, a bucket, a tackle box and rope;
+  - scattered lily pads with flowers and a frog;
+  - river rocks, a sea island with a lighthouse, and ice shacks with chimney smoke.
+- Every frame draws:
+  - capsule anglers with hats, vests, faces and blinking eyes, who lean, crank the reel and turn round to hold the fish up for the photo;
+  - tapered rods that bend toward the fish with tension;
+  - sagging line that glows red near snapping, and two-tone bobbers that glow at night;
+  - a modelled fish that swims, thrashes, jumps and swims home;
+  - splashes, catch confetti and sparkles;
+  - a bobbing rowboat, buoys, swaying cattails, birds or gulls, fireflies, rain or snow, and the lighthouse beam.
+
+**Shaders (`fishgfx.ts`, Fishing only, through `renderer.hooks`).**
+- A sky per spot and time of day: a sun or moon disc, drifting clouds, stars, and an aurora over the ice at night.
+- Water:
+  - layered waves (real height only at the pier);
+  - ripples from casts, nibbles, bites, fights, jumps and rain;
+  - shoal and hooked-fish shadows, and foam round posts and river rocks with the current;
+  - a depth tint, fresnel sky reflection plus the planar scene reflection on High, and a sun or moon glint path;
+  - Ice Hole draws frosted ice with cracks and glittering snow instead.
+- No other game's rendering changes.
+
+**Underwater views.** The flat SVG insets are replaced by live 3D underwater views drawn into framed cards:
+- sand, rocks, swaying weeds (coral at sea), the chosen lure and the line;
+- the fish circling in on a nibble, then thrashing on the hook;
+- bubbles, depth haze, caustics and light rays.
+
+**TV interface.**
+- Glass panels and a ranked scoreboard with live tension bars.
+- Colour-coded pop-in callouts (bite, fight, landed, snap).
+- An animated catch card with fish, weight, NEW PB and a rainbow rim for rare catches.
+- "Save catch photo" now saves the real 3D frame as a framed portrait card.
+
+**Phone.** Each stage has its own accent colour:
+- a pill showing the current stage;
+- a big round action button that pulses on a nibble and shakes on BITE;
+- a reel-style crank;
+- a tension bar shown only during a fight.
+
+**Checked:**
+- In Chrome on this Mac: all four spots at four times of day, and High, Medium and Low quality.
+- A tournament with bots and a keyboard angler.
+- A touch-controls phone tab.
+- `FISH_SHOTS=1 node scripts/fishing-smoke.mjs`, which passed and refreshed `docs/screenshots/fishing/`.
+
+Not yet seen on a real phone or TV.

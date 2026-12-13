@@ -178,43 +178,85 @@ function connect(r: any) {
   net.onState(r);
   void net.stream();
 }
-function inset(p: Player) {
-  const f = fish[p.kind],
-    x = 115 + Math.max(0, 1 - p.age) * 100 + 12 * p.run,
-    y = 60 - 34 * p.jump + 5 * Math.sin(p.age * 5);
-  return `<svg viewBox="0 0 260 119"><defs><linearGradient id="deep" x2="0" y2="1"><stop stop-color="#42cfc2"/><stop offset="1" stop-color="#042644"/></linearGradient></defs><rect width="260" height="119" fill="url(#deep)"/><path d="M0 0H76L130 119H90M99 0H114L169 119H154" fill="#ffffff22"/><path d="M65 0V60" stroke="white"/><circle cx="65" cy="61" r="5" fill="orange"/><g transform="translate(${x} ${y})"><path d="M28 0L60 -20V18Z" fill="${f.color}"/><ellipse rx="40" ry="${14 + (p.kind % 4) * 3}" fill="${f.color}"/><circle cx="-23" cy="-4" r="4"/><path d="M-5 -14L0 6 M6 -14L10 3 M18 -11L21 1" stroke="#17384680" stroke-width="5"/></g><text fill="white" x="12" y="107" font-size="13" font-weight="700">${f.name} · ${Math.round(p.energy * 100)}% energy</text></svg>`;
+/** Underwater view cards: a frame and caption round a window the scene draws a live 3D view into. */
+function insets(list: Player[]) {
+  const box = $("sub");
+  const keep = new Set(list.map((p) => p.id));
+  for (const el of Array.from(box.children) as HTMLElement[])
+    if (!keep.has(el.dataset.id || "")) el.remove();
+  list.forEach((p, i) => {
+    let card = Array.from(box.children).find(
+      (el) => (el as HTMLElement).dataset.id === p.id,
+    ) as HTMLElement | undefined;
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "uw";
+      card.dataset.id = p.id;
+      card.innerHTML =
+        '<div class="uw-win"></div><div class="uw-cap"><b></b><span></span><i><em></em></i></div>';
+      box.append(card);
+    }
+    if (box.children[i] !== card) box.insertBefore(card, box.children[i]);
+    const f = fish[p.kind],
+      fighting = p.stage === "fight";
+    card.style.setProperty("--c", colors[g!.players.indexOf(p)] || "#fff");
+    card.classList.toggle("fight", fighting);
+    card.classList.toggle("rare", !!f?.rare);
+    text0(
+      card.querySelector("b")!,
+      p.name +
+        " · " +
+        (fighting ? (f?.name ?? "Fish") : p.stage === "bite" ? "BITE!" : "Something’s curious…"),
+    );
+    text0(
+      card.querySelector("span")!,
+      fighting
+        ? Math.round(p.energy * 100) + "% energy"
+        : f?.rare
+          ? "★ rare shadow"
+          : "",
+    );
+    card.querySelector("em")!.style.width =
+      Math.round((fighting ? p.energy : 1) * 100) + "%";
+  });
+}
+function text0(el: Element, s: string) {
+  if (el.textContent !== s) el.textContent = s;
 }
 function standings(id: string, players: Player[]) {
   const box = $(id);
   box.replaceChildren();
-  for (const p of players) {
-    const row = document.createElement("div");
-    row.style.color = colors[g!.players.indexOf(p)];
-    row.textContent =
-      p.name +
-      " · " +
-      (g?.phase === "lobby"
-        ? !p.connected
-          ? "Offline"
-          : p.ready
-            ? "Ready"
-            : "Setting up"
-        : bag(p).toFixed(2) +
-          " kg · " +
-          p.landed +
-          " caught" +
-          (!p.connected ? " · Line held" : ""));
+  players.forEach((p, rank) => {
+    const row = document.createElement("div"),
+      lobby = g?.phase === "lobby";
+    row.className = "st";
+    row.style.setProperty("--c", colors[g!.players.indexOf(p)]);
+    const who = document.createElement("b"),
+      what = document.createElement("span");
+    who.textContent = (lobby ? "" : rank + 1 + ". ") + p.name;
+    what.textContent = lobby
+      ? !p.connected
+        ? "Offline"
+        : p.ready
+          ? "Ready"
+          : "Setting up"
+      : bag(p).toFixed(2) +
+        " kg · " +
+        p.landed +
+        " caught" +
+        (!p.connected ? " · Line held" : "");
+    row.append(who, what);
     if (p.stage === "fight") {
-      const m = document.createElement("meter");
-      m.value = p.tension;
-      m.classList.toggle("danger", p.tension > 0.88 || p.tension < 0.07);
-      m.low = 0.12;
-      m.high = 0.78;
-      m.optimum = 0.45;
-      row.append(m);
+      const bar = document.createElement("i"),
+        fill = document.createElement("em");
+      bar.className = "tbar";
+      bar.classList.toggle("danger", p.tension > 0.88 || p.tension < 0.07);
+      fill.style.width = Math.round(p.tension * 100) + "%";
+      bar.append(fill);
+      row.append(bar);
     }
     box.append(row);
-  }
+  });
 }
 net.onState = (r) => {
   const s: Lake = (g = r.state);
@@ -247,6 +289,7 @@ net.onState = (r) => {
     hide("photo", phone || !s.players.some((p) => p.stage === "photo"));
     panel("end");
     hide("hud");
+    if (!phone) catchCard(undefined);
     text("winner", s.winner + (s.winner.includes(" & ") ? " tie!" : " wins!"));
     standings("final", sorted);
     return;
@@ -280,6 +323,8 @@ net.onState = (r) => {
             : "Hold, flick & release"),
     );
     $("pad").classList.toggle("pulse", ["nibble", "bite"].includes(stage));
+    document.body.dataset.stage = s.paused ? "paused" : stage;
+    $("pad").style.setProperty("--t", String(me.tension));
     text(
       "meters",
       me.line.toFixed(1) + " m · " + Math.round(me.tension * 100) + "% tension",
@@ -343,13 +388,15 @@ net.onState = (r) => {
   const hooked = s.players.filter((p) =>
     ["nibble", "fight", "bite"].includes(p.stage),
   );
-  $("sub").innerHTML = hooked
-    .sort((a, b) => Number(b.stage === "fight") - Number(a.stage === "fight"))
-    .slice(0, 2)
-    .map(inset)
-    .join("");
+  insets(
+    hooked
+      .filter((p) => p.kind >= 0)
+      .sort((a, b) => Number(b.stage === "fight") - Number(a.stage === "fight"))
+      .slice(0, 2),
+  );
   const photo = s.players.find((p) => p.stage === "photo");
   hide("photo", !photo);
+  catchCard(photo);
   const messages = s.players
     .filter((p) => p.message && p.stage !== "wait")
     .map(
@@ -378,7 +425,65 @@ net.onState = (r) => {
                 ? "Tap four beats, cast, then twitch"
                 : "Hold to cast · lift only on BITE!"),
   );
+  callout(messages.length ? $("news").textContent || "" : "");
 };
+/** Colour the callout by what happened, and pop it each time the message changes. */
+let lastCall = "",
+  lastPop = 0;
+function callout(msg: string) {
+  const el = $("news");
+  const kind = /SNAP|got away|lost|spooked/i.test(msg)
+    ? "bad"
+    : /LANDED|PB|RARE|caught/i.test(msg)
+      ? "gold"
+      : /BITE|HOOK/i.test(msg)
+        ? "hot"
+        : /RUN|lean|jump|dip/i.test(msg)
+          ? "fight"
+          : msg
+            ? "info"
+            : "tip";
+  // Pop only when the kind of news changes (not on every small text update).
+  if (msg && kind !== lastCall && performance.now() - lastPop > 900) {
+    lastPop = performance.now();
+    el.classList.remove("pop");
+    void el.offsetWidth;
+    el.classList.add("pop");
+  }
+  el.dataset.kind = kind;
+  lastCall = msg ? kind : "";
+}
+/** The TV's catch card while a fish is shown off for the photo. */
+let shownCatch = "";
+function catchCard(p: Player | undefined) {
+  const el = $("catch");
+  if (!p || p.kind < 0) {
+    el.hidden = true;
+    shownCatch = "";
+    return;
+  }
+  const f = fish[p.kind],
+    key = p.id + ":" + p.landed;
+  if (key === shownCatch) return;
+  shownCatch = key;
+  el.style.setProperty("--fc", f.color);
+  el.style.setProperty("--c", colors[g!.players.indexOf(p)] || "#fff");
+  el.classList.toggle("rare", f.rare);
+  text("catchWho", p.name + " landed");
+  text("catchName", f.name);
+  text("catchKg", p.kg.toFixed(2) + " kg");
+  const pb = /PB|best/i.test(p.message);
+  text(
+    "catchTags",
+    [f.rare ? "★ RARE CATCH" : "", pb ? "NEW PB" : "", "Released home ↩"]
+      .filter(Boolean)
+      .join("   ·   "),
+  );
+  el.hidden = false;
+  el.classList.remove("pop");
+  void el.offsetWidth;
+  el.classList.add("pop");
+}
 net.onGone = error;
 net.onStatus = (status) => text("signal", status === "Connected" ? "" : status);
 window.addEventListener("blur", () => {
@@ -603,6 +708,13 @@ if (phone) {
 } else {
   panel("setup");
   scene = new FishScene($("water"));
+  scene.windows = () =>
+    Array.from(document.querySelectorAll<HTMLElement>("#hud:not([hidden]) #sub .uw")).map(
+      (el) => ({
+        id: el.dataset.id || "",
+        rect: el.querySelector(".uw-win")!.getBoundingClientRect(),
+      }),
+    );
   mountSound({
     scene,
     musicBtn: $("music"),
@@ -680,33 +792,50 @@ if (phone) {
   };
   press("photo", () => {
     const p = g?.players.find((p) => p.stage === "photo");
-    if (!p) return;
-    const c = document.createElement("canvas");
-    c.width = 1000;
-    c.height = 620;
-    const ctx = c.getContext("2d")!;
-    ctx.fillStyle = "#10394c";
-    ctx.fillRect(0, 0, 1000, 620);
-    ctx.fillStyle = fish[p.kind].color;
-    ctx.beginPath();
-    ctx.ellipse(510, 280, 235, 105, 0, 0, Math.PI * 2);
-    ctx.moveTo(325, 280);
-    ctx.lineTo(172, 165);
-    ctx.lineTo(172, 395);
-    ctx.fill();
-    ctx.fillStyle = "#102541";
-    ctx.beginPath();
-    ctx.arc(635, 255, 19, 0, 7);
-    ctx.fill();
-    ctx.fillStyle = "white";
-    ctx.font = "bold 38px system-ui";
-    ctx.fillText("SPORTLE    /    " + spots[g!.spot], 50, 70);
-    ctx.fillText(fish[p.kind].name + "   ·   " + p.kg + " kg", 50, 493);
-    ctx.font = "28px system-ui";
-    ctx.fillText("Caught and released by " + p.name, 50, 548);
-    const a = document.createElement("a");
-    a.href = c.toDataURL();
-    a.download = "sportle-catch.png";
-    a.click();
+    if (!p || !scene) return;
+    // The 3D catch moment, grabbed right after a frame is drawn, framed as a card.
+    scene.capture = (shot) => {
+      const c = document.createElement("canvas");
+      c.width = 1080;
+      c.height = 1350;
+      const ctx = c.getContext("2d")!;
+      const grd = ctx.createLinearGradient(0, 0, 0, 1350);
+      grd.addColorStop(0, "#0b3a4c");
+      grd.addColorStop(1, "#04121f");
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, 1080, 1350);
+      // Crop the middle of the TV frame to a 4:3.5 picture.
+      const sw = shot.width,
+        sh = shot.height,
+        cw = Math.min(sw, sh * 1.15),
+        ch = cw / 1.15;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(60, 150, 960, 835, 36);
+      ctx.clip();
+      ctx.drawImage(shot, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 60, 150, 960, 835);
+      ctx.restore();
+      ctx.strokeStyle = fish[p.kind].color;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.roundRect(60, 150, 960, 835, 36);
+      ctx.stroke();
+      ctx.fillStyle = "#73edcf";
+      ctx.font = "800 40px system-ui";
+      ctx.fillText("SPORTLE  /  FISHING  ·  " + spots[g!.spot].toUpperCase(), 60, 100);
+      ctx.fillStyle = "white";
+      ctx.font = "900 92px system-ui";
+      ctx.fillText(fish[p.kind].name, 60, 1110);
+      ctx.fillStyle = fish[p.kind].color;
+      ctx.font = "900 64px system-ui";
+      ctx.fillText(p.kg.toFixed(2) + " kg" + (fish[p.kind].rare ? "   ★ RARE" : ""), 60, 1190);
+      ctx.fillStyle = "#cae2e8";
+      ctx.font = "500 40px system-ui";
+      ctx.fillText("Caught and released by " + p.name, 60, 1265);
+      const a = document.createElement("a");
+      a.href = c.toDataURL("image/png");
+      a.download = "sportle-catch.png";
+      a.click();
+    };
   });
 }
