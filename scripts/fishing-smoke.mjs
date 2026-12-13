@@ -33,7 +33,20 @@ const folder = "docs/screenshots/fishing";
 const shot = async (p, name) => {
   if (process.env.FISH_SHOTS) {
     await mkdir(folder, { recursive: true });
-    await p.screenshot({ path: folder + "/" + name + ".png" });
+    // Chrome can lose a compositor frame while software WebGL is busy in another tab.
+    // Retry optional captures independently of the HTTP and game assertions below.
+    for (let i = 0; i < 3; i++) {
+      try {
+        await p.screenshot({
+          path: folder + "/" + name + ".png",
+          timeout: 4000,
+        });
+        return;
+      } catch (e) {
+        if (i === 2) console.warn("Missing screenshot", name, String(e));
+        else await sleep(180);
+      }
+    }
   }
 };
 let browser;
@@ -55,7 +68,7 @@ try {
       ],
     }),
   );
-  const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const tv = await browser.newPage({ viewport: { width: 1024, height: 640 } });
   tv.on("pageerror", (e) => errors.push(String(e)));
   await tv.goto(base + "/unlimited");
   await tv.locator("#hubIntro").waitFor();
@@ -83,6 +96,7 @@ try {
     ph.on("pageerror", (e) => errors.push(String(e)));
     await ph.addInitScript(install);
     await ph.goto(base + "/fishing/phone?room=" + code);
+    await ph.locator("#joinRod").waitFor();
     if (name === "Brook") await shot(ph, "join");
     await ph.fill("#name", name);
     await ph.click("#joinRod");
@@ -108,7 +122,7 @@ try {
     (await state()).players.every((p) => p.range > 15 && p.range <= 28),
   );
   const flight = shot(tv, "flight");
-  await shot(phones[0], "casting");
+  const casting = shot(phones[0], "casting");
   const steps = process.env.FISH_SHOTS
     ? (async () => {
         for (const phase of ["WAIT", "NIBBLE", "BITE", "RELEASE"]) {
@@ -125,7 +139,7 @@ try {
     "fight",
     async () => (await state()).players[0].stage === "fight",
   );
-  await flight;
+  await Promise.all([flight, casting]);
   await shot(tv, "underwater");
   await shot(phones[0], "reel");
   await until(

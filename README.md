@@ -15,9 +15,11 @@ An experimental browser-based hub of eleven 3D phone-controlled games. A TV or l
 - **Sky Aces**: your phone is the flight stick ([details](#sportle-sky-aces)). A family-friendly jet battle royale: jets burst into smoke and every pilot ejects under a parachute.
 - **Bomber Missions**: your phone is the yoke and the bomb bay ([details](#sportle-bomber-missions)). A 12-mission story campaign through aviation history for 1–3 crew phones (pilot, gunner, navigator), with fictional sides and military targets only; crews always parachute out.
 
+- **Fishing** uses your phone as a rod for casting, hooking and reeling ([details](#fishing)).
+
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 344 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 355 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
