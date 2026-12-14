@@ -10,6 +10,7 @@ export const GAMES = [
   "jets",
   "bomber",
   "fishing",
+  "slice",
 ] as const;
 export type DailyGame = (typeof GAMES)[number];
 type Goal = { title: string; target: number; atMost?: boolean };
@@ -140,6 +141,17 @@ const games: Record<
       { title: "Make 5 perfect casts in five minutes", target: 5 },
     ],
   },
+  slice: {
+    name: "Slice",
+    hint: "Point your phone at the TV and flick your wrist to slice.",
+    setup: { mode: "harvest", env: "sunpeak", layout: "shared" },
+    goals: [
+      { title: "Slice 75 objects in 60 seconds", target: 75 },
+      { title: "Cut 6 objects in one continuous slice", target: 6 },
+      { title: "Score 1,500 without touching a hazard", target: 1500 },
+      { title: "Hit 20 precision cores", target: 20 },
+    ],
+  },
   bomber: {
     name: "Bomber Missions",
     hint: "Tilt to fly and use the phone’s drop button.",
@@ -169,7 +181,7 @@ function hash(text: string) {
   return h >>> 0;
 }
 // Append Fishing after the original ten days. Each sport rotates through its own goals. A date has no dependency on saved state.
-const order = [...GAMES].sort((a, b) =>
+const order11 = GAMES.filter((g) => g !== "slice").sort((a, b) =>
   a === b
     ? 0
     : a === "fishing"
@@ -178,15 +190,26 @@ const order = [...GAMES].sort((a, b) =>
         ? -1
         : hash("sportle-v1:" + a) - hash("sportle-v1:" + b),
 );
+/**
+ * Slice joins the rotation on SLICE_FROM, the start of an eleven-day cycle, so every date before
+ * it keeps the challenge it already had. From then on the cycle is Slice followed by the same
+ * eleven sports in the same order, and each sport carries on through its goals where it left off.
+ */
+export const SLICE_FROM = "2027-01-01";
+const order = ["slice", ...order11] as DailyGame[];
+function slot(offset: number) {
+  const from = dayIndex(SLICE_FROM) - dayIndex(LAUNCH);
+  if (offset < from) return { game: order11[offset % 11], cycle: Math.floor(offset / 11) };
+  const k = offset - from;
+  return { game: order[k % 12], cycle: from / 11 + Math.floor(k / 12) };
+}
 export function dailyFor(date: string) {
   const offset = dayIndex(date) - dayIndex(LAUNCH);
   if (!Number.isInteger(offset) || offset < 0)
     throw Error("Invalid Sportle date");
-  const game = order[offset % order.length];
+  const { game, cycle } = slot(offset);
   const { name, hint, setup, goals } = games[game];
-  const variant =
-    (Math.floor(offset / order.length) + (hash(game) % goals.length)) %
-    goals.length;
+  const variant = (cycle + (hash(game) % goals.length)) % goals.length;
   return {
     id: game + "-" + variant,
     game,
@@ -203,6 +226,9 @@ export function dailyFor(date: string) {
         : {}),
       ...(game === "bomber"
         ? { mission: variant === 3 ? "supply-line" : "first-flight" }
+        : {}),
+      ...(game === "slice"
+        ? [{ duration: 60 }, {}, {}, { mode: "precision" }][variant]
         : {}),
       ...(game === "pickleball"
         ? { rules: { to: variant === 0 ? 5 : variant === 1 ? 7 : 11 } }

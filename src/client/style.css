@@ -7263,3 +7263,8 @@ body.bomberphone[data-role="nav"] .bnavmap {
 .bomber #crew li.away {
   opacity: 0.6;
 }
+
+/* ——————————————— Sportle Slice ——————————————— */
+.hubcard.slice .hc-art svg {
+  background: #1a1240;
+}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Slice · Sportle</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/slice.css" />
+  </head>
+  <body class="slicegame">
+    <canvas id="arena"></canvas>
+    <header>
+      <a href="/unlimited">SPORT<span>LE</span> / SLICE</a>
+      <nav>
+        <small id="signal"></small><button id="account">Sign in</button><button id="lockerBtn">Locker</button
+        ><button id="music">Music</button><button id="sound">Sound</button><button id="mix">Mix</button
+        ><button id="pause" hidden>Pause</button>
+      </nav>
+    </header>
+    <main>
+      <!-- TV: choose a round -->
+      <section id="setup" class="glass">
+        <small>01 &nbsp;/&nbsp; SET UP THE LAB</small>
+        <h1>Slice</h1>
+        <p class="lede">Your phone is the slicer. Point it at the TV and flick your wrist through the fruit and crystals.</p>
+        <div class="modes" id="modes" role="radiogroup" aria-label="Game mode"></div>
+        <div class="grid">
+          <label>Lab<select id="env"></select></label>
+          <label>Screen<select id="layout"><option value="shared">Shared arena</option><option value="split">Side by side (same patterns)</option></select></label>
+          <label class="check"><input type="checkbox" id="coop" /> Co-op challenge (team target)</label>
+        </div>
+        <button class="go" id="create">Create game →</button>
+        <details>
+          <summary>Join another household’s TV</summary>
+          <p class="fine">Online play: the other home opens Slice, enters this code and gets its own pairing QR. Everyone plays the same seeded patterns.</p>
+          <input id="other" placeholder="Room code" maxlength="6" /><button id="watch">Join display</button>
+        </details>
+      </section>
+      <!-- TV: pairing lobby -->
+      <section id="lobby" class="glass" hidden>
+        <small>02 &nbsp;/&nbsp; PAIR YOUR SLICERS</small>
+        <div id="summary" class="fine"></div>
+        <div class="pairrow">
+          <canvas id="qr" hidden></canvas>
+          <div>
+            <h1 id="code"></h1>
+            <p id="hint" class="fine"></p>
+            <button id="refresh">Refresh QR</button>
+          </div>
+        </div>
+        <div id="roster"></div>
+        <div class="grid" id="hostOpts">
+          <label>Mode<select id="lmode"></select></label>
+          <label>Lab<select id="lenv"></select></label>
+          <label>Screen<select id="llayout"><option value="shared">Shared arena</option><option value="split">Side by side</option></select></label>
+          <label class="check"><input type="checkbox" id="lcoop" /> Co-op</label>
+        </div>
+        <p class="fine" id="practiceHint">While you wait, practice fruit floats up once a phone is aimed.</p>
+        <button id="mouse">+ Mouse player</button><button id="start" class="go">Start</button>
+      </section>
+      <!-- Phone: join -->
+      <section id="pair" class="glass" hidden>
+        <small>SPORTLE / SLICER</small>
+        <h1>Join Slice</h1>
+        <input id="room" placeholder="Room code" maxlength="6" autocomplete="off" />
+        <input id="name" maxlength="16" placeholder="Your name" autocomplete="nickname" />
+        <div class="seg" role="radiogroup" aria-label="Slicing hand">
+          <button id="handL" role="radio">Left hand</button><button id="handR" role="radio" class="on">Right hand</button>
+        </div>
+        <button class="go" id="join">Connect</button>
+      </section>
+      <!-- Phone: setup -->
+      <section id="calib" class="glass" hidden>
+        <small id="calibStep">SETUP</small>
+        <div class="safety" id="safety">
+          <b>Grip check</b>
+          <p>Hold the phone firmly in portrait. Use a wrist strap if your case has one. Keep clear of people, pets and the TV. Small wrist flicks are all it takes — no big arm swings.</p>
+        </div>
+        <h2 id="calibTitle">Point at the TV</h2>
+        <p id="guide">Tap below to switch on the motion sensors.</p>
+        <button id="enable" class="go">Enable motion</button>
+        <button id="aim" class="hold" hidden><i id="aimFill"></i><span>Hold while pointing at the middle of the TV</span></button>
+        <div id="reach" hidden>
+          <p class="fine">Now trace a slow circle round the edge of the TV screen with small wrist turns.</p>
+          <progress id="reachBar" max="1" value="0"></progress>
+          <button id="learn">Learn my reach</button><button id="skipReach">Skip</button>
+        </div>
+        <label id="sensRow" hidden>Sensitivity <b id="sensV"></b><input id="sens" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+        <button id="touch">Use touch controls instead</button>
+        <button class="go" id="ready" disabled>Ready</button>
+      </section>
+      <!-- Phone: playing -->
+      <section id="pad" class="glass" hidden>
+        <div class="padtop"><small id="padState"></small><b id="padScore">0</b></div>
+        <div class="padline"><span id="padMult">×1</span><progress id="padOver" max="1" value="0"></progress><span id="padShields"></span></div>
+        <div id="touchpad"><canvas id="mini"></canvas><p id="padHint"></p></div>
+        <div class="row">
+          <button id="recenter">Recenter</button><button id="padReady">Ready</button><button id="padPause">Pause</button>
+        </div>
+        <details>
+          <summary>Controls</summary>
+          <label>Sensitivity <b id="sens2V"></b><input id="sens2" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+          <div class="seg"><button id="hand2L">Left hand</button><button id="hand2R">Right hand</button></div>
+          <button id="modeSwitch">Switch to touch</button><button id="redo">Set up again</button>
+        </details>
+      </section>
+      <!-- Phone: results -->
+      <section id="end" class="glass" hidden>
+        <small>RESULTS</small>
+        <h1 id="endTitle"></h1>
+        <div id="endStats"></div>
+        <p id="endBadges"></p>
+      </section>
+    </main>
+    <!-- TV: in-game heads-up display -->
+    <div id="hud" hidden>
+      <div id="hudTop"><b id="clock"></b><span id="current"></span><span id="msg"></span></div>
+      <div id="board"></div>
+      <div id="count" hidden></div>
+    </div>
+    <div id="results" class="glass" hidden>
+      <small>RESULTS</small>
+      <h1 id="resTitle"></h1>
+      <p id="resTeam" class="fine"></p>
+      <table id="resTable"></table>
+      <div class="row"><button id="again" class="go">Play again</button><a href="/slice" class="button">New game</a></div>
+    </div>
+    <dialog id="locker">
+      <button id="lockerClose">Close</button>
+      <h2>Locker</h2>
+      <p id="lockerNote" class="fine"></p>
+      <div id="stats"></div>
+      <h3>Badges</h3>
+      <div id="badges"></div>
+      <h3>Looks</h3>
+      <div class="grid" id="cosmetics"></div>
+    </dialog>
+    <output id="error"></output>
+    <script type="module" src="/slice.js"></script>
+  </body>
+</html>

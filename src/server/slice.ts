@@ -261,34 +261,7 @@ export function startSlice(g: Slice) {
   g.lanes = Array.from({ length: lanes }, () => ({ seed: g.seed ^ 0x5bd1e995, next: 0 }));
   humans.forEach((p) => {
     p.lane = g.layout === "split" ? order.indexOf(p) : 0;
-    Object.assign(p, {
-      score: 0,
-      hue: "none",
-      run: 0,
-      mult: 1,
-      streak: 0,
-      slices: 0,
-      cores: 0,
-      rares: 0,
-      hazards: 0,
-      drops: 0,
-      chains: 0,
-      topCombo: 0,
-      bestStroke: 0,
-      apexes: 0,
-      shields: scoringFor(g.mode).shields,
-      overcharge: 0,
-      overUntil: 0,
-      stunUntil: 0,
-      staticUntil: 0,
-      parasiteUntil: 0,
-      stroke: 0,
-      strokePts: 0,
-      newBadges: [],
-    });
-    const pn = pen(p);
-    pn.prev = null;
-    pn.queue = [];
+    clearRound(g, p);
   });
   g.target = g.coop ? coopTarget(g.mode, humans.length) : 0;
   g.phase = "countdown";
@@ -297,6 +270,37 @@ export function startSlice(g: Slice) {
   g.message = "Get ready…";
   g.event++;
   return true;
+}
+/** A player's round totals back to zero (new round or rematch). */
+function clearRound(g: Slice, p: Slicer) {
+  Object.assign(p, {
+    score: 0,
+    hue: "none",
+    run: 0,
+    mult: 1,
+    streak: 0,
+    slices: 0,
+    cores: 0,
+    rares: 0,
+    hazards: 0,
+    drops: 0,
+    chains: 0,
+    topCombo: 0,
+    bestStroke: 0,
+    apexes: 0,
+    shields: scoringFor(g.mode).shields,
+    overcharge: 0,
+    overUntil: 0,
+    stunUntil: 0,
+    staticUntil: 0,
+    parasiteUntil: 0,
+    stroke: 0,
+    strokePts: 0,
+    newBadges: [],
+  });
+  const pn = pen(p);
+  pn.prev = null;
+  pn.queue = [];
 }
 /** Co-op challenge: a team total that grows with the number of players. */
 export function coopTarget(mode: SliceMode, n: number) {
@@ -308,6 +312,8 @@ export function rematch(g: Slice) {
   g.phase = "lobby";
   g.objs = [];
   g.message = "Rematch: press Start when everyone's ready";
+  for (const p of g.players) clearRound(g, p);
+  g.ranking = [];
   g.seed = (Math.imul(g.seed, 1664525) + 1013904223) >>> 0;
   g.lanes = [{ seed: g.seed ^ 0x5bd1e995, next: g.s + 1 }];
   g.event++;
@@ -392,20 +398,21 @@ function cut(g: Slice, p: Slicer, o: Obj, hit: { x: number; y: number; core: boo
     p.stroke = 0;
     p.strokePts = 0;
     pn.links.clear();
-    let text = "Hazard! −" + pts;
+    const lost = pts ? " −" + pts : "";
+    let text = "Hazard!" + lost;
     if (o.kind === "sphere") {
       p.stunUntil = s + TUNING.stunTime;
-      text = "Zapped! −" + pts;
+      text = "Zapped!" + lost;
     } else if (o.kind === "corrupt") {
       p.staticUntil = s + TUNING.staticTime;
-      text = "Static! −" + pts + " · half points";
+      text = "Static!" + lost + " · half points";
     } else if (o.kind === "parasite") {
       p.overcharge = 0;
       p.overUntil = 0;
       p.parasiteUntil = s + TUNING.parasiteTime;
       text = "Parasite! Overcharge drained";
     } else if (o.kind === "reactor") {
-      text = "Reactor! −" + pts;
+      text = "Reactor!" + lost;
       if (g.mode === "survival") {
         p.shields = Math.max(0, p.shields - 1);
         event(g, { type: "shield", pid: p.id, lane: o.lane, x: hit.x, y: hit.y, pts: 0, text: p.shields ? p.shields + " shields left" : "No shields left" });

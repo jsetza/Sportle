@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ARENA,
+  FRUITS,
   KINDS,
   SCORING,
   SliceReader,
@@ -23,6 +24,8 @@ import {
   type Slicer,
 } from "../src/shared/slice.ts";
 import { addSlicer, newSlice, sliceInput, startSlice, stepSlice, simAt, rematch, endSlice } from "../src/server/slice.ts";
+import { createSliceRoom, joinSlicer } from "../src/server/rooms.ts";
+import { Particles, clip, halves, ident, shapeFor, volume } from "../src/client/slicemesh.ts";
 
 // ——— helpers: a fake clock, a started round, readings and still targets ———
 type Rig = { g: Slice; p: Slicer; now: number; seq: number };
@@ -536,4 +539,75 @@ test("sweep: an object's own path is followed between readings (spiral and gravi
   assert.ok(sweep(o, x - 1, y, x + 1, y, 0.49, 0.51));
   // The same blade at 0.1 s misses: it was elsewhere then.
   assert.equal(sweep(o, x - 1, y, x + 1, y, 0.09, 0.11), null);
+});
+
+// ——————————————————————————— client geometry and effects (DOM-free) ———————————————————————————
+test("mesh slicing: a cut along the real blade plane keeps the volume and caps both halves", () => {
+  for (const kind of FRUITS) {
+    const body = shapeFor(kind).body;
+    const v = volume(body);
+    assert.ok(v > 0, kind);
+    // A diagonal blade through the middle, a little off centre.
+    const n: [number, number, number] = [-Math.SQRT1_2, Math.SQRT1_2, 0];
+    const [front, back] = clip(body, n, 0.05, [1, 1, 1]);
+    assert.ok(front && back, kind + " splits in two");
+    assert.ok(Math.abs(volume(front) + volume(back) - v) < v * 1e-6, kind + " volume preserved");
+    assert.ok(front.faces.some((f) => f.cap) && back.faces.some((f) => f.cap), kind + " cut faces are capped");
+  }
+  // A blade that misses leaves the body whole on one side.
+  const [a, b] = clip(shapeFor("sunberry").body, [1, 0, 0], 50, [1, 1, 1]);
+  assert.ok((a === null) !== (b === null));
+  // halves(): two pieces that separate, never vanishing.
+  const ps = halves("moonmelon", [0, 4, 0], [0, 2, 0], ident(), [0, 4], [1, 0], 1);
+  assert.equal(ps.length, 2);
+  const sep = ps[0].vel.map((v, i) => v - ps[1].vel[i]);
+  assert.ok(Math.hypot(...sep) > 0.5, "halves fly apart");
+});
+test("heavy particle load: the pool never grows past its cap, and everything expires", () => {
+  const p = new Particles(500);
+  for (let i = 0; i < 20000; i++) p.spawn(0, 0, 0, Math.cos(i), Math.sin(i), 0, 1 + (i % 7) * 0.1, 0.1, [1, 0.5, 0.2], i % 5);
+  assert.equal(p.n, 500);
+  p.limit = 120; // low quality: fewer live particles
+  for (let i = 0; i < 1000; i++) p.spawn(0, 0, 0, 0, 0, 0, 1, 0.1, [1, 1, 1]);
+  assert.ok(p.n <= 500);
+  for (let i = 0; i < 300; i++) p.step(1 / 60);
+  assert.equal(p.n, 0, "every particle expires");
+});
+test("rooms: phones join up to four, rejoin keeps the seat and score, quiet phones read as away", () => {
+  const r = createSliceRoom({ mode: "harvest" }, 77);
+  joinSlicer(r, "Ana", "right", undefined);
+  const b = joinSlicer(r, "Ben", "left", undefined);
+  joinSlicer(r, "Cy", "right", undefined);
+  joinSlicer(r, "Di", "right", undefined);
+  assert.throws(() => joinSlicer(r, "Ed", "right", undefined), /full/);
+  const g = r.slice!;
+  assert.deepEqual(
+    g.players.map((p) => p.seat),
+    [0, 1, 2, 3],
+  );
+  b.player.score = 140;
+  // Ben's phone goes quiet: away after 4 s.
+  const now = Date.now() + 5000;
+  for (const p of g.players) if (p !== b.player) p.lastSeen = now;
+  stepSlice(g, now);
+  assert.equal(b.player.connected, false);
+  // Rejoin with the saved credential: same player, seat and score.
+  const again = joinSlicer(r, "Ben", "left", b.credential);
+  assert.equal(again.player.id, b.player.id);
+  assert.equal(again.player.seat, 1);
+  assert.equal(again.player.score, 140);
+  assert.equal(again.player.connected, true);
+  assert.equal(g.players.length, 4);
+  // A made-up credential is refused.
+  assert.throws(() => joinSlicer(r, "Ben", "left", "nope"), /expired/);
+});
+test("everyone disconnected mid-round pauses the round; a phone coming back resumes it", () => {
+  const r = rig({}, 2);
+  const t = r.now + 5000;
+  stepSlice(r.g, t);
+  assert.equal(r.g.paused, true);
+  assert.match(r.g.message, /reconnect/);
+  r.all[1].lastSeen = t + 10;
+  stepSlice(r.g, t + 10);
+  assert.equal(r.g.paused, false);
 });

@@ -10,6 +10,8 @@ import { RINGS } from "../shared/boxing.ts";
 import { GolfScene } from "./golfscene.ts";
 import { COURSES } from "../shared/golf.ts";
 import { FishScene } from "./fishscene.ts";
+import { SliceScene } from "./slicescene.ts";
+import { ENVS as SLICE_ENVS } from "../shared/slice.ts";
 import { DerbyScene } from "./derbyscene.ts";
 import { PokerScene } from "./pokerscene.ts";
 import { LANES } from "../shared/bowling.ts";
@@ -220,6 +222,7 @@ const CARDS: Card[] = [
   { id: "playJets", tag: "a", href: "/jets", name: "Sky Aces", line: "Your phone is the flight stick", who: "1–8 players · 16 jets · split screen · online", art: JETS_ART, cls: "jets" },
   { id: "playBomber", tag: "a", href: "/bomber", name: "Bomber Missions", line: "Fly a story through aviation history", who: "1–3 crew phones · 12 missions · pilot, gunner, navigator", art: BOMBER_ART, cls: "bomber" },
   { id:"playFishing", tag:"a", href:"/fishing", name:"Fishing", line:"Your phone is the rod",who:"1–4 players · tournaments · bots",cls:"fishing",art:`<svg viewBox="0 0 320 200"><circle cx="175" cy="96" r="84" fill="#ffbe59"/><path d="M0 140Q80 111 170 139T320 132V200H0" fill="#1da99e"/><g transform="rotate(-23 150 100)"><path d="M100 93L43 50L56 119L98 106Q179 165 257 93Q185 24 100 93" fill="#143556"/><path d="M115 103Q180 147 240 100" fill="#52edcb"/><circle cx="211" cy="83" r="8" fill="white"/></g></svg>` },
+  { id: "playSlice", tag: "a", href: "/slice", name: "Slice", line: "Your phone is the slicer", who: "1–4 players", art: `<svg viewBox="0 0 320 200"><defs><linearGradient id="slTrail" x1="0" x2="1"><stop offset="0" stop-color="#7ff7ff" stop-opacity="0"/><stop offset="0.6" stop-color="#7ff7ff"/><stop offset="1" stop-color="#ff7ad9"/></linearGradient></defs><circle cx="70" cy="40" r="3" fill="#fff8"/><circle cx="260" cy="30" r="2" fill="#fff8"/><circle cx="290" cy="160" r="3" fill="#fff6"/><g transform="translate(-14 -8) rotate(-14 150 104)"><path d="M150 52L196 80L188 104L112 104L104 80Z" fill="#9b6cff"/><path d="M150 52L170 82L150 104L130 82Z" fill="#c6a8ff"/><path d="M112 104L188 104L178 112L122 112Z" fill="#ffe07a"/></g><g transform="translate(14 12) rotate(16 150 112)"><path d="M122 112L178 112L188 120L150 158L112 120Z" fill="#6a3fd6"/><path d="M122 112L178 112L150 140Z" fill="#ffd36b"/><circle cx="150" cy="122" r="7" fill="#fff6c2"/></g><path d="M20 168Q150 112 300 52" stroke="url(#slTrail)" stroke-width="9" stroke-linecap="round" fill="none"/><path d="M20 168Q150 112 300 52" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/><circle cx="300" cy="52" r="8" fill="#fff"/><circle cx="214" cy="92" r="3" fill="#ff7ad9"/><circle cx="232" cy="74" r="2.5" fill="#7ff7ff"/><circle cx="196" cy="120" r="2.5" fill="#ffd36b"/></svg>`, cls: "slice" },
   { id: "playSoon", tag: "div", name: "More soon", line: "New games are on the way", who: "Coming later", art: SOON_ART, cls: "soon" },
 ];
 
@@ -284,7 +287,7 @@ export function mountHub(root: HTMLElement, opts: {
   const rail = el.querySelector<HTMLElement>("#hubRail")!;
   const cards = Array.from(rail.querySelectorAll<HTMLElement>(".hubcard"));
   const stage = el.querySelector<HTMLElement>("#hubStage")!;
-  const previewPaths: Record<string,string> = { pickleball:"", bowling:"/bowling", kart:"/kart", boxing:"/boxing", golf:"/golf", derby:"/derby", poker:"/poker", glide:"/glide", jets:"/jets", bomber:"/bomber", fishing:"/fishing" };
+  const previewPaths: Record<string,string> = { pickleball:"", bowling:"/bowling", kart:"/kart", boxing:"/boxing", golf:"/golf", derby:"/derby", poker:"/poker", glide:"/glide", jets:"/jets", bomber:"/bomber", fishing:"/fishing", slice:"/slice" };
   const previewIndex = opts.previewGame ? CARDS.findIndex(c=>(c.href??"")===previewPaths[opts.previewGame!]) : 0;
   let active = Math.max(0, previewIndex);
   let isOpen = false;
@@ -295,8 +298,8 @@ export function mountHub(root: HTMLElement, opts: {
   // Bowling, Kart and Boxing scenes are built the first time they are picked, on their own canvas;
   // only the one on screen keeps rendering. Each pick of Kart shows the next track.
   type Preview = { wrap: HTMLElement; scene: Scene; next?: () => void };
-  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "fishing" | "bomber", Preview | null>> = {};
-  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "fishing" | "bomber" | null = null;
+  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "fishing" | "slice" | "bomber", Preview | null>> = {};
+  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "fishing" | "slice" | "bomber" | null = null;
   let golfNo = -1;
   let ringNo = -1;
   let kartTrack = -1;
@@ -304,7 +307,7 @@ export function mountHub(root: HTMLElement, opts: {
   let jetNo = -1;
   let laneNo = -1;
   const pause = (p: Preview) => cancelAnimationFrame(p.scene.raf);
-  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "fishing" | "bomber"): Preview | null => {
+  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "fishing" | "slice" | "bomber"): Preview | null => {
     if (previews[game] !== undefined) return previews[game]!;
     const wrap = document.createElement("div");
     wrap.className = "hubscene";
@@ -339,6 +342,12 @@ export function mountHub(root: HTMLElement, opts: {
         previews.bowl = { wrap, scene, next: () => scene.setLane(LANES[(laneNo = (laneNo + 1) % LANES.length)].id) };
       } else if (game === "poker") {
         previews.poker = { wrap, scene: new PokerScene(canvas) };
+      } else if (game === "slice") {
+        const scene = new SliceScene(canvas);
+        scene.preview = true;
+        let envNo = -1;
+        // Each pick shows the next lab with a self-playing round.
+        previews.slice = { wrap, scene, next: () => scene.startDemo(SLICE_ENVS[(envNo = (envNo + 1) % SLICE_ENVS.length)].id) };
       } else if(game==="fishing"){ previews.fishing={wrap,scene:new FishScene(canvas)}; } else if (game === "derby") {
         previews.derby = { wrap, scene: new DerbyScene(canvas) };
       } else if (game === "golf") {
@@ -361,9 +370,9 @@ export function mountHub(root: HTMLElement, opts: {
   };
   const backdrop = (k: number) => {
     const cls = CARDS[k].cls;
-    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker" || cls === "glide" || cls === "jets" || cls === "fishing" || cls === "bomber") ? cls : null;
+    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker" || cls === "glide" || cls === "jets" || cls === "fishing" || cls === "slice" || cls === "bomber") ? cls : null;
     if (want === shown && want) return;
-    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker", "glide", "jets", "fishing", "bomber"] as const) {
+    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker", "glide", "jets", "fishing", "slice", "bomber"] as const) {
       const p = previews[g];
       if (p && g !== want) {
         pause(p);
@@ -465,6 +474,7 @@ export function mountHub(root: HTMLElement, opts: {
     else if (c.id === "playBoxing") location.href = "/boxing";
     else if (c.id === "playGolf") location.href = "/golf";
     else if(c.id==="playFishing")location.href="/fishing";
+    else if (c.id === "playSlice") location.href = "/slice";
     else if (c.id === "playDerby") location.href = "/derby";
     else if (c.id === "playPoker") location.href = "/poker";
     else if (c.id === "playGlide") location.href = "/glide";
@@ -555,7 +565,7 @@ export function mountHub(root: HTMLElement, opts: {
   if (opts.tour) {
     // Attract mode: the action games take turns on screen. Any touch, click, key or wheel on the
     // page stops the tour and leaves the player in charge.
-    const order = ["playJets", "playFishing", "playKart", "playBoxing", "playGlide", "playBomber", "playDerby", "playGolf", "playBowling"]
+    const order = ["playJets", "playFishing", "playSlice", "playKart", "playBoxing", "playGlide", "playBomber", "playDerby", "playGolf", "playBowling"]
       .map((id) => cards.findIndex((c) => c.id === id))
       .filter((i) => i >= 0);
     const bar = el.querySelector<HTMLElement>("#hubTour")!;

@@ -1,5 +1,7 @@
 import { add, lake } from "./fishing.ts";
 import type { Lake } from "../shared/fishing.ts";
+import type { Slice } from "../shared/slice.ts";
+import { addSlicer, identifySlicer, newSlice } from "./slice.ts";
 import { randomBytes } from "node:crypto";
 import {
   match,
@@ -83,6 +85,8 @@ export type Room = {
   /** Set for a Sportle Home Run Derby room (then `state` is an idle pickleball placeholder). */
   derby?: Derby;
   fishing?: Lake;
+  /** Set for a Sportle Slice room (then `state` is an idle pickleball placeholder). */
+  slice?: Slice;
   /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
   poker?: Poker;
   /** Set for a Sportle Sky Glide room (then `state` is an idle pickleball placeholder). */
@@ -233,6 +237,31 @@ export function joinFishing(r: Room, name: string, credential: string | undefine
   const key = token();
   r.sessions.set(key, { role: "controller", playerId: p.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
   return { credential: key, player: p, seq: -1 };
+}
+/** A Sportle Slice room: same pairing, sessions, displays and transport as the other games. */
+export function createSliceRoom(a: Record<string, unknown>, seed?: number, daily = false): Room {
+  const r = createRoom("practice", "easy");
+  r.slice = newSlice({ ...a, seed, daily });
+  return r;
+}
+/** A phone joins (or rejoins) a Slice room. Rejoining keeps the same seat, score and round. */
+export function joinSlicer(r: Room, name: string, hand: "left" | "right", credential: string | undefined, account?: string | null, guestStats?: unknown) {
+  const g = r.slice!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    const p = g.players.find((q) => q.id === session?.playerId);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !p)
+      throw Error("Reconnect expired. Scan the QR again.");
+    p.connected = true;
+    p.lastSeen = Date.now();
+    g.event++;
+    return { credential, player: p };
+  }
+  const p = addSlicer(g, token().slice(0, 10), name, hand);
+  identifySlicer(p, account, guestStats);
+  const key = token();
+  r.sessions.set(key, { role: "controller", playerId: p.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  return { credential: key, player: p };
 }
 /** A Sportle Home Run Derby room: same pairing, sessions and transport as the other games. */
 export function createDerbyRoom(mode: DerbyMode, names: string[]): Room {
