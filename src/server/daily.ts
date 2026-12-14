@@ -38,6 +38,7 @@ export function attachDaily(
 ) {
   attempts.set(room, { challenge, account });
   const state =
+    room.pulse ??
     room.fishing ??
     room.bowl ??
     room.kart ??
@@ -51,6 +52,11 @@ export function attachDaily(
   state.seed = challenge.seed;
 }
 function valueFor(r: Room): number | undefined {
+  if(r.pulse){
+    if(r.pulse.phase!=="over")return
+    const stats=r.pulse.players[0].stats,id=attemptFor(r)?.challenge.id
+    return id==="pulse-1"?stats.max:id==="pulse-2"?stats.counts[0]:stats.accuracy
+  }
   if(r.fishing){
     const p=r.fishing.players[0],c=attemptFor(r)!.challenge
     if(!p)return

@@ -10,6 +10,7 @@ export const GAMES = [
   "jets",
   "bomber",
   "fishing",
+  "pulse",
 ] as const;
 export type DailyGame = (typeof GAMES)[number];
 type Goal = { title: string; target: number; atMost?: boolean };
@@ -130,6 +131,11 @@ const games: Record<
       { title: "Win two rounds in a Canyon Duel", target: 2 },
     ],
   },
+  pulse: {
+    name:"Pulse",hint:"Sweep through each ring as its halo closes. Hold on sustained notes.",
+    setup:{mode:0,song:0,level:0,dual:false},
+    goals:[{title:"Reach 75% accuracy on First Light",target:75},{title:"Build a 40-note combo on First Light",target:40},{title:"Earn 25 Perfect ratings on First Light",target:25},{title:"Reach 90% accuracy on First Light",target:90}]
+  },
   fishing: {
     name: "Fishing",
     hint: "Cast, lift on BITE and reel in short bursts.",
@@ -172,7 +178,7 @@ function hash(text: string) {
 const order = [...GAMES].sort((a, b) =>
   a === b
     ? 0
-    : a === "fishing"
+    : a === "pulse"?1:b==="pulse"?-1:a === "fishing"
       ? 1
       : b === "fishing"
         ? -1

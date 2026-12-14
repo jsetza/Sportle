@@ -138,6 +138,8 @@ import {
 } from "./golf.ts";
 import { COURSES, MAX_GOLFERS } from "../shared/golf.ts";
 import type { BotLevel as GolfBot, CourseId, GolfMode } from "../shared/golf.ts";
+import { attach as addPulse, pads, records, pulseInput, startPulse, stepPulse, finish as finishPulse } from "./pulse.ts"
+import { createPulseRoom, joinPulse } from "./rooms.ts"
 import {stepFishing,identify,input as rodInput,start as startFishing,add as addRod} from "./fishing.ts";
 import { createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone } from "./rooms.ts";
 import {
@@ -322,6 +324,7 @@ function gameView(r: Room, s?: Session) {
     return { code: r.code, game: "jets", state: acesView(r.jets), serverTime: Date.now() };
   if (r.glide)
     return { code: r.code, game: "glide", state: glideView(r.glide), serverTime: Date.now() };
+  if (r.pulse) return {code:r.code,game:"pulse",state:r.pulse,serverTime:Date.now()}
   if (r.fishing) {
     const mine = s?.role === "host" ? "keyboard" : s?.playerId;
     const players = r.fishing.players.map(p => p.id === mine ? p : { ...p, book: {count:0, best:{}} });
@@ -424,6 +427,7 @@ const server = createServer(async (req, res) => {
         if (!allowedDate(date, dailyDateNow())) return json(res, {error:"Daily date is outside the allowed window"}, 400);
         return json(res, publicDaily(date));
       }
+      if(req.method==="GET"&&path==="/api/pulse/profile")return json(res,records(currentAccount(req)?.id))
       if (req.method === "GET" && path === "/api/daily/me") {
         const account = currentAccount(req);
         if (!account) return json(res, {error:"Sign in to see account progress"},401);
@@ -543,6 +547,11 @@ const server = createServer(async (req, res) => {
             pairExpires: r.pairExpires,
             publicOrigin: publicURL,
           });
+        }
+        if(a.game==="pulse"){
+          if(rooms.size>=100)throw Error("Server room limit reached")
+          const r=createPulseRoom(a,!!challenge)
+          return json(res,{...created(r),credential:r.host,pair:r.pair,publicOrigin:publicURL})
         }
         if (a.game === "fishing"){
           if(rooms.size>=100)throw Error("Server room limit reached")
@@ -735,6 +744,11 @@ const server = createServer(async (req, res) => {
           r.updated = Date.now();
           return json(res, { ...view(r, r.sessions.get(result.credential)), ...result });
         }
+        if(r.pulse){
+          const result=joinPulse(r,name||"Player",a,currentAccount(req)?.id)
+          r.updated=Date.now()
+          return json(res,{...view(r,r.sessions.get(result.credential)),...result})
+        }
         if(r.fishing){
           const result=joinFishing(r,name||"Angler",a.credential)
           if(!a.credential)identify(result.player,currentAccount(req)?.id)
@@ -900,6 +914,28 @@ const server = createServer(async (req, res) => {
           return json(res, {error:"Daily setup is fixed. Start a fresh attempt to retry."}, 409);
         if (path === "/api/start" && (daily.result || daily.gaveUp))
           return json(res, {error:"Start a fresh Daily attempt"}, 409);
+      }
+      if(r.pulse){
+        const g=r.pulse,host=session.role==="host"
+        const pad=pads(g).find(p=>p.id===(host?"desktop":session.playerId))
+        if(path==="/api/pair"&&session.role!=="controller")return json(res,issuePair(r,session,null))
+        if(path==="/api/pulse/calibrate"&&pad&&g.phase==="lobby"){
+          if(g.syncAt&&Date.now()-g.syncAt<7400)return json(res,{ok:true})
+          g.syncAt=Date.now()+1200
+          return json(res,{ok:true})
+        }
+        if(path==="/api/pulse/input")return json(res,{accepted:pulseInput(g,pad,a)})
+        if(path==="/api/background"&&pad)pad.connected=false
+        else if(path==="/api/pulse/desktop"&&host&&!pad&&!g.dual){
+          const player=currentAccount(req)
+          return json(res,{pad:addPulse(g,"desktop",player?.name||"Desktop",0,player?.id)})
+        }else if(path==="/api/start"&&host)startPulse(g)
+        else if(path==="/api/pulse/finish"&&host&&(g.mode===2||g.mode===3))finishPulse(g)
+        else if(path==="/api/pulse/next"&&host&&g.phase==="over"&&g.mode===0){
+          g.song=(g.song+1)%6
+          startPulse(g)
+        }else return json(res,{error:"Unavailable action"},403)
+        return json(res,{ok:true})
       }
       if(r.fishing){
         const g=r.fishing,host=session.role==="host"
@@ -1396,6 +1432,7 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "boxing.html")
         : path === "/golf" || path === "/golf/phone"
           ? resolve(root, "golf.html")
+        : path === "/pulse" || path === "/pulse/phone" ? resolve(root,"pulse.html")
         : path === "/fishing" || path === "/fishing/phone" ? resolve(root,"fishing.html")
         : path === "/derby" || path === "/derby/phone"
           ? resolve(root, "derby.html")
@@ -1529,7 +1566,7 @@ function safely(r: Room, fn: () => void) {
       r.bowl.message = "Something went wrong in this game. Host: press Resume.";
       r.bowl.event++;
     }
-    if (!r.fishing && !r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
+    if (!r.pulse && !r.fishing && !r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -1548,7 +1585,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.fishing ? stepFishing(r.fishing) : r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.pulse ? stepPulse(r.pulse) : r.fishing ? stepFishing(r.fishing) : r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }

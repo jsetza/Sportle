@@ -1,0 +1,368 @@
+body.pulse {
+  --mint: #76ffdf;
+  --muted: #b4b6ce;
+  background: radial-gradient(ellipse at top, #251953, #07091c 80%);
+  min-height: 100dvh;
+  overflow: auto;
+  margin: 0;
+  color: white;
+  font: 500 15px/1.4 system-ui;
+  letter-spacing: normal;
+}
+.pulse [hidden] {
+  display: none !important;
+}
+#world,
+#play {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#play {
+  background: #05071c6e;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: crosshair;
+  z-index: 3;
+}
+.pulse header,
+.pulse nav,
+.pulse .pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pulse header {
+  position: relative;
+  z-index: 5;
+  padding: 14px 3vw;
+  background: linear-gradient(#09091bea, transparent);
+}
+.pulse a,
+.pulse small {
+  color: white;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-decoration: none;
+}
+.pulse a {
+  font-size: 15px;
+}
+.pulse small,
+.pulse span,
+.pulse b {
+  color: var(--mint);
+}
+.pulse em {
+  color: #9385d4;
+  margin: 0 9px;
+}
+.pulse main {
+  position: relative;
+  width: min(480px, 92vw);
+  margin: 1.6vh 0 90px 5vw;
+  z-index: 2;
+}
+.pulse section,
+.pulse dialog {
+  color: white;
+  background: linear-gradient(135deg, #18182bf7, #101127f5);
+  border: 1px solid #c0adff35;
+  box-shadow: 0 18px 80px #08071e66;
+  padding: clamp(18px, 2.7vh, 34px);
+  border-radius: 23px;
+}
+.pulse dialog {
+  width: min(430px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+}
+.pulse dialog::backdrop {
+  background: #06061bd1;
+}
+.pulse h1,
+.pulse h2 {
+  font-size: clamp(44px, 7vh, 86px);
+  font-weight: 850;
+  line-height: 1;
+  margin: 7px 0;
+  letter-spacing: -0.062em;
+}
+.pulse h2 {
+  font-size: clamp(26px, 4.3vh, 44px);
+}
+.pulse p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 10px 0;
+}
+.pulse label {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.pulse button,
+.pulse select,
+.pulse input:not([type="checkbox"]) {
+  appearance: auto;
+  background: #242442;
+  color: white;
+  border: 1px solid #acace02e;
+  font: 650 14px system-ui;
+  padding: 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pulse input {
+  accent-color: var(--mint);
+}
+.pulse select,
+.pulse input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+}
+.pulse input[type="range"] {
+  padding: 0;
+  height: 24px;
+}
+.pulse button:hover {
+  background: #403669;
+}
+.pulse button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pulse button.primary {
+  font-size: 17px;
+  background: var(--mint);
+  color: #10162d;
+  display: block;
+  width: 100%;
+  padding: 13px;
+  margin: 13px 0;
+}
+.pulse button.primary:hover {
+  background: white;
+}
+#tracks,
+.pulse .fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+  margin: 13px 0;
+}
+#tracks button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px;
+  text-align: left;
+  font-size: 13px;
+  letter-spacing: -0.025em;
+}
+#tracks button.active {
+  background: #253746;
+  border-color: var(--mint);
+}
+#tracks svg {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+#tracks small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+.pulse .fields label {
+  margin: 0;
+}
+.pulse summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+#record {
+  position: fixed;
+  right: 6vw;
+  bottom: 10vh;
+  text-align: right;
+  z-index: 1;
+  text-shadow: 0 3px 13px #000;
+}
+#record h2 {
+  font-size: 5vw;
+}
+#qr {
+  width: min(23vh, 185px);
+  border-radius: 15px;
+}
+#code {
+  letter-spacing: 0.04em;
+}
+.pulse .pair {
+  justify-content: flex-start;
+  gap: 22px;
+  margin: 18px 0;
+}
+#roster {
+  white-space: pre-line;
+  line-height: 2;
+  margin: 14px 0;
+}
+#err {
+  position: fixed;
+  bottom: 12px;
+  left: 4vw;
+  max-width: 85vw;
+  background: #892d55;
+  color: white;
+  border-radius: 15px;
+  z-index: 1003;
+}
+#err:not(:empty) {
+  padding: 14px;
+}
+#touchpad,
+#trainer {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(ellipse, #593b7e, #15152c);
+  border: 1px solid #685a9a;
+  border-radius: 16px;
+  height: 36dvh;
+  margin: 15px 0;
+  touch-action: none;
+}
+#trainer {
+  height: 95px;
+}
+#tip,
+#finger {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 100%;
+  background: var(--mint);
+  box-shadow: 0 0 24px var(--mint);
+  pointer-events: none;
+}
+#results article {
+  padding: 12px 0;
+  border-bottom: 1px solid #52506a;
+}
+#results a {
+  display: inline-block;
+  padding: 10px;
+  font-size: 12px;
+}
+.pulse .daily-nav {
+  display: none;
+}
+.pulse .daily-banner {
+  bottom: 4px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+@media (max-width: 890px) {
+  #record {
+    position: relative;
+    text-align: center;
+    margin: 15px auto 35px;
+    bottom: auto;
+    right: auto;
+  }
+  .pulse main {
+    margin: 12px auto;
+  }
+  .pulse header button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .pulse nav {
+    gap: 5px;
+  }
+  #tracks button {
+    font-size: 12px;
+    gap: 6px;
+  }
+  #tracks svg {
+    width: 28px;
+    height: 31px;
+  }
+}
+@media (max-height: 780px) and (min-width: 891px) {
+  .pulse main {
+    margin-top: 0;
+  }
+  .pulse section {
+    padding: 17px 22px;
+  }
+  .pulse h1 {
+    font-size: 44px;
+  }
+  #tracks,
+  .pulse .fields {
+    margin: 9px 0;
+    gap: 5px 9px;
+  }
+  #tracks button {
+    padding: 4px;
+  }
+  .pulse p {
+    margin: 5px 0;
+  }
+  .pulse header {
+    padding: 9px 3vw;
+  }
+}
+.hist {
+  height: 36px;
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+  margin-bottom: 4px;
+}
+.hist i {
+  width: 8%;
+  background: #a98dff;
+  border-radius: 8px;
+}
+.hist i:nth-child(6) {
+  background: var(--mint);
+}
+.pulse:has(#play:not([hidden])) {
+  overflow: hidden;
+}
+#touchpad:before {
+  position: absolute;
+  content: "";
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: #ffffff55;
+}
+#touchpad:after {
+  position: absolute;
+  content: "";
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: #ffffff55;
+}

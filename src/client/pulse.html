@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Pulse · Sportle</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/pulse.css" />
+  </head>
+  <body class="pulse">
+    <canvas id="world"></canvas>
+    <header>
+      <a href="/unlimited">SPORT<span>LE</span> <em>/</em> PULSE</a>
+      <nav>
+        <small id="signal"></small><button id="account">Sign in</button
+        ><button id="help">How to play</button
+        ><button id="settings">Mix & timing</button
+        ><button hidden id="finish">End set</button>
+      </nav>
+    </header>
+    <main>
+      <section id="menu">
+        <small>THE SOUND LAB &nbsp; / &nbsp; 01</small>
+        <h1>Pulse<span>.</span></h1>
+        <p>Turn your phone into a ribbon of light.</p>
+        <div id="tracks"></div>
+        <div class="fields">
+          <label>Session<select id="mode"></select></label
+          ><label>Difficulty<select id="level"></select></label>
+          <label>Stage<select id="venue"></select></label
+          ><label
+            >Controllers<select id="dual">
+              <option value="0">One per player</option>
+              <option value="1">Two hands · two phones</option>
+            </select></label
+          >
+          <label hidden
+            >Speed<select id="speed">
+              <option>1</option>
+              <option>0.9</option>
+              <option>0.75</option>
+              <option>0.55</option>
+            </select></label
+          >
+          <label hidden>Phrase<select id="section"></select></label>
+          <label hidden>Focus<select id="drill"></select></label>
+        </div>
+        <p id="goal"></p>
+        <button class="primary" id="create">Create game &nbsp; →</button>
+        <details>
+          <summary>Join a second TV with a room code</summary>
+          <input id="other" maxlength="6" placeholder="Room code" /><button
+            id="watch"
+          >
+            Join with audio
+          </button>
+        </details>
+      </section>
+      <section id="lobby" hidden>
+        <small id="session"></small>
+        <h2 id="song"></h2>
+        <p id="lobbyNote"></p>
+        <div class="pair">
+          <canvas id="qr" hidden></canvas>
+          <div>
+            <small>ROOM CODE</small>
+            <h2 id="code"></h2>
+            <button id="refresh">Refresh QR</button>
+          </div>
+        </div>
+        <div id="roster"></div>
+        <button id="desktop">+ Mouse or keyboard</button>
+        <button id="start" class="primary" disabled>Start performance</button>
+        <p id="how">
+          Sweep through the center when the halo closes. Follow the dotted path
+          on long notes.
+        </p>
+      </section>
+      <section id="joinPanel" hidden>
+        <small>CONNECT YOUR RIBBON</small>
+        <h2>Join Pulse</h2>
+        <input id="room" placeholder="Room code" maxlength="6" /><input
+          id="name"
+          maxlength="18"
+          placeholder="Nickname"
+        /><label
+          >Hand for dual play<select id="hand">
+            <option value="0">Left · mint</option>
+            <option value="1">Right · violet</option>
+          </select></label
+        ><button id="join" class="primary">Connect</button>
+      </section>
+      <section id="train" hidden>
+        <small>CONTROLLER SETUP</small>
+        <h2>Find your range</h2>
+        <p>
+          Hold securely in portrait. Point the top toward the TV with the screen
+          facing up. Use small wrist movements and leave room around you.
+        </p>
+        <button id="enable" class="primary">Enable motion controls</button
+        ><button id="center" hidden>Center here</button
+        ><button id="learn" hidden>Save range</button>
+        <p id="guide"></p>
+        <button id="touch">Use touch instead</button>
+        <label
+          >Sensitivity<input
+            id="sensitivity"
+            type="range"
+            min=".6"
+            max="2.4"
+            step=".05"
+            value="1"
+        /></label>
+        <label
+          ><input type="checkbox" id="seated" /> Seated · compact reach</label
+        ><label
+          ><input type="checkbox" id="mirror" /> Mirror horizontal aim</label
+        >
+        <label>Ribbon<select id="skin"></select></label>
+        <div id="trainer"><i id="tip"></i></div>
+        <button id="ready" class="primary" disabled>Ready</button>
+      </section>
+      <section id="pad" hidden>
+        <small id="handName"></small>
+        <h2 id="cue"></h2>
+        <p id="mobileStats"></p>
+        <div id="touchpad"><i id="finger"></i></div>
+        <button id="recenter">Recenter</button
+        ><button id="relink">Reconnect</button
+        ><button id="calMotion">Check rhythm</button>
+      </section>
+      <section id="results" hidden>
+        <small>SET COMPLETE</small>
+        <h2 id="summary"></h2>
+        <div id="resultsList"></div>
+        <p id="progression"></p>
+        <button id="again" class="primary">Retry</button
+        ><button id="next">Next song</button
+        ><button id="share">Share card</button><a href="/pulse">Song select</a>
+      </section>
+    </main>
+    <aside id="record">
+      <small id="stageName"></small>
+      <h2 id="title"></h2>
+      <button id="preview">▶ Preview</button>
+    </aside>
+    <canvas id="play" hidden></canvas><output id="err" role="alert"></output>
+    <dialog id="options">
+      <small>LISTEN & CALIBRATE</small>
+      <h2>Mix & timing</h2>
+      <label
+        >Song volume<input type="range" id="volume" min="0" max="100"
+      /></label>
+      <label
+        >Light intensity<input
+          id="light"
+          type="range"
+          min="0"
+          max="100"
+          value="70"
+      /></label>
+      <label
+        ><input type="checkbox" id="reduced" /> Reduced motion and
+        flashes</label
+      >
+      <label
+        >Audio advance · <b id="shiftLabel"></b> ms<input
+          id="shift"
+          type="range"
+          min="-180"
+          max="300"
+          step="5"
+      /></label>
+      <p>
+        Tap along to the speaker beats. Positive values play sound earlier to
+        compensate for Bluetooth or TV delay.
+      </p>
+      <button id="clicks">Start metronome</button
+      ><button id="tap" class="primary">Tap on beat</button>
+      <p id="suggest"></p>
+      <button id="use" hidden>Apply suggestion</button
+      ><button id="close">Done</button>
+    </dialog>
+    <dialog id="tutorial">
+      <small>MOVE TO THE BEAT</small>
+      <h2>Watch the halo</h2>
+      <p>
+        <b>Ring</b> · Cross the dot as the outside circle closes. For Burst,
+        follow the arrow. Echo shows a ghost target first. Harmony asks both
+        hands to move together.
+      </p>
+      <p>
+        <b>Flow & Orbit</b> · Trace the curved or circular route with the moving
+        dot. Stay inside Sustain. Freeze for Silence. Improvise a different
+        movement on each Freestyle beat.
+      </p>
+      <p>
+        <b>Desktop</b> · Move the mouse or use the arrows. Q W E / A S D / Z X C
+        jump to one of nine positions. For two phones, one person pairs both
+        hands in the same room.
+      </p>
+      <p>
+        <b>Timing</b> · Try Mix & timing before starting. On a phone, use Check
+        rhythm and sweep across center on each TV click.
+      </p>
+      <button id="ok" class="primary">Got it</button>
+    </dialog>
+    <script type="module" src="/pulse.js"></script>
+  </body>
+</html>

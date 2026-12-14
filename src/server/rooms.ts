@@ -1,3 +1,4 @@
+import { attach, pads, pulse } from "./pulse.ts";
 import { add, lake } from "./fishing.ts";
 import type { Lake } from "../shared/fishing.ts";
 import { randomBytes } from "node:crypto";
@@ -82,6 +83,7 @@ export type Room = {
   golf?: Golf;
   /** Set for a Sportle Home Run Derby room (then `state` is an idle pickleball placeholder). */
   derby?: Derby;
+  pulse?: ReturnType<typeof pulse>;
   fishing?: Lake;
   /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
   poker?: Poker;
@@ -212,6 +214,26 @@ export function createGolfRoom(mode: GolfMode, course: CourseId, bot: GolfBot, b
   const r = createRoom("practice", "easy");
   r.golf = newGolf(mode, course, bot, bots, cap);
   return r;
+}
+export function createPulseRoom(a: Record<string,unknown>, daily=false){
+  const r=createRoom("practice","easy")
+  r.pulse=pulse(a,daily)
+  return r
+}
+export function joinPulse(r:Room,name:string,a:Record<string,any>,owner?:string){
+  const g=r.pulse!
+  if(a.credential){
+    const session=r.sessions.get(a.credential)
+    const pad=pads(g).find(p=>p.id===session?.playerId)
+    if(!session||session.role!=="controller"||session.expires<Date.now()||!pad)throw Error("Invalid Pulse pairing")
+    pad.connected=true
+    pad.seen=Date.now()
+    return {pad,credential:a.credential}
+  }
+  const pad=attach(g,token().slice(0,10),name,a.hand,owner)
+  const credential=token()
+  r.sessions.set(credential,{role:"controller",playerId:pad.id,expires:Date.now()+86400000,lastSeq:-1,lastInput:0})
+  return {pad,credential}
 }
 export function createFishingRoom(a:Record<string,unknown>,daily=false){
  const r=createRoom("practice","easy")
