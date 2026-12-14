@@ -212,3 +212,71 @@ test("Pulse | all four solo Daily goals use completed server stats", () => {
   }
   assert.equal(seen.size, 4);
 });
+
+import { atBeat, phraseTime } from "../src/shared/pulsetracks.ts";
+test("Pulse | chart time follows the audio timeline across a tempo change and phrase offsets", () => {
+  const map = {
+    offsetMs: 25,
+    tempo: [
+      { beat: 0, bpm: 120 },
+      { beat: 4, bpm: 60 },
+    ],
+  };
+  assert.equal(atBeat(map, 5), 3025);
+  assert.equal(atBeat(map, 5, 0.5), 6050);
+  for (const speed of [0.55, 0.75, 0.9, 1]) {
+    const g = pulse({ song: 4, mode: 3, section: 5, level: 3, speed });
+    assert.equal(phraseTime(g.song, 5, 0, speed), 0);
+    for (const n of chart(g)) {
+      const tick = Math.round((n.t / beatMs(g.song, speed)) * 4);
+      assert.ok(Math.abs(phraseTime(g.song, 5, tick / 4, speed) - n.t) < 0.001);
+    }
+  }
+});
+test("Pulse | Harmony requires two timely hands", () => {
+  for (const together of [true, false]) {
+    const g = pulse({ mode: 3, drill: 6, dual: true, level: 1 });
+    const left = attach(g, "left", "Alex", 0),
+      right = attach(g, "right", "Alex", 1);
+    left.ready = right.ready = true;
+    startPulse(g);
+    const notes = chart(g);
+    for (const pad of together ? [left, right] : [left]) {
+      const n = notes[pad.hand];
+      for (const [seq, a] of line(0, n.x, n.y).entries())
+        pulseInput(g, pad, { ...a, t: g.start + a.t, seq }, g.start + 60);
+    }
+    stepPulse(g, g.start + 600);
+    assert.equal(g.players[0].stats.counts[together ? 0 : 3], 2);
+  }
+});
+test("Pulse | four online players complete a dense chart together, co-op chords resolve", () => {
+  for (const mode of [5, 6]) {
+    const g = pulse({ song: 5, mode, level: 3 });
+    for (let i = 0; i < 4; i++) attach(g, "p" + i, "p" + i, 0).ready = true;
+    startPulse(g);
+    for (let t = 0; t < lengthMs(g) + 950; t += 28) {
+      for (const {
+        pads: [q],
+      } of g.players)
+        pulseInput(
+          g,
+          q,
+          {
+            seq: t,
+            x: Math.sin(t / 100),
+            y: Math.cos(t / 200),
+            roll: 0,
+            t: g.start + t,
+          },
+          g.start + t,
+        );
+      stepPulse(g, g.start + t);
+    }
+    assert.equal(g.phase, "over");
+    for (const [i, p] of g.players.entries()) {
+      assert.equal(p.stats.judged, chart(g, mode === 5 ? i : 0).length);
+      if (mode === 6) assert.deepEqual(g.players[0].stats, p.stats);
+    }
+  }
+});

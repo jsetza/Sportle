@@ -1,4 +1,4 @@
-import { beatMs, barAt } from "./pulsetracks.ts";
+import { beatMs, barAt, phraseTime } from "./pulsetracks.ts";
 export const modes = [
   "Quick Play",
   "Career Tour",
@@ -46,7 +46,8 @@ export type Config = {
   seed: number;
 };
 export const beats = (c: Config) => (c.mode === 3 ? 16 : 128);
-export const lengthMs = (c: Config) => beats(c) * beatMs(c.song, c.speed);
+export const lengthMs = (c: Config) =>
+  phraseTime(c.song, c.section, beats(c), c.speed);
 export const radius = (level: number) => [0.34, 0.28, 0.24, 0.21][level];
 export const windows = (level: number) =>
   [45, 90, 145].map((n) => n * [1.4, 1, 0.9, 0.8][level]);
@@ -56,6 +57,11 @@ export function pointAt(n: Note, u: number) {
     return {
       x: n.x + 0.32 * Math.cos(k * Math.PI * 2),
       y: n.y + 0.32 * Math.sin(k * Math.PI * 2) * n.dy,
+    };
+  if (n.kind === "Sustain")
+    return {
+      x: n.x + 0.22 * k * n.dx,
+      y: n.y + 0.11 * Math.sin(k * Math.PI) * n.dy,
     };
   if (n.kind === "Flow")
     return {
@@ -122,27 +128,29 @@ export function chart(c: Config, part = 0): Note[] {
     if (kind === "Echo") pattern = [1.5, 3];
     if (kind === "Harmony") pattern = [0, 2];
     for (const [i, tick] of pattern.entries()) {
-      const count = kind === "Harmony" && c.dual ? 2 : 1;
+      const count = (kind === "Harmony" || kind === "Orbit") && c.dual ? 2 : 1;
       for (let j = 0; j < count; j++) {
         const hand = c.dual ? (count === 2 ? j : (i + b) % 2) : 0;
         const col = motifs[phase][i % 4] - 1,
           row = motifs[(phase + 1) % 4][(i + 1) % 4] - 1;
         const x = c.dual ? (hand ? 1 : -1) * (0.43 + col * 0.14) : col * 0.51;
         const y = row * 0.49;
-        const t = (bar * 4 + tick) * beat;
+        const t = phraseTime(c.song, c.section, bar * 4 + tick, c.speed);
         const dx = x > 0 ? -1 : 1,
-          dy = phase % 2 ? 1 : -1;
+          dy = (phase % 2 ? 1 : -1) * (kind === "Orbit" && hand === 1 ? -1 : 1);
         list.push({
           id: list.length,
           t,
           show: t - Math.min(1900, beat * 2.8),
-          x: kind === "Orbit" ? x * 0.66 : x,
+          x: kind === "Orbit" ? x * 0.9 : x,
           y: kind === "Orbit" ? y * 0.62 : y,
           dx,
           dy,
           hand,
           kind,
-          duration: long ? beat * 3 : 0,
+          duration: long
+            ? phraseTime(c.song, c.section, bar * 4 + tick + 3, c.speed) - t
+            : 0,
           intensity: busy ? 1 : 0.55,
           value: 100,
         });

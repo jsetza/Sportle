@@ -1,4 +1,4 @@
-import { tracks, arrange, hz, beatMs } from "../shared/pulsetracks.ts";
+import { tracks, arrange, hz, phraseTime } from "../shared/pulsetracks.ts";
 // Schedule on the hardware audio timeline. Drawing a slow WebGL frame never advances the song.
 export class PulseAudio {
   ctx?: AudioContext;
@@ -9,6 +9,7 @@ export class PulseAudio {
   origin = 0;
   epoch = 0;
   clickAt = 0;
+  shimmerAt = 0;
   volume = Number(localStorage.getItem("pov-music-vol") ?? 65) / 100;
   async enable() {
     if (!this.ctx) {
@@ -98,7 +99,8 @@ export class PulseAudio {
   ) {
     const c = this.ctx;
     if (!c || c.state !== "running") return;
-    const step = beatMs(song, speed) / 4000;
+    const when = (i: number) =>
+      this.origin + phraseTime(song, section, i / 4, speed) / 1000;
     const target = c.currentTime + (start - now - advance) / 1000;
     if (this.epoch !== start || Math.abs(this.origin - target) > 0.12) {
       this.stop();
@@ -106,14 +108,24 @@ export class PulseAudio {
       this.bus.connect(this.out!);
       this.origin = target;
       this.epoch = start;
-      this.next = Math.max(0, Math.ceil((c.currentTime - target) / step));
+      this.next = 0;
+      while (this.next < beats * 4 && when(this.next) < c.currentTime - 0.04)
+        this.next++;
     }
-    while (
-      this.next < beats * 4 &&
-      this.origin + step * this.next < c.currentTime + 0.38
-    ) {
+    if (layers[3] > 1 && c.currentTime >= this.shimmerAt) {
+      this.shimmerAt = c.currentTime + 0.15;
+      this.voice(
+        c.currentTime,
+        hz(tracks[song].key + 19),
+        0.32,
+        0.055,
+        "triangle",
+      );
+    }
+    while (this.next < beats * 4 && when(this.next) < c.currentTime + 0.38) {
       const i = this.next++,
-        t = this.origin + i * step;
+        t = when(i),
+        step = when(i + 1) - t;
       const { notes, kick, snare, hat } = arrange(song, i + section * 64);
       for (const n of notes)
         this.voice(

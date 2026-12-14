@@ -85,11 +85,11 @@ export class Board {
       s.mode === 5
         ? " · Team " + s.players.reduce((sum, p) => sum + p.stats.score, 0)
         : "";
-    if (w > 820)
+    if (w > (s.mode === 5 ? 1120 : 920))
       label(
         tracks[s.song].name +
           " · " +
-          tracks[s.song].bpm * s.speed +
+          Math.round(tracks[s.song].bpm * s.speed * 10) / 10 +
           " BPM" +
           team,
         w / 2,
@@ -138,16 +138,25 @@ export class Board {
           Y = pos.y * sy - (reduced ? 0 : travel * travel * sy * 0.32);
         const tint = s.dual ? hue[n.hand] : n.duration ? "#ffda88" : color;
         c.globalAlpha = clamp(u * 1.8, 0.12, 1);
-        if (n.kind === "Flow" || n.kind === "Orbit") {
+        if (n.kind === "Flow" || n.kind === "Orbit" || n.kind === "Sustain") {
           for (let k = 0; k <= 32; k++) {
             const a = pointAt(n, k / 32);
             circle(a.x * sx, a.y * sy, k % 4 ? 2 : 4, tint);
           }
           const a = pointAt(n, 0.17);
-          label("›", a.x * sx, a.y * sy + 6, 24);
+          const next = pointAt(n, 0.19);
+          c.save();
+          c.translate(a.x * sx, a.y * sy);
+          c.rotate(Math.atan2((next.y - a.y) * sy, (next.x - a.x) * sx));
+          label("›", 0, 6, 24);
+          c.restore();
         }
         const ghost = n.kind === "Echo" && dt > beat * 0.8;
-        if (ghost) c.globalAlpha = 0.24;
+        if (ghost) {
+          c.globalAlpha = 0.6;
+          label("ECHO", X, Y - 1.4 * r, 12, tint);
+          if (Math.abs(dt - beat * 1.5) < 90) circle(X, Y, r * 1.3, "white", 4);
+        }
         circle(X, Y, r + travel * r * 0.96, tint, 2);
         circle(X, Y, r, "#111430ec");
         circle(X, Y, r, dt < 0 ? "white" : tint, 4);
@@ -201,8 +210,47 @@ export class Board {
         }
         c.globalAlpha = 1;
         const last = path.at(-1)!;
-        circle(last.x, last.y, 14, ink);
-        circle(last.x, last.y, 8, "white");
+        // The stream tip is a small masked performer. Its fins follow wrist roll.
+        c.save();
+        c.translate(last.x, last.y);
+        c.rotate(q.roll * 1.2);
+        const span = 20 + q.intensity * 13;
+        c.fillStyle = ink;
+        for (const side of [-1, 1]) {
+          c.beginPath();
+          c.moveTo(0, 8);
+          c.lineTo(side * span, -5 - 4 * p.skin);
+          c.lineTo(side * 11, -4);
+          c.fill();
+        }
+        circle(0, 0, 14, ink);
+        if (p.skin === 1) circle(0, -17, 6, ink, 2);
+        if (p.skin === 2)
+          for (const side of [-1, 1]) circle(side * 10, -12, 6, ink);
+        if (p.skin === 3)
+          for (let j = -1; j <= 1; j++)
+            circle(j * 8, -15 + Math.abs(j) * 3, 4, "white");
+        c.restore();
+        if (!reduced && now - st.at < 420 && st.last >= 0 && st.last < 3) {
+          const age = (now - st.at) / 420;
+          c.globalAlpha = 1 - age;
+          const count = 8 + 4 * p.skin;
+          for (let j = 0; j < count; j++) {
+            const theta = (j * tau) / count + age * p.skin;
+            const dist = 21 + age * (38 + 14 * (j % 2));
+            circle(
+              last.x + Math.cos(theta) * dist,
+              last.y + Math.sin(theta) * dist,
+              2 + (j % 3),
+              ink,
+              p.skin === 2 ? 1 : 0,
+            );
+          }
+          c.globalAlpha = 1;
+        }
+        circle(last.x, last.y, 10, "#140e30");
+        for (const side of [-1, 1])
+          circle(last.x + 4 * side, last.y, 2.4, "white");
         if (p.skin > 0) circle(last.x, last.y, 20, ink, 2);
       }
       if (now - st.at < 520 && st.last >= 0)

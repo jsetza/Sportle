@@ -72,7 +72,9 @@
           </div>
         </div>
         <div id="roster"></div>
-        <button id="desktop">+ Mouse or keyboard</button>
+        <label id="desktopSkin" hidden
+          >Desktop stream<select id="deskSkin"></select></label
+        ><button id="desktop">+ Mouse or keyboard</button>
         <button id="start" class="primary" disabled>Start performance</button>
         <p id="how">
           Sweep through the center when the halo closes. Follow the dotted path
@@ -139,7 +141,8 @@
         <p id="progression"></p>
         <button id="again" class="primary">Retry</button
         ><button id="next">Next song</button
-        ><button id="share">Share card</button><a href="/pulse">Song select</a>
+        ><button id="share">Share card</button
+        ><a id="selectSong" href="/pulse">Song select</a>
       </section>
     </main>
     <aside id="record">

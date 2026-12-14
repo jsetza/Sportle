@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 const folder = join(process.env.DATA_DIR || "data", "pulse");
 const file = (id: string) => join(folder, encodeURIComponent(id) + ".json");
+export const soloHost = new WeakMap<State, string>();
 const owners = new WeakMap<Performer, string>();
 export function records(id?: string): Profile {
   if (id)
@@ -80,6 +81,7 @@ export function attach(
   let p = g.dual ? g.players[0] : undefined;
   if (!p) {
     if (g.players.length >= (g.mode >= 4 ? 4 : 1)) throw Error("No open slots");
+    if (g.mode < 4) account = soloHost.get(g) ?? account;
     const b = records(account);
     if (g.mode === 1 && account && g.song > b.unlocked)
       throw Error("Complete the previous tour stop first.");
@@ -103,6 +105,7 @@ export function attach(
     x: 0,
     y: 0,
     roll: 0,
+    intensity: 0,
     ready: false,
     connected: true,
     seq: -1,
@@ -126,7 +129,10 @@ export function startPulse(g: State, now = Date.now(), continuing = false) {
   g.start = now + (continuing ? 1600 : 3500);
   g.round++;
   for (const [i, p] of g.players.entries()) {
-    if (!continuing) p.stats = empty();
+    if (!continuing) {
+      if (g.round > 1) p.previous = Math.max(p.previous, p.stats.score);
+      p.stats = empty();
+    }
     sheets.set(p, chart(g, g.mode === 5 ? i : 0));
     for (const pad of p.pads) histories.set(pad, []);
   }
@@ -151,14 +157,16 @@ export function pulseInput(
   )
     return false;
   if (g.phase === "lobby") {
+    pad.ready = a.ready === true;
     if (a.ready === true) {
       pad.ready = true;
       offsets.set(pad, clamp(Number.isFinite(a.bias) ? a.bias : 0, -180, 240));
       const p = g.players.find((p) => p.pads.includes(pad))!;
-      p.skin = index(a.skin, 3);
+      if (!g.dual || pad.hand === 0) p.skin = index(a.skin, 3);
     }
   }
   Object.assign(pad, {
+    intensity: clamp(Number.isFinite(a.intensity) ? a.intensity : 0, 0, 1),
     seq: a.seq,
     t: a.t,
     x: a.x,
@@ -183,7 +191,8 @@ export function finish(g: State) {
   if (g.phase !== "play") return;
   g.phase = "over";
   for (const p of g.players) {
-    if (!p.stats.counts[3] && p.stats.judged) p.stats.score += 500;
+    if (!p.stats.counts[3] && p.stats.judged && !sheets.get(p)?.length)
+      p.stats.score += 500;
     save(g, p);
   }
 }
@@ -204,6 +213,44 @@ export function stepPulse(g: State, now = Date.now()) {
         (h.at(-1)?.t ?? -Infinity) < end
       )
         break;
+      // All hands/parts must cross on the same beat. Resolve the entire chord once.
+      if (n.kind === "Harmony") {
+        const chord = g.dual
+          ? sheet.slice(0, 2).map((note) => ({ player: p, note }))
+          : g.players.map((player) => ({
+              player,
+              note: sheets.get(player)![0],
+            }));
+        if (chord.some((c) => c.note?.kind !== "Harmony" || c.note.t !== n.t))
+          break;
+        const voices = chord.map((c) => {
+          const q = c.player.pads.find((x) => x.hand === c.note.hand)!;
+          return { ...c, q, samples: histories.get(q)! };
+        });
+        if (
+          voices.some(
+            ({ q, samples }) =>
+              elapsed < end + 350 + (offsets.get(q) || 0) &&
+              (samples.at(-1)?.t ?? -Infinity) < end,
+          )
+        )
+          break;
+        const results = voices.map((v) => judge(v.note, v.samples, g.level));
+        const times = results.map((r) => r.delta);
+        const synced =
+          results.every((r) => r.grade !== 3) &&
+          Math.max(...times) - Math.min(...times) <= windows(g.level)[2];
+        voices.forEach(({ player, note }, i) => {
+          score(
+            player.stats,
+            synced ? results[i] : { grade: 3, points: 0, delta: 0 },
+            note,
+            now,
+          );
+          sheets.get(player)!.shift();
+        });
+        continue;
+      }
       score(p.stats, judge(n, h, g.level), n, now);
       if (!n.duration && p.stats.last !== 3) {
         const cutoff = n.t + p.stats.delta;

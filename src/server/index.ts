@@ -138,7 +138,7 @@ import {
 } from "./golf.ts";
 import { COURSES, MAX_GOLFERS } from "../shared/golf.ts";
 import type { BotLevel as GolfBot, CourseId, GolfMode } from "../shared/golf.ts";
-import { attach as addPulse, pads, records, pulseInput, startPulse, stepPulse, finish as finishPulse } from "./pulse.ts"
+import { soloHost, attach as addPulse, pads, records, pulseInput, startPulse, stepPulse, finish as finishPulse } from "./pulse.ts"
 import { createPulseRoom, joinPulse } from "./rooms.ts"
 import {stepFishing,identify,input as rodInput,start as startFishing,add as addRod} from "./fishing.ts";
 import { createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone } from "./rooms.ts";
@@ -551,6 +551,8 @@ const server = createServer(async (req, res) => {
         if(a.game==="pulse"){
           if(rooms.size>=100)throw Error("Server room limit reached")
           const r=createPulseRoom(a,!!challenge)
+          const owner=currentAccount(req)?.id
+          if(owner&&r.pulse!.mode<4)soloHost.set(r.pulse!,owner)
           return json(res,{...created(r),credential:r.host,pair:r.pair,publicOrigin:publicURL})
         }
         if (a.game === "fishing"){

@@ -130,3 +130,33 @@ export function arrange(song: number, i: number) {
     hat: e > 0.45 && (k % 2 === 0 || (e === 1 && k > 11)),
   };
 }
+
+// The renderer, scheduler and chart generator all measure time from the same downbeat.
+// Current songs have one constant tempo each. Extra entries may start on any beat.
+export type Tempo = { beat: number; bpm: number };
+export type Timeline = { offsetMs: number; tempo: Tempo[] };
+export const timelines: Timeline[] = tracks.map(({ bpm }) => ({
+  offsetMs: 0,
+  tempo: [{ beat: 0, bpm }],
+}));
+export function atBeat(t: Timeline, beat: number, speed = 1) {
+  let time = t.offsetMs;
+  for (let i = 0; i < t.tempo.length; i++) {
+    const entry = t.tempo[i];
+    if (beat <= entry.beat) break;
+    time +=
+      ((Math.min(beat, t.tempo[i + 1]?.beat ?? beat) - entry.beat) * 60000) /
+      entry.bpm;
+  }
+  return time / speed;
+}
+export function phraseTime(
+  song: number,
+  section: number,
+  beat: number,
+  speed = 1,
+) {
+  const t = timelines[song],
+    begin = section * 16;
+  return atBeat(t, begin + beat, speed) - (begin ? atBeat(t, begin, speed) : 0);
+}

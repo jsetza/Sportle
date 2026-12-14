@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pair, sweep } from "./pulse-phone.mjs";
+import { qrMatrix } from "../src/client/qr.ts";
 import { chart } from "../src/shared/pulsecharts.ts";
 const base = "http://127.0.0.1:31630",
   dir = await mkdtemp(join(tmpdir(), "sportle-pulse-"));
@@ -14,6 +15,7 @@ const server = spawn(process.execPath, ["src/server/index.ts"], {
     ...process.env,
     HOST: "127.0.0.1",
     PORT: "31630",
+    PUBLIC_ORIGIN: "https://pulse.example",
     DATA_DIR: dir,
     SPORTLE_TEST: "1",
   },
@@ -88,7 +90,25 @@ try {
   await tv.selectOption("#drill", "1");
   const created = tv.waitForResponse((r) => r.url().endsWith("/api/create"));
   await tv.click("#create");
-  const { code, credential } = await (await created).json();
+  const { code, credential, pair: token } = await (await created).json();
+  await tv.waitForSelector("#qr");
+  // Compare every QR module against the expected HTTPS link, then exercise the token on loopback.
+  const grid = qrMatrix(
+    "https://pulse.example/pulse/phone?room=" + code + "#pair=" + token,
+  );
+  assert.ok(
+    await tv.locator("#qr").evaluate((c, m) => {
+      const data = c
+        .getContext("2d")
+        .getImageData(0, 0, c.width, c.height).data;
+      return m.every((row, y) =>
+        row.every(
+          (bit, x) =>
+            bit === data[4 * ((y * 5 + 22) * c.width + x * 5 + 22)] < 100,
+        ),
+      );
+    }, grid),
+  );
   const state = async () =>
     (
       await (
@@ -102,7 +122,7 @@ try {
     phones.push(ph);
     ph.on("pageerror", (e) => errors.push(String(e)));
     ph.setDefaultTimeout(slow(7000));
-    await pair(ph, base, code, hand);
+    await pair(ph, base, code + (hand === 0 ? "#pair=" + token : ""), hand);
     if (!hand) {
       await shot(ph, "controller");
       assert.ok(await tv.isDisabled("#start"));

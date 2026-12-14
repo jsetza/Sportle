@@ -25,6 +25,8 @@ import {
   chart,
   lengthMs,
   type Note,
+  pointAt,
+  radius,
 } from "../shared/pulsecharts.ts";
 import {
   tracks,
@@ -70,7 +72,7 @@ let scene: PulseScene | undefined,
   seq = 0,
   ready = false,
   enabled = false,
-  gyro = false,
+  sampledAt = 0,
   lastSensor = 0,
   pending = 0,
   offset = 0,
@@ -87,6 +89,7 @@ let active = "";
 function panel(id: string) {
   if (active === id) return;
   active = id;
+  scrollTo(0, 0);
   for (const e of Array.from(
     document.querySelectorAll<HTMLElement>("main section"),
   ))
@@ -94,6 +97,8 @@ function panel(id: string) {
   hide("record", id !== "menu");
   hide("play", id !== "play");
   if (scene) scene.playing = id === "play";
+  hide("account", id === "play");
+  hide("help", id === "play");
 }
 function unlock() {
   select(
@@ -106,6 +111,10 @@ function unlock() {
         Number(data.stars >= 5),
     ),
   );
+  select(
+    "deskSkin",
+    Array.from(el<HTMLSelectElement>("skin").options, (o) => o.text),
+  );
   field("skin").value = String(
     Math.min(
       el<HTMLSelectElement>("skin").length - 1,
@@ -114,16 +123,22 @@ function unlock() {
   );
 }
 unlock();
-onAccount((a) => label("account", a ? a.name : "Sign in"));
-void getAccount()
-  .then(async (a) => {
-    if (a) {
-      data = await net.api("pulse/profile");
-      unlock();
-      if (!phone) options();
-    }
-  })
-  .catch(error);
+let signedIn = false;
+onAccount(async (a) => {
+  signedIn = !!a;
+  label("account", a ? a.name : "Sign in");
+  try {
+    data = a
+      ? await net.api("pulse/profile")
+      : JSON.parse(localStorage.getItem("pulse-profile") || "null") ||
+        profile();
+    unlock();
+    if (!phone) options();
+  } catch (e) {
+    error(e);
+  }
+});
+void getAccount();
 click("account", () => openAccount());
 click("help", () => el<HTMLDialogElement>("tutorial").showModal());
 click("ok", () => el<HTMLDialogElement>("tutorial").close());
@@ -221,6 +236,8 @@ function options() {
   disable("venue", m === 1);
   for (const id of ["section", "speed", "drill"])
     el(id).parentElement!.hidden = m !== 3;
+  el<HTMLSelectElement>("drill").options[7].disabled = !d;
+  if (!d && num("drill") === 7) field("drill").value = "0";
   scene.venue = num("venue");
   label("stageName", venues[scene.venue] + " / " + tracks[song].bpm + " BPM");
   label(
@@ -242,6 +259,7 @@ function options() {
 }
 function qr(pair: string, origin: string) {
   hide("qr");
+  hide("refresh", !origin?.startsWith("https://"));
   if (origin?.startsWith("https://")) {
     drawQR(
       el("qr"),
@@ -251,7 +269,7 @@ function qr(pair: string, origin: string) {
   } else
     label(
       "how",
-      "Use a desktop player here. Phone QR pairing needs a public HTTPS address.",
+      "QR pairing needs a public HTTPS address. Enter the code on /pulse/phone for local testing.",
     );
 }
 let publicOrigin = "";
@@ -294,13 +312,23 @@ function send() {
     (game.phase === "over" && phone && !ready)
   )
     return;
-  const t = now();
+  // Stamp the most recent physical reading. Repeat a held position between slow events.
+  const t = sampledAt > last ? sampledAt : now();
+  if (game.phase === "over" && t - last < 850) return;
   if (t <= last) return;
   last = t;
-  const skin = num("skin");
+  const skin = num(phone ? "skin" : "deskSkin");
   pending++;
   void net
-    .api("pulse/input", { ...pose, t, seq: ++seq, ready, bias: offset, skin })
+    .api("pulse/input", {
+      ...pose,
+      intensity: enabled ? clamp(reader.gyro / 240, 0, 1) : 0,
+      t,
+      seq: ++seq,
+      ready,
+      bias: offset,
+      skin,
+    })
     .catch(() => {})
     .finally(() => pending--);
 }
@@ -309,6 +337,7 @@ let crossing = false,
   calHits: number[] = [],
   lastCross = 0;
 function position(x: number, y: number, roll = 0) {
+  sampledAt = now();
   Object.assign(pose, { x: clamp(x), y: clamp(y), roll });
   if (phone) {
     const marker = el(ready ? "finger" : "tip");
@@ -395,6 +424,7 @@ function renderResults(s: State) {
     detail.textContent = v.counts
       .map((n, i) => n + " " + grades[i])
       .join(" · ");
+    detail.textContent += " · " + v.longestPerfect + " Perfect in a row";
     const graph = document.createElement("div");
     graph.className = "hist";
     graph.setAttribute("aria-label", "Timing, early to late");
@@ -409,18 +439,27 @@ function renderResults(s: State) {
     article.append(summary, detail, graph, totals);
     container.append(article);
   }
-  if (mine) {
-    award(data, s, mine);
-    localStorage.setItem("pulse-profile", JSON.stringify(data));
+  const performer =
+    mine || (host && s.players.length === 1 ? s.players[0] : undefined);
+  if (performer) {
+    award(data, s, performer);
+    if (!signedIn) localStorage.setItem("pulse-profile", JSON.stringify(data));
     label(
       "progression",
       "★ " +
         data.stars +
         " stars · " +
         data.unlocked +
-        "/6 tour stops · ribbon rewards at 1, 3 and 5 stars.",
+        "/6 tour stops · " +
+        ["Opening act", "Solar soloist", "Bloom artist", "Comet headliner"][
+          Number(data.stars >= 1) +
+            Number(data.stars >= 3) +
+            Number(data.stars >= 5)
+        ] +
+        " · stream sets at 1, 3 and 5 stars.",
     );
   }
+  hide("selectSong", phone);
   hide("again", !host || s.daily);
   hide("next", !host || s.mode !== 0 || s.daily);
 }
@@ -511,6 +550,7 @@ net.onState = (r) => {
         .join("\n"),
     );
     hide("start", !host);
+    hide("desktopSkin", !host || s.dual || !!own || data.stars === 0);
     disable(
       "start",
       pads.length < (s.dual || s.mode >= 4 ? 2 : 1) ||
@@ -792,8 +832,22 @@ if (phone) {
       audio.metronome((s.syncAt - now() - num("shift")) / 1000);
     }
     if (s?.phase === "play") {
-      const layers =
+      const layers: number[] =
         s.mode === 5 ? s.players.map((p) => (p.stats.combo ? 0.99 : 0.45)) : [];
+      const at = now() - s.start;
+      const holding = board!.sheets.some((notes, i) =>
+        notes.some((n) => {
+          if (n.kind !== "Sustain" || at < n.t || at > n.t + n.duration)
+            return false;
+          const q = s.players[i]?.pads.find((q) => q.hand === n.hand);
+          const point = pointAt(n, (at - n.t) / n.duration);
+          return (
+            q?.connected &&
+            Math.hypot(q.x - point.x, q.y - point.y) < radius(s.level)
+          );
+        }),
+      );
+      if (holding) layers[3] = 1.8;
       audio.tick(
         now(),
         s.start,

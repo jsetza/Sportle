@@ -174,7 +174,7 @@ function hash(text: string) {
   for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
 }
-// Append Fishing after the original ten days. Each sport rotates through its own goals. A date has no dependency on saved state.
+// Keep the original ten days, followed by Fishing and Pulse. Each sport rotates through its own goals. A date has no dependency on saved state.
 const order = [...GAMES].sort((a, b) =>
   a === b
     ? 0

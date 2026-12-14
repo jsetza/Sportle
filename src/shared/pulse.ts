@@ -76,6 +76,8 @@ export const empty = () => ({
   delta: 0,
   at: 0,
   sustainMiss: 0,
+  perfectRun: 0,
+  longestPerfect: 0,
 });
 export type Stats = ReturnType<typeof empty>;
 export type Pad = Sample & {
@@ -85,6 +87,7 @@ export type Pad = Sample & {
   seq: number;
   seen: number;
   hand: number;
+  intensity: number;
 };
 export type Performer = {
   name: string;
@@ -214,6 +217,8 @@ export function score(s: Stats, res: Result, n: Note, now: number) {
   s.delta = res.delta;
   s.counts[res.grade]++;
   s.judged++;
+  s.perfectRun = res.grade === 0 ? s.perfectRun + 1 : 0;
+  s.longestPerfect = Math.max(s.longestPerfect, s.perfectRun);
   if (res.grade === 3) {
     s.combo = 0;
     if (n.kind === "Sustain") s.sustainMiss++;
