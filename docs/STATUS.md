@@ -926,3 +926,19 @@ Owner request: the Fishing UI and game looked plain. Rebuilt the look without to
 - `FISH_SHOTS=1 node scripts/fishing-smoke.mjs`, which passed and refreshed `docs/screenshots/fishing/`.
 
 Not yet seen on a real phone or TV.
+
+## Pulse · codex/pulse
+
+Pulse is an original rhythm game with six synthesized arrangements, five WebGL stages, four difficulties, nine cue types, solo, two-hand, local, online and cooperative play. It adds four Daily goals on a fixed First Light setup. The first eleven days of the rotation retain their previous order. The new twelve-game rotation changes later dates. The menu, practice path and controls are documented in [README](../README.md#pulse).
+
+The server owns a shared start time, progression and timestamp-based hit decisions. The TV draws a curved approach with a 2D playing surface above a 3D stage. Controller movement uses relative orientation. Echo is a ghost cue followed by a timed sweep. Endless uses seeded variations of the six arrangements and raises the difficulty between songs. The playable charts use a fixed BPM per song. Guests keep progress in local storage. Account saves require a persistent writable DATA_DIR.
+
+### Verification on December 14, 2026
+
+- Local `npm run check` passed strict typing, the production build and all 366 tests. Coverage includes four players on Expert, simultaneous chords, offline and invalid input, reconnecting to the same hand, chart bounds, tempo and offset math, goals and scoring.
+- A synthetic full-song run on each Normal chart supplied a target-following sample every 26 ms with 57 ms simulated transport delay. Every chart reached results with all notes judged. These ideal trajectories check reach and timing logic, not human difficulty.
+- `scripts/pulse-latency.mjs` used a real loopback server with two display credentials, a phone per display, a common scheduled start, 30 synthetic orientation readings and a controller reconnect. Median input-to-SSE time was 35.9 ms and p95 was 51.5 ms. The earlier single-controller probe measured 35.6 and 37.7 ms. Both exclude Wi-Fi, sensor hardware, audio latency and paint. These results support judging by the sample timestamp. They do not establish a human timing threshold.
+- Local `npm run test:browser` stopped during Chromium launch when the macOS sandbox denied Mach port registration. The [first GitHub browser run](https://github.com/jsetza/Sportle/actions/runs/49386541990) passed the Pulse practice test in Chrome using two synthetic phones. The test uses separate browser contexts, the real room server and Web Audio. Physical scanning, Bluetooth playback, two-household internet latency, TV hardware and mobile permission behavior remain [pending](DEVICE_TESTS.md#pulse--pending-physical-verification).
+- The [second run on the updated code](https://github.com/jsetza/Sportle/actions/runs/49387577955) passed the build, unit suite and Pulse browser check. The browser test compared the QR modules with the expected HTTPS link, used the token for one phone and the manual code for the other, and verified calibration, scheduled play, a running audio context, a combo and complete judging. The QR uses a reserved example domain in a temporary room. It is only a screenshot.
+
+[Track selection](screenshots/pulse/tracks.png) · [Deep Space lobby](screenshots/pulse/stage.png) · [Phone](screenshots/pulse/controller.png) · [Dual play](screenshots/pulse/game.png) · [Results](screenshots/pulse/results.png)

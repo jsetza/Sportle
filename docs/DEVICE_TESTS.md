@@ -257,3 +257,18 @@ Record model, OS, browser, network and sample rate. These are pending physical c
 - [ ] Verify Android nibble buzz where supported, iOS pulse and the short BITE window. Compare Wi-Fi and cellular using a recording of both screens. Log physical movement to visible response including display delay.
 - [ ] Test wrist circles in both directions at two speeds, stopping, and alternating tilts that should not crank. Repeat with thumb crank and touch steering. Counter a run, dip during a jump, force slack, force a snap and land a fish.
 - [ ] Complete a family tournament. Verify best three, simultaneous fights, catch photo download, release, signed-in PB and guest unlocks. Test all spots at night, drill rhythm, ladder and Daily retry.
+
+## Pulse · pending physical verification
+
+Repeat each phone check on iPhone Safari and Android Chrome. Use the actual public HTTPS host. Record browser, OS, device, display, audio route, transport, offset, difficulty and observed early/late distribution.
+
+- [ ] Scan a live QR, try manual entry, wait for a QR to expire and refresh it. Confirm the fresh token works and the old one fails for a new player.
+- [ ] Test permission approval and denial on a fresh origin. Confirm touch works when permission is denied or no readings arrive.
+- [ ] Center in portrait, learn a comfortable range, test corners, turn to landscape and recenter. Check mirrored aim, left/right assignment, seated mode and minimal drift at rest for a minute.
+- [ ] Play First Light in one-hand practice. Compare deliberate early, centered and late sweeps. Test each drill with relaxed motions. Verify stillness misses Rings, controlled circles follow Orbit and random shaking does not pass Freestyle.
+- [ ] Pair two phones, run Check rhythm together, move each hand separately, then try Harmony with one hand late. Swap the device types between hands. Check for left/right bias.
+- [ ] Background, lock, restore and reconnect a phone during play. Confirm the other hands continue, the original slot returns and old gestures are not replayed.
+- [ ] Compare built-in speakers, HDMI television audio and Bluetooth. Calibrate each route separately. Measure audible beat versus visible halo at the beginning and end of a song using a high-frame-rate recording. Note drift and jitter after calibration.
+- [ ] Use a TV-connected browser in game mode and normal processing mode. Check 720p, 1080p and 4K readability, reduced motion, contrast, pointer controls, playback stalls and sustained frame rate on Supernova.
+- [ ] Run two households on separate networks. Confirm both TVs play the same chart, finish with identical standings and remain synchronized through a network interruption. Repeat with four players and cooperative parts.
+- [ ] Complete a tour stop, check signed-in progress on another device and guest progress after a reload. Verify the Daily result, streak and downloaded performance card.

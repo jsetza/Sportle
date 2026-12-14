@@ -1,8 +1,8 @@
-# Sportle — motion-controlled pickleball, bowling, kart racing, boxing, golf, home run derby, poker, sky gliding and jet dogfights
+# Sportle — motion-controlled browser games
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of eleven 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
+An experimental browser-based hub of twelve 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
 - **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
 - **Bowling**: your phone is the ball ([details](#sportle-bowling)).
@@ -16,10 +16,11 @@ An experimental browser-based hub of eleven 3D phone-controlled games. A TV or l
 - **Bomber Missions**: your phone is the yoke and the bomb bay ([details](#sportle-bomber-missions)). A 12-mission story campaign through aviation history for 1–3 crew phones (pilot, gunner, navigator), with fictional sides and military targets only; crews always parachute out.
 
 - **Fishing** uses your phone as a rod for casting, hooking and reeling ([details](#fishing)).
+- **Pulse** turns your phone into a ribbon of light. Play original music alone or with friends ([details](#pulse)).
 
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 355 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 366 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
@@ -423,3 +424,42 @@ Unlimited** at `/unlimited`. Pickleball is also at `/pickleball`.
 
 Signed-out progress stays in the browser. Signed-in attempts also save to
 `DATA_DIR/daily.json`. The stats view combines browser and account progress.
+
+## Pulse
+
+Select **Pulse** in Unlimited or open `/pulse`. Start with **First Light**, **Beginner** and **Practice Studio**. Choose Ring as the focus and press **Create game**. The host can play immediately using **Mouse or keyboard**, then **Start performance**. Move through each target as its outer halo closes. Retry the phrase to practice, then choose Quick Play for a full song.
+
+### Connect a phone
+
+1. Run the same Node service behind HTTPS using the deployment instructions above. Set `PUBLIC_ORIGIN` to the public HTTPS origin when the host cannot detect it. For temporary testing use `npm run tunnel`. A localhost URL will not produce a pairing QR.
+2. Scan the display QR or enter the room code at `/pulse/phone`. Choose a nickname. For two hands, pair two phones to one player, one left and one right. Keep both screens awake.
+3. Tap **Enable motion controls**. Aim comfortably at center and tap **Center here**. Move gently to each edge of your range, tap **Save range**, point at center again and press **Ready**. Use **Seated** for smaller motions, or choose touch and drag on the phone pad. Recenter between phrases as needed.
+4. For Bluetooth or TV delay, use **Mix & timing** on each display. Start the metronome, tap along at least four times and apply the suggested audio advance. Positive values start audio earlier. In the lobby, tap **Check rhythm** on each paired phone and cross the center alternately on four beats. Each phone learns its own timing bias. Repeat after changing your speaker setup.
+5. Start from the host after everyone is ready. If a phone backgrounds, the song keeps playing. Missing input can cost notes. Return and tap **Reconnect** or reopen the same room in the same browser and repeat setup. The room credential restores the hand. A server restart ends live rooms.
+
+### Play a set
+
+| Session | What to do |
+| --- | --- |
+| Quick Play | Pick any of six original tracks and four difficulties. Preview a phrase before creating the room. |
+| Career Tour | Earn at least 60% on each stop to open the next song and stage in the tour. |
+| Endless Pulse | Continue through songs with increasing difficulty up to Expert. The host can end the set. |
+| Practice Studio | Pick one four-bar phrase, a gesture and 55%, 75%, 90% or full speed. Retry without affecting records. |
+| Local Versus | Two to four players share a screen. Each player has a separate play area. |
+| Cooperative Harmony | Two to four players perform different parts. Streaks bring out instruments. Harmony chords require everyone on time. |
+| Online Battles | Join from a second TV with the host's room code. Each household scans its own QR. Each display plays local audio against a shared start time. |
+
+The first four sessions allow two phones for a single player. In multiplayer use one phone per person. A desktop player can use the mouse, arrows or the nine keys QWE / ASD / ZXC. Each key jumps to the corresponding location.
+
+Sweep through a **Ring**, follow the arrow for **Burst**, or repeat the ghost cue on **Echo**. Trace **Flow** and **Orbit** paths. Keep the cursor inside a moving **Sustain** to add a musical layer. Cross together on **Harmony**, stay still during **Silence** and vary your movement in time during **Freestyle**. Normal grades use 45, 90 and 145 ms windows for Perfect, Great and Good. Beginner adds 40% tolerance. Advanced and Expert reduce the windows by 10% and 20%. Long gestures use coverage and movement quality. Every ten consecutive hits increases the multiplier up to 4×. Finishing a full chart without a miss adds 500 points.
+
+Outside practice, 50% accuracy earns a star. At one, three and five stars, Solar, Bloom and Comet sets change the palette, particles, stream character and badge. In two-hand play, mint and violet always identify the hands. Guest progress stays in the browser. Sign in before creating a solo room on the TV or before pairing a multiplayer phone to save progress under that Sportle account. The signed-in TV owns solo progress. The share button downloads a PNG locally.
+
+### Timing and implementation
+
+The original six arrangements range from 90 to 170 BPM. They use synthesized voices and generated percussion. Each track uses a fixed tempo. The chart generator and Web Audio scheduler share a beat timeline with offset and tempo-change support. Each display and phone samples the server clock independently. The display schedules audio ahead on the AudioContext clock. The server scores swept crossings using timestamped input and bounded per-hand history. It discards duplicate sequences, samples older than 350 ms and samples over 100 ms into the future. Gaps over 110 ms cannot create an artificial crossing. Phone pose estimates use orientation relative to neutral and rotation rate for visual intensity. They do not measure physical hand position.
+
+- Run `npm run check` for the strict TypeScript check, build and unit tests.
+- Run `npm run test:pulse` for the Chromium practice flow. Set `PULSE_SHOTS=1` to write captures under `pulse-shots/`. Run `npm run test:browser` for the entire hub.
+- Run `PORT=3000 node scripts/pulse-latency.mjs` with a dev server on that port to exercise two displays, two controller credentials, 30 loopback samples and reconnection.
+- See [device checks](docs/DEVICE_TESTS.md) and [verification notes](docs/STATUS.md). The screens and automated tests use synthetic input.
