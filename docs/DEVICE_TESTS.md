@@ -272,3 +272,47 @@ Repeat each phone check on iPhone Safari and Android Chrome. Use the actual publ
 - [ ] Use a TV-connected browser in game mode and normal processing mode. Check 720p, 1080p and 4K readability, reduced motion, contrast, pointer controls, playback stalls and sustained frame rate on Supernova.
 - [ ] Run two households on separate networks. Confirm both TVs play the same chart, finish with identical standings and remain synchronized through a network interruption. Repeat with four players and cooperative parts.
 - [ ] Complete a tour stop, check signed-in progress on another device and guest progress after a reload. Verify the Daily result, streak and downloaded performance card.
+
+## Sportle Slice phone checks (added 2026-12-14, not yet tried on a real phone)
+
+Only synthetic sensors in headless Chrome have been tested. Record the phone model, OS and browser version for each run.
+
+### iPhone Safari
+
+- [ ] Scan the TV's QR on an iPhone (Safari); the join page opens at the public HTTPS origin.
+- [ ] The grip-safety reminder shows before setup.
+- [ ] **Enable motion** asks for permission once (iOS motion & orientation prompt); declining explains how to use touch controls.
+- [ ] Hold to aim while pointing at the TV centre: the cursor sits in the middle of the TV.
+- [ ] Small wrist turns (about 15–20° left/right, 12–15° up/down) reach every edge; no arm swing needed.
+- [ ] **Learn my reach** saves a reach that feels comfortable; Skip keeps the default.
+- [ ] Phone held still on a table for 30 s: the cursor does not creep.
+- [ ] Slow pointing moves the cursor without slicing; a quick flick slices.
+- [ ] Fast flicks through small fruit (Starbits, Twinlets) still register.
+- [ ] Moonmelon glances off a soft slice and splits on a firm one.
+- [ ] Recenter fixes a drifted cursor; pointing past an edge carries the centre along.
+- [ ] Sensitivity slider and left/right hand change the feel as expected.
+- [ ] Touch controls: dragging across the pad slices.
+- [ ] No vibration expected (Safari has no web vibration).
+- [ ] Locking the phone pauses that player's input; unlocking resumes; reopening the page rejoins the same seat.
+- [ ] Two to four phones at once: each trail has its own colour; side-by-side arenas get identical patterns.
+- [ ] Measure: time from a flick to the trail on the TV (slow-motion video), and note Wi-Fi vs cellular.
+
+### Android Chrome
+
+- [ ] Scan the TV's QR on an Android phone (Chrome); the join page opens at the public HTTPS origin.
+- [ ] The grip-safety reminder shows before setup.
+- [ ] **Enable motion** asks for permission once; declining explains how to use touch controls.
+- [ ] Hold to aim while pointing at the TV centre: the cursor sits in the middle of the TV.
+- [ ] Small wrist turns (about 15–20° left/right, 12–15° up/down) reach every edge; no arm swing needed.
+- [ ] **Learn my reach** saves a reach that feels comfortable; Skip keeps the default.
+- [ ] Phone held still on a table for 30 s: the cursor does not creep.
+- [ ] Slow pointing moves the cursor without slicing; a quick flick slices.
+- [ ] Fast flicks through small fruit (Starbits, Twinlets) still register.
+- [ ] Moonmelon glances off a soft slice and splits on a firm one.
+- [ ] Recenter fixes a drifted cursor; pointing past an edge carries the centre along.
+- [ ] Sensitivity slider and left/right hand change the feel as expected.
+- [ ] Touch controls: dragging across the pad slices.
+- [ ] Short vibration on cuts, longer on hazards.
+- [ ] Locking the phone pauses that player's input; unlocking resumes; reopening the page rejoins the same seat.
+- [ ] Two to four phones at once: each trail has its own colour; side-by-side arenas get identical patterns.
+- [ ] Measure: time from a flick to the trail on the TV (slow-motion video), and note Wi-Fi vs cellular.

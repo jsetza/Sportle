@@ -185,7 +185,7 @@ test("Pulse | co-op parts, shared competitive charts, endless and progression", 
 });
 test("Pulse | all four solo Daily goals use completed server stats", () => {
   const seen = new Set();
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 60; i++) {
     const c = dailyFor(
       new Date(Date.parse(LAUNCH) + i * DAY).toISOString().slice(0, 10),
     );

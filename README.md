@@ -17,10 +17,11 @@ An experimental browser-based hub of twelve 3D phone-controlled games. A TV or l
 
 - **Fishing** uses your phone as a rod for casting, hooking and reeling ([details](#fishing)).
 - **Pulse** turns your phone into a ribbon of light. Play original music alone or with friends ([details](#pulse)).
+- **Slice**: your phone is the slicer ([details](#sportle-slice)). Point it at the TV and flick your wrist through flying fruit and crystals; 1–4 players.
 
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 366 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 395 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
@@ -318,6 +319,30 @@ Hold the phone in portrait with the top pointing toward the TV. Allow motion, ce
 Keep tension near the middle. Ease off when the line goes red. Free Fishing has no timer. Tournament compares the three heaviest fish per player after 5 or 10 minutes and shares tied wins. Big Fish Hunt rewards the first rare catch at each spot. Equip a Spinner and twitch it. Challenge Ladder trains one angler at Sunny Lake. Daily adds three solo goals with fixed gear. All catches are released. Save a card during the catch display. Sign in **before joining** to keep the rod’s Catch Book and unlocks across devices. Guests keep them in browser storage.
 
 Run `node --test tests/fishing.test.ts`, `node scripts/dev/find-zfighting-fishing.ts` and `node scripts/fishing-smoke.mjs`. Set FISH_SHOTS=1 for browser screenshots. The smoke test shortens its tournament on an isolated test server. See docs/DEVICE_TESTS.md before tuning motion.
+
+## Sportle Slice
+
+Open **Slice** from Unlimited (the card after Fishing) or visit `/slice`. Pick a mode, a lab and shared or side-by-side screens, then **Create game**. Phones scan the QR (`/slice/phone`) or enter the room code. Up to four phones play; **+ Mouse player** adds the TV's own mouse/keyboard slicer. Another household's TV joins with **Join another household’s TV** and the same code: every screen plays the same seeded patterns.
+
+**Phone setup:** a grip-safety reminder, **Enable motion**, then hold the button while pointing the phone's top edge at the middle of the TV. Optionally **Learn my reach** (trace the TV's edges for 4 s; saved on the phone) and set the sensitivity and hand. **Use touch controls instead** turns the phone into a touch pad. During play: **Recenter** whenever the cursor drifts, **Pause**, and a controls drawer (sensitivity, hand, touch/motion, set up again).
+
+**How it reads the phone:** heading (yaw) moves the cursor left/right and tilt (pitch) up/down, mapped through your reach; wrist rotation speed from the gyroscope sets the trail's intensity. Acceleration is never integrated into a position. A one-euro filter keeps latency low, a stationary dead zone holds a still hand exactly still, pointing past an edge drags the centre along (slow drift correction), and a compass jump with a still gyroscope is absorbed. The TV draws a fading trail; the server tests each trail segment against every object's own path between readings (swept collision), so fast flicks do not tunnel through.
+
+| | Mouse / keyboard on the TV |
+| --- | --- |
+| Slice | Move the mouse across the arena, or arrow keys (Shift = quick) |
+
+**Objects:** Sunberry, Moonmelon (heavy: a soft slice glances off), Prism Peach, Starpod (bursts into starbits), Cloudpear (floaty), Voltfruit, Crystal Bloom (rare), Golden Orb (bonus harvest), Spiral Plum (curving path) and Twinseed (splits in two). Hazards wear warning rings: reactor cell, corrupted crystal (static: half points), electric sphere (zaps your trail) and energy parasite (drains overcharge). Cut objects split along the real blade plane into capped halves that keep their momentum and spin; nothing just disappears.
+
+**Scoring** (server-authoritative; every value is in `SCORING` in src/shared/slice.ts): slice 10, precision core +25, rare 50; 3/5/8 objects in one continuous slice pay ×2/×3/×5; same-colour runs build resonance; energy chains pay when every link is cut in one motion; hazards cost points and reset the multiplier. Plus apex, streak and accuracy bonuses. A full overcharge meter adds a mirrored second trail for a few seconds. Big cuts trigger a short slow-motion.
+
+**Modes:** Harvest Run (90 s), Survival (3 shields, speeds up), Precision Lab, Chain Reaction, Relaxed (no hazards or penalties). Shared arena or side by side (one identical arena per player), co-op challenge (team target), live scoreboard and results ranking. **Labs:** Sunpeak Gardens, Neon Greenhouse, Lunar Orchard, Crystal Caverns.
+
+**Progression:** stats, 10 badges and unlockable cosmetics (trails, slice effects, particles, outfits, arena themes, controller looks) in the phone's **Locker**. Signed in before joining, they are saved on the server (`DATA_DIR/slice/`); guests keep them in this browser. Daily Sportle has four Slice templates.
+
+Code: src/shared/slice.ts (tables, objects, paths, swept test, waves, SliceReader, progression), src/server/slice.ts (120 Hz engine), src/client/slice.ts + slice.html + slice.css (TV and phone), src/client/slicescene.ts (labs, objects, trails, effects, sound), src/client/slicemesh.ts (convex shapes, plane slicing, particles). Run `node --test tests/slice.test.ts` and `node scripts/slice-smoke.mjs` (`SLICE_SHOTS=1` saves phone and TV screenshots); `node scripts/dev/slice-shots.mjs` makes the lab and multiplayer screenshots in docs/screenshots/slice/.
+
+**Tested only with synthetic sensors in headless Chrome; not tried on a real phone or a TV yet.** See docs/DEVICE_TESTS.md.
 
 ## Accounts (optional)
 

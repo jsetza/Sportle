@@ -39,6 +39,7 @@ export function attachDaily(
   attempts.set(room, { challenge, account });
   const state =
     room.pulse ??
+    room.slice ??
     room.fishing ??
     room.bowl ??
     room.kart ??
@@ -56,6 +57,19 @@ function valueFor(r: Room): number | undefined {
     if(r.pulse.phase!=="over")return
     const stats=r.pulse.players[0].stats,id=attemptFor(r)?.challenge.id
     return id==="pulse-1"?stats.max:id==="pulse-2"?stats.counts[0]:stats.accuracy
+  }
+  if (r.slice) {
+    const g = r.slice,
+      p = g.players[0],
+      c = attemptFor(r)!.challenge;
+    if (!p || (g.phase !== "play" && g.phase !== "over")) return;
+    const over = g.phase === "over";
+    // Every value is the server's own count; a goal reached mid-round finishes the attempt early,
+    // except the no-hazard score, which can only be judged when the round is over.
+    if (c.id === "slice-0") return p.slices >= c.target || over ? p.slices : undefined;
+    if (c.id === "slice-1") return p.bestStroke >= c.target || over ? p.bestStroke : undefined;
+    if (c.id === "slice-2") return over ? (p.hazards ? 0 : p.score) : undefined;
+    return p.cores >= c.target || over ? p.cores : undefined;
   }
   if(r.fishing){
     const p=r.fishing.players[0],c=attemptFor(r)!.challenge

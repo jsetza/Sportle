@@ -1,0 +1,650 @@
+/* Sportle Slice: glass panels over the 3D lab (TV) and a neon slicer screen (phone). */
+body.slicegame {
+  --glass: #0d0b24c4;
+  --edge: #e4d8ff2e;
+  --neon: #7ff7ff;
+  --pink: #ff7ad9;
+  --gold: #ffd36b;
+  --accent: var(--neon);
+  background:
+    radial-gradient(ellipse 120% 70% at 50% -10%, #4b2b8a 0%, transparent 60%),
+    linear-gradient(#140f36, #07061a 70%);
+  color: #f7f4ff;
+  font: 500 16px/1.42 system-ui;
+  margin: 0;
+  overflow: auto;
+  height: 100dvh;
+}
+.slicegame [hidden] {
+  display: none !important;
+}
+#arena {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#arena.shake {
+  animation: shake 0.26s linear;
+}
+@keyframes shake {
+  25% {
+    transform: translate(6px, -3px);
+  }
+  50% {
+    transform: translate(-5px, 4px);
+  }
+  75% {
+    transform: translate(3px, 2px);
+  }
+}
+.slice-callouts {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+.slice-call {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 900 26px/1 system-ui;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 0 12px currentColor,
+    0 3px 6px #000a;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+.slice-call.big {
+  font-size: 46px;
+}
+.slicegame header,
+.slicegame nav,
+.slicegame .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.slicegame header {
+  position: relative;
+  padding: 14px 3vw 26px;
+  background: linear-gradient(#08061ae6, #08061a00);
+  z-index: 5;
+}
+.slicegame header > a {
+  font-size: 15px;
+  text-shadow: 0 2px 10px #0008;
+}
+.slicegame header button {
+  background: #1b1640c0;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 999px;
+  padding: 9px 15px;
+  font-size: 14px;
+}
+.slicegame a,
+.slicegame small {
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  color: white;
+}
+.slicegame span,
+.slicegame small {
+  color: var(--neon);
+}
+.slicegame main {
+  position: relative;
+  margin: 2vh 4vw 90px;
+  width: min(460px, 92vw);
+  z-index: 4;
+}
+.slicegame section,
+.slicegame dialog,
+#results {
+  background: var(--glass);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  border: 1px solid var(--edge);
+  border-radius: 28px;
+  color: white;
+  padding: clamp(18px, 3vh, 30px);
+  box-shadow:
+    0 24px 60px #05021466,
+    inset 0 1px 0 #ffffff1c;
+  animation: rise 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+.slicegame h1,
+.slicegame h2 {
+  font-size: clamp(40px, 6.4vh, 72px);
+  font-weight: 900;
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+  margin: 10px 0;
+}
+.slicegame section h1,
+#results h1 {
+  background: linear-gradient(100deg, #fff 15%, var(--neon) 50%, var(--pink) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.slicegame h2 {
+  font-size: 30px;
+}
+.slicegame h3 {
+  margin: 16px 0 6px;
+}
+.slicegame p {
+  color: #d6cff0;
+  margin: 10px 0;
+}
+.slicegame .fine {
+  font-size: 13px;
+  color: #b4abd8;
+}
+.slicegame button,
+.slicegame select,
+.slicegame input,
+.slicegame .button {
+  border: 1px solid #d0c4ff2e;
+  background: #241d52cc;
+  color: white;
+  border-radius: 14px;
+  padding: 12px;
+  font: 700 15px system-ui;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform 0.12s,
+    filter 0.15s,
+    background 0.2s;
+}
+.slicegame button:hover {
+  filter: brightness(1.18);
+}
+.slicegame button:active {
+  transform: scale(0.97);
+}
+.slicegame button:disabled {
+  opacity: 0.45;
+}
+.slicegame select,
+.slicegame input:not([type="checkbox"]):not([type="range"]) {
+  display: block;
+  width: 100%;
+  margin: 5px 0;
+  box-sizing: border-box;
+}
+.slicegame input[type="range"] {
+  width: 100%;
+  accent-color: var(--neon);
+}
+.slicegame label {
+  color: #c2b8e6;
+  font-size: 13px;
+  font-weight: 650;
+}
+.slicegame label.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  align-self: end;
+  padding-bottom: 12px;
+}
+.slicegame input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--neon);
+}
+.slicegame .grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0;
+}
+.slicegame .go {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+  background: linear-gradient(120deg, var(--neon), var(--pink));
+  color: #17062d;
+  font-size: 19px;
+  font-weight: 850;
+  padding: 16px;
+  margin: 14px 0;
+  text-align: center;
+  border: 0;
+  box-shadow:
+    0 10px 30px #b55cff44,
+    inset 0 1px 0 #ffffffaa;
+}
+.slicegame summary {
+  cursor: pointer;
+  font-size: 14px;
+  margin-top: 8px;
+}
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0;
+}
+.modes .mode {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.modes .mode span {
+  font-size: 12px;
+  font-weight: 550;
+  color: #c9c0ee;
+}
+.modes .mode.on {
+  background: linear-gradient(130deg, #3a2a84, #1d5f74);
+  border-color: var(--neon);
+  box-shadow: 0 0 0 2px #7ff7ff55;
+}
+.pairrow {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+#qr {
+  width: 170px;
+  height: 170px;
+  background: white;
+  border-radius: 14px;
+  padding: 8px;
+  image-rendering: pixelated;
+}
+#code {
+  font-size: 56px;
+  letter-spacing: 0.08em;
+}
+#roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+#roster .slot {
+  border-left: 5px solid var(--seat);
+  background: #ffffff12;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+#roster .slot.ready {
+  background: #7ff7ff22;
+}
+#roster .slot.away {
+  opacity: 0.5;
+}
+#lobby #mouse {
+  margin-right: 8px;
+}
+/* TV heads-up display. */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+#hudTop {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  font-weight: 850;
+  text-shadow: 0 2px 10px #000c;
+}
+#clock {
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
+}
+#current {
+  color: var(--neon);
+  font-size: 18px;
+}
+#msg {
+  color: var(--gold);
+  font-size: 20px;
+}
+#board {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+}
+#board .card {
+  background: #0d0b24b8;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--edge);
+  border-top: 4px solid var(--seat);
+  border-radius: 16px;
+  padding: 8px 14px;
+  min-width: 150px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 2px 8px;
+  align-items: center;
+}
+#board .card.away {
+  opacity: 0.45;
+}
+#board .card.over {
+  box-shadow: 0 0 22px var(--seat);
+}
+#board .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--seat);
+}
+#board .sc {
+  color: white;
+  font-size: 28px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+#board .mu {
+  grid-column: 1 / -1;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 1em;
+}
+#board .oc {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--seat);
+}
+#board .sh {
+  grid-column: 1 / -1;
+  color: var(--neon);
+  font-size: 14px;
+}
+#count {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: 900 160px/1 system-ui;
+  color: white;
+  text-shadow: 0 0 40px var(--pink);
+  animation: pop 1s ease-out infinite;
+}
+@keyframes pop {
+  from {
+    transform: translate(-50%, -50%) scale(1.3);
+    opacity: 0.4;
+  }
+}
+#results {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  animation: none;
+}
+#resTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  margin: 10px 0;
+}
+#resTable th,
+#resTable td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid #ffffff18;
+}
+#resTable th {
+  color: var(--neon);
+  font-size: 12px;
+}
+#resTable tr:nth-child(2) td {
+  color: var(--gold);
+  font-weight: 800;
+}
+.slicegame dialog {
+  width: min(560px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+}
+.slicegame dialog::backdrop {
+  background: #05021499;
+}
+#lockerClose {
+  float: right;
+}
+#stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+#stats .stat {
+  background: #ffffff10;
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+}
+#stats .stat b {
+  font-size: 22px;
+}
+#stats .stat span {
+  font-size: 11px;
+}
+#stats .fine {
+  grid-column: 1 / -1;
+}
+#badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.badge {
+  background: #ffffff10;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 13px;
+  color: #a99fcf;
+}
+.badge.got {
+  background: #ffd36b26;
+  color: var(--gold);
+}
+#error {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffb1b1;
+  font-weight: 700;
+  z-index: 9;
+  text-shadow: 0 2px 8px #000;
+}
+/* Phone. */
+body.phone main {
+  margin: 0 auto 40px;
+  width: min(460px, 94vw);
+}
+.seg {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+.seg button {
+  flex: 1;
+}
+.seg button.on {
+  background: #3b2d8a;
+  border-color: var(--neon);
+}
+.safety {
+  border: 1px solid #ffd36b66;
+  background: #ffd36b14;
+  border-radius: 16px;
+  padding: 10px 14px;
+}
+.safety b {
+  color: var(--gold);
+}
+.safety p {
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.hold {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 120px;
+  overflow: hidden;
+  touch-action: none;
+  margin: 12px 0;
+  font-size: 17px;
+}
+.hold i {
+  --k: 0;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--neon), var(--pink));
+  transform-origin: left;
+  transform: scaleX(var(--k));
+  opacity: 0.55;
+}
+.hold span {
+  position: relative;
+  color: white;
+}
+#reach progress,
+#padOver {
+  width: 100%;
+  accent-color: var(--pink);
+}
+#reach button {
+  margin: 6px 6px 0 0;
+}
+#touch {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  background: transparent;
+}
+.padtop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+#padScore {
+  font-size: 44px;
+  font-weight: 900;
+}
+.padline {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+#padMult {
+  color: var(--gold);
+  font-weight: 900;
+}
+#touchpad {
+  position: relative;
+  height: 48vh;
+  margin: 12px 0;
+  border-radius: 22px;
+  border: 1px solid var(--edge);
+  background: radial-gradient(circle at 50% 50%, #ffffff10, #0000 70%);
+  touch-action: none;
+  overflow: hidden;
+}
+#mini {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#padHint {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 13px;
+}
+body.touchmode #touchpad {
+  border-color: var(--neon);
+  box-shadow: inset 0 0 30px #7ff7ff22;
+}
+#pad .row button {
+  flex: 1;
+}
+#pad details button {
+  margin: 4px 4px 0 0;
+}
+#endStats {
+  font-size: 18px;
+  font-weight: 700;
+}
+#endBadges {
+  color: var(--gold);
+}
+/* Controller looks (cosmetic). */
+body.phone[data-look="neon"] {
+  background: linear-gradient(#25003d, #050014);
+}
+body.phone[data-look="leaf"] {
+  --neon: #9dff9a;
+  --pink: #ffe47a;
+  background: linear-gradient(#0e3a1d, #04140a);
+}
+body.phone[data-look="night"] {
+  --neon: #a9b8ff;
+  --pink: #c9a6ff;
+  background: linear-gradient(#0a0f2c, #000006);
+}
+@media (max-width: 520px) {
+  #stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .pairrow {
+    flex-direction: column;
+  }
+  .modes {
+    grid-template-columns: 1fr;
+  }
+}

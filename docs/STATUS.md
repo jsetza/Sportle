@@ -1,5 +1,19 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## Sportle Slice: the thirteenth game (2026-12-14)
+
+**Tested only with synthetic sensors**: unit tests, server simulations, and headless Chrome pages that fire made-up orientation/motion events and render with software WebGL. Not tried on a real phone, a real GPU or a TV yet. On branch `sportle-slice`, not merged.
+
+- Pages `/slice` (TV) and `/slice/phone`; hub card **Slice** after Fishing (original SVG art; a live self-playing preview built only after you settle on the card; in the tour order).
+- Phone: grip-safety notice, motion permission, hold-to-aim calibration, optional reach learning, sensitivity, left/right hand, Recenter, touch fallback, mini view, vibration on Android, Locker. SliceReader (src/shared/slice.ts) maps yaw/pitch through the reach; rotation speed (gyroscope, via MotionFilter + SwingCapture) sets intensity. No acceleration is integrated.
+- Server (src/server/slice.ts, 120 Hz): validates sequence numbers, timestamps (stale/future), point count, coordinate range and cursor speed; maps phone time to sim time (slow motion included); sweeps each trail segment against each object's analytic path; decides cores by the blade line's distance from the centre. Combos, resonance, chains, apex/streak/accuracy bonuses, hazards, overcharge (mirrored trail), gravity currents, survival shields, co-op target, ranking, stats/badges/cosmetics per account (guests in the browser). Disconnected phones read as away after 4 s; a round with nobody connected pauses and resumes on reconnect; rejoining keeps seat and score.
+- Multiplayer: 1–4 phones plus an optional TV mouse player, shared arena or one identical seeded arena per player (side by side / 2×2), household displays through the existing rooms.
+- Daily Sportle: four Slice templates (75 slices in 60 s, 6 in one slice, 1,500 without a hazard, 20 cores) from 2027-01-03, the start of a fresh twelve-day cycle after Pulse; earlier days unchanged (template count 51).
+- Tests: tests/slice.test.ts (27: calibration and reach, stationary phone, compass jump, edge drag, horizontal/vertical/diagonal slices, fast swept hits, splitting, combos, resonance, chains, hazards, Moonmelon glance, overcharge, input validation, slow-motion clock, seeded multiplayer sync, modes/rematch/co-op, a full auto round, progression, plane slicing keeps volume, particle cap under heavy load, rooms join/rejoin, disconnect pause). tests/daily.test.ts updated. `npm run check`: 384 tests pass.
+- Browser smoke (scripts/slice-smoke.mjs, in `npm run test:browser`): hub card → TV; a motion phone (synthetic gyroscope/orientation) aims, learns its reach and slices; a touch phone slices; still phone holds the cursor; lobby practice; pause/resume from a phone; reload + rejoin keeps seat and score; results and rematch; no page errors.
+- Screenshots: docs/screenshots/slice/ (four labs, side-by-side two and four, shared three, results, TV setup/lobby/play/results, phone join/aim/reach/pad/results).
+- Not done / limits: no real-device test of pointing feel, reach defaults (18–22° yaw, 14–15° pitch), slash thresholds or haptics; latency not measured on Wi-Fi/cellular; iPhone Safari gives no web vibration.
+
 ## Sportle Bomber Missions: the tenth game (2026-12-10)
 
 Built from `docs/prompts/SPORTLE_BOMBER.md`. **Tested only with synthetic sensors**: unit tests, server simulations, and headless Chrome pages that fire made-up orientation events and render with software WebGL (SwiftShader). Not tried on a real phone, a real GPU or a TV yet. Nothing committed.
