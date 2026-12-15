@@ -157,13 +157,20 @@ try {
   const swipe = async () => {
     const pad = await ben.locator("#touchpad").boundingBox();
     if (!pad) return; // not laid out yet: until() tries again
-    for (const y of [0.3, 0.5, 0.7]) {
-      await ben.mouse.move(pad.x + 10, pad.y + pad.height * y);
-      await ben.mouse.down();
-      for (let i = 1; i <= 8; i++) await ben.mouse.move(pad.x + 10 + ((pad.width - 20) * i) / 8, pad.y + pad.height * (y - 0.1 + 0.02 * i));
-      await ben.mouse.up();
-      await sleep(80);
-    }
+    // The drag is played inside the page on a steady 10 ms clock: driving it step by step from here
+    // is so slow on CI (no GPU) that the pad reads it as gentle pointing, which never cuts. Moves with a
+    // button held are all the pad reads (a synthetic pointerdown can't take pointer capture).
+    await ben.evaluate(async () => {
+      const el = document.getElementById("touchpad"), r = el.getBoundingClientRect();
+      const fire = (type, x, y, buttons) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "mouse", buttons, clientX: x, clientY: y }));
+      for (const y of [0.3, 0.5, 0.7]) {
+        for (let i = 0; i <= 12; i++) {
+          fire("pointermove", r.left + 10 + ((r.width - 20) * i) / 12, r.top + r.height * (y - 0.1 + 0.016 * i), 1);
+          await new Promise((ok) => setTimeout(ok, 10));
+        }
+        await new Promise((ok) => setTimeout(ok, 80));
+      }
+    });
   };
   await until(
     "motion phone slices",
