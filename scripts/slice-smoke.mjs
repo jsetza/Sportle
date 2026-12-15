@@ -66,8 +66,9 @@ try {
   await tv.locator("#playSlice.active").waitFor();
   assert.match(await tv.locator("#playSlice").innerText(), /Slice/);
   await until("card line", async () => /Your phone is the slicer/.test(await tv.locator("#hubPick").innerText()));
-  // Short round for the test: the server accepts 20–300 s.
-  await tv.goto(base + "/slice?duration=20");
+  // Short round for the test: the server accepts 20–300 s. CI renders without a GPU and every wait
+  // there is stretched with slow(), so the round is longer there too or it ends mid-test.
+  await tv.goto(base + "/slice?duration=" + (process.env.CI ? 120 : 20));
   await tv.locator("#create").waitFor();
   await shot(tv, "tv-setup");
   const created = tv.waitForResponse((r) => r.url().endsWith("/api/create"));
@@ -155,6 +156,7 @@ try {
   // Touch slicing: drag across the pad.
   const swipe = async () => {
     const pad = await ben.locator("#touchpad").boundingBox();
+    if (!pad) return; // not laid out yet: until() tries again
     for (const y of [0.3, 0.5, 0.7]) {
       await ben.mouse.move(pad.x + 10, pad.y + pad.height * y);
       await ben.mouse.down();
