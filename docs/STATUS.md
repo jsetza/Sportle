@@ -956,3 +956,11 @@ The server owns a shared start time, progression and timestamp-based hit decisio
 - The [second run on the updated code](https://github.com/jsetza/Sportle/actions/runs/49387577955) passed the build, unit suite and Pulse browser check. The browser test compared the QR modules with the expected HTTPS link, used the token for one phone and the manual code for the other, and verified calibration, scheduled play, a running audio context, a combo and complete judging. The QR uses a reserved example domain in a temporary room. It is only a screenshot.
 
 [Track selection](screenshots/pulse/tracks.png) · [Deep Space lobby](screenshots/pulse/stage.png) · [Phone](screenshots/pulse/controller.png) · [Dual play](screenshots/pulse/game.png) · [Results](screenshots/pulse/results.png)
+
+## CI notes (2026-12-15)
+
+Two browser smokes are flaky on GitHub's GPU-less runners. Their code is unchanged, and a re-run of the failed job usually passes:
+- `scripts/jets-smoke.mjs` sometimes waits out its 20-minute limit for the bot-flown duel to finish.
+- `scripts/fishing-smoke.mjs` sometimes has the second phone's fish spooked before the line can snap.
+
+Both are worth making deterministic later.
