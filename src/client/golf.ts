@@ -304,7 +304,7 @@ function tv() {
     pair = r.pair;
     publicOrigin = r.publicOrigin;
     sessionStorage.setItem(dailyStorageKey("golf-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
-    render(r.state);
+    render(r.state, r.serverTime);
     entered();
   });
   try {
@@ -325,7 +325,7 @@ function tv() {
     location.reload();
   };
   net.onState = (s) => {
-    if (s.game === "golf") render(s.state as Golf);
+    if (s.game === "golf") render(s.state as Golf, s.serverTime);
   };
   act("refreshPair", async () => {
     const r = await net.api("pair", {});
@@ -377,7 +377,7 @@ function tv() {
     calloutTimer = window.setTimeout(() => $("callout").classList.add("hidden"), 2400);
   };
   let logKey = "";
-  function render(g: Golf) {
+  function render(g: Golf, serverTime?: number) {
     // The practice log belongs to one practice session.
     const key = g.mode + (g.phase === "lobby" ? ":lobby" : "");
     if (key !== logKey) {
@@ -385,7 +385,7 @@ function tv() {
       practiceLog.length = 0;
     }
     cur = g;
-    scene.update(g);
+    scene.update(g, serverTime);
     const playing = g.phase !== "lobby";
     music.intensity = playing && g.phase !== "over" ? 1 : 0;
     document.body.classList.toggle("playing", playing);

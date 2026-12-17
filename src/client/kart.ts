@@ -284,7 +284,7 @@ function tv() {
     pair = r.pair;
     publicOrigin = r.publicOrigin;
     sessionStorage.setItem(dailyStorageKey("kart-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
-    render(r.state);
+    render(r.state, r.serverTime);
     entered();
   });
   try {
@@ -303,7 +303,7 @@ function tv() {
     location.reload();
   };
   net.onState = (s) => {
-    if (s.game === "kart") render(s.state as Kart);
+    if (s.game === "kart") render(s.state as Kart, s.serverTime);
   };
   act("refreshPair", async () => {
     pair = (await net.api("pair", {})).pair;
@@ -441,9 +441,9 @@ function tv() {
     const tt = (now - recAt) / 1000;
     if (!rec.length || tt - rec[rec.length - 5] > 0.1) rec.push(+tt.toFixed(2), me.x, me.y, me.z, me.h);
   }
-  function render(k: Kart) {
+  function render(k: Kart, serverTime?: number) {
     cur = k;
-    scene.update(k);
+    scene.update(k, serverTime);
     // This screen's drivers: phones paired with this screen's QR (or by room code to the host).
     const mine = k.racers.filter((r) => !r.bot && (r.display || "host") === displayId).map((r) => r.id);
     scene.local = mine;

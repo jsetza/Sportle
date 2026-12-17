@@ -7,6 +7,7 @@
  * slope shown, and an overhead map.
  */
 import { Scene, palette } from "./scene.ts";
+import { SnapClock } from "./snapclock.ts";
 import type { Lighting } from "./renderer.ts";
 import {
   CLUBS,
@@ -122,6 +123,9 @@ export class GolfScene extends Scene {
   hole: Hole = holeOf({ mode: "course", course: "maple", hole: 0 });
   golf: Golf | null = null;
   snaps: { g: Golf; at: number }[] = [];
+  /** Snapshots on the server's clock, so the ball flies smoothly however they arrive. */
+  clock = new SnapClock<Golf>();
+  lastCurAt = 0;
   viewMode2: GolfView = "auto";
   phaseSeen = { phase: "", at: 0 };
   cam: { eye: V; target: V; fov: number } | null = null;
@@ -143,9 +147,10 @@ export class GolfScene extends Scene {
     this.cam = null;
     this.build();
   }
-  update(gs: Golf | any) {
+  update(gs: Golf | any, serverTime?: number) {
     const g = gs as Golf;
     const now = performance.now();
+    this.clock.push(g, serverTime);
     this.snaps.push({ g, at: now });
     if (this.snaps.length > 4) this.snaps.shift();
     if (g.mode !== this.mode || g.course !== this.course || g.hole !== this.holeNo) this.setHole(g.mode, g.course, g.hole);
@@ -395,14 +400,27 @@ export class GolfScene extends Scene {
     this.material(0.15);
   }
   // ——— Per frame ———
-  /** Latest state with the ball eased forward by its velocity. */
+  /**
+   * The ball on the server's clock (see snapclock.ts): interpolated between the snapshots around
+   * the render time, carried along its velocity only when the next one is late. Everything else
+   * comes from the newest snapshot.
+   */
   private current(now: number) {
     const last = this.snaps[this.snaps.length - 1];
     if (!last) return null;
     const g = last.g;
-    const ahead = Math.min(0.06, (now - last.at) / 1000);
-    const b = g.ball && g.phase === "flight" && (g.ball.phase === "air" || g.ball.phase === "roll") ? { ...g.ball, x: g.ball.x + g.ball.vx * ahead, y: g.ball.y + g.ball.vy * ahead, h: g.ball.h + g.ball.vh * ahead } : g.ball;
-    return { g, ball: b };
+    const dt = Math.min(0.1, (now - (this.lastCurAt || now)) / 1000);
+    this.lastCurAt = now;
+    const br = this.clock.bracket(this.clock.time(now, dt), 0.06);
+    const moving = (x: Golf) => !!x.ball && x.phase === "flight" && (x.ball.phase === "air" || x.ball.phase === "roll");
+    if (!br || !moving(g) || br.b !== g && (br.b.hole !== g.hole || br.b.turn !== g.turn)) return { g, ball: g.ball };
+    const { a, b: c, k, ahead } = br;
+    const nb = c.ball!;
+    if (a !== c && moving(a) && a.ball) {
+      const p = a.ball;
+      return { g, ball: { ...nb, x: p.x + (nb.x - p.x) * k, y: p.y + (nb.y - p.y) * k, h: p.h + (nb.h - p.h) * k } };
+    }
+    return { g, ball: moving(c) ? { ...nb, x: nb.x + nb.vx * ahead, y: nb.y + nb.vy * ahead, h: nb.h + nb.vh * ahead } : g.ball };
   }
   render = () => {
     this.raf = requestAnimationFrame(this.render);

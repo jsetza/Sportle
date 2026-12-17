@@ -256,7 +256,7 @@ function tv() {
     pair = r.pair;
     publicOrigin = r.publicOrigin;
     sessionStorage.setItem(dailyStorageKey("bomber-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
-    render(r.state);
+    render(r.state, r.serverTime);
     entered();
     if (scoreOn) gesture();
   });
@@ -275,7 +275,7 @@ function tv() {
     location.reload();
   };
   net.onState = (s) => {
-    if (s.game === "bomber") render(s.state as Bomber);
+    if (s.game === "bomber") render(s.state as Bomber, s.serverTime);
   };
   act("refreshPair", async () => {
     pair = (await net.api("pair", {})).pair;
@@ -370,9 +370,9 @@ function tv() {
   let calloutSeen = -1,
     calloutTimer = 0,
     lastPhase = "";
-  function render(b: Bomber) {
+  function render(b: Bomber, serverTime?: number) {
     cur = b;
-    scene.update(b);
+    scene.update(b, serverTime);
     if (test) (window as any).__bomber = { state: b, scene };
     if (!b.signedIn && b.phase === "debrief") saveLocal(b.progress);
     if (b.phase !== lastPhase) {

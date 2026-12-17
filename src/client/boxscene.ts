@@ -705,7 +705,17 @@ export class BoxScene extends Scene {
     // Shared dynamic geometry: scoreboard, training bags and coaches.
     this.vertices = [];
     this.fxv = [];
-    this.scoreboard(b);
+    // The scoreboard's LED text changes once a second at most: a cached layer, rebuilt only when
+    // what it shows changes (it was most of the frame's geometry).
+    const boardKey = b ? [this.ringId, b.phase, b.mode, Math.ceil(b.clock), b.round, b.result?.how, b.fighters.map((f) => f.stats.landed).join(",")].join("|") : "lobby|" + this.ringId;
+    this.gl.layer("box-board", boardKey, () => {
+      const prev = this.vertices;
+      this.vertices = [];
+      this.scoreboard(b);
+      const out = new Float32Array(this.vertices);
+      this.vertices = prev;
+      return out;
+    });
     if (b && b.phase !== "lobby" && b.mode === "training")
       for (const f of b.fighters) {
         if (b.drill === "bag") this.bag(b, f, now);

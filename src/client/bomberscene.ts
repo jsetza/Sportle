@@ -11,6 +11,7 @@
  * Optional era film grading (sepia and grain on the 1918 and 1940s missions).
  */
 import { Scene } from "./scene.ts";
+import { SnapClock } from "./snapclock.ts";
 import type { Post, ViewDraw } from "./renderer.ts";
 import { JetGfx, PART_STRIDE, jetLighting, modelMatrix } from "./jetgfx.ts";
 import type { BodyDraw, CustomWorld } from "./jetgfx.ts";
@@ -61,6 +62,9 @@ export type HudRect = { x: number; y: number; w: number; h: number };
 
 export class BomberScene extends Scene {
   snaps: Snap[] = [];
+  /** Snapshots on the server's clock, so planes fly smoothly however unevenly they arrive. */
+  clock = new SnapClock<Bomber>(10, 120);
+  lastPoseAt = 0;
   b: Bomber | null = null;
   def: MissionDef | null = null;
   world: World | null = null;
@@ -141,9 +145,10 @@ export class BomberScene extends Scene {
     this.seenShots.clear();
     this.camEye = null;
   }
-  update(st: Bomber | any) {
+  update(st: Bomber | any, serverTime?: number) {
     const s = st as Bomber;
     const now = performance.now();
+    this.clock.push(s, serverTime);
     this.snaps.push({ b: s, at: now });
     while (this.snaps.length > 6) this.snaps.shift();
     const def = missionOf(s);
@@ -217,21 +222,28 @@ export class BomberScene extends Scene {
   }
   /** Interpolated poses of the plane, foes and shots at render time. */
   poses(now: number): { plane: Pose | null; foes: Map<string, Pose>; shots: Map<number, V3> } {
-    const n = this.snaps.length;
     const out = { plane: null as Pose | null, foes: new Map<string, Pose>(), shots: new Map<number, V3>() };
-    if (!n) return out;
-    const t = now - 110;
-    let i = n - 1;
-    while (i > 0 && this.snaps[i - 1].at > t) i--;
-    const a = this.snaps[Math.max(0, i - 1)],
-      c = this.snaps[i];
-    const k = a === c ? 1 : clamp((t - a.at) / Math.max(1, c.at - a.at), 0, 1);
-    const P = (p: Pose, q: Pose | undefined): Pose => (q && Math.hypot(p.x - q.x, p.z - q.z) < 300 ? { x: lerp(q.x, p.x, k), y: lerp(q.y, p.y, k), z: lerp(q.z, p.z, k), h: q.h + angle(p.h - q.h) * k, p: lerp(q.p, p.p, k), b: q.b + angle(p.b - q.b) * k } : { ...p });
+    // Server-clock playback (see snapclock.ts): the two snapshots around the render time.
+    const dt = clamp((now - (this.lastPoseAt || now)) / 1000, 0, 0.1);
+    this.lastPoseAt = now;
+    const br = this.clock.bracket(this.clock.time(now, dt), 0.15);
+    if (!br) return out;
+    const a = { b: br.a },
+      c = { b: br.b },
+      k = br.a === br.b ? 1 : br.k;
+    // Past the newest snapshot (one arrived late): fly on along heading and pitch at speed.
+    const late = br.a === br.b && !br.b.paused ? br.ahead : 0;
+    const fly = (p: Pose & { v?: number }): Pose => {
+      if (!late || !p.v) return { ...p };
+      const cp = Math.cos(p.p);
+      return { ...p, x: p.x + Math.cos(p.h) * cp * p.v * late, y: p.y + Math.sin(p.p) * p.v * late, z: p.z + Math.sin(p.h) * cp * p.v * late };
+    };
+    const P = (p: Pose & { v?: number }, q: Pose | undefined): Pose => (late ? fly(p) : q && Math.hypot(p.x - q.x, p.z - q.z) < 300 ? { x: lerp(q.x, p.x, k), y: lerp(q.y, p.y, k), z: lerp(q.z, p.z, k), h: q.h + angle(p.h - q.h) * k, p: lerp(q.p, p.p, k), b: q.b + angle(p.b - q.b) * k } : { ...p });
     if (c.b.plane) out.plane = P(c.b.plane, a.b.plane ?? undefined);
     for (const f of c.b.foes) out.foes.set(f.id, P(f, a.b.foes.find((q) => q.id === f.id)));
     for (const s of c.b.shots) {
       const q = a.b.shots.find((x) => x.id === s.id);
-      out.shots.set(s.id, q ? [lerp(q.x, s.x, k), lerp(q.y, s.y, k), lerp(q.z, s.z, k)] : [s.x, s.y, s.z]);
+      out.shots.set(s.id, late ? [s.x + s.vx * late, s.y + s.vy * late, s.z + s.vz * late] : q ? [lerp(q.x, s.x, k), lerp(q.y, s.y, k), lerp(q.z, s.z, k)] : [s.x, s.y, s.z]);
     }
     return out;
   }

@@ -964,3 +964,28 @@ Two browser smokes are flaky on GitHub's GPU-less runners. Their code is unchang
 - `scripts/fishing-smoke.mjs` sometimes has the second phone's fish spooked before the line can snap.
 
 Both are worth making deterministic later.
+
+## Smoothness pass (2026-12-17)
+
+Owner report: some games felt laggier than others. Measured, then fixed the causes.
+
+**Network smoothness.**
+- On the live site, through the tunnel, snapshots reached a browser up to 91 ms off their 30 Hz schedule, with gaps up to 125 ms. Locally they were steady at 35 ms.
+- Games that placed things by arrival time stuttered under this: Kart, Bomber, Bowling and Golf.
+- New `src/client/snapclock.ts` plays snapshots on the server's own clock, which every snapshot already carried:
+  - **Kart** draws the present, extrapolated by each snapshot's server-clock age, and eases corrections by comparing old and new predictions for the same moment. Steering gets no added delay.
+  - **Bomber**, **Bowling** and **Golf** play back from a small buffer sized from the recent worst lateness. When a snapshot is late they extrapolate along the planes', ball's and pins' velocity instead of freezing.
+- In a simulation replaying live-like jitter, Kart's per-frame speed wobble fell from 5.2 to 0.14 m/s, and its worst frame from 40 to 1.7 m/s off.
+- Not measured on real phones or TVs.
+
+**Frame cost.**
+- The renderer was sending each frame's moving geometry to the GPU twice: once for the shadow pass and again for the main pass, or once per view in split screen. It now sends it once. Per-frame uploads halved in every game; for example Derby went from 3.27 to 0.85 MB a frame, after the change below.
+- New `renderer.layer()` keeps occasionally changing geometry on the GPU until it changes. Derby's scoreboard and target words, and Boxing's LED board, were rebuilt every frame (a third of Derby's vertices). They now rebuild once a pitch or once a second.
+- `Scene.blob` works out each grid point once instead of up to six times, so characters cost less CPU in every game.
+- Measured in headless Chrome on an Apple M5 at 1280×760 ×2 on High:
+  - Derby: 5.1 → 3.8 ms a frame, and its worst 5% from 9.7 → 4.8 ms;
+  - Boxing: 5.7 → 4.8 ms;
+  - Pulse: 188 → 291 fps.
+- Pickleball (about 6.5 ms), Bowling and Fishing are still the heaviest per frame. Their time is GPU-bound. Auto quality steps down on slower machines.
+
+`npm run check` (395 tests) and the browser smokes of every changed game pass.

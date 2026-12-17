@@ -240,7 +240,7 @@ function tv() {
     pair = r.pair;
     publicOrigin = r.publicOrigin;
     sessionStorage.setItem(dailyStorageKey("bowl-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
-    render(r.state);
+    render(r.state, r.serverTime);
     entered();
   });
   // A reload of the TV keeps its room.
@@ -263,7 +263,7 @@ function tv() {
   };
   net.onState = (s) => {
     if (s.game !== "bowling") return;
-    render(s.state as Bowl);
+    render(s.state as Bowl, s.serverTime);
   };
   act("refreshPair", async () => {
     const r = await net.api("pair", {});
@@ -352,9 +352,9 @@ function tv() {
       .join("");
     return `<table><thead><tr><th></th>${Array.from({ length: 10 }, (_, i) => `<th>${i + 1}</th>`).join("")}<th>TOTAL</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
-  function render(b: Bowl) {
+  function render(b: Bowl, serverTime?: number) {
     cur = b;
-    scene.update(b);
+    scene.update(b, serverTime);
     const playing = b.phase !== "lobby";
     music.intensity = playing && b.phase !== "over" ? 1 : 0;
     document.body.classList.toggle("playing", playing);

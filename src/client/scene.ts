@@ -7,7 +7,7 @@ import type { Decal, Post, ViewDraw } from "./renderer.ts";
 import { Effects, calloutHtml, placeMeter } from "./effects.ts";
 import type { Timing } from "../shared/types.ts";
 type V = number[];
-const sub = (a: V, b: V) => a.map((v, i) => v - b[i]);
+const sub = (a: V, b: V) => (a.length === 3 ? [a[0] - b[0], a[1] - b[1], a[2] - b[2]] : a.map((v, i) => v - b[i]));
 const cross = (a: V, b: V) => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
@@ -652,8 +652,18 @@ export class Scene {
       ]);
     };
     const flat = ry < 0.01; // floor decals: face straight up
-    const vtx = (i: number, j: number) =>
-      this.vertex(p(i, j), flat ? [0, 1, 0] : nrm(i, j), color);
+    // Each grid point is shared by up to six triangle corners: work out its position and
+    // normal once (the trig was most of the cost of drawing characters every frame).
+    const W = segs + 1,
+      P: V[] = [],
+      N: V[] = [];
+    const up = [0, 1, 0];
+    for (let i = 0; i <= rings; i++)
+      for (let j = 0; j <= segs; j++) {
+        P[i * W + j] = p(i, j);
+        N[i * W + j] = flat ? up : nrm(i, j);
+      }
+    const vtx = (i: number, j: number) => this.vertex(P[i * W + j], N[i * W + j], color);
     for (let i = 0; i < rings; i++)
       for (let j = 0; j < segs; j++) {
         vtx(i, j);
@@ -664,8 +674,8 @@ export class Scene {
         vtx(i, j + 1);
         if (stretch && i === rings / 2 - 1) {
           // cylinder band between the hemispheres
-          const a = p(i + 1, j),
-            b = p(i + 1, j + 1);
+          const a = P[(i + 1) * W + j],
+            b = P[(i + 1) * W + j + 1];
           const c = [b[0], b[1] - stretch, b[2]],
             d = [a[0], a[1] - stretch, a[2]];
           const na = nrm(i + 1, j),

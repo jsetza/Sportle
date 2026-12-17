@@ -13,6 +13,7 @@ import type { ViewDraw } from "./renderer.ts";
 import { DRIFT_LEVELS, boardWidth, cameraReach, driftLevel, ledSize, pointAt, roadTop, track } from "../shared/kart.ts";
 import type { Kart, Racer, Shot, Track, TrackId } from "../shared/kart.ts";
 import { PADDLES, clamp } from "../shared/types.ts";
+import { SnapClock } from "./snapclock.ts";
 
 type V = number[];
 export type KartView = "chase" | "bumper" | "broadcast";
@@ -42,6 +43,8 @@ export class KartScene extends Scene {
   trackId: TrackId = "court";
   kart: Kart | null = null;
   snaps: { k: Kart; at: number }[] = [];
+  /** Snapshots on the server's clock, for smooth kart motion however unevenly they arrive. */
+  clock = new SnapClock<Kart>();
   viewMode2: KartView = "chase";
   /** Ids of this screen's drivers (one view each), or [] for the shared leader view. */
   local: string[] = [];
@@ -68,9 +71,10 @@ export class KartScene extends Scene {
     this.trackId = id;
     this.build();
   }
-  update(k: Kart | any) {
+  update(k: Kart | any, serverTime?: number) {
     const kart = k as Kart;
     const now = performance.now();
+    this.clock.push(kart, serverTime);
     this.snaps.push({ k: kart, at: now });
     if (this.snaps.length > 4) this.snaps.shift();
     if (kart.track !== this.trackId) this.setTrack(kart.track);
@@ -965,26 +969,48 @@ export class KartScene extends Scene {
     }
     this.material(0.15);
   }
-  /** Interpolated racers: extrapolate from the latest snapshot with each kart's speed. */
-  positions(now: number) {
-    const last = this.snaps[this.snaps.length - 1];
+  /** Correction still being eased out per racer (position and heading), and the snapshot it was taken from. */
+  corr = new Map<string, { x: number; y: number; z: number; h: number }>();
+  corrSnap: Kart | null = null;
+  corrSt = 0;
+  /**
+   * Racers in the present (no buffer delay, so steering stays immediate): each kart carried
+   * along its heading at its speed for the newest snapshot's age on the server's clock. Timing by
+   * the server's clock rather than by arrival means snapshots that come in late or bunched (as
+   * they do through the tunnel) still put the kart in the right place. When a new snapshot
+   * corrects a prediction the difference is eased out over a few frames instead of jumping;
+   * a respawn or other big jump is shown at once.
+   */
+  positions(now: number, dt: number) {
     const out = new Map<string, { x: number; y: number; z: number; h: number }>();
+    const last = this.clock.latest;
     if (!last) return out;
-    const ahead = Math.min(0.1, (now - last.at) / 1000);
-    for (const r of last.k.racers) {
-      const moving = last.k.phase === "race" && !r.lift && !last.k.paused;
-      const goal = {
-        x: r.x + (moving ? Math.cos(r.h) * r.v * ahead : 0),
-        y: r.y,
-        z: r.z + (moving ? Math.sin(r.h) * r.v * ahead : 0),
-        h: r.h,
-      };
-      const prev = this.shown.get(r.id);
-      let p = goal;
-      if (prev && Math.hypot(prev.x - goal.x, prev.z - goal.z) < 6) {
-        const k = 0.45;
-        p = { x: lerp(prev.x, goal.x, k), y: lerp(prev.y, goal.y, k), z: lerp(prev.z, goal.z, k), h: prev.h + angle(goal.h - prev.h) * k };
+    const prev = this.corrSnap,
+      prevSt = this.corrSt;
+    const fresh = last !== prev;
+    this.corrSnap = last;
+    this.corrSt = this.clock.latestSt;
+    const decay = Math.exp(-dt * 12);
+    const predict = (k: Kart, r: Racer, ahead: number) => {
+      const moving = k.phase === "race" && !r.lift && !k.paused;
+      return { x: r.x + (moving ? Math.cos(r.h) * r.v * ahead : 0), y: r.y, z: r.z + (moving ? Math.sin(r.h) * r.v * ahead : 0), h: r.h };
+    };
+    const ahead = this.clock.presentAhead(now, 0.25);
+    for (const r of last.racers) {
+      const goal = predict(last, r, ahead);
+      let c = this.corr.get(r.id);
+      // A new snapshot: the difference between the old and the new prediction for this same
+      // moment, eased out over a few frames.
+      const q = fresh && prev ? prev.racers.find((x) => x.id === r.id) : undefined;
+      if (q) {
+        const old = predict(prev!, q, this.clock.aheadOf(prevSt, now, 0.25));
+        const k0 = c ?? { x: 0, y: 0, z: 0, h: 0 };
+        c = { x: old.x + k0.x - goal.x, y: old.y + k0.y - goal.y, z: old.z + k0.z - goal.z, h: angle(old.h + k0.h - goal.h) };
+        if (Math.hypot(c.x, c.z) > 6) c = { x: 0, y: 0, z: 0, h: 0 };
       }
+      c = c ? { x: c.x * decay, y: c.y * decay, z: c.z * decay, h: c.h * decay } : { x: 0, y: 0, z: 0, h: 0 };
+      this.corr.set(r.id, c);
+      const p = { x: goal.x + c.x, y: goal.y + c.y, z: goal.z + c.z, h: goal.h + c.h };
       this.shown.set(r.id, p);
       out.set(r.id, p);
     }
@@ -1057,7 +1083,7 @@ export class KartScene extends Scene {
     this.vertices = [];
     this.fxv = [];
     this.decals = [];
-    let pos = this.positions(now);
+    let pos = this.positions(now, dt);
     let racers = k?.racers ?? [];
     // Finish-line slow motion: replay the last two seconds at a third of the speed.
     let replaying = false;

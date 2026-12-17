@@ -512,6 +512,29 @@ export class Renderer {
   lightFocus: V3 = [0, 0, 0];
   /** Extra passes for one game (Sky Glide); null for every other game. */
   hooks: RenderHooks | null = null;
+  /**
+   * Cached layers: geometry that changes now and then (a scoreboard, a sign) kept on the GPU and
+   * drawn with the static scene until its key changes, instead of being rebuilt and re-sent every
+   * frame. `build` runs only when the key differs from last time.
+   */
+  layers = new Map<string, { key: string; buf: WebGLBuffer; count: number }>();
+  layer(name: string, key: string, build: () => Float32Array) {
+    let l = this.layers.get(name);
+    if (l && l.key === key) return;
+    const gl = this.gl;
+    if (!l) {
+      l = { key, buf: gl.createBuffer()!, count: 0 };
+      this.layers.set(name, l);
+    }
+    const data = build();
+    l.key = key;
+    l.count = data.length / STRIDE;
+    gl.bindBuffer(gl.ARRAY_BUFFER, l.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  }
+  private drawLayers(positionsOnly = false) {
+    for (const l of this.layers.values()) this.drawMesh(l.buf, l.count, positionsOnly);
+  }
   addChunk(data: Float32Array, min: V3, max: V3) {
     const gl = this.gl;
     const buf = gl.createBuffer()!;
@@ -842,7 +865,12 @@ export class Renderer {
     this.bindMesh(buf, positionsOnly);
     this.gl.drawArrays(this.gl.TRIANGLES, 0, count);
   }
+  /** What each buffer holds this frame, so the same array isn't sent to the GPU twice. */
+  private uploaded = new Map<WebGLBuffer, Float32Array>();
   upload(buf: WebGLBuffer, data: Float32Array) {
+    // The shadow pass and every split-screen view draw the same arrays: send each once a frame.
+    if (this.uploaded.get(buf) === data) return data.length / STRIDE;
+    this.uploaded.set(buf, data);
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
@@ -922,6 +950,7 @@ export class Renderer {
   ) {
     const gl = this.gl;
     this.autoTune();
+    this.uploaded.clear();
     this.chunksDrawn = 0;
     try {
       this.ensure(w, h);
@@ -948,6 +977,7 @@ export class Renderer {
       g.enable(g.POLYGON_OFFSET_FILL);
       g.polygonOffset(1.5, 2);
       this.drawMesh(this.staticBuf, this.staticCount, true);
+      this.drawLayers(true);
       if (this.chunks.length) this.drawChunks(this.lightVP, this.lightFocus, true);
       this.hooks?.shadow?.(this.lightVP);
       const n = this.upload(this.dynBuf, views[0].dynamic);
@@ -983,6 +1013,7 @@ export class Renderer {
         gl.disable(gl.SCISSOR_TEST);
         this.useScene(prog, light, v, time, 1, 0, w, h);
         this.drawMesh(this.staticBuf, this.staticCount);
+        this.drawLayers();
         this.drawMesh(this.dynBuf, dynCount);
         gl.bindFramebuffer(gl.FRAMEBUFFER, mainTarget!.fb);
       }
@@ -995,6 +1026,7 @@ export class Renderer {
         gl.uniform1i(this.u(prog, "uRefl"), 1);
       }
       this.drawMesh(this.staticBuf, this.staticCount);
+      this.drawLayers();
       if (this.chunks.length) this.drawChunks(v.vp, v.eye);
       this.drawMesh(this.dynBuf, dynCount);
       this.drawDecals(v, !post2, light.exposure);

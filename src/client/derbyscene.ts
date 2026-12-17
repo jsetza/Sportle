@@ -463,7 +463,19 @@ export class DerbyScene extends Scene {
     if (ball) this.drawBall(ball.p, ball.batted);
     this.trail(d, now);
     this.liveTarget(d, now);
-    this.scoreboard(d);
+    // The board and the target's words change once a pitch at most: built into a cached layer
+    // only when they change, not every frame (they were a third of the frame's geometry).
+    const b = d?.batters[d.turn];
+    const ti = d ? d.activeTarget : Math.floor(now / 2500) % 3;
+    this.gl.layer("derby-board", [ti, b?.name, b?.score, b?.hrs, b?.streak, d?.pitchNo, d?.practiceLeft, d?.phase === "over"].join("|"), () => {
+      const prev = this.vertices;
+      this.vertices = [];
+      this.scoreboard(d);
+      this.targetWords(ti);
+      const out = new Float32Array(this.vertices);
+      this.vertices = prev;
+      return out;
+    });
     this.effects2(now);
     // ——— Camera ———
     const want = this.cameraFor(d, ball, now);
@@ -550,9 +562,6 @@ export class DerbyScene extends Scene {
     this.targetRing(i, 2.2 + pulse * 0.6 + hit * 4, 1.6 + hit, pulse);
     const t = TARGETS[i],
       c = targetPos(t);
-    this.material(0.2, 1.4);
-    this.facingText("TARGET", c.x, c.y, c.h + t.r + 4, 0.42, [1, 0.95, 0.6], t.angle);
-    this.facingText("50", c.x, c.y, c.h - 2.2, 0.55, [1, 0.95, 0.6], t.angle);
     if (hit > 0) {
       // Target burst: an expanding ring of sparks in the target's plane.
       const prev = this.vertices;
@@ -573,6 +582,15 @@ export class DerbyScene extends Scene {
       this.vertices = prev;
       this.material(0.15);
     }
+  }
+  /** "TARGET" and its points above and below the live target (drawn into the cached layer). */
+  targetWords(i: number) {
+    const t = TARGETS[i],
+      c = targetPos(t);
+    this.material(0.2, 1.4);
+    this.facingText("TARGET", c.x, c.y, c.h + t.r + 4, 0.42, [1, 0.95, 0.6], t.angle);
+    this.facingText("50", c.x, c.y, c.h - 2.2, 0.55, [1, 0.95, 0.6], t.angle);
+    this.material(0.15);
   }
   /** The big board: pitch, score, home runs, streak. */
   scoreboard(d: Derby | null) {

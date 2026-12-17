@@ -5,6 +5,7 @@
  * the client only interpolates and animates (sweep, pin drop-in, replay).
  */
 import { Scene, camera, palette } from "./scene.ts";
+import { SnapClock } from "./snapclock.ts";
 import { buildMap, lightingFor } from "./maps.ts";
 import type { Lighting, Spot } from "./renderer.ts";
 import { LANE, RESULT_TIME, SWEEP_TIME } from "../shared/bowling.ts";
@@ -118,6 +119,9 @@ export class BowlScene extends Scene {
   lane: LaneId = "neon";
   bowl: Bowl | null = null;
   snaps: { b: Bowl; at: number }[] = [];
+  /** Snapshots on the server's clock, so the ball and pins move smoothly however they arrive. */
+  clock = new SnapClock<Bowl>();
+  lastCurAt = 0;
   viewMode2: BowlView = "follow";
   /** This screen's local clock of the current phase (for the sweep and pin drop-in). */
   phaseSeen = { phase: "", at: 0, event: -1 };
@@ -135,9 +139,10 @@ export class BowlScene extends Scene {
     this.lane = id;
     this.build();
   }
-  update(b: Bowl | any) {
+  update(b: Bowl | any, serverTime?: number) {
     const bowl = b as Bowl;
     const now = performance.now();
+    this.clock.push(bowl, serverTime);
     this.snaps.push({ b: bowl, at: now });
     if (this.snaps.length > 4) this.snaps.shift();
     if (bowl.phase !== this.phaseSeen.phase) this.phaseSeen = { phase: bowl.phase, at: now, event: bowl.event };
@@ -432,22 +437,32 @@ export class BowlScene extends Scene {
       this.with([0.2, 0], () => this.blob(x + hx, y + hy, z + hz, r * 0.17, r * 0.17, r * 0.17, [0.04, 0.04, 0.05], 0, 3, 6));
     }
   }
-  /** Interpolated view of the latest state: ball extrapolated with its velocity. */
+  /**
+   * Ball and pins on the server's clock (see snapclock.ts): interpolated between the snapshots
+   * around the render time, extrapolated with their velocities only when the next one is late.
+   * Everything else (phase, scores, HUD) comes from the newest snapshot.
+   */
   private current(now: number) {
     const last = this.snaps[this.snaps.length - 1];
     if (!last) return null;
     const b = last.b;
-    const ahead = Math.min(0.1, (now - last.at) / 1000);
-    const ball =
-      b.ball && b.phase === "rolling"
-        ? { ...b.ball, x: b.ball.x + b.ball.vx * ahead, d: b.ball.d + b.ball.vd * ahead }
-        : b.ball;
-    const pins = b.pins.map((p) => ({
-      ...p,
-      x: p.x + p.vx * ahead,
-      d: p.d + p.vd * ahead,
-      tilt: Math.min(Math.PI / 2, p.tilt + p.tiltRate * ahead),
-    }));
+    const dt = Math.min(0.1, (now - (this.lastCurAt || now)) / 1000);
+    this.lastCurAt = now;
+    const br = this.clock.bracket(this.clock.time(now, dt), 0.1);
+    if (!br) return { b, ball: b.ball, pins: b.pins };
+    const { a, b: c, k, ahead } = br;
+    const L = (p: number, q: number) => p + (q - p) * k;
+    let ball = c.ball;
+    if (ball && c.phase === "rolling") {
+      const p = a.ball;
+      ball = p && a !== c && a.phase === "rolling" ? { ...ball, x: L(p.x, ball.x), d: L(p.d, ball.d), y: L(p.y, ball.y) } : { ...ball, x: ball.x + ball.vx * ahead, d: ball.d + ball.vd * ahead };
+    }
+    const pins = c.pins.map((p, i) => {
+      const q = a !== c && a.pins.length === c.pins.length ? a.pins[i] : null;
+      return q ? { ...p, x: L(q.x, p.x), d: L(q.d, p.d), tilt: L(q.tilt, p.tilt) } : { ...p, x: p.x + p.vx * ahead, d: p.d + p.vd * ahead, tilt: Math.min(Math.PI / 2, p.tilt + p.tiltRate * ahead) };
+    });
+    // A new ball or rack: show the newest snapshot as it is.
+    if (b.event !== c.event) return { b, ball: b.ball, pins: b.pins };
     return { b, ball, pins };
   }
   render = () => {
