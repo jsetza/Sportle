@@ -3,7 +3,11 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  verify:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [hockey, pulse, fishing, core, bowling-kart, boxing-golf, derby-poker, flight, bomber-slice]
     runs-on: ubuntu-24.04 # Playwright 1.56 cannot install Chromium on ubuntu-latest (26.04)
     steps:
       - uses: actions/checkout@v4
@@ -12,7 +16,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm run check
+      - run: npm run build
       - name: Set up browser
         run: |
           if chrome="$(command -v google-chrome)"; then
@@ -20,31 +24,30 @@ jobs:
           else
             npx playwright install --with-deps chromium
           fi
-      - run: npm run test:hockey
+      - run: npm run test:${{ matrix.suite }}
         env:
           HOCKEY_SHOTS: "1"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: hockey-screenshots
-          path: hockey-shots/
-          if-no-files-found: ignore
-      - run: npm run test:pulse
-        env:
           PULSE_SHOTS: "1"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pulse-screenshots
-          path: pulse-shots/
-          if-no-files-found: ignore
-      - run: npm run test:fishing
-        env:
           FISH_SHOTS: "1"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && contains(fromJSON('["hockey","pulse","fishing"]'), matrix.suite)
         with:
-          name: fishing-screenshots
-          path: docs/screenshots/fishing/
+          name: ${{ matrix.suite }}-screenshots
+          path: ${{ matrix.suite == 'fishing' && 'docs/screenshots/fishing/' || format('{0}-shots/', matrix.suite) }}
           if-no-files-found: ignore
-      - run: npm run test:other-games
+  verify:
+    # Preserve the original required check and report failures from all browser groups.
+    needs: browser
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: Require all browser groups
+        if: needs.browser.result != 'success'
+        run: exit 1
