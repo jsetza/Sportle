@@ -1,3 +1,8 @@
+import { HockeyScene } from "./hockeyscene.ts";
+import { drawQR } from "./qr.ts";
+import { mountSound } from "./soundpanel.ts";
+import { QUALITY_LABELS, type QualityPref } from "./renderer.ts";
+import { levels, modes, styles, tables } from "../shared/hockey.ts";
 import { Connection } from "./net.ts";
 import { getAccount, openAccount, onAccount } from "./account.ts";
 import {
@@ -493,5 +498,263 @@ if (phone) {
   }
   requestAnimationFrame(draw);
 } else {
-  // TV
+  hide("rink", false);
+  hide("tvTools", false);
+  panel("menu");
+  const canvas = $<HTMLCanvasElement>("rink"),
+    scene = new HockeyScene(canvas);
+  mountSound({
+    scene,
+    musicBtn: $("music"),
+    soundBtn: $("sound"),
+    openBtn: $("mix"),
+    sfxNote: "puck, rails and goal horn",
+  });
+  const select = (id: string, list: string[], idx = 0) => {
+    const s = $<HTMLSelectElement>(id);
+    s.replaceChildren(...list.map((v, i) => new Option(v, String(i))));
+    s.selectedIndex = idx;
+  };
+  select("mode", modes, 1);
+  select("table", tables);
+  select("level", levels, 1);
+  select("style", styles);
+  const num = (id: string) => Number(value(id));
+  function configure() {
+    const mode = num("mode");
+    for (const name of ["level", "style"])
+      $(name).parentElement!.hidden = ![1, 4].includes(mode);
+    for (const name of ["to", "best"])
+      $(name).parentElement!.hidden = !mode || mode === 6;
+    hide("rule", !mode || mode === 6);
+    scene.table = num("table");
+    text(
+      "hint",
+      [
+        "One player · Return the feeder’s pucks toward the lit rail. No score.",
+        "One player · Choose how your opponent plays.",
+        "Two mallets · Scan the same QR on both phones.",
+        "Two households · Join a second TV using the room code, then scan its QR.",
+        "Two players · Defend together against two bots.",
+        "Four players · Pair teammates on the same display first.",
+        "Two players · First to 7, one game, 7-second rule. Sign in to save your rating.",
+      ][mode],
+    );
+  }
+  configure();
+  $("mode").onchange = configure;
+  $("table").onchange = configure;
+  const cameras = ["Broadcast", "Top down", "Your end"];
+  const setView = (v: number) => {
+    scene.angleMode = v;
+    text("camera", cameras[v]);
+  };
+  click("camera", () => setView((scene.angleMode + 1) % 3));
+  const options: QualityPref[] = ["auto", "high", "medium", "low"];
+  const quality = () => text("quality", QUALITY_LABELS[scene.gl.pref]);
+  quality();
+  click("quality", () => {
+    scene.gl.setQuality(options[(options.indexOf(scene.gl.pref) + 1) % 4]);
+    quality();
+  });
+  const reduce = (v: boolean) => {
+    scene.reduced = v;
+    text("motion", v ? "Motion reduced" : "Reduce motion");
+    $("motion").setAttribute("aria-pressed", String(v));
+  };
+  reduce(
+    localStorage.getItem("hockey-motion") === "1" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  click("motion", () => {
+    reduce(!scene.reduced);
+    localStorage.setItem("hockey-motion", scene.reduced ? "1" : "0");
+  });
+  let origin = "";
+  function qr(token: string) {
+    hide("qr", !origin);
+    hide("refresh", !origin);
+    if (origin)
+      drawQR(
+        $("qr"),
+        origin + "/hockey/phone?room=" + net.room + "#pair=" + token,
+      );
+    text(
+      "pairHint",
+      origin
+        ? "Scan here or enter the code on your phone."
+        : "Phone QR requires a public HTTPS origin. Play locally with a mouse.",
+    );
+  }
+  function displayRoom(r: any) {
+    connect(r);
+    origin = r.publicOrigin || "";
+    text("code", r.code);
+    qr(r.pair);
+    setView(r.state.mode === 3 || (!host && r.state.mode === 5) ? 2 : 0);
+  }
+  click("create", async () => {
+    scene.wakeAudio();
+    await sync();
+    host = true;
+    net.room = "";
+    displayRoom(
+      await net.api("create", {
+        game: "hockey",
+        mode: num("mode"),
+        to: num("to"),
+        best: num("best"),
+        level: num("level"),
+        style: num("style"),
+        limit: field("limit").checked,
+        table: num("table"),
+      }),
+    );
+  });
+  click("watch", async () => {
+    scene.wakeAudio();
+    host = false;
+    await sync();
+    net.room = value("other").trim().toUpperCase();
+    displayRoom(await net.api("join", { role: "display" }));
+  });
+  click("refresh", async () => qr((await net.api("pair", {})).pair));
+  click("mouse", async () => {
+    const r = await net.api("hockey/mouse", {});
+    own = r.player.id;
+    ready = true;
+    send(true);
+  });
+  for (const id of ["start", "again"])
+    click(id, () => {
+      scene.wakeAudio();
+      return net.api(id === "start" ? "start" : "rematch", {});
+    });
+  click("live", () => {
+    scene.replayAt = -1;
+  });
+  net.onState = (r) => {
+    const s: Game = r.state;
+    scene.receive(s, r.serverTime);
+    scene.menu = s.phase === "lobby" || s.phase === "over";
+    const p = s.players.find((p) => p.display === display);
+    scene.end = p?.team ?? 0;
+    if (common(s)) return;
+    const humans = s.players.filter((p) => !p.bot);
+    if (s.phase === "lobby") {
+      panel("lobby");
+      const n = [1, 1, 2, 2, 2, 4, 2][s.mode],
+        missing = n - humans.length;
+      text("session", modes[s.mode] + "   /   " + tables[s.table]);
+      const labels = humans.map(
+        (p) =>
+          (p.team ? "◎" : "○") +
+          "  " +
+          p.name +
+          "    " +
+          (!p.online ? "Offline" : p.ready ? "✓ PAIRED" : "Setting up…"),
+      );
+      for (let i = 0; i < missing; i++)
+        labels.push("＋  Waiting for player " + (humans.length + i + 1));
+      text("roster", labels.join("\n"));
+      hide("mouse", !host || !!own || !missing || (s.mode === 3 && !!p));
+      hide("start", !host);
+      disable(
+        "start",
+        missing !== 0 || humans.some((p) => !p.online || !p.ready),
+      );
+      return;
+    }
+    panel("hud");
+    const names = [0, 1].map((team) =>
+      s.players
+        .filter((p) => p.team === team)
+        .map((p) => p.name.slice(0, 10))
+        .join(" + "),
+    );
+    const timed =
+      s.to === 0
+        ? s.remain === 0
+          ? "OT"
+          : Math.ceil(s.remain) + "s"
+        : "Game " + s.game + (s.best > 1 ? " · " + s.wins.join("–") : "");
+    text(
+      "score",
+      s.mode
+        ? names[0] +
+            "   " +
+            s.score[0] +
+            "    " +
+            timed +
+            "    " +
+            s.score[1] +
+            "   " +
+            names[1]
+        : "Warm-up   ·   " + s.players[0].hits + " hits",
+    );
+    text(
+      "call",
+      s.away
+        ? "Waiting for a mallet…"
+        : s.paused
+          ? "Paused"
+          : scene.replayAt >= 0
+            ? "REPLAY"
+            : s.time < s.until
+              ? s.message
+              : "",
+    );
+    hide("live", scene.replayAt < 0);
+    text(
+      "instructions",
+      own
+        ? "Move the mouse or use WASD / arrows"
+        : s.mode
+          ? s.limit
+            ? "Cross centre within 7 seconds"
+            : "Stay on your half"
+          : "Return the puck toward the gold target",
+    );
+  };
+  const keys = new Set<string>();
+  window.onkeydown = (e) => {
+    const k = e.key.toLowerCase();
+    if (
+      own &&
+      g?.phase === "playing" &&
+      [
+        "w",
+        "a",
+        "s",
+        "d",
+        "arrowup",
+        "arrowdown",
+        "arrowleft",
+        "arrowright",
+      ].includes(k)
+    ) {
+      keys.add(k);
+      e.preventDefault();
+    }
+  };
+  window.onkeyup = (e) => keys.delete(e.key.toLowerCase());
+  window.onblur = () => keys.clear();
+  canvas.onpointermove = (e) => {
+    if (!own || !scene.vp.length || g?.phase !== "playing") return;
+    move = scene.mapMouse(e.clientX / innerWidth, e.clientY / innerHeight);
+    sendMotion = true;
+  };
+  setInterval(() => {
+    const p = me();
+    if (!keys.size || !p || g?.phase !== "playing") return;
+    const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
+    const x = key("d", "arrowright") - key("a", "arrowleft"),
+      y = key("s", "arrowdown") - key("w", "arrowup");
+    const d = sign(scene.end);
+    move =
+      scene.angleMode === 2
+        ? { x: p.x - d * y * 0.16, y: p.y + d * x * 0.16 }
+        : { x: p.x + x * 0.16, y: p.y + y * 0.16 };
+    sendMotion = true;
+  }, 1000 / 60);
 }
