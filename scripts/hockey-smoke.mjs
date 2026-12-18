@@ -111,6 +111,21 @@ try {
   await until("paused", async () => (await state()).paused);
   await tv.click("#pause");
   await until("resumed", async () => !(await state()).paused);
+  const previousIds = (await state()).players.map((p) => p.id);
+  await phones[1].reload();
+  await phones[1].click("#join");
+  await phones[1].waitForSelector("#setup");
+  await until(
+    "rejoined phone still setting up",
+    async () => (await state()).away,
+  );
+  await phones[1].click("#skip");
+  await phones[1].waitForSelector("#pad");
+  await until("ready after rejoining", async () => !(await state()).away);
+  assert.deepEqual(
+    (await state()).players.map((p) => p.id),
+    previousIds,
+  );
   await shot(phones[0], "phone");
   await shot(tv, "table");
   for (let turn = 0; turn < 9; turn++) {
@@ -160,7 +175,7 @@ try {
   });
   assert.deepEqual(errors, []);
   console.log(
-    "Hockey · QR, two touch controllers, synthetic tilt, goals and rematch passed",
+    "Hockey · QR, two touch controllers, synthetic tilt, reconnect, goals and rematch passed",
   );
 } finally {
   console.log(errors);

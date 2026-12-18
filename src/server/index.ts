@@ -141,6 +141,7 @@ import type { BotLevel as GolfBot, CourseId, GolfMode } from "../shared/golf.ts"
 import { soloHost, attach as addPulse, pads, records, pulseInput, startPulse, stepPulse, finish as finishPulse } from "./pulse.ts"
 import { createPulseRoom, joinPulse } from "./rooms.ts"
 import {stepFishing,identify,input as rodInput,start as startFishing,add as addRod} from "./fishing.ts";
+import { hostMallet } from "../shared/hockey.ts";
 import { addHockey, disconnect, hockeyInput, startHockey, stepHockey } from "./hockey.ts";
 import { createHockeyRoom, joinHockey, createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone, createSliceRoom, joinSlicer } from "./rooms.ts";
 import { addSlicer, pauseSlice, rematch as sliceRematch, removeSlicer, sliceInput, sliceOptions, sliceView, startSlice, stepSlice } from "./slice.ts";
@@ -961,7 +962,7 @@ const server = createServer(async (req, res) => {
           const user=currentAccount(req)
           return json(res,{player:addHockey(g,"mouse",user?.name||"Mouse","host",false,user?.id)})
         }else if((path==="/api/start"||path==="/api/rematch")&&host)startHockey(g)
-        else if((path==="/api/pause"||path==="/api/resume")&&(host||p?.display==="host"&&g.players.find(x=>!x.bot)?.id===p.id))g.paused=path==="/api/pause"
+        else if((path==="/api/pause"||path==="/api/resume")&&(host||(p && hostMallet(g)===p)))g.paused=path==="/api/pause"
         else return json(res,{error:"Unavailable action"},403)
         return json(res,{ok:true})
       }

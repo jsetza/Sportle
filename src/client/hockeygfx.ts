@@ -36,10 +36,12 @@ void main(){
  float mark=aa(length(emblem-vec2(0.,sign(uv.y)*.033))-.033,.005,px);
  col+=side*mark*.5;
  col+=side*.44/(1.+1200.*outer*outer);
- col+=side*aa(edge,.012,px)*step(a.y,.13)*step(.9,a.x)*3.;
+ col+=side*aa(edge,.009,px)*step(a.y,.13)*step(.9,a.x)*.55;
+ // Low has no bloom pass. A soft additive strip on the surface follows the rail.
+ if(direct>.5)col+=side*.43*exp(-36.*edge);
  if(target.x>.5)col+=vec3(1.,.64,.05)*aa(uv.y-target.y,.08,px)*smoothstep(.92,.99,uv.x)*3.;
  for(int i=0;i<5;i++){
- vec4 l=light[i]; vec2 d=uv-l.xy; d.x/=1.+l.w*.09;
+ vec4 l=light[i]; if(l.x>10.)continue; vec2 d=uv-l.xy; d.x/=1.+l.w*.09;
  vec3 tint=i==0?vec3(.7,.94,1.):mix(home,away,l.z);
  float d2=dot(d,d);
  col+=tint*(.78/(1.+540.*d2)+.24*exp(-220.*dot(d-vec2(0.,.05),d-vec2(0.,.05)))*(.6+uv.y*.66));

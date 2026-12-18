@@ -121,6 +121,11 @@ export type Game = {
   winner: number;
   round: number;
 };
+// Only the first mallet at the host display has phone pause privileges.
+// A second household may have scanned its QR first.
+export function hostMallet(g: Game) {
+  return g.players.find((p) => !p.bot && p.display === "host");
+}
 export function target(team: number, x: number, y: number) {
   const d = sign(team);
   return { x: -d * clamp(-d * x, M, L - M), y: clamp(y, M - W, W - M) };
@@ -158,22 +163,15 @@ export function moveBat(b: Bat, q: XY, dt = C.dt) {
   b.x = next.x;
   b.y = next.y;
 }
-// Time of contact with a circle. For the corner arc, the playable side is inside.
-function circle(
-  x: number,
-  y: number,
-  u: number,
-  v: number,
-  r: number,
-  inside = false,
-) {
+// Earliest contact with the outside of a post or a moving mallet.
+function circle(x: number, y: number, u: number, v: number, r: number) {
   const a = u * u + v * v,
     b = x * u + y * v,
     c = x * x + y * y - r * r;
-  if ((inside ? c : -c) > C.eps) return 0;
+  if (c < -C.eps) return 0;
   const disc = b * b - a * c;
-  if (!a || disc < 0 || (!inside && b >= 0)) return Infinity;
-  return (-b + (inside ? 1 : -1) * Math.sqrt(disc)) / a;
+  if (!a || disc < 0 || b >= 0) return Infinity;
+  return (-b - Math.sqrt(disc)) / a;
 }
 const ends = [-1, 1];
 const flatX = L - C.corner,

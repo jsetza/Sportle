@@ -140,6 +140,22 @@ body.hockey {
   min-width: 0;
   margin: 2px 0;
 }
+.hockey #rule {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.hockey #limit {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--mint);
+  cursor: pointer;
+}
+#padPanel button {
+  margin: 4px 6px 0 0;
+}
 .hockey summary,
 .hockey .back {
   cursor: pointer;
@@ -219,6 +235,9 @@ body.hockey {
   padding: 4px 22px;
   border-radius: 25px;
   white-space: pre;
+  max-width: 96vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #call {
   position: absolute;

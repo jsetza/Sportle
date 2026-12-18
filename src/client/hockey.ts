@@ -13,6 +13,7 @@ import {
   colors,
   clamp,
   fromPad,
+  hostMallet,
   body,
   moveBat,
   stepPuck,
@@ -125,7 +126,7 @@ setInterval(() => send(), 1000 / 60);
 document.addEventListener("visibilitychange", () => {
   if (!net.room) return;
   if (document.hidden) {
-    sendMotion = false;
+    sendMotion = flick = false;
     if (own) void net.api("background", {}).catch(() => {});
   } else {
     net.kick();
@@ -153,7 +154,7 @@ function common(s: Game) {
   const p = me();
   hide(
     "pause",
-    !(host || (phone && p?.display === "host" && s.players[0] === p)) ||
+    !(host || (phone && p && hostMallet(s) === p)) ||
       !["playing", "goal"].includes(s.phase),
   );
   text("pause", s.paused ? "Resume" : "Pause");
@@ -239,7 +240,10 @@ if (phone) {
       name: value("name") || "Player",
     });
     connect(r);
-    configure();
+    if (r.state.phase === "over") {
+      ready = true;
+      send(true);
+    } else configure();
   });
   function fallback() {
     field("control").value = "touch";
@@ -400,17 +404,17 @@ if (phone) {
     if (!navigator.vibrate?.(16)) flashed = performance.now() + 100;
   }
   net.onState = (r) => {
-    if (common(r.state)) return;
+    const done = common(r.state);
     const p = me()!;
     const s = g!;
     const side =
       (p.team ? "◎  DOUBLE RING" : "○  SINGLE RING") + "   /   " + p.name;
     text("seat", side);
     text("side", side);
-    if (ready && current === "results") panel("padPanel");
+    if (!done && ready && current === "results") panel("padPanel");
     hide("grip", s.phase !== "lobby");
     disable("grip", s.phase !== "lobby");
-    if (!testing)
+    if (!testing && !done)
       text(
         "phoneScore",
         s.away
@@ -486,7 +490,7 @@ if (phone) {
       c.shadowBlur = 0;
     };
     const q = testing ? puck : g.puck;
-    disk(move || p, d, M, ink);
+    disk(sendMotion && move ? move : p, d, M, ink);
     disk(
       { x: Math.min(0, q.x * (testing ? 1 : d)), y: q.y * (testing ? 1 : d) },
       1,

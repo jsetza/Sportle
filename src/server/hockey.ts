@@ -162,6 +162,8 @@ export function rejoin(p: Player) {
   const c = controls.get(p)!;
   c.seen = Date.now();
   p.online = true;
+  // A fresh page still needs to restore its grip before play can resume.
+  p.ready = false;
   return c.seq;
 }
 export function disconnect(p: Player) {
@@ -217,7 +219,7 @@ export function hockeyInput(
   c.last = t;
   c.seen = now;
   p.online = true;
-  if (g.phase === "lobby") p.ready = a.ready === true;
+  if (typeof a.ready === "boolean") p.ready = a.ready;
   return true;
 }
 export function canStart(g: Game) {
@@ -431,7 +433,7 @@ export function stepHockey(g: Game, now = Date.now()) {
   for (const p of g.players)
     if (!p.bot && now - controls.get(p)!.seen > C.timeout) p.online = false;
   if (g.phase === "lobby" || g.phase === "over") return;
-  g.away = g.players.some((p) => !p.online);
+  g.away = g.players.some((p) => !p.online || !p.ready);
   if (g.paused || g.away) return;
   g.time += dt;
   if (g.phase === "goal") {

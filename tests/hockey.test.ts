@@ -167,13 +167,22 @@ test("Hockey · household readiness, credentials, offline pause and rejoin", () 
     assert.throws(() => joinHockey(r, "A", "away", "bad"));
     assert.equal(joinHockey(r, "B", "away", b.credential).player, b.player);
     stepHockey(g);
+    assert.ok(g.away, "a fresh page cannot unpause while selecting a grip");
+    const t = Date.now();
+    assert.ok(hockeyInput(g, b.player, { seq: 1, t, ready: false }, t));
+    stepHockey(g, t);
+    assert.ok(g.away);
+    assert.ok(
+      hockeyInput(g, b.player, { seq: 2, t: t + 1, ready: true }, t + 1),
+    );
+    stepHockey(g, t + 1);
     assert.ok(!g.away);
     assert.ok(!JSON.stringify(g).includes("account"));
   } finally {
     rooms.delete(r.code);
   }
 });
-import { MalletReader, fromPad } from "../src/shared/hockey.ts";
+import { MalletReader, fromPad, hostMallet } from "../src/shared/hockey.ts";
 test("Hockey · filtered tilt, pointing, drift, flick gating and rotated halves", () => {
   const results = [];
   for (const rate of [60, 120]) {
@@ -241,4 +250,13 @@ test("Hockey · ranked rules, timed overtime, best of three and feeder", () => {
   stepHockey(lab);
   assert.deepEqual(lab.score, [0, 0]);
   assert.ok(lab.puck.vx < 0);
+});
+
+test("Hockey · host pause follows the display even when away pairs first", () => {
+  const g = newHockey({ mode: 3 });
+  const away = addHockey(g, "a", "A", "away");
+  assert.equal(hostMallet(g), undefined);
+  const local = addHockey(g, "b", "B", "host");
+  assert.equal(hostMallet(g), local);
+  assert.notEqual(hostMallet(g), away);
 });

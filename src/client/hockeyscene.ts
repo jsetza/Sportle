@@ -6,6 +6,7 @@ import {
   clamp,
   colors,
   stepPuck,
+  target,
   TUNING as C,
   sign,
   type Body,
@@ -263,26 +264,44 @@ export class HockeyScene extends Scene {
         }
       }
     });
+    const name = (team: number) =>
+      s?.players
+        .filter((p) => p.team === team)
+        .map(
+          (p) =>
+            p.name
+              .toUpperCase()
+              .replace(/[^A-Z0-9]/g, "")
+              .slice(0, s.players.length > 2 ? 3 : 6) || "P" + (team + 1),
+        )
+        .join(" ") || "";
     const label =
       s && s.mode !== 0
-        ? "G" +
-          s.game +
-          "    " +
+        ? name(0) +
+          "  " +
           s.score[0] +
+          "   G" +
+          s.game +
+          (s.to === 0 ? "  " + Math.ceil(s.remain) : "") +
           "   " +
           s.score[1] +
-          (s.to === 0 ? "    " + Math.ceil(s.remain) : "")
+          "  " +
+          name(1)
         : "SPORTLE";
     this.cached("led", label + "-" + this.table, () => {
       this.material(0.6);
-      this.box(0, 0.5, -3.52, 5, 0.93, 0.16, dark);
-      const size = 0.083;
-      this.with([0.2, 2], () => {
+      const half = s?.mode ? 4.3 : 2.5;
+      this.box(0, 0.5, -3.52, half * 2, 0.93, 0.16, dark);
+      const size = Math.min(
+        0.083,
+        (half * 2 - 0.6) / this.text(label, 0, 0, 0, 1, 1, 0, white, false),
+      );
+      this.with([0.2, 0.79], () => {
         const w = this.text(label, 0, 0, 0, size, 1, 0, white, false);
-        this.text(label, -w / 2, 0.25, -3.42, size, 1, 0, white);
+        this.text(label, -w / 2, 0.5 - 3 * size, -3.42, size, 1, 0, white);
         for (const d of [-1, 1])
           this.box(
-            2.41 * d,
+            (half - 0.09) * d,
             0.5,
             -3.42,
             0.038,
@@ -332,8 +351,11 @@ export class HockeyScene extends Scene {
       s && live
         ? s.players.map((p) => ({
             ...p,
-            x: p.x + p.vx * Math.min(0.06, ahead),
-            y: p.y + p.vy * Math.min(0.06, ahead),
+            ...target(
+              p.team,
+              p.x + p.vx * Math.min(0.06, ahead),
+              p.y + p.vy * Math.min(0.06, ahead),
+            ),
           }))
         : [
             body(-0.811, 0.23 * Math.cos(t * 2)),
@@ -451,7 +473,7 @@ export class HockeyScene extends Scene {
         groundAmb: [0.04, 0.07, 0.22],
         spots: [],
         exposure: 1,
-        bloom: 0.42,
+        bloom: 0.235,
       },
       [
         {
