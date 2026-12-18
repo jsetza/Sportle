@@ -220,6 +220,8 @@ import { MAPS, OUTFITS, cleanGear, cleanRules } from "../shared/types.ts";
 const source = dirname(fileURLToPath(import.meta.url));
 const built = source.includes("/dist/");
 const root = resolve(source, "../client");
+/** Changes on every server start (every deploy): appended to the URLs of our own .js/.css files. */
+const ASSET_VERSION = Date.now().toString(36);
 const port = Number(process.env.PORT || 3000),
   host = process.env.HOST || "0.0.0.0";
 const origin = detectOrigin(process.env).replace(/\/$/, "");
@@ -1545,6 +1547,16 @@ const server = createServer(async (req, res) => {
         stripTypeScriptTypes(content.toString()).replaceAll(
           /(from\s+['"][^'"]+)\.ts(['"])/g,
           "$1.js$2",
+        ),
+      );
+    // Stamp every reference to our own code and styles with this server run's version, so a
+    // deploy reaches browsers at once even when a CDN gives .js/.css a long browser cache
+    // (Cloudflare turned our no-cache into max-age=14400, leaving players on old code for hours).
+    if (/\.(ts|js|html|css)$/.test(file))
+      content = Buffer.from(
+        content.toString().replaceAll(
+          /(['"(])((?:\.{1,2})?\/[\w./-]+\.(?:js|css))(['")])/g,
+          `$1$2?v=${ASSET_VERSION}$3`,
         ),
       );
     const type =
