@@ -94,3 +94,82 @@ test("Hockey · legal halves, acceleration, braking and speed bounds", () => {
     }
   }
 });
+import {
+  addHockey,
+  newHockey,
+  hockeyInput,
+  startHockey,
+  stepHockey,
+  disconnect,
+} from "../src/server/hockey.ts";
+import { createHockeyRoom, joinHockey, rooms } from "../src/server/rooms.ts";
+function match(limit = false) {
+  const g = newHockey({ mode: 2, limit }, 1);
+  for (const id of ["a", "b"]) addHockey(g, id, id).ready = true;
+  startHockey(g);
+  return g;
+}
+test("Hockey · 7 seconds, dead puck, and rail trap trigger fresh serves", () => {
+  const g = match(true);
+  for (let i = 0; i < 842; i++) stepHockey(g);
+  assert.equal(g.serve, 1);
+  assert.ok(g.puck.x > 0);
+  g.puck = body();
+  for (let i = 0; i < 362; i++) stepHockey(g);
+  assert.match(g.message, /DEAD/);
+  const p = g.players[0];
+  hockeyInput(g, p, { x: -0.5, y: W - 2 * R - M, seq: 1, t: Date.now() });
+  g.puck = body(-0.5, W - R);
+  for (let i = 0; i < 430; i++) stepHockey(g);
+  assert.match(g.message, /TRAPPED/);
+  assert.equal(g.serve, 1);
+});
+test("Hockey · possession after a goal, match and rematch", () => {
+  const g = match();
+  for (let i = 1; i <= 7; i++) {
+    g.puck = body(0.99, 0, 10);
+    stepHockey(g);
+    assert.equal(g.score[0], i);
+    for (let j = 0; j < 280; j++) stepHockey(g);
+    assert.equal(g.serve, 1);
+    if (i < 7) assert.ok(g.puck.x > 0);
+  }
+  assert.equal(g.winner, 0);
+  startHockey(g);
+  assert.deepEqual(g.score, [0, 0]);
+});
+test("Hockey · reject stale, future, out of order and flooded inputs, clamp target", () => {
+  const g = match(),
+    p = g.players[0],
+    t = Date.now();
+  const send = (seq: number, time = t + seq, x = 55) =>
+    hockeyInput(g, p, { t: time, seq, x, y: -99 }, t);
+  assert.ok(!send(1, t - 400) && !send(1, t + 125) && !send(1, t, NaN));
+  assert.ok(send(1) && !send(1) && !send(0) && !send(2, t - 1));
+  for (let i = 2; i < 80; i++) send(i);
+  assert.ok(!send(80));
+  for (let i = 0; i < 100; i++) stepHockey(g, t);
+  assert.ok(Math.abs(p.x + M) < 0.003 && Math.abs(p.y + W - M) < 0.003);
+});
+test("Hockey · household readiness, credentials, offline pause and rejoin", () => {
+  const r = createHockeyRoom({ mode: 3 }),
+    g = r.hockey!;
+  try {
+    const a = joinHockey(r, "A", "host");
+    assert.throws(() => startHockey(g));
+    assert.throws(() => joinHockey(r, "B", "host"));
+    const b = joinHockey(r, "B", "away");
+    a.player.ready = b.player.ready = true;
+    startHockey(g);
+    disconnect(b.player);
+    stepHockey(g);
+    assert.ok(g.away);
+    assert.throws(() => joinHockey(r, "A", "away", "bad"));
+    assert.equal(joinHockey(r, "B", "away", b.credential).player, b.player);
+    stepHockey(g);
+    assert.ok(!g.away);
+    assert.ok(!JSON.stringify(g).includes("account"));
+  } finally {
+    rooms.delete(r.code);
+  }
+});

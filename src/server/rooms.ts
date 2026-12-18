@@ -1,3 +1,4 @@
+import {newHockey,addHockey,rejoin} from "./hockey.ts";
 import { attach, pads, pulse } from "./pulse.ts";
 import { add, lake } from "./fishing.ts";
 import type { Lake } from "../shared/fishing.ts";
@@ -89,6 +90,7 @@ export type Room = {
   fishing?: Lake;
   /** Set for a Sportle Slice room (then `state` is an idle pickleball placeholder). */
   slice?: Slice;
+  hockey?: ReturnType<typeof newHockey>;
   /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
   poker?: Poker;
   /** Set for a Sportle Sky Glide room (then `state` is an idle pickleball placeholder). */
@@ -1010,4 +1012,25 @@ export function rematch(r: Room) {
     if (p.moveStyle !== "keys" && p.moveStyle !== "phone") p.manual = false;
   }
   start(m);
+}
+
+export function createHockeyRoom(a:Record<string,unknown>){
+  const r=createRoom("practice","easy")
+  r.hockey=newHockey(a)
+  return r
+}
+export function joinHockey(r:Room,name:string,display:string,credential?:string,account?:string){
+  const g=r.hockey!
+  if(credential){
+    const session=r.sessions.get(credential)
+    const p=g.players.find(p=>p.id===session?.playerId)
+    if(!session||session.role!=="controller"||session.expires<Date.now()||!p)throw Error("Pairing expired. Scan a fresh code.")
+    return {credential,player:p,seq:rejoin(p)}
+  }
+  if(!display)display=Array.from(r.sessions.values()).find(s=>s.displayId&&s.role!=="controller"&&!g.players.some(p=>p.display===s.displayId))?.displayId||"host"
+  if(g.mode===3&&g.players.some(p=>p.display===display))throw Error("Join a second TV first, then scan its QR.")
+  const p=addHockey(g,token().slice(0,10),name,display,false,account)
+  const key=token()
+  r.sessions.set(key,{role:"controller",playerId:p.id,displayId:display,expires:Date.now()+86400000,lastSeq:-1,lastInput:0})
+  return {credential:key,player:p,seq:-1}
 }

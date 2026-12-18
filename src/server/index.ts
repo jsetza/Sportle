@@ -141,7 +141,8 @@ import type { BotLevel as GolfBot, CourseId, GolfMode } from "../shared/golf.ts"
 import { soloHost, attach as addPulse, pads, records, pulseInput, startPulse, stepPulse, finish as finishPulse } from "./pulse.ts"
 import { createPulseRoom, joinPulse } from "./rooms.ts"
 import {stepFishing,identify,input as rodInput,start as startFishing,add as addRod} from "./fishing.ts";
-import { createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone, createSliceRoom, joinSlicer } from "./rooms.ts";
+import { addHockey, disconnect, hockeyInput, startHockey, stepHockey } from "./hockey.ts";
+import { createHockeyRoom, joinHockey, createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone, createSliceRoom, joinSlicer } from "./rooms.ts";
 import { addSlicer, pauseSlice, rematch as sliceRematch, removeSlicer, sliceInput, sliceOptions, sliceView, startSlice, stepSlice } from "./slice.ts";
 import {
   advance as derbyAdvance,
@@ -326,6 +327,7 @@ function gameView(r: Room, s?: Session) {
   if (r.glide)
     return { code: r.code, game: "glide", state: glideView(r.glide), serverTime: Date.now() };
   if (r.pulse) return {code:r.code,game:"pulse",state:r.pulse,serverTime:Date.now()}
+  if (r.hockey) return { code:r.code, game:"hockey",state:r.hockey,serverTime:Date.now() };
   if (r.slice)
     return { code: r.code, game: "slice", state: sliceView(r.slice), serverTime: Date.now() };
   if (r.fishing) {
@@ -558,6 +560,11 @@ const server = createServer(async (req, res) => {
           if(owner&&r.pulse!.mode<4)soloHost.set(r.pulse!,owner)
           return json(res,{...created(r),credential:r.host,pair:r.pair,publicOrigin:publicURL})
         }
+        if (a.game === "hockey") {
+          if(rooms.size>=100)throw Error("Server room limit reached")
+          const r=createHockeyRoom(a)
+          return json(res,{...created(r),credential:r.host,displayId:"host",pair:r.pair,publicOrigin:publicURL})
+        }
         if (a.game === "slice") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
           // Daily: the day's seed, so every player gets the same patterns. Tests (SPORTLE_TEST=1) may fix a seed.
@@ -768,6 +775,11 @@ const server = createServer(async (req, res) => {
           r.updated=Date.now()
           return json(res,{...view(r,r.sessions.get(result.credential)),...result})
         }
+        if(r.hockey){
+          const result=joinHockey(r,name||"Player",display,a.credential,currentAccount(req)?.id)
+          r.updated=Date.now()
+          return json(res,{...view(r),...result})
+        }
         if (r.slice) {
           const result = joinSlicer(r, name || "Slicer", a.hand === "left" ? "left" : "right", a.credential, a.credential ? undefined : (currentAccount(req)?.id ?? null), a.stats);
           r.updated = Date.now();
@@ -938,6 +950,20 @@ const server = createServer(async (req, res) => {
           return json(res, {error:"Daily setup is fixed. Start a fresh attempt to retry."}, 409);
         if (path === "/api/start" && (daily.result || daily.gaveUp))
           return json(res, {error:"Start a fresh Daily attempt"}, 409);
+      }
+      if(r.hockey){
+        const g=r.hockey,host=session.role==="host"
+        const p=g.players.find(p=>p.id===(host?"mouse":session.playerId))
+        if(path==="/api/pair"&&session.role!=="controller")return json(res,issuePair(r,session,null))
+        if(path==="/api/hockey/input")return json(res,{accepted:!!p&&hockeyInput(g,p,a)})
+        if(path==="/api/background"&&p)disconnect(p)
+        else if(path==="/api/hockey/mouse"&&host&&!p){
+          const user=currentAccount(req)
+          return json(res,{player:addHockey(g,"mouse",user?.name||"Mouse","host",false,user?.id)})
+        }else if((path==="/api/start"||path==="/api/rematch")&&host)startHockey(g)
+        else if((path==="/api/pause"||path==="/api/resume")&&(host||p?.display==="host"&&g.players.find(x=>!x.bot)?.id===p.id))g.paused=path==="/api/pause"
+        else return json(res,{error:"Unavailable action"},403)
+        return json(res,{ok:true})
       }
       if(r.pulse){
         const g=r.pulse,host=session.role==="host"
@@ -1488,6 +1514,7 @@ const server = createServer(async (req, res) => {
           ? resolve(root, "golf.html")
         : path === "/pulse" || path === "/pulse/phone" ? resolve(root,"pulse.html")
         : path === "/fishing" || path === "/fishing/phone" ? resolve(root,"fishing.html")
+        : path === "/hockey" || path === "/hockey/phone" ? resolve(root,"hockey.html")
         : path === "/slice" || path === "/slice/phone"
           ? resolve(root, "slice.html")
         : path === "/derby" || path === "/derby/phone"
@@ -1627,7 +1654,8 @@ function safely(r: Room, fn: () => void) {
       r.slice.message = "Something went wrong in this round. Host: press Resume.";
       r.slice.event++;
     }
-    if (!r.pulse && !r.slice && !r.fishing && !r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
+    if (r.hockey) r.hockey.paused = true;
+    if (!r.hockey && !r.pulse && !r.slice && !r.fishing && !r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -1638,7 +1666,7 @@ function safely(r: Room, fn: () => void) {
 }
 let last = performance.now(),
   acc = 0,
-  tick = 0;
+  tick = 0, hockeyFrame=performance.now();
 const interval = setInterval(() => {
   const now = performance.now();
   acc += Math.min(0.1, (now - last) / 1000);
@@ -1646,14 +1674,19 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.pulse ? stepPulse(r.pulse) : r.slice ? stepSlice(r.slice) : r.fishing ? stepFishing(r.fishing) : r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.hockey ? stepHockey(r.hockey) : r.pulse ? stepPulse(r.pulse) : r.slice ? stepSlice(r.slice) : r.fishing ? stepFishing(r.fishing) : r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }
+  const sendHockey=now>=hockeyFrame;
+  if(sendHockey)hockeyFrame=Math.max(now,hockeyFrame+1000/60);
   if (++tick % 4 === 0) {
     for (const r of rooms.values()) safely(r, () => { housekeeping(r); completeDaily(r); });
     for (const r of [...rooms.values()]) safely(r, () => rankedTick(r));
+  }
+  if(sendHockey||tick%4===0){
     for (const [res, { room, session }] of streams) {
+      if(room.hockey?!sendHockey:tick%4!==0)continue;
       if (!rooms.has(room.code) || session.expires < Date.now()) {
         res.end();
         streams.delete(res);
