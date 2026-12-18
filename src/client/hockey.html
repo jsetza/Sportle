@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Sportle</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/hockey.css" />
+  </head>
+  <body class="hockey">
+    <canvas id="rink" hidden></canvas>
+    <header>
+      <a href="/unlimited">SPORT<span>LE</span> <i>/</i> <b data-title></b></a>
+      <nav>
+        <small id="signal"></small><button id="account">Sign in</button>
+        <div id="tvTools" hidden>
+          <button id="camera">Broadcast</button
+          ><button id="quality">Auto</button
+          ><button id="motion">Reduce motion</button>
+          <button id="music">Music</button><button id="sound">Sound</button
+          ><button id="mix">Mix</button>
+        </div>
+        <button id="pause" hidden>Pause</button>
+      </nav>
+    </header>
+    <main>
+      <section id="menu" hidden>
+        <small>14 &nbsp; / &nbsp; TABLE SPORTS</small>
+        <h1 data-title></h1>
+        <p>Guard your goal. Bank it off the rails.</p>
+        <div class="grid">
+          <label>Play<select id="mode"></select></label
+          ><label>Table<select id="table"></select></label>
+          <label
+            >Game<select id="to">
+              <option value="7">First to 7</option>
+              <option value="5">First to 5</option>
+              <option value="11">First to 11</option>
+              <option value="0">Timed · 3 minutes</option>
+            </select></label
+          >
+          <label
+            >Match<select id="best">
+              <option value="1">One game</option>
+              <option value="3">Best of 3</option>
+              <option value="5">Best of 5</option>
+            </select></label
+          >
+          <label>Bot level<select id="level"></select></label
+          ><label>Bot style<select id="style"></select></label>
+        </div>
+        <label id="rule"
+          ><input type="checkbox" id="limit" /> 7-second possession limit</label
+        >
+        <p id="hint"></p>
+        <button class="go" id="create">Create game →</button>
+        <details>
+          <summary>Join another household’s TV</summary>
+          <input id="other" placeholder="Room code" maxlength="6" /><button
+            id="watch"
+          >
+            Join TV
+          </button>
+        </details>
+      </section>
+      <section id="lobby" hidden>
+        <small id="session"></small>
+        <h2>Pair your mallets</h2>
+        <div class="pair">
+          <canvas id="qr" hidden></canvas>
+          <div>
+            <small>ROOM CODE</small>
+            <h2 id="code"></h2>
+            <button id="refresh">Refresh QR</button>
+          </div>
+        </div>
+        <p id="pairHint"></p>
+        <div id="roster"></div>
+        <button id="mouse">+ Mouse player</button>
+        <button class="go" id="start" disabled>Start game</button
+        ><a class="back" href="/hockey">Change mode</a>
+      </section>
+      <section id="joinPanel" hidden>
+        <small>PHONE CONTROLLER</small>
+        <h2>Join the table</h2>
+        <label
+          >Room code<input id="room" maxlength="6" autocapitalize="characters"
+        /></label>
+        <label
+          >Nickname<input
+            id="name"
+            maxlength="16"
+            placeholder="Player" /></label
+        ><button id="join" class="go">Connect →</button>
+      </section>
+      <section id="setup" hidden>
+        <small id="seat"></small>
+        <h2>Choose a grip</h2>
+        <select id="control">
+          <option value="touch">Touch pad</option>
+          <option value="tilt">Tilt table</option>
+          <option value="point">Point</option>
+        </select>
+        <p id="guide"></p>
+        <button id="allow" hidden>Enable motion</button
+        ><button id="hold" class="go" hidden>Hold to centre</button>
+        <p id="saved" hidden>✓ Saved on this phone</p>
+        <button class="go" id="test">Try for 10 seconds</button
+        ><button id="skip">Skip &amp; ready</button>
+      </section>
+      <section id="padPanel" hidden>
+        <small id="side"></small>
+        <h2 id="phoneScore"></h2>
+        <p id="tip"></p>
+        <canvas id="pad" width="600" height="700"></canvas>
+        <p id="speed"></p>
+        <button id="flick" hidden>Enable wrist flick</button
+        ><button id="centre">Re-centre</button
+        ><button id="grip">Change grip</button><button id="ready">Ready</button
+        ><button id="reconnect">Reconnect</button>
+      </section>
+      <section id="results" hidden>
+        <small>FULL TIME</small>
+        <h2 id="result"></h2>
+        <p id="summary"></p>
+        <button id="again" class="go">Play again</button
+        ><a class="back" href="/hockey">Change mode</a>
+      </section>
+    </main>
+    <div id="hud" hidden>
+      <div id="score"></div>
+      <div id="call"></div>
+      <span id="instructions"></span
+      ><button id="live" hidden>Skip replay</button
+      ><a href="/hockey" id="change">Change mode</a>
+    </div>
+    <output id="error" role="alert"></output>
+    <script type="module" src="/hockey.js"></script>
+  </body>
+</html>

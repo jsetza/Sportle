@@ -173,3 +173,30 @@ test("Hockey · household readiness, credentials, offline pause and rejoin", () 
     rooms.delete(r.code);
   }
 });
+import { MalletReader, fromPad } from "../src/shared/hockey.ts";
+test("Hockey · filtered tilt, pointing, drift, flick gating and rotated halves", () => {
+  const results = [];
+  for (const rate of [60, 120]) {
+    const r = new MalletReader();
+    r.orientation(180, 0, 0, 0, 0, false);
+    r.center(0);
+    r.orientation(180, 0.7, -1, 0, 1, false);
+    assert.equal(Math.abs(r.x) + Math.abs(r.y), 0);
+    for (let i = 1; i <= rate; i++)
+      r.orientation(180, 0, 16, 0, (i * 1000) / rate, false);
+    results.push(r.x);
+    assert.ok(r.x > 0.5);
+    assert.ok(
+      !r.rotation(80, 1000) && r.rotation(560, 1020) && !r.rotation(650, 1040),
+    );
+    r.rotation(0, 1050);
+    assert.ok(!r.rotation(620, 1180));
+    r.orientation(180, 0, 0, 0, 1300, true);
+    r.center(1300);
+    for (let i = 1; i <= rate; i++)
+      r.orientation(166, 0, 0, 0, 1300 + (i * 400) / rate, true);
+    assert.ok(r.x > 0.2);
+  }
+  assert.ok(Math.abs(results[0] - results[1]) < 0.025);
+  assert.equal(fromPad(0, 0.3, 0.4).x, -fromPad(1, 0.3, 0.4).x);
+});

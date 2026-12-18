@@ -343,3 +343,80 @@ export function stepPuck(
   p.vy *= f;
   return -1;
 }
+
+import { OneEuro, SliceReader } from "./slice.ts";
+export class MalletReader {
+  pointer = new SliceReader();
+  fx = new OneEuro(2.7, 0.065);
+  fy = new OneEuro(2.7, 0.065);
+  x = 0;
+  y = 0;
+  tiltX = 0;
+  tiltY = 0;
+  centerX = 0;
+  centerY = 0;
+  at = -1;
+  rate = 0;
+  lastFlick = -1000;
+  armed = true;
+  steady = 0;
+  lastX = 0;
+  lastY = 0;
+  center(now: number) {
+    this.centerX = this.tiltX;
+    this.centerY = this.tiltY;
+    this.x = this.y = 0;
+    this.fx.reset();
+    this.fy.reset();
+    this.steady = now;
+    this.lastX = this.lastY = 0;
+    return this.pointer.calibrate();
+  }
+  rotation(rate: number, t: number) {
+    this.rate = rate;
+    this.pointer.rad = (rate * Math.PI) / 180;
+    if (rate < 100) this.armed = true;
+    if (rate < C.flickRate || !this.armed) return false;
+    this.armed = false;
+    if (t - this.lastFlick < 1000 * C.cooldown) return false;
+    this.lastFlick = t;
+    return true;
+  }
+  orientation(
+    a: number,
+    b: number,
+    g: number,
+    angle: number,
+    t: number,
+    point: boolean,
+  ) {
+    const theta = (angle * Math.PI) / 180;
+    this.tiltX = g * Math.cos(theta) - b * Math.sin(theta);
+    this.tiltY = b * Math.cos(theta) + g * Math.sin(theta);
+    this.pointer.orientation(a, b, g, t);
+    const curve = (n: number) =>
+      Math.sign(n) * clamp((Math.abs(n) - 1.4) / 21, 0, 1) ** 1.18;
+    this.at = t;
+    if (point) {
+      this.x = this.pointer.x;
+      this.y = -this.pointer.y;
+      if (
+        this.rate > 6 ||
+        Math.hypot(this.x - this.lastX, this.y - this.lastY) > 0.026
+      ) {
+        this.steady = t;
+        this.lastX = this.x;
+        this.lastY = this.y;
+      }
+      if (t - this.steady >= 1000 && Math.hypot(this.x, this.y) > 0.05)
+        this.center(t);
+    } else {
+      this.x = curve(this.fx.filter(this.tiltX - this.centerX, t));
+      this.y = curve(this.fy.filter(this.tiltY - this.centerY, t));
+    }
+  }
+}
+// Screen space always faces the other goal. North is the centre line.
+export function fromPad(team: number, u: number, v: number) {
+  return target(team, -sign(team) * v * L, sign(team) * (u - 0.5) * 2 * W);
+}
