@@ -23,7 +23,7 @@ try {
     if (i > 150) throw Error("server did not start");
     await sleep(100);
   }
-  browser = patientBrowser(await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }));
+  browser = patientBrowser(await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }));
   const tv = await browser.newPage({ viewport: { width: 1024, height: 640 } });
   tv.setDefaultTimeout(slow(30000));
   tv.on("pageerror", (e) => errors.push("tv " + e));
