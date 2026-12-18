@@ -471,7 +471,7 @@ export function stepHockey(g: Game, now = Date.now()) {
           y += w * (d ? dy / d : p.id < q.id ? 1 : -1);
         }
       }
-    moveBat(p, { x, y });
+    moveBat(p, { x, y }, C.dt, p.bot ? C.botAcceleration[g.level] ?? C.botAcceleration[1] : C.acceleration);
   }
   const puck = g.puck;
   const scored = stepPuck(puck, dt, g.players, (kind, x, y, speed) => {

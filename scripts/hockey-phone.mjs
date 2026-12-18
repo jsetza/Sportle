@@ -30,6 +30,8 @@ export async function pair(page, url, name, tilt) {
     await page.evaluate(() => clearInterval(window.hk));
     await page.selectOption("#control", "touch");
   }
+  // Move the phone is the default grip; synthetic play uses the touch pad.
+  await page.selectOption("#control", "touch");
   await page.click("#test");
   await page.waitForSelector("#pad");
   await page.click("#ready");

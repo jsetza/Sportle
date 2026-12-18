@@ -81,7 +81,7 @@ test("Hockey · legal halves, acceleration, braking and speed bounds", () => {
     for (let i = 0; i < 1200; i++) {
       const { vx, vy } = b;
       moveBat(b, { x: Math.sin(i / 33) * 1.8, y: 0.9 * Math.cos(i / 31) });
-      assert.ok(Math.hypot(b.vx, b.vy) <= 6.00001);
+      assert.ok(Math.hypot(b.vx, b.vy) <= C.maxMallet + 0.00001);
       assert.ok(
         Math.hypot(b.vx - vx, b.vy - vy) <= C.dt * C.acceleration + 0.00001,
         `${i} ${JSON.stringify(b)} ${vx},${vy}`,

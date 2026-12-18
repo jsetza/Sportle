@@ -1,4 +1,5 @@
 import { Scene, camera } from "./scene.ts";
+import type { ViewDraw } from "./renderer.ts";
 import { SnapClock } from "./snapclock.ts";
 import { HockeyGfx } from "./hockeygfx.ts";
 import {
@@ -19,7 +20,25 @@ const themes = colors.map((row) =>
   ),
 );
 const white = [1, 1, 1],
-  dark = [0.023, 0.034, 0.09];
+  dark = [0.023, 0.034, 0.09],
+  glove = [0.6, 0.63, 0.7],
+  suit = [0.05, 0.06, 0.11];
+type V3 = number[];
+const add3 = (a: V3, b: V3, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const len3 = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const unit3 = (a: V3) => {
+  const l = len3(a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const cross3 = (a: V3, b: V3) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// First-person body, in world units (6 per metre). The eye sits about 0.58 m above the table
+// and 0.36 m behind the end rail, like a player leaning over a real table.
+const POV = { body: 8.3, eye: 4.2, shoulder: 2.75, shoulderOut: 1.35, upper: 2.05, fore: 1.9, look: 30 };
 function predict(s: Game, dt: number) {
   const p = { ...s.puck };
   if (s.phase === "playing" && !s.paused && !s.away)
@@ -51,6 +70,13 @@ export class HockeyScene extends Scene {
   dx = 0;
   dy = 0;
   vp: number[] = [];
+  /** Horizontal slice of the canvas that `vp` covers (for mouse mapping in split screen). */
+  vpSpan = [0, 1];
+  display = "";
+  /** Smoothed lean of each player's body toward a far reach. */
+  leans = new Map<string, V3>();
+  /** Per-team gaze (pitch in degrees, sideways look), easing after the puck like a player's eyes. */
+  gaze = new Map<number, number[]>();
   hum?: GainNode;
   build() {
     this.gl.setStatic(new Float32Array(0));
@@ -65,6 +91,7 @@ export class HockeyScene extends Scene {
   }
   mapMouse(u: number, v: number): XY {
     // Invert the table's planar projection, including the perspective of the end camera.
+    u = (u - this.vpSpan[0]) / this.vpSpan[1];
     const m = this.vp,
       x = 2 * u - 1,
       y = 1 - 2 * v;
@@ -178,9 +205,12 @@ export class HockeyScene extends Scene {
     });
   }
   rink(s: Game | undefined, palette: number[][]) {
-    this.cached("table", this.table + "-" + (s?.players.length || 2), () => {
+    const pov = this.angleMode === 0 && !!s && !this.menu;
+    this.cached("table", this.table + "-" + (s?.players.length || 2) + (pov ? "-pov" : ""), () => {
       this.material(0.45);
       this.box(0, -0.225, 0, 12.28, 0.34, 6.32, dark);
+      // Cabinet under the top: hides the players' legs in first person.
+      this.box(0, -2.6, 0, 11.7, 4.4, 5.8, [0.012, 0.016, 0.04]);
       for (const d of [-1, 1]) {
         const side = d > 0 ? 1 : 0,
           ink = palette[side];
@@ -222,7 +252,7 @@ export class HockeyScene extends Scene {
           });
         }
         // The arena mascots stand outside the rails, facing into the table.
-        const count = s?.players.filter((p) => p.team === side).length ?? 1;
+        const count = pov ? 0 : s?.players.filter((p) => p.team === side).length ?? 1;
         for (let i = 0; i < count; i++) {
           const begin = this.vertices.length;
           this.mascotBody(
@@ -288,6 +318,8 @@ export class HockeyScene extends Scene {
           "  " +
           name(1)
         : "SPORTLE";
+    // First person: no side board (the HUD shows the score); an empty layer clears the old one.
+    if (pov) return this.cached("led", "off", () => {});
     this.cached("led", label + "-" + this.table, () => {
       this.material(0.6);
       const half = s?.mode ? 4.3 : 2.5;
@@ -310,6 +342,120 @@ export class HockeyScene extends Scene {
             palette[d > 0 ? 1 : 0],
           );
       });
+    });
+  }
+  /** Tapered tube from a to b (limbs). */
+  tube(a: V3, b: V3, ra: number, rb: number, color: V3, n = 10) {
+    const dir = unit3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    const u = unit3(cross3(dir, Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])),
+      v = cross3(dir, u);
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * Math.PI * 2,
+        t1 = ((i + 1) / n) * Math.PI * 2;
+      const n0 = add3(add3([0, 0, 0], u, Math.cos(t0)), v, Math.sin(t0)),
+        n1 = add3(add3([0, 0, 0], u, Math.cos(t1)), v, Math.sin(t1));
+      const a0 = add3(a, n0, ra),
+        a1 = add3(a, n1, ra),
+        b0 = add3(b, n0, rb),
+        b1 = add3(b, n1, rb);
+      this.vertex(a0, n0, color);
+      this.vertex(b0, n0, color);
+      this.vertex(b1, n1, color);
+      this.vertex(a0, n0, color);
+      this.vertex(b1, n1, color);
+      this.vertex(a1, n1, color);
+    }
+  }
+  /**
+   * Where each player stands: behind their end, following their mallet sideways a little and
+   * leaning in when the hand reaches further than the arm. Shared by every view, so an arm
+   * always joins the same shoulder whichever screen you look at.
+   */
+  stance(s: Game, players: Body[], dt: number) {
+    const out: { eye: V3; body: V3; shoulder: V3; wrist: V3; hand: number; team: number; ink: V3 }[] = [];
+    const palette = themes[this.table];
+    for (let i = 0; i < players.length; i++) {
+      const p = s.players[i],
+        b = players[i],
+        f = sign(p.team),
+        mates = s.players.filter((q) => q.team === p.team),
+        slot = mates.indexOf(p),
+        // Doubles: the first teammate plays right-handed on the right, the second left-handed.
+        hand = slot === 1 ? -1 : 1,
+        lane = mates.length > 1 ? hand * f * 1.6 : 0;
+      const mx = 6 * b.x,
+        mz = 6 * b.y;
+      const body = [-f * POV.body, 0, lane + 0.45 * (mz - lane)];
+      const wrist = [mx - f * 0.4, 0.8, mz + f * hand * 0.05];
+      const shoulder0 = [body[0] + f * 0.15, POV.shoulder, body[2] + f * hand * POV.shoulderOut];
+      const reach = POV.upper + POV.fore - 0.08,
+        d = [wrist[0] - shoulder0[0], wrist[1] - shoulder0[1], wrist[2] - shoulder0[2]],
+        far = len3(d);
+      const want = far > reach ? [d[0] * (1 - reach / far), d[1] * (1 - reach / far) * 0.6, 0] : [0, 0, 0];
+      const lean = this.leans.get(p.id) ?? [0, 0, 0],
+        k = 1 - Math.exp(-dt / 0.05);
+      for (let j = 0; j < 3; j++) lean[j] += (want[j] - lean[j]) * k;
+      this.leans.set(p.id, lean);
+      out.push({
+        eye: add3([body[0] + f * 0.4, POV.eye, body[2]], lean, 0.75),
+        body: add3(body, lean),
+        shoulder: add3(shoulder0, lean),
+        wrist,
+        hand,
+        team: p.team,
+        ink: palette[p.team],
+      });
+    }
+    return out;
+  }
+  /** Shoulder → elbow → wrist (two-bone reach), then a gloved hand over the mallet knob. */
+  arm(a: { shoulder: V3; wrist: V3; hand: number; team: number; ink: V3 }, mx: number, mz: number) {
+    const f = sign(a.team),
+      side = f * a.hand;
+    const S = a.shoulder,
+      Wr = a.wrist;
+    const d = [Wr[0] - S[0], Wr[1] - S[1], Wr[2] - S[2]],
+      dist = clamp(len3(d), 0.2, POV.upper + POV.fore - 0.02),
+      dir = unit3(d);
+    const along = (POV.upper ** 2 - POV.fore ** 2 + dist * dist) / (2 * dist),
+      h = Math.sqrt(Math.max(0, POV.upper ** 2 - along * along));
+    // Elbows bend outward and down, like a relaxed grip.
+    const hint = [0, -0.7, side * 0.75],
+      bend = unit3(add3(hint, dir, -dot3(hint, dir)));
+    const E = add3(add3(S, dir, along), bend, h);
+    const sleeve = a.ink.map((c) => c * 0.2 + 0.045);
+    this.material(0.4);
+    this.tube(S, E, 0.21, 0.17, sleeve);
+    this.blob(E[0], E[1], E[2], 0.17, 0.17, 0.17, sleeve, 0, 4, 8);
+    this.tube(E, Wr, 0.165, 0.125, sleeve);
+    this.with([0.4, 2.4], () => this.tube(add3(Wr, dir, -0.16), add3(Wr, dir, -0.06), 0.14, 0.135, a.ink, 12));
+    // Glove: palm over the knob, four fingers curled over its far side, thumb on the inside.
+    this.material(0.7, 0.04);
+    this.tube(Wr, [mx - f * 0.12, 0.62, mz], 0.13, 0.17, glove);
+    this.blob(mx - f * 0.04, 0.58, mz, 0.29, 0.14, 0.27, glove, 0, 5, 12);
+    for (let j = 0; j < 4; j++) {
+      const l = (j - 1.5) * 0.105 * side;
+      const base = [mx + f * 0.13, 0.58, mz + l],
+        tip = [mx + f * 0.2, 0.37, mz + l * 1.08];
+      this.tube(base, tip, 0.052, 0.042, glove, 6);
+      this.blob(tip[0], tip[1], tip[2], 0.042, 0.042, 0.042, glove, 0, 3, 6);
+    }
+    this.tube([mx - f * 0.08, 0.53, mz - side * 0.2], [mx + f * 0.06, 0.39, mz - side * 0.24], 0.06, 0.047, glove, 6);
+    this.with([0.4, 2.6], () =>
+      this.tube([mx + f * 0.1, 0.64, mz - side * 0.2], [mx + f * 0.1, 0.64, mz + side * 0.2], 0.022, 0.022, a.ink, 6),
+    );
+  }
+  /** The player you see across the table: suit, helmet and a glowing visor. */
+  figure(a: { body: V3; team: number; ink: V3 }) {
+    const f = sign(a.team),
+      [bx, by, bz] = a.body;
+    this.material(0.5);
+    this.blob(bx, by + 0.9, bz, 1.05, 1.0, 0.72, suit, 1.3, 6, 14);
+    this.blob(bx, by + 2.45, bz, 0.26, 0.3, 0.26, suit, 0, 3, 8);
+    this.blob(bx, by + POV.eye, bz, 0.62, 0.68, 0.62, a.ink.map((c) => c * 0.22 + 0.02), 0, 6, 14);
+    this.with([0.4, 2.6], () => {
+      this.tube([bx + f * 0.5, by + POV.eye + 0.05, bz - 0.42], [bx + f * 0.5, by + POV.eye + 0.05, bz + 0.42], 0.1, 0.1, a.ink, 8);
+      this.tube([bx + f * 0.2, by + POV.shoulder, bz - 1.05], [bx + f * 0.2, by + POV.shoulder, bz + 1.05], 0.05, 0.05, a.ink, 6);
     });
   }
   render = () => {
@@ -441,6 +587,12 @@ export class HockeyScene extends Scene {
             [1, 0.52, 0.03],
           );
       });
+    const pov = this.angleMode === 0 && !!s && live && !this.menu;
+    if (pov) {
+      this.firstPerson(s!, players, puck, w, h, dt, now, t);
+      return;
+    }
+    this.vpSpan = [0, 1];
     const aspect = w / h,
       menu = this.menu && aspect > 1.15;
     const distance = Math.max(12.15, 19.4 / aspect) * (menu ? 1.48 : 1);
@@ -449,17 +601,56 @@ export class HockeyScene extends Scene {
       : Math.max(0, (this.shakeEnd - now) / 240) * 0.075 * Math.sin(now * 0.11);
     const eye =
       this.angleMode === 2
-        ? [-sign(this.end) * 9.8, 16.3, shake]
-        : this.angleMode === 1
-          ? [0, distance, 0.01]
-          : [shake, distance * 0.82, distance * 0.574];
-    this.vp = camera(
-      aspect,
-      eye,
-      [0, 0, 0],
-      this.angleMode === 2 ? 48 : 44,
-      menu ? 0.355 : 0,
-    );
+        ? [0, distance, 0.01]
+        : [shake, distance * 0.82, distance * 0.574];
+    this.vp = camera(aspect, eye, [0, 0, 0], 44, menu ? 0.355 : 0);
+    this.draw(w, h, t, [{ rect: [0, 0, w, h], vp: this.vp, eye, dynamic: new Float32Array(this.vertices), fx: new Float32Array(0) }]);
+  };
+  /** One first-person view per team that has a player at this screen; two teams split the screen. */
+  firstPerson(s: Game, players: Body[], puck: Body, w: number, h: number, dt: number, now: number, t: number) {
+    const stances = this.stance(s, players, dt);
+    for (let i = 0; i < stances.length; i++) this.arm(stances[i], 6 * players[i].x, 6 * players[i].y);
+    const common = this.vertices;
+    const local = s.players.filter((p) => !p.bot && p.display === this.display);
+    const teams = [...new Set(local.map((p) => p.team))].sort((a, b) => (a === this.end ? -1 : b === this.end ? 1 : a - b));
+    if (!teams.length) teams.push(this.end);
+    const shake = this.reduced ? 0 : Math.max(0, (this.shakeEnd - now) / 240) * 0.05 * Math.sin(now * 0.11);
+    const views = teams.map((team, i) => {
+      const f = sign(team),
+        n = teams.length,
+        rect: [number, number, number, number] = [Math.round((i * w) / n), 0, Math.round(w / n), h];
+      const me = local.find((p) => p.team === team) ?? s.players.find((p) => p.team === team);
+      const at = me ? s.players.indexOf(me) : -1;
+      const eye = at >= 0 ? stances[at].eye.slice() : [-f * POV.body + f * 0.4, POV.eye, 0];
+      eye[2] += shake;
+      // Eyes follow the puck: look down toward your own end when it comes at you, up when it's away.
+      const near = clamp((1 - f * puck.x) / 2, 0, 1),
+        gz = this.gaze.get(team) ?? [POV.look, 0],
+        k = 1 - Math.exp(-dt / 0.3);
+      gz[0] += (POV.look - 5 + 12 * near - gz[0]) * k;
+      gz[1] += (6 * puck.y * 0.3 - gz[1]) * k;
+      this.gaze.set(team, gz);
+      const pitch = (gz[0] * Math.PI) / 180;
+      const look = [eye[0] + f * Math.cos(pitch) * 8, eye[1] - Math.sin(pitch) * 8, eye[2] * 0.45 + gz[1]];
+      const aspect = rect[2] / rect[3],
+        fov = clamp((2 * Math.atan(1 / aspect) * 180) / Math.PI, 56, 84);
+      const vp = camera(aspect, eye, look, fov, 0);
+      if (team === this.end || i === 0) {
+        this.vp = vp;
+        this.vpSpan = [i / n, 1 / n];
+      }
+      // Bodies of everyone not on this team (your own body is where the camera is).
+      this.vertices = [];
+      for (let j = 0; j < stances.length; j++) if (stances[j].team !== team) this.figure(stances[j]);
+      const dynamic = new Float32Array(common.length + this.vertices.length);
+      dynamic.set(common);
+      dynamic.set(this.vertices, common.length);
+      return { rect, vp, eye, dynamic, fx: new Float32Array(0) };
+    });
+    this.vertices = common;
+    this.draw(w, h, t, views);
+  }
+  draw(w: number, h: number, t: number, views: ViewDraw[]) {
     this.gl.frame(
       w,
       h,
@@ -475,15 +666,7 @@ export class HockeyScene extends Scene {
         exposure: 1,
         bloom: 0.235,
       },
-      [
-        {
-          rect: [0, 0, w, h],
-          vp: this.vp,
-          eye,
-          dynamic: new Float32Array(this.vertices),
-          fx: new Float32Array(0),
-        },
-      ],
+      views,
       {
         rgbSplit: 0,
         speedLines: 0,
@@ -493,5 +676,5 @@ export class HockeyScene extends Scene {
       },
       t,
     );
-  };
+  }
 }

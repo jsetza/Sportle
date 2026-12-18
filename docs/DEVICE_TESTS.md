@@ -323,6 +323,7 @@ No physical phone tests have been performed. Record model, OS, browser version, 
 
 | Grip | iPhone Safari | Android Chrome | Check |
 | --- | --- | --- | --- |
+| Move the phone | Pending | Pending | Hold to centre flat and held upright, strokes of 10–30 cm in each direction match on the TV, tilting alone does nothing, drift over a 2-minute game, home after each goal, three stroke sizes, sign of left/right on both browsers |
 | Touch pad | Pending | Pending | First finger only, thumb clearance, own goal at bottom, hold on lift, hit feedback, optional flick |
 | Tilt table | Pending | Pending | Explicit permission, flat calibration, slow tilt, dead zone, rotated screen, compact flick and cooldown |
 | Point | Pending | Pending | Point at TV, hold centre, all corners, one-second stillness, compass drift, manual re-centre |

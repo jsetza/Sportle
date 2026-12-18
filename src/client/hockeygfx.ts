@@ -151,6 +151,8 @@ export class HockeyGfx implements RenderHooks {
     this.air =
       g?.phase === "goal" && !this.reduced ? Math.max(0.06, 1 - g.wait * 2) : 1;
     const i = (this.index + 23) % 24;
+    // A repeated position (paused, replay frames) would give the ribbon a zero-length segment.
+    if (this.n && Math.hypot(p.x - this.history[i * 2], p.y - this.history[i * 2 + 1]) < 1e-4) return;
     if (
       this.n &&
       Math.hypot(p.x - this.history[i * 2], p.y - this.history[i * 2 + 1]) >
@@ -207,7 +209,7 @@ export class HockeyGfx implements RenderHooks {
         du = (u - lx) * ctx.w,
         dv = (b - ly) * ctx.h;
       const k = i / this.n,
-        width = (k * 0.051 * ctx.h) / (Math.hypot(du, dv) || 1);
+        width = (k * 0.051 * ctx.h * Math.min(1.2, 11 / Math.max(1, w))) / (Math.hypot(du, dv) || 1);
       for (let j = 0; j < 2; j++) {
         const a = i * 8 + j * 4,
           t = j ? 1 : -1;

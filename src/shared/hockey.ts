@@ -8,8 +8,11 @@ export const TUNING = {
   puck: 0.032,
   mallet: 0.048,
   maxPuck: 11,
-  maxMallet: 6,
-  acceleration: 60,
+  maxMallet: 8,
+  // A real hand reaches stroke speed in a few hundredths of a second. The old 60 m/s² took
+  // ~0.2 s to cross half the table, which players felt as delay. Bots use botAcceleration.
+  acceleration: 220,
+  botAcceleration: [70, 110, 160],
   drag: 0.12,
   wallBounce: 0.9,
   malletBounce: 0.85,
@@ -139,10 +142,10 @@ function cap(p: Body, max: number) {
 }
 // Move toward the target with a braking envelope. The returned velocity is the
 // displacement of this tick divided by dt, also used for the relative sweep.
-export function moveBat(b: Bat, q: XY, dt = C.dt) {
+export function moveBat(b: Bat, q: XY, dt = C.dt, accel = C.acceleration) {
   const t = target(b.team, q.x, q.y);
   // Reserve equal braking authority on both axes even if a new target reverses one axis.
-  const a = C.acceleration / Math.SQRT2,
+  const a = accel / Math.SQRT2,
     dv = a * dt;
   function chase(delta: number, v: number) {
     const dist = Math.abs(delta);
@@ -417,4 +420,134 @@ export class MalletReader {
 // Screen space always faces the other goal. North is the centre line.
 export function fromPad(team: number, u: number, v: number) {
   return target(team, -sign(team) * v * L, sign(team) * (u - 0.5) * 2 * W);
+}
+
+/** Phone orientation (W3C deviceorientation alpha, beta, gamma in degrees) as the 3×3
+ * row-major matrix that turns a phone-frame vector into the level earth frame (x east-ish,
+ * y north-ish, z up). Alpha is relative on most phones, which is fine: only changes matter. */
+export function rotation(alpha: number, beta: number, gamma: number) {
+  const r = Math.PI / 180,
+    cA = Math.cos(alpha * r),
+    sA = Math.sin(alpha * r),
+    cB = Math.cos(beta * r),
+    sB = Math.sin(beta * r),
+    cG = Math.cos(gamma * r),
+    sG = Math.sin(gamma * r);
+  return [
+    cA * cG - sA * sB * sG, -sA * cB, cA * sG + sA * sB * cG,
+    sA * cG + cA * sB * sG, cA * cB, sA * sG - cA * sB * cG,
+    -cB * sG, sB, cB * cG,
+  ];
+}
+export const STROKE = {
+  /** Mallet travel per metre of phone travel, by the "Stroke size" setting. */
+  gains: [1.3, 1.75, 2.4],
+  /** Home: this far back from the centre line (m). */
+  home: 0.62,
+  /** Below these the phone counts as still (m/s², °/s) once it has been for stillTime (s). */
+  stillAcc: 0.42,
+  stillRate: 22,
+  stillTime: 0.05,
+  /** A stroke is rarely longer than this (s). Past it, speed leaks away (time constant leak, s),
+   * so endless waving can't wander, while normal strokes keep their full length. */
+  longStroke: 0.8,
+  leak: 0.5,
+  /** Sample gap cap (s): a dropped sensor burst never becomes a jump. */
+  maxDt: 0.05,
+};
+/**
+ * The "Move" control: slide the phone like a mallet. Each motion sample (acceleration with
+ * gravity removed) is turned into the level frame with the phone's orientation, so tipping or
+ * rolling the phone does nothing and only sliding it moves the mallet. Speed comes from adding
+ * up acceleration over one stroke; it is snapped to zero whenever the phone is still, which is
+ * what stops it wandering. The result is a short-range estimate of each stroke, not a measured
+ * position, and the table edges re-anchor it (push into a rail and you are at that rail).
+ */
+export class StrokeReader {
+  R = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  oriented = false;
+  heading = 0;
+  gain = STROKE.gains[1];
+  /** Stroke offset in metres of mallet travel from home: x to the right, y forward. */
+  x = 0;
+  y = 0;
+  vx = 0;
+  vy = 0;
+  bias = [0, 0];
+  still = 0;
+  moving = false;
+  movingFor = 0;
+  at = -1;
+  /** +1, or -1 on browsers whose motion axes point the other way (gravity reads down). */
+  flip = 1;
+  orientation(alpha: number, beta: number, gamma: number) {
+    this.R = rotation(alpha, beta, gamma);
+    this.oriented = true;
+  }
+  /** "Forward" is where the phone's top edge points (held flat) or its back faces (held up). */
+  center(gravity?: [number, number, number] | null) {
+    const R = this.R;
+    // At rest the sensor reads +9.8 m/s² straight up (W3C). If it reads down, flip every sample.
+    if (gravity) {
+      const up = R[6] * gravity[0] + R[7] * gravity[1] + R[8] * gravity[2];
+      if (Math.abs(up) > 5) this.flip = up > 0 ? 1 : -1;
+    }
+    let e = R[1],
+      n = R[4];
+    if (Math.hypot(e, n) < 0.5) {
+      e = -R[2];
+      n = -R[5];
+    }
+    this.heading = Math.atan2(n, e);
+    this.x = this.y = this.vx = this.vy = 0;
+    this.bias = [0, 0];
+    this.still = 0;
+    return this.oriented;
+  }
+  /** Back to home without re-measuring forward (after each goal): small drift never builds up. */
+  home() {
+    this.x = this.y = this.vx = this.vy = 0;
+  }
+  /** a: phone-frame acceleration (m/s²); gravity: true when a still includes gravity. */
+  motion(a: [number, number, number], rate: number, t: number, gravity = false) {
+    const dt = this.at < 0 ? 0 : clamp((t - this.at) / 1000, 0, STROKE.maxDt);
+    this.at = t;
+    const R = this.R;
+    const e = R[0] * a[0] + R[1] * a[1] + R[2] * a[2],
+      n = R[3] * a[0] + R[4] * a[1] + R[5] * a[2];
+    const up = R[6] * a[0] + R[7] * a[1] + R[8] * a[2] - (gravity ? 9.81 : 0);
+    const fx = Math.cos(this.heading),
+      fy = Math.sin(this.heading);
+    const side = e * fy - n * fx,
+      ahead = e * fx + n * fy;
+    const quiet = Math.hypot(side, ahead, up) < STROKE.stillAcc && rate < STROKE.stillRate;
+    this.still = quiet ? this.still + dt : 0;
+    if (this.still >= STROKE.stillTime) {
+      // Still: no speed, and learn the sensor's resting offset so the next stroke starts clean.
+      this.vx = this.vy = 0;
+      const k = 1 - Math.exp(-dt / 0.4);
+      this.bias[0] += (side - this.bias[0]) * k;
+      this.bias[1] += (ahead - this.bias[1]) * k;
+      this.moving = false;
+      this.movingFor = 0;
+      return;
+    }
+    this.moving = true;
+    this.movingFor += dt;
+    const leak = this.movingFor > STROKE.longStroke ? Math.exp(-dt / STROKE.leak) : 1;
+    this.vx = (this.vx + (side - this.bias[0]) * dt) * leak;
+    this.vy = (this.vy + (ahead - this.bias[1]) * dt) * leak;
+    const x = this.x + this.vx * dt * this.gain,
+      y = this.y + this.vy * dt * this.gain;
+    // Clamp to the player's half: drift spends itself against the rails.
+    this.x = clamp(x, M - W, W - M);
+    this.y = clamp(y, M - (L - STROKE.home), STROKE.home - M);
+    if (this.x !== x) this.vx = 0;
+    if (this.y !== y) this.vy = 0;
+  }
+  /** Table-space mallet target for a team. */
+  target(team: number) {
+    const d = sign(team);
+    return target(team, d * (this.y - STROKE.home), d * this.x);
+  }
 }

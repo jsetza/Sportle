@@ -1000,3 +1000,36 @@ The fourteenth game adds the neon table, three views, four palettes, seven room 
 - [GitHub Actions run 50229043985](https://github.com/jsetza/Sportle/actions/runs/50229043985) passed the Hockey browser smoke. Two independent controller pages used the displayed room’s pairing token with synthetic tilt and touch, paused, scored, and started a rematch. See the hockey-screenshots artifact. The follow-up smoke also reloads a phone mid-match and checks the same players resume only after setup.
 - A temporary local browser harness ran the rink against a live server with one synthetic desktop input and a Pro bot. Apple M5, ANGLE Metal, 1280×760 CSS canvas at DPR 2. Over 140 animation callbacks after 20 warmup frames, median/p95 intervals were 8.30/10.10 ms on High (2560×1520) and 8.30/9.00 on Low (1280×760). Median/p95 CPU submission was 0.90/1.30 ms on High and 0.60/1.10 on Low. Median throughput cost across nine batches of 16 draws followed by a single pixel readback per batch was 1.54 ms/frame High and 0.79 ms/frame Low. That is under the 4 ms budget for this short batched test. It does not measure end-to-end input latency or sustained presentation on a TV.
 - Local `npm run test:browser` and `node scripts/dev/hockey-frames.mjs` both stopped at Chromium startup when macOS denied Mach port registration. The M5 measurements used the in-app browser. The headless script measures callback spacing and CPU submission during live warm-up. No physical phones, household networks, older laptops or TVs have been tested.
+
+## Air Hockey: first person, phone movement, less delay (2026-12-17)
+
+Owner report: the side view felt awkward, there was delay, and tilt control was inconsistent ("left and right should match my stroke, not the tilt").
+
+- **First person is the default view.**
+  - The camera stands behind your own goal at about 0.7 m above the table.
+  - Your sleeve and a gloved hand come in from the side and rest on the mallet knob (shoulder, elbow, wrist; the elbow bends outward). Your body leans in when you reach far.
+  - Your gaze tilts toward your own end when the puck comes at you, and toward theirs when it's away.
+  - The opponent stands across the table with their arm on their mallet.
+  - When both teams play on one TV, the screen splits into two first-person views.
+  - The side LED board is hidden in first person; the score stays in the HUD.
+  - Broadcast and Top down are still on the camera button, and the choice is saved.
+- **Move the phone (new default control).**
+  - `StrokeReader` turns each motion sample into a level frame using the phone's orientation, so only sliding moves the mallet and tilting does nothing.
+  - It adds acceleration up over each stroke. Speed is zeroed whenever the phone is still, and the sensor's resting offset is learned while still. Only strokes longer than 0.8 s leak.
+  - The result is clamped to your half and reset to home after every goal.
+  - This is an estimate of each stroke from the sensors, not a measured phone position. It is an owner-requested exception to the "no accelerometer integration" rule used in Slice and Fishing, kept to short strokes as described.
+  - Synthetic tests (`tests/hockeystroke.test.ts`, 7 tests):
+    - a 20 cm stroke moves the mallet 20 cm × gain, within 15%;
+    - forward and back strokes return within 4 cm;
+    - the same stroke with the phone tipped 32°/−24° matches within 3 cm;
+    - rocking the phone 35° with no hand travel moves the mallet less than 1.5 cm;
+    - 10 s held still drifts less than 1 cm;
+    - 30 random strokes all go the way the hand went, with a worst error under 9 cm.
+  - `scripts/hockey-move-smoke.mjs` drives the real phone page with synthetic sensors. In 9 local runs a 20 cm stroke moved the server's mallet 0.342–0.353 m (Normal gain, expecting 0.35), and the stroke back returned within 1.4 cm.
+- **Less delay.**
+  - The mallet's acceleration limit rose from 60 to 220 m/s² (top speed 6 → 8 m/s). Catching a 30 cm move now takes 100 ms instead of 183 ms, and a 60 cm move 142 ms instead of 258 ms.
+  - Bots get their own limits (70/110/160 m/s² by level).
+  - Move has no smoothing filter, where tilt had about 60 ms.
+  - The puck trail no longer balloons near the camera or breaks into spikes on repeated positions.
+- **Frame time** in first person against a bot (headless Chrome, M5, 1280×760 ×2): High 2.3 ms (about 480 fps), Low 1.2 ms.
+- **Not measured:** real phones (iPhone Safari's and Android Chrome's motion axes and noise), real stroke feel and drift over a full game, and end-to-end delay over the public tunnel.

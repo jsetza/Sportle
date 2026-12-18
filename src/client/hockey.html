@@ -17,7 +17,7 @@
       <nav>
         <small id="signal"></small><button id="account">Sign in</button>
         <div id="tvTools" hidden>
-          <button id="camera">Broadcast</button
+          <button id="camera">First person</button
           ><button id="quality">Auto</button
           ><button id="motion">Reduce motion</button>
           <button id="music">Music</button><button id="sound">Sound</button
@@ -100,10 +100,17 @@
         <small id="seat"></small>
         <h2>Choose a grip</h2>
         <select id="control">
+          <option value="move">Move the phone</option>
           <option value="touch">Touch pad</option>
-          <option value="tilt">Tilt table</option>
           <option value="point">Point</option>
+          <option value="tilt">Tilt table</option>
         </select>
+        <label id="reachRow">Stroke size
+          <select id="reach">
+            <option value="0">Short: small hand moves</option>
+            <option value="1" selected>Normal</option>
+            <option value="2">Long: full arm strokes</option>
+          </select></label>
         <p id="guide"></p>
         <button id="allow" hidden>Enable motion</button
         ><button id="hold" class="go" hidden>Hold to centre</button>

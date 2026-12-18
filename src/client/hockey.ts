@@ -7,6 +7,8 @@ import { Connection } from "./net.ts";
 import { getAccount, openAccount, onAccount } from "./account.ts";
 import {
   MalletReader,
+  StrokeReader,
+  STROKE,
   TITLE,
   TUNING as C,
   sign,
@@ -192,6 +194,11 @@ if (phone) {
   document.body.classList.add("phone");
   panel("joinPanel");
   const reader = new MalletReader();
+  // "Move the phone": slide it like a mallet; tilt is ignored (see StrokeReader).
+  const stroke = new StrokeReader();
+  const reach = () => Number(value("reach")) || 0;
+  let gravity: [number, number, number] | null = null,
+    lastPhase = "";
   let enabled = false,
     testing = 0,
     setup = false,
@@ -205,7 +212,13 @@ if (phone) {
   const practice = { ...body(-0.8), id: "practice", team: 0 },
     puck = body(-0.07, 0.13, -1.65, 0.54);
   field("room").value = params.get("room") || "";
-  field("control").value = localStorage.getItem("hockey-style") || "touch";
+  field("control").value = localStorage.getItem("hockey-style") || "move";
+  field("reach").value = localStorage.getItem("hockey-reach") || "1";
+  $("reach").onchange = () => {
+    stroke.gain = STROKE.gains[reach()] ?? STROKE.gains[1];
+    localStorage.setItem("hockey-reach", String(reach()));
+  };
+  stroke.gain = STROKE.gains[reach()] ?? STROKE.gains[1];
   const style = () => value("control");
   function configure() {
     setup = true;
@@ -217,6 +230,8 @@ if (phone) {
       "guide",
       touch
         ? "Slide one finger to aim. The mallet sits above your thumb."
+        : style() === "move"
+          ? "Hold the phone in your hand, top edge toward the TV. Slide it left, right, forward and back like a mallet. Tilting it does nothing."
         : style() === "tilt"
           ? "Hold the screen flat, then tilt gently in any direction."
           : "Aim the top edge at the TV. Hold steady for a second to re-centre.",
@@ -226,6 +241,7 @@ if (phone) {
     disable("test", !touch);
     disable("skip", !touch);
     hide("saved", localStorage.getItem("hockey-style") !== style());
+    hide("reachRow", style() !== "move");
     send(true);
   }
   $("control").onchange = configure;
@@ -267,6 +283,11 @@ if (phone) {
           (style() === "point" && e.alpha == null)
         )
           return;
+        stroke.orientation(e.alpha ?? 0, e.beta, e.gamma);
+        if (style() === "move") {
+          reader.at = performance.now();
+          return;
+        }
         reader.orientation(
           e.alpha ?? 0,
           e.beta,
@@ -286,6 +307,24 @@ if (phone) {
       };
       window.ondevicemotion = (e) => {
         const r = e.rotationRate;
+        const g = e.accelerationIncludingGravity;
+        if (g && g.x != null && g.y != null && g.z != null) gravity = [g.x, g.y, g.z];
+        if (style() === "move") {
+          const a = e.acceleration,
+            rate = r ? Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0) : 0;
+          // Some browsers report the opposite sign convention; centring measures which (flip).
+          const k = stroke.flip;
+          if (a && a.x != null && a.y != null && a.z != null)
+            stroke.motion([k * a.x, k * a.y, k * a.z], rate, performance.now());
+          else if (gravity)
+            stroke.motion([k * gravity[0], k * gravity[1], k * gravity[2]], rate, performance.now(), true);
+          else return;
+          if (!setup) {
+            move = stroke.target(me()?.team || 0);
+            sendMotion = true;
+          }
+          return;
+        }
         if (
           r &&
           reader.rotation(
@@ -317,6 +356,16 @@ if (phone) {
   function center() {
     if (reader.at < 0 || performance.now() - reader.at > 1200) {
       error("Waiting for a sensor reading. Try Touch pad.");
+      return;
+    }
+    if (style() === "move") {
+      if (stroke.at < 0 || !stroke.center(gravity)) {
+        error("Waiting for motion readings. Try Touch pad.");
+        return;
+      }
+      disable("test", false);
+      disable("skip", false);
+      text("guide", "Centred: this is your home spot. Try it or skip to play.");
       return;
     }
     if (!reader.center(performance.now()) && style() === "point") {
@@ -355,7 +404,9 @@ if (phone) {
       "tip",
       style() === "touch"
         ? "Slide to aim. Lift to hold position."
-        : "Small wrist movements move your mallet.",
+        : style() === "move"
+          ? "Slide the phone like a mallet. Tilting does nothing. Home resets after each goal."
+          : "Small wrist movements move your mallet.",
     );
     send(true);
   }
@@ -404,6 +455,10 @@ if (phone) {
     if (!navigator.vibrate?.(16)) flashed = performance.now() + 100;
   }
   net.onState = (r) => {
+    // Each goal (and each new game) puts the mallet back home and makes the phone's current
+    // spot the new centre, so any small drift from the motion estimate is cleared every point.
+    if (r.state.phase !== lastPhase && (r.state.phase === "goal" || r.state.phase === "playing")) stroke.home();
+    lastPhase = r.state.phase;
     const done = common(r.state);
     const p = me()!;
     const s = g!;
@@ -548,12 +603,14 @@ if (phone) {
   configure();
   $("mode").onchange = configure;
   $("table").onchange = configure;
-  const cameras = ["Broadcast", "Top down", "Your end"];
+  const cameras = ["First person", "Broadcast", "Top down"];
   const setView = (v: number) => {
     scene.angleMode = v;
     text("camera", cameras[v]);
+    localStorage.setItem("hockey-camera", String(v));
   };
   click("camera", () => setView((scene.angleMode + 1) % 3));
+  setView(Number(localStorage.getItem("hockey-camera")) || 0);
   const options: QualityPref[] = ["auto", "high", "medium", "low"];
   const quality = () => text("quality", QUALITY_LABELS[scene.gl.pref]);
   quality();
@@ -595,7 +652,7 @@ if (phone) {
     origin = r.publicOrigin || "";
     text("code", r.code);
     qr(r.pair);
-    setView(r.state.mode === 3 || (!host && r.state.mode === 5) ? 2 : 0);
+    setView(Number(localStorage.getItem("hockey-camera")) || 0);
   }
   click("create", async () => {
     scene.wakeAudio();
@@ -643,6 +700,7 @@ if (phone) {
     scene.menu = s.phase === "lobby" || s.phase === "over";
     const p = s.players.find((p) => p.display === display);
     scene.end = p?.team ?? 0;
+    scene.display = display;
     if (common(s)) return;
     const humans = s.players.filter((p) => !p.bot);
     if (s.phase === "lobby") {
@@ -756,7 +814,7 @@ if (phone) {
       y = key("s", "arrowdown") - key("w", "arrowup");
     const d = sign(scene.end);
     move =
-      scene.angleMode === 2
+      scene.angleMode === 0
         ? { x: p.x - d * y * 0.16, y: p.y + d * x * 0.16 }
         : { x: p.x + x * 0.16, y: p.y + y * 0.16 };
     sendMotion = true;
