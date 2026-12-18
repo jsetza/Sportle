@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  TUNING as C,
+  body,
+  stepPuck,
+  moveBat,
+  L,
+  W,
+  G,
+  R,
+  M,
+  sign,
+} from "../src/shared/hockey.ts";
+
+test("Hockey · maximum speed across all rail quadrants and corners never tunnels or gains energy", () => {
+  const faces = new Set<string>();
+  for (let i = 0; i < 1440; i++) {
+    const angle = (i * Math.PI) / 720;
+    const p = body(0, 0, 11 * Math.cos(angle), 11 * Math.sin(angle));
+    for (let j = 0; j < 180; j++) {
+      const speed = Math.hypot(p.vx, p.vy);
+      if (stepPuck(p, C.dt, [], (id) => faces.add(id)) !== -1) break;
+      assert.ok(Math.hypot(p.vx, p.vy) <= speed + 1e-8);
+      assert.ok(Math.abs(p.y) <= W - R + 1e-6, JSON.stringify(p));
+      assert.ok(Math.abs(p.x) <= L + R + 1e-6);
+      if (Math.abs(p.y) > G) assert.ok(Math.abs(p.x) <= L - R + 1e-6);
+      if (Math.abs(p.x) > L - C.corner && Math.abs(p.y) > W - C.corner)
+        assert.ok(
+          Math.hypot(
+            Math.abs(p.x) - L + C.corner,
+            Math.abs(p.y) - W + C.corner,
+          ) <=
+            C.corner - R + 1e-6,
+        );
+    }
+  }
+  assert.deepEqual(
+    faces,
+    new Set(["north", "south", "east", "west", "corner", "post"]),
+  );
+});
+test("Hockey · both goal lines require full clearance, grazing the round post deflects", () => {
+  for (const d of [-1, 1])
+    for (const f of [-1, 1]) {
+      const p = body(d * (L - R), f * (G - R - C.post - 0.001), d * 6, 0);
+      assert.equal(stepPuck(p), -1);
+      assert.equal(stepPuck(p), d > 0 ? 0 : 1);
+      const q = body(d * 0.943, f * (G - 0.001), d * 11, 0);
+      assert.equal(stepPuck(q), -1);
+      assert.ok(q.vx * d < 0);
+    }
+});
+test("Hockey · relative sweep catches head-on and oblique moving mallets", () => {
+  for (let i = 0; i < 360; i++) {
+    const x = Math.cos((i * Math.PI) / 180),
+      y = Math.sin((i * Math.PI) / 180);
+    for (const offset of [-0.075, 0, 0.075]) {
+      const b = {
+        id: "b",
+        team: 0,
+        ...body(-0.5 - 0.05 * x, -0.05 * y, -6 * x, -6 * y),
+      };
+      const p = body(
+        -0.5 - 0.105 * x - offset * y,
+        -0.105 * y + offset * x,
+        11 * x,
+        11 * y,
+      );
+      let collisions = 0;
+      stepPuck(p, C.dt, [b], () => collisions++);
+      assert.ok(collisions > 0);
+      assert.ok(Math.hypot(p.x - b.x, p.y - b.y) >= M + R - 1e-6);
+      assert.ok(Math.hypot(p.vx, p.vy) <= 11.000001);
+    }
+  }
+});
+test("Hockey · legal halves, acceleration, braking and speed bounds", () => {
+  for (const team of [0, 1]) {
+    const b = { ...body(-0.65 * sign(team)), team, id: "h" };
+    for (let i = 0; i < 1200; i++) {
+      const { vx, vy } = b;
+      moveBat(b, { x: Math.sin(i / 33) * 1.8, y: 0.9 * Math.cos(i / 31) });
+      assert.ok(Math.hypot(b.vx, b.vy) <= 6.00001);
+      assert.ok(
+        Math.hypot(b.vx - vx, b.vy - vy) <= C.dt * C.acceleration + 0.00001,
+        `${i} ${JSON.stringify(b)} ${vx},${vy}`,
+      );
+      assert.ok(
+        -b.x * sign(team) >= M &&
+          Math.abs(b.x) <= L - M &&
+          Math.abs(b.y) <= W - M,
+      );
+    }
+  }
+});
