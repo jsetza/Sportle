@@ -272,7 +272,7 @@ function serve(g: Game, team: number) {
         side.length > 1 ? (side[0] === p ? -0.18 : 0.18) : 0,
       ),
     );
-    c.think = 0;
+    c.think = g.time + C.botDelay[g.level];
     c.lunge = -10;
     c.aim = { x: p.x, y: p.y };
   }
@@ -366,9 +366,64 @@ function goal(g: Game, team: number) {
   event(g, "goal", g.puck.x, g.puck.y, 11, team);
   if (g.to ? g.score[team] >= g.to : g.remain <= 0) endGame(g, team);
 }
-// Aiming and prediction are expanded in the bot milestone.
+// React on a discrete cadence. Plan in table coordinates and drive the same limited mallet as a phone.
 function bot(g: Game, p: Player, c: Control) {
-  c.aim = target(p.team, g.puck.x, g.puck.y);
+  if (c.think > g.time) return;
+  const k = g.level,
+    delay = C.botDelay[k],
+    d = sign(p.team),
+    q = g.puck;
+  c.think = g.time + delay;
+  const projected = { ...q };
+  let intercept = q.y;
+  const approaching = q.vx * d < -0.05;
+  if (approaching) {
+    for (let t = 0; t < C.horizon[k]; t += C.dt) {
+      if (stepPuck(projected) >= 0 || projected.x * d < -0.83) break;
+    }
+    intercept = projected.y;
+  }
+  const error = (2 * random(g) - 1) * C.error[k];
+  const teammate = g.players.find(
+    (other) => other.team === p.team && other !== p,
+  );
+  const guard = teammate && Math.abs(teammate.y - q.y) < Math.abs(p.y - q.y);
+  const slow = Math.hypot(q.vx, q.vy) < 0.4;
+  const chance =
+    (g.style === 0 ? 0.55 : g.style === 1 ? 1.15 : 1) * C.attack[k];
+  const aggressive =
+    !guard &&
+    d * q.x < 0.03 &&
+    (slow || (approaching && random(g) < chance) || g.held > 3);
+  if (aggressive) {
+    const enemy = g.players.find((other) => other.team !== p.team)!;
+    const bank = g.style === 2 && Math.abs(q.x) < 0.82;
+    const goal = (enemy.y > 0 ? -1 : 1) * 0.065;
+    const aim = bank ? (q.y > 0 ? 1 : -1) * 2 * (W - R) - goal : goal;
+    const slope = (aim - q.y) / (L - d * q.x);
+    const offset = ((M + R) * slope) / Math.hypot(1, slope);
+    const behind = d * (q.x - p.x);
+    if (slow && Math.abs(q.x) > 0.79) {
+      c.aim = target(p.team, q.x, q.y);
+    } else if (slow && behind < 0.09 && Math.abs(q.x) < 0.79 && g.held < 2.5) {
+      c.aim = target(p.team, q.x - d * 0.19, q.y - offset + error);
+    } else {
+      c.aim = target(
+        p.team,
+        q.x + d * (slow ? 0.25 : 0.03),
+        q.y - offset + error + (slow ? 0 : q.vy * delay * 0.46),
+      );
+    }
+  } else {
+    const py = guard
+      ? -0.1 * Math.sign(q.y || 1)
+      : clamp(intercept * (approaching ? 0.86 : 0.34) + error, -0.26, 0.26);
+    c.aim = target(
+      p.team,
+      -d * (0.94 - Math.sqrt(Math.max(0.001, 0.024 - py * py * 0.21))),
+      py,
+    );
+  }
 }
 export function stepHockey(g: Game, now = Date.now()) {
   const dt = C.dt,
@@ -454,6 +509,12 @@ export function stepHockey(g: Game, now = Date.now()) {
   const slow = Math.hypot(puck.vx, puck.vy) < C.deadSpeed;
   m.dead = slow && Math.abs(puck.x) < R ? m.dead + dt : 0;
   const wall =
+    (Math.hypot(
+      Math.max(0, Math.abs(puck.x) - L + C.corner),
+      Math.max(0, Math.abs(puck.y) - W + C.corner),
+    ) >=
+      C.corner - R - 0.006 &&
+      Math.abs(puck.y) > G) ||
     Math.abs(puck.y) > W - R - 0.006 ||
     (Math.abs(puck.x) > L - R - 0.006 && Math.abs(puck.y) >= G);
   const pinned =

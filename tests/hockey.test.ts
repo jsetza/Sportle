@@ -200,3 +200,45 @@ test("Hockey · filtered tilt, pointing, drift, flick gating and rotated halves"
   assert.ok(Math.abs(results[0] - results[1]) < 0.025);
   assert.equal(fromPad(0, 0.3, 0.4).x, -fromPad(1, 0.3, 0.4).x);
 });
+
+test("Hockey · seeded Pro duels finish to seven with no five-second stall", () => {
+  for (const seed of [1, 2, 3]) {
+    const g = newHockey({ mode: 2, level: 2, style: seed % 3 }, seed);
+    for (const id of ["a", "b"]) addHockey(g, id, id).ready = true;
+    startHockey(g);
+    for (const p of g.players) p.bot = true;
+    let still = 0;
+    for (let i = 0; i < 120 * 200 && g.phase !== "over"; i++) {
+      stepHockey(g);
+      still =
+        g.phase === "playing" && Math.hypot(g.puck.vx, g.puck.vy) < 0.05
+          ? still + 1
+          : 0;
+      assert.ok(still < 600);
+    }
+    assert.equal(g.phase, "over");
+    assert.equal(Math.max(...g.score), 7);
+  }
+});
+test("Hockey · ranked rules, timed overtime, best of three and feeder", () => {
+  const ranked = newHockey({ mode: 6, to: 11, best: 5, limit: false });
+  assert.deepEqual([ranked.to, ranked.best, ranked.limit], [7, 1, true]);
+  const g = match();
+  g.best = 3;
+  g.to = 0;
+  g.remain = 0.006;
+  stepHockey(g);
+  assert.equal(g.phase, "playing");
+  g.puck = body(0.99, 0, 10);
+  stepHockey(g);
+  assert.equal(g.wins[0], 1);
+  for (let i = 0; i < 300; i++) stepHockey(g);
+  assert.equal(g.game, 2);
+  const lab = newHockey({ mode: 0 });
+  addHockey(lab, "a", "A").ready = true;
+  startHockey(lab);
+  lab.puck = body(0.99, 0, 10);
+  stepHockey(lab);
+  assert.deepEqual(lab.score, [0, 0]);
+  assert.ok(lab.puck.vx < 0);
+});

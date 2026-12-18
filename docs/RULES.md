@@ -29,3 +29,11 @@ Known simplifications and remaining work:
 - Shot errors come from a contact-quality model (timing, position, height, swing strength), not measured paddle physics. Bots receive equivalent execution noise.
 
 Keep these limits visible in documentation. Do not claim complete tournament fidelity or that all official rules have exhaustive automated coverage.
+
+## Air Hockey
+
+These are Sportle house rules for a two-metre virtual table. Each mallet stays entirely on its half. Doubles partners share a half with soft separation. The entire puck must cross the goal line inside the slot. The first serve is a coin flip. The side that conceded receives the stationary puck for the next point.
+
+Casual games offer 5, 7 or 11 points or three minutes of active play. A timed tie continues to the next goal. Series require one, two or three wins. Ranked locks a single game to 7 points with the seven-second rule. At four seconds on the same half a countdown ring appears. At seven seconds possession changes. A three-second rail pin also turns the puck over. A puck moving below 0.05 m/s within one puck radius of the centre line for three seconds restarts by coin flip.
+
+The puck moves in a plane with linear drag, rounded rail collisions and no gravity, spin curve or flips. Mallets cannot cover it from above. There is no topping, palming or referee adjudication. Warm-up has no score or fouls.

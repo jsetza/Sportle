@@ -989,3 +989,12 @@ Owner report: some games felt laggier than others. Measured, then fixed the caus
 - Pickleball (about 6.5 ms), Bowling and Fishing are still the heaviest per frame. Their time is GPU-bound. Auto quality steps down on slower machines.
 
 `npm run check` (395 tests) and the browser smokes of every changed game pass.
+
+## Air Hockey · December 17, 2026
+
+The fourteenth game adds the neon table, three views, four palettes, seven room modes including a fixed-rule ranked duel, three bot levels and three play styles. The shared 120 Hz puck solver runs on the server, for bot prediction and for wall-only display extrapolation. Only Hockey emits 60 Hz snapshots. Other sports keep their previous schedule. The renderer uses cached rail, mascot and LED geometry, a procedural surface, an additive trail and up to 256 instanced sparks on WebGL2. Low uses shader light pools. Reduced motion disables replay and impact effects. Daily rotation is unchanged.
+
+- `npm run check` passed all 406 tests, including 11 Hockey tests. Seeded Pro matches for each style finished to seven. A corner stall exposed during testing led to a rounded-rail trap check.
+- `node scripts/dev/hockey-load.mjs` ran 20 simultaneous matches with 40 synthetic inputs at a target of 60 updates per player per second and 60 SSE subscribers. The Node server used 10.1–21.2% of one CPU core across four two-second samples, averaging 16.8%. One sampled display averaged 60.0 updates/s over eight seconds. Median, p95 and maximum gaps were 17.04, 18.88 and 25.57 ms.
+- `node scripts/dev/hockey-jitter.mjs` measured 600 localhost intervals on a separate server. The absolute difference between arrival spacing and server timestamp spacing had median 0.25 ms, p95 0.82 ms and maximum 1.13 ms. The maximum arrival gap was 25.23 ms. These are loopback results only. A public tunnel test requires a host running this branch. Pass its HTTPS origin to the script after deployment is approved.
+- Local `npm run test:browser` and `node scripts/dev/hockey-frames.mjs` both stopped at Chromium startup when macOS denied Mach port registration. The latter checks High and Low at a 1280×760 viewport with device scale 2. Hardware frame times, the 4 ms target, TV 60 fps and Mac 120 fps are unverified. No physical phones, household networks or TVs have been tested.

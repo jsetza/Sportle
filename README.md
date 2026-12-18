@@ -2,7 +2,7 @@
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of twelve 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
+An experimental browser-based hub of fourteen 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
 - **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
 - **Bowling**: your phone is the ball ([details](#sportle-bowling)).
@@ -19,9 +19,11 @@ An experimental browser-based hub of twelve 3D phone-controlled games. A TV or l
 - **Pulse** turns your phone into a ribbon of light. Play original music alone or with friends ([details](#pulse)).
 - **Slice**: your phone is the slicer ([details](#sportle-slice)). Point it at the TV and flick your wrist through flying fruit and crystals; 1–4 players.
 
+- **Air Hockey** turns a phone into a touch, tilt or pointer mallet ([details](#sportle-air-hockey)).
+
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 395 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 406 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
@@ -420,7 +422,7 @@ scripts/       Type-stripping build, browser smoke test, HTTPS tunnel launcher, 
 tests/         Rules, physics, input/room lifecycle and real HTTP integration
 ```
 
-The stack is TypeScript + native browser/WebGL APIs + Node HTTP. It uses persistent Server-Sent Events for state and small authenticated POSTs for controller inputs at up to 30 Hz. There are no runtime dependencies; TypeScript, Playwright, and Prettier are development tools. The build strips erasable types and rewrites module extensions. Strict checking runs separately with `tsc`.
+The stack is TypeScript + native browser/WebGL APIs + Node HTTP. It uses persistent Server-Sent Events for state and small authenticated POSTs for controller inputs at up to 30 Hz in most games and 60 Hz in Hockey. There are no runtime dependencies; TypeScript, Playwright, and Prettier are development tools. The build strips erasable types and rewrites module extensions. Strict checking runs separately with `tsc`.
 
 Rooms have separate host/display/controller roles, random credentials, ten-minute pairing credentials, and 24-hour reconnect sessions. The short room code also permits manual pairing during the pairing window. Controller packets include clock-corrected timestamps and sequence numbers; stale, duplicate, non-finite and out-of-range inputs are rejected. Credentials are excluded from snapshots. The QR stores its pairing credential in the URL fragment. Request limits apply per IP only to unauthenticated traffic (strict for guessable manual room-code joins, looser for QR-token joins); authenticated traffic is budgeted per session, so several households behind one NAT are not throttled together. One-hour abandoned-room cleanup is implemented.
 
@@ -488,3 +490,17 @@ The original six arrangements range from 90 to 170 BPM. They use synthesized voi
 - Run `npm run test:pulse` for the Chromium practice flow. Set `PULSE_SHOTS=1` to write captures under `pulse-shots/`. Run `npm run test:browser` for the entire hub.
 - Run `PORT=3000 node scripts/pulse-latency.mjs` with a dev server on that port to exercise two displays, two controller credentials, 30 loopback samples and reconnection.
 - See [device checks](docs/DEVICE_TESTS.md) and [verification notes](docs/STATUS.md). The screens and automated tests use synthetic input.
+
+## Sportle Air Hockey
+
+Choose **Air Hockey** after Slice in Unlimited, or visit `/hockey`. Start with Warm-up lab and return the feeder’s pucks toward the gold marker. For TV-only play choose **+ Mouse player**, move the mouse on your half or use WASD or the arrow keys. The camera button cycles Broadcast, Top down and Your end.
+
+1. Choose a table and mode and press **Create game**. For phone play, run the existing server with a trusted HTTPS public origin. Scan the TV code or enter the room code at `/hockey/phone`.
+2. Touch pad uses one finger. Aim slightly below the desired position. Lift to keep the last target. Tilt table uses a flat grip. Point uses the phone like a remote. Both motion modes ask for permission. Hold to centre, then try the ten-second practice pad or skip. Re-centre if needed. Holding the pointer steady for one second also recentres it. A compact, sharp wrist flick briefly advances the mallet when motion is enabled. Speeds are simulated table speeds.
+3. Start after every required player shows **✓ PAIRED**. For local 1v1 scan one TV twice. For Online 1v1 use **Join another household’s TV** on the second display, enter the same code and use each household’s own QR. For four-human doubles pair partners on the same TV first. Co-op pairs two people against two bots. Bot styles favour defence, direct shots or banks. A dropped mallet pauses the match until it returns. Rejoin on the same phone in the same browser to reclaim a slot.
+4. Choose first to 5, 7 or 11, or three minutes with sudden death for ties. Play one game or a best-of-three or five series. Ranked is a room-based duel with one game to seven and the possession limit enabled. Use two phones or one phone and a desktop mallet. Sign in before joining to keep a Hockey rating. Guest ratings last for the room. No public matchmaking queue is used.
+5. Play again keeps the players. Change mode returns to setup. The host and first home controller can pause. Goal replays can be skipped. Reduce motion disables replays, shake and impact flashes.
+
+The full puck must cross inside the slot. The player who conceded serves next. The optional seven-second rule awards the puck to the opponent for staying on one side too long. A rail trap or a slow centre puck triggers a new serve after three seconds. The simulation uses a simplified air cushion without spin or flipping. There are no palming, topping or referee calls. See [rules](docs/RULES.md#air-hockey) and the [physical checklist](docs/DEVICE_TESTS.md#air-hockey).
+
+Run `node --test tests/hockey.test.ts`, `npm run check` and `npm run test:hockey`. The latter drives real browser pages using synthetic controls. Set `HOCKEY_SHOTS=1` for screenshots.

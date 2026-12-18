@@ -34,6 +34,8 @@ Node 24+, TypeScript, native DOM/WebGL, HTTP POST input + persistent SSE snapsho
 - Sportle Slice (thirteenth game, `/slice` and `/slice/phone`): src/shared/slice.ts (TUNING and SCORING tables, objects and hazards, analytic paths, swept segment test, seeded waves, SliceReader with one-euro filter, dead zone and drift correction, progression), src/server/slice.ts (120 Hz rounds, input validation, cuts/combos/chains/hazards, lanes for split screen, stats in DATA_DIR/slice), src/client/slice.ts + slice.html + slice.css (TV and phone), src/client/slicescene.ts (labs, objects, halves, trails, callouts, sound on the shared renderer), src/client/slicemesh.ts (convex shapes, plane clipping with caps, particle pool; DOM-free). Tests tests/slice.test.ts. Browser check: scripts/slice-smoke.mjs; synthetic phone helper scripts/slice-phone.mjs; screenshots scripts/dev/slice-shots.mjs. Never integrate acceleration into cursor position.
 
 
+- Sportle Air Hockey (14, `/hockey`, `/hockey/phone`) uses src/shared/hockey.ts for TITLE, TUNING, the swept collision step and MalletReader. src/server/hockey.ts runs matches, reactions, input validation and ratings. src/client/hockey.ts handles both interfaces. Only hockeyscene.ts imports hockeygfx.ts. Use tests/hockey.test.ts, npm run test:hockey and scripts/dev/hockey-*.mjs. Preserve the common server clock and the 60 Hz Hockey stream.
+
 ## Priorities
 
 1. Deploy this server at a real trusted HTTPS origin and set PUBLIC_ORIGIN (`npm run tunnel` is the no-account dev path). Do not generate localhost pairing QR codes or claim local loopback is remote hosting.

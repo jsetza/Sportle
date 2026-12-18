@@ -20,6 +20,15 @@ jobs:
           else
             npx playwright install --with-deps chromium
           fi
+      - run: npm run test:hockey
+        env:
+          HOCKEY_SHOTS: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hockey-screenshots
+          path: hockey-shots/
+          if-no-files-found: ignore
       - run: npm run test:pulse
         env:
           PULSE_SHOTS: "1"

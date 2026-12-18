@@ -316,3 +316,17 @@ Only synthetic sensors in headless Chrome have been tested. Record the phone mod
 - [ ] Locking the phone pauses that player's input; unlocking resumes; reopening the page rejoins the same seat.
 - [ ] Two to four phones at once: each trail has its own colour; side-by-side arenas get identical patterns.
 - [ ] Measure: time from a flick to the trail on the TV (slow-motion video), and note Wi-Fi vs cellular.
+
+## Air Hockey
+
+No physical phone tests have been performed. Record model, OS, browser version, connection, refresh rate, audio and observed issues for every row.
+
+| Grip | iPhone Safari | Android Chrome | Check |
+| --- | --- | --- | --- |
+| Touch pad | Pending | Pending | First finger only, thumb clearance, own goal at bottom, hold on lift, hit feedback, optional flick |
+| Tilt table | Pending | Pending | Explicit permission, flat calibration, slow tilt, dead zone, rotated screen, compact flick and cooldown |
+| Point | Pending | Pending | Point at TV, hold centre, all corners, one-second stillness, compass drift, manual re-centre |
+
+- [ ] Try permission denial, missing sensors, saved style, the ten-second local practice and Skip. Check the edge flash where vibration is unavailable.
+- [ ] Scan from a real HTTPS origin. Test two phones on one TV, two households with opposite views, four-player doubles, reconnect after sleep, and host pause and resume.
+- [ ] Compare rapid banks, full-speed hits and goal replays on TV and laptop. Check all four palettes, team rings, the possession timer, Low and Auto quality, reduced motion and sound levels.
