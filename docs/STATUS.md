@@ -1,5 +1,31 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## Sportle River Rowing: the fifteenth game (2026-12-19)
+
+**Tested only with synthetic sensors**: unit tests, server simulations and headless Chrome pages that fire made-up orientation and gyroscope events. Not tried on a real phone or a TV yet. Committed locally on `main`, not pushed or deployed.
+
+- Built from `docs/prompts/SPORTLE_ROWING.md` (owner request: a river rowing game played with the phone as the paddle). Original rivers, boats, characters, art and sounds; generated music only.
+- Pages `/rowing` (TV) and `/rowing/phone`; hub card **River Rowing** after Air Hockey (original SVG, a live preview of the next river on each pick, in the tour order).
+- Shared (src/shared/rowing.ts): five river courses plus the Stroke Lab loop, gates, buoys, rocks, drops, current; Kayak and Canoe; six modes; stroke → thrust and yaw model, back-paddle, rudder; bot levels; StrokeReader (orientation + gyroscope, level / learn-left / learn-right calibration, swipe strokes for touch). No acceleration is integrated.
+- Server (src/server/rowing.ts, 120 Hz, 30 Hz snapshots): validates sequence, timestamps, rudder range and stroke ids (each counted once, at most one per 0.2 s, rate-limited); gates, penalties, collisions, drops, countdown with a good-start bonus, finish order, distance ranking when the host ends a race, bots, autopilot for away phones, pause/resume, rematch on a new river, keyboard paddler for TV-only play.
+- TV (src/client/rowscene.ts + rowgfx.ts): baked terrain per river and biome (meadow, forest, gorge, night, glacier, lagoon), shader water with flow, bank foam, wakes, reflections, mist at drops; lofted kayak/canoe hulls with animated paddlers; chase, first-person and drone cameras; split screen for 2–4 local boats; minimap, standings, name tags, time-trial ghost, sound and river ambience.
+- Phone (src/client/rowing.ts): paddle grip guide, motion permission, hold-level and two-stroke calibration saved on the phone, touch pads fallback, rhythm meter, Re-level, vibration where supported, reconnect.
+- Tests: tests/rowing.test.ts (17). Browser smoke scripts/rowing-smoke.mjs (`npm run test:rowing`, in `test:browser` and the CI matrix): hub card → TV; two phones pair and calibrate; left strokes move the boat and turn it right; a backgrounded phone's boat is paddled through a gate by the autopilot; pause stops the clock; a phone reload rejoins with its saved calibration and strokes again; the host ends the race; results; rematch on the next river; no page errors from the Rowing pages. (The hub's existing wordmark logs CSP inline-style errors; that predates this game and is filtered in this smoke only.)
+- Frame times (scripts/dev/rowing-frames.mjs, headless Chrome on this Mac's GPU via ANGLE Metal, Apple M5, 1280×720 at 2× = 2560×1440, vsync off, a keyboard paddler racing five bots), median / 95th-percentile frame interval:
+
+  | River | High | Low |
+  | --- | --- | --- |
+  | Willow Bend | 6.4 / 8.0 ms (161 fps) | 2.4 / 3.2 ms (389 fps) |
+  | Foxglove Gorge | 5.7 / 7.2 ms (169 fps) | 2.6 / 3.4 ms (370 fps) |
+  | Cedar Falls Run | 6.5 / 7.8 ms (158 fps) | 2.6 / 3.6 ms (360 fps) |
+  | Lantern Creek | 6.1 / 7.5 ms (164 fps) | 2.7 / 3.7 ms (352 fps) |
+  | Glacier Chute | 6.2 / 7.7 ms (163 fps) | 2.7 / 3.7 ms (351 fps) |
+  | Willow, split ×2, Auto | 6.5 / 7.8 ms (154 fps) | |
+
+  A fast laptop GPU, not a TV browser; TV-class hardware is unmeasured.
+- Screenshots checked by eye: every river in chase, first person and drone, the lab, lobby, split screen, results, phone setup and phone pads.
+- Not done / limits: no real-device test of the stroke thresholds, calibration, left/right reading on iPhone Safari vs Android Chrome, or haptics; latency not measured on Wi-Fi or cellular; online race uses the existing household rooms (no public matchmaking); personal bests and ghosts live in the browser, not in accounts.
+
 ## Sportle Slice: the thirteenth game (2026-12-14)
 
 **Tested only with synthetic sensors**: unit tests, server simulations, and headless Chrome pages that fire made-up orientation/motion events and render with software WebGL. Not tried on a real phone, a real GPU or a TV yet. On branch `sportle-slice`, not merged.

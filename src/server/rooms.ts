@@ -1,4 +1,5 @@
 import {newHockey,addHockey,rejoin} from "./hockey.ts";
+import {newRowing,addPaddler,rejoin as rejoinPaddler} from "./rowing.ts";
 import { attach, pads, pulse } from "./pulse.ts";
 import { add, lake } from "./fishing.ts";
 import type { Lake } from "../shared/fishing.ts";
@@ -91,6 +92,8 @@ export type Room = {
   /** Set for a Sportle Slice room (then `state` is an idle pickleball placeholder). */
   slice?: Slice;
   hockey?: ReturnType<typeof newHockey>;
+  /** Set for a Sportle River Rowing room (then `state` is an idle pickleball placeholder). */
+  rowing?: ReturnType<typeof newRowing>;
   /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
   poker?: Poker;
   /** Set for a Sportle Sky Glide room (then `state` is an idle pickleball placeholder). */
@@ -1033,4 +1036,25 @@ export function joinHockey(r:Room,name:string,display:string,credential?:string,
   const key=token()
   r.sessions.set(key,{role:"controller",playerId:p.id,displayId:display,expires:Date.now()+86400000,lastSeq:-1,lastInput:0})
   return {credential:key,player:p,seq:-1}
+}
+
+export function createRowingRoom(a:Record<string,unknown>){
+  const r=createRoom("practice","easy")
+  r.rowing=newRowing(a)
+  return r
+}
+/** A phone joins a River Rowing room (or rejoins its seat with its saved credential). */
+export function joinRowing(r:Room,name:string,display:string,credential?:string,account?:string){
+  const g=r.rowing!
+  if(credential){
+    const session=r.sessions.get(credential)
+    const p=g.players.find(p=>p.id===session?.playerId)
+    if(!session||session.role!=="controller"||session.expires<Date.now()||!p)throw Error("Pairing expired. Scan a fresh code.")
+    return {credential,player:p,...rejoinPaddler(p)}
+  }
+  if(!display)display="host"
+  const p=addPaddler(g,token().slice(0,10),name,display,false,account)
+  const key=token()
+  r.sessions.set(key,{role:"controller",playerId:p.id,displayId:display,expires:Date.now()+86400000,lastSeq:-1,lastInput:0})
+  return {credential:key,player:p,seq:-1,strokeId:-1}
 }

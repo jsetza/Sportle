@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Sportle</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/rowing.css" />
+  </head>
+  <body class="rowing">
+    <canvas id="river" hidden></canvas>
+    <header>
+      <a href="/unlimited">SPORT<span>LE</span> <i>/</i> <b data-title></b></a>
+      <nav>
+        <small id="signal"></small><button id="account">Sign in</button>
+        <div id="tvTools" hidden>
+          <button id="camera">Chase</button><button id="quality">Auto</button><button id="motion">Reduce motion</button>
+          <button id="music">Music</button><button id="sound">Sound</button><button id="mix">Mix</button>
+        </div>
+        <button id="pause" hidden>Pause</button><button id="finish" hidden>End race</button>
+      </nav>
+    </header>
+    <main>
+      <section id="menu" hidden>
+        <small>15 &nbsp; / &nbsp; WATER SPORTS</small>
+        <h1 data-title></h1>
+        <p>Hold your phone sideways like a paddle. Dip an end and pull.</p>
+        <div class="grid">
+          <label>Play<select id="mode"></select></label>
+          <label id="courseRow">Course<select id="course"></select></label>
+          <label id="craftRow">Boat<select id="craft"></select></label>
+          <label id="levelRow">Bot level<select id="level"></select></label>
+          <label>Time of day<select id="hour"></select></label>
+          <label>Weather<select id="weather"></select></label>
+        </div>
+        <p id="blurb"></p>
+        <p id="hint"></p>
+        <p id="best"></p>
+        <button class="go" id="create">Create race →</button>
+        <details>
+          <summary>Join another household’s TV</summary>
+          <input id="other" placeholder="Room code" maxlength="6" /><button id="watch">Join TV</button>
+        </details>
+      </section>
+      <section id="lobby" hidden>
+        <small id="session"></small>
+        <h2>Pair your paddles</h2>
+        <div class="pair">
+          <canvas id="qr" hidden></canvas>
+          <div>
+            <small>ROOM CODE</small>
+            <h2 id="code"></h2>
+            <button id="refresh">Refresh QR</button>
+          </div>
+        </div>
+        <p id="pairHint"></p>
+        <div id="roster"></div>
+        <button id="keys">+ Keyboard paddler</button>
+        <button class="go" id="start" disabled>Start race</button><a class="back" href="/rowing">Change mode</a>
+      </section>
+      <section id="joinPanel" hidden>
+        <small>PHONE PADDLE</small>
+        <h2>Join the river</h2>
+        <label>Room code<input id="room" maxlength="6" autocapitalize="characters" /></label>
+        <label>Nickname<input id="name" maxlength="16" placeholder="Paddler" /></label>
+        <button id="join" class="go">Connect →</button>
+      </section>
+      <section id="setup" hidden>
+        <small id="seat"></small>
+        <h2 id="setupTitle">Set up your paddle</h2>
+        <div id="grip" aria-hidden="true"><span class="blade l"></span><span class="handset"></span><span class="blade r"></span></div>
+        <select id="control">
+          <option value="motion">Paddle: hold the phone sideways</option>
+          <option value="touch">Touch pads</option>
+        </select>
+        <p id="guide"></p>
+        <div id="meter" aria-hidden="true"><b id="tilt"></b></div>
+        <button id="allow" class="go" hidden>Enable motion</button>
+        <button id="levelBtn" class="go" hidden>Hold level</button>
+        <p id="saved" hidden>✓ Saved on this phone</p>
+        <button id="redo" hidden>Set up again</button>
+        <button class="go" id="ready" disabled>Ready</button>
+      </section>
+      <section id="padPanel" hidden>
+        <small id="side"></small>
+        <h2 id="phoneStatus"></h2>
+        <p id="tip"></p>
+        <canvas id="paddle" width="640" height="360"></canvas>
+        <div id="pads" hidden><button id="padL" class="pad">LEFT<br /><em>swipe down</em></button><button id="padR" class="pad">RIGHT<br /><em>swipe down</em></button></div>
+        <p id="lastStroke"></p>
+        <button id="relevel">Re-level</button><button id="setupAgain">Set up again</button><button id="reconnect">Reconnect</button>
+      </section>
+      <section id="results" hidden>
+        <small id="resultKind">RESULTS</small>
+        <h2 id="result"></h2>
+        <p id="summary"></p>
+        <label id="nextRow">Next course<select id="nextCourse"></select></label>
+        <button id="again" class="go">Race again</button><a class="back" href="/rowing">Change mode</a>
+      </section>
+    </main>
+    <div id="hud" hidden>
+      <div id="call"></div>
+      <div id="standings"></div>
+      <canvas id="minimap" width="360" height="360"></canvas>
+      <span id="instructions"></span><a href="/rowing" id="change">Change mode</a>
+    </div>
+    <output id="error" role="alert"></output>
+    <script type="module" src="/rowing.js"></script>
+  </body>
+</html>

@@ -331,3 +331,17 @@ No physical phone tests have been performed. Record model, OS, browser version, 
 - [ ] Try permission denial, missing sensors, saved style, the ten-second local practice and Skip. Check the edge flash where vibration is unavailable.
 - [ ] Scan from a real HTTPS origin. Test two phones on one TV, two households with opposite views, four-player doubles, reconnect after sleep, and host pause and resume.
 - [ ] Compare rapid banks, full-speed hits and goal replays on TV and laptop. Check all four palettes, team rings, the possession timer, Low and Auto quality, reduced motion and sound levels.
+
+## River Rowing
+
+No physical phone tests have been performed (added 2026-12-19). Record model, OS, browser version, connection and observed issues for every row.
+
+| Grip | iPhone Safari | Android Chrome | Check |
+| --- | --- | --- | --- |
+| Paddle (motion) | Pending | Pending | Permission prompt, hold level, left and right calibration strokes, left/right never swapped, gentle vs full strokes give clearly different speed, back-paddle, no strokes while holding still or walking, saved calibration after reload, Re-level |
+| Touch | Pending | Pending | Swipe down strokes on each pad, swipe up back-paddles, hold to steer, thumbs clear of the edges, no page scroll or zoom |
+
+- [ ] Scan from a real HTTPS origin. Race two phones on one TV in split screen, Co-op tandem in one canoe, and an Online race between two households.
+- [ ] Lock and unlock a phone mid-race (autopilot takes over, the phone rejoins), host pause and resume, end race, Race again on the next river.
+- [ ] Check frame rate and readability on a real TV browser at Auto and Low quality, all three cameras, reduced motion, music and sound levels.
+- [ ] Measure stroke-to-TV delay on Wi-Fi and cellular.
