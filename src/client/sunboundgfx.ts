@@ -68,6 +68,8 @@ export type Frame = {
   lamps?: Float32Array;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
+  /** What the ground is made of instead of red sand: a colour, and how much of it. */
+  soil: [number, number, number, number];
   grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; /** Colder or warmer, -1 to 1, and how far the picture slid since the last one. */ warm: number; move: [number, number]; blade: [number, number, number, number]; flash: [number, number, number, number] };
 };
 
@@ -179,7 +181,7 @@ void main(){
 const TERRAIN_FS = `
 precision highp int;
 in vec3 vRel; in vec3 vN; in float vMorph; out vec4 fragColor;
-uniform vec4 uHole; uniform vec3 uEye; uniform vec4 uPit;
+uniform vec4 uHole; uniform vec3 uEye; uniform vec4 uPit; uniform vec4 uSoil;
 ${SKY}${TONE}${SHADOW}
 void main(){
   if(uHole.z>0.0 && abs(vRel.x-uHole.x)<uHole.z && abs(vRel.z-uHole.y)<uHole.z) discard;
@@ -232,6 +234,7 @@ void main(){
     float crack = smoothstep(0.0,0.09,sqrt(m2)-sqrt(m1));
     base = mix(base, mix(vec3(0.27,0.15,0.085),vec3(0.55,0.405,0.285)*(0.86+0.22*vn(p*0.21)),crack), low*0.8);
   }
+  base = mix(base, uSoil.rgb*dot(base,vec3(0.9,1.1,0.9)), uSoil.a);
   // Glass under the wreck, and the furrow's fresh dark sand.
   float burn = smoothstep(uPit.z, uPit.z*0.35, distance(p,uPit.xy))*uPit.w;
   base = mix(base, vec3(0.055,0.04,0.035), burn*(0.35+0.5*vn(p*0.5)));
@@ -251,7 +254,7 @@ void main(){
   vec2 w = vec2(dot(p,wd),dot(p,vec2(-wd.y,wd.x)));
   float run = fbm(vec2(w.x*0.06-uClock*uWind*0.55, w.y*0.42+vn(w*0.05)*3.0));
   float veil = smoothstep(0.50,0.80,run)*uWind*smoothstep(2.0,14.0,dist)*(0.25+0.75*(1.0-max(dot(normalize(vN),V),0.0)));
-  c = mix(c, vec3(0.80,0.55,0.34)*(uAmbSky*1.3+uColA*0.42*max(sa,0.25)+uColB*0.3), clamp(veil*0.6,0.0,0.7));
+  c = mix(c, mix(vec3(0.80,0.55,0.34),uSoil.rgb*1.7,uSoil.a)*(uAmbSky*1.3+uColA*0.42*max(sa,0.25)+uColB*0.3), clamp(veil*0.6,0.0,0.7));
   c = fogged(c, vRel, vRel.y+uEye.y);
   fragColor = finish(c);
 }`;
@@ -844,6 +847,7 @@ export class SunGfx {
       this.bindShadows(p);
       gl.uniform3f(r.u(p, "uEye"), f.eye[0], f.eye[1], f.eye[2]);
       gl.uniform4f(r.u(p, "uPit"), 0, 4, 44, 0.85);
+      gl.uniform4f(r.u(p, "uSoil"), ...f.soil);
       this.terrain(p, f.vp, 0, this.levels.length);
     }
     gl.depthRange(0, 1);

@@ -1116,7 +1116,7 @@ function bout(tod: number, cast: Cast, rule: string, burns = false): Scene {
             q.z = P(g).z + ((q.z - P(g).z) / d) * (g.props.edge - 1);
           }
         }
-        g.goal!.n = "The ring closes";
+        g.goal!.n = Math.round(g.props.edge) + " m";
       }
       if (f) return;
       g.props.wonAt ??= g.st;

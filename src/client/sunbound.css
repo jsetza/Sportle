@@ -626,7 +626,7 @@
   font-size: clamp(20px, 2vw, 30px);
 }
 #choiceHint {
-  bottom: 13%;
+  bottom: 24%;
   font-size: 17px;
   color: #ffd9a0;
 }

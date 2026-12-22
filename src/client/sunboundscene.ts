@@ -11,7 +11,8 @@ import { Director, HIP, Stance, angle, armOf, iaiBody, poseInHand, type Angle, t
 import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
 import { Tracks } from "./sunboundsand.ts";
 import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
-import { BANNERS, BANNER_REACH, BOXES, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
+import { BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
+import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock } from "./snapclock.ts";
 import { SunGfx, type Item, type Look, type Mesh, type Frame } from "./sunboundgfx.ts";
@@ -20,13 +21,33 @@ import * as FORTS from "./sunboundforts.ts";
 import * as GUNS from "./sunboundgunmesh.ts";
 import * as FIELDS from "./sunboundfieldmesh.ts";
 import { FieldView } from "./sunboundfieldview.ts";
+import { PlacesView } from "./sunboundplacesview.ts";
+import * as PLACED from "./sunboundplacesmesh.ts";
 import { GunHand, LASTS, PARTS, Strips, gunBones, gunHold, gunOn, poseOf, tumble, type Thread } from "./sunboundgunview.ts";
 import { BONE, BONES } from "./sunboundmesh.ts";
 import { Idle, cutLight, cutLook, dodgeBody, dodgeLook, Cloth } from "./sunboundmove.ts";
 import { tellLight } from "./sunboundwarn.ts";
 import { LONG, angleLerp, foeHand, matrix, poseArm, poseBody, poseStalker, reach, restBody, rx, ry, rz, single, type Body } from "./sunboundpose.ts";
 void reach;
-const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS };
+const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED };
+
+const GEAR_UP = ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken"],
+  SOLDIERS = ["infantry", "duelist", "warden", "marksman"].map((s) => "person:" + s);
+/** Models each of the later missions needs ready before it starts. */
+const PLACE_WANT: Record<string, string[]> = Object.fromEntries(Object.entries({
+  tempest: ["mastTop", "stormHeart", "stalker", "person:sentinel"],
+  sleeping: ["lantern", "valve", "person:folk", "person:folk2"],
+  caravan: ["hauler", "barricade", "stalker", "person:sentinel", "person:folk", "person:folk2"],
+  siege: ["obolGate", "winch", "person:sentinel", "person:governor", "person:ally", "person:ally2"],
+  fleet: ["engineCore", "warship", "person:sentinel"],
+  furnace: ["hammer", "hammerFrame", "bellows", "kingDoor", "kingFire", "person:sentinel", "stalker", "person:furnace", "person:furnace2", "person:folk", "person:folk2"],
+  tide: ["seaPlane", "bell", "valve", "person:guardian", "person:folk", "person:folk2"],
+  garden: ["pathLight", "name:0", "name:1", "name:2", "name:3", "name:4", "stalker", "person:reflection"],
+  blades: ["person:champion", "person:champion2", "person:ilsabet"],
+  moon: ["relay", "stalker"],
+  descent: ["sled", "lamps", "warship", "rock:3", "rock:4", "rock:5", "rock:6", "person:sentinel", "person:ally", "person:ally2"],
+  sovereign: ["seal:0", "seal:1", "seal:2", "throne", "person:sentinel", "person:champion2", "person:sovereign", "person:folk", "person:folk2", "person:ally", "person:ally2", "person:nahl"],
+}).map(([m, l]) => [m, ["place:" + AT[m], ...l, ...SOLDIERS, ...GEAR_UP]]));
 
 type Prop = { mesh: string; x: number; z: number; y?: number; q?: Q4; s?: number; r: number; sand?: number; far?: boolean; max?: number; lift?: number; when?: (v: SunView) => boolean };
 /** Suns, sky and air through the day. Angles in degrees: heading from north, height. */
@@ -183,7 +204,7 @@ export class SunScene {
     if (!m) {
       const [k, v, w] = name.split(":");
       const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
-      const data = k === "person" ? M.person(w === "bare" ? { ...M.STYLES[v as keyof typeof M.STYLES], weapon: "away" } : M.STYLES[v as keyof typeof M.STYLES]) : k === "arm" ? M.arm(v === "r" ? 1 : -1) : k === "rock" ? M.rock(Number(v)) : k === "slab" ? M.slab(Number(v)) : k === "katana" ? M.katana(v) : k === "supply" ? (v === "glass" ? M.glassSupply() : M.supply(v)) : make[k]();
+      const data = k === "person" ? M.person(w === "bare" ? { ...M.STYLES[v as keyof typeof M.STYLES], weapon: "away" } : M.STYLES[v as keyof typeof M.STYLES]) : k === "arm" ? M.arm(v === "r" ? 1 : -1) : k === "rock" ? M.rock(Number(v)) : k === "slab" ? M.slab(Number(v)) : k === "katana" ? M.katana(v) : k === "place" ? M.placeMesh(v) : k === "name" ? M.nameStone(Number(v)) : k === "seal" ? M.sealDoor(Number(v)) : k === "supply" ? (v === "glass" ? M.glassSupply() : M.supply(v)) : make[k]();
       this.meshes.set(name, (m = this.gfx.mesh(data)));
     }
     return m;
@@ -200,6 +221,7 @@ export class SunScene {
       shadow: ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken", "toll", "lantern", "cell", "person:infantry", "person:warden", "person:marksman", "person:castellan", "person:duelist", "person:folk", "person:folk2"],
       banners: ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken", "sahrakai", "anchor", "line", "lineWeak", "pylon", "sael", "throneFlag", "freeFlag", "person:ally", "person:ally2", "person:nahl", "person:infantry", "person:warden", "person:marksman", "person:duelist", "person:sentinel", "person:marshal", "person:marshal2", "city", "warship"],
       mirrors: ["sunTower", "sunEye", "sunRing", "mirrors", "mirrorTeeth", "greatMirror", "burntWagon", "sandglass", "longnoon", "sinkstone", "seed", "flask", "person:infantry", "person:marksman", "person:mirror", "person:mirror2", "person:warden", "person:duelist", "person:ally", "person:ally2"],
+      ...PLACE_WANT,
       menu: ["person:ren", "sahrakai", "warship"],
     };
     for (const n of ["katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? [])]) {
@@ -227,7 +249,8 @@ export class SunScene {
     const karn = siteAt("karn"),
       city = SITES.find((s) => s.id === "city")!,
       crest = siteAt("crest");
-    P.push({ mesh: "fortress", x: karn.x, z: karn.z, q: ry(2.55), r: 420, far: true, max: 12000 });
+    P.push({ mesh: "fortress", x: karn.x, z: karn.z, q: ry(2.55), r: 420, far: true, max: 12000, when: (v) => v.mission !== "siege" && !AWAY.has(v.mission) });
+    courseOf("descent").stones.forEach(([x, z, r], i) => P.push({ mesh: "rock:" + (3 + (i % 4)), x, z, q: ry(i * 1.9), s: r, r: r * 3, max: 3000, when: (v) => v.mission === "descent" }));
     P.push({ mesh: "city", x: city.x, z: city.z, q: ry(Math.atan2(crest.x - city.x, crest.z - city.z)), r: 620, sand: 0.35, far: true, max: 12000, lift: 0 });
     for (const [x, z, a] of CARCASSES) P.push({ mesh: "carcass", x, z, q: qmul(ry(a), rz(0.2)), r: 70, sand: 0.8, far: true, max: 9000, lift: 4 });
     P.push({ mesh: "yard", x: THAL.x, z: THAL.z, y: THAL.y, r: 20, sand: 0.5, max: 3000 });
@@ -439,6 +462,8 @@ export class SunScene {
             q = Math.random() * 1.9;
           this.puff({ x: e.x + Math.cos(h) * q, y: e.y, z: e.z + Math.sin(h) * q, vx: Math.cos(h) * 1.6, vy: 5 + Math.random() * 5, vz: Math.sin(h) * 1.6, life: 1.1, s0: 0.25, s1: 1.1, a: 0.6, drag: 0.8, fall: 11 });
         }
+      if (e.t === "hammer" || e.t === "noon") this.sparks(...at, e.t === "noon" ? 50 : 24, 9, GOLD, 0.7);
+      if (e.t === "noon") this.glow(...at, 5, [9, 7, 3], 0.45), this.bright([1, 0.9, 0.65, 0.35]);
       if (e.t === "ring")
         for (let i = 0; i < 64; i++) {
           // The shock itself: a low wall of sand that runs out as far as the blow reaches.
@@ -987,7 +1012,9 @@ export class SunScene {
     return along > -r && Math.sqrt(Math.max(0, d * d - along * along)) < along * 1.55 + r * 1.9;
   }
   private world(items: Item[], v: SunView | null, fwd: V3) {
+    const away = !!v && AWAY.has(v.mission);
     for (const p of this.props) {
+      if (away && !p.when) continue;
       if (v ? p.when && !p.when(v) : !!p.when) continue;
       const max = p.max ?? 1500;
       if (Math.abs(p.x - this.eye[0]) > max + p.r || Math.abs(p.z - this.eye[2]) > max + p.r) continue;
@@ -997,7 +1024,7 @@ export class SunScene {
       items.push({ mesh: this.mesh(p.mesh), bones: single(p.q ?? QI, at, p.s ?? 1), sand: p.sand ?? 0, far: p.far });
     }
     // Scrub and small stones, the same ones every visit, only near the eye.
-    if (this.eye[1] < 400 && this.r.quality !== "low") {
+    if (this.eye[1] < 400 && !away && this.r.quality !== "low") {
       const C = 13,
         cx = Math.floor(this.eye[0] / C),
         cz = Math.floor(this.eye[2] / C);
@@ -1025,7 +1052,7 @@ export class SunScene {
   }
   private base(look: Look, yaw: number, pitch: number, fov: number): Omit<Frame, "vp" | "handVP" | "invVP" | "items"> {
     return {
-      eye: this.eye, look, puffs: this.data, puffCount: 0, trail: NONE, marks: NONE, wind: 0.42, storm: [-0.6, -0.8, 0.055, 0.45], bumps: NONE, terrain: true,
+      eye: this.eye, look, puffs: this.data, puffCount: 0, trail: NONE, marks: NONE, wind: 0.42, storm: [-0.6, -0.8, 0.055, 0.45], bumps: NONE, terrain: true, soil: [0, 0, 0, 0],
       grade: { sight: this.sight, hurt: this.hurt, fade: 0, bars: 0, warm: 0, move: [0, 0], heat: this.r.quality === "low" ? 0 : 0.75, horizon: 0.5 - Math.tan(pitch) / Math.tan((fov * RAD) / 2) / 2, grain: 0.026, sat: 1.04, blade: this.seg, flash: this.flash },
     };
   }
@@ -1210,6 +1237,8 @@ export class SunScene {
       wind = lerp(wind, 1, s);
     }
     if (falling) look.haze *= 0.32;
+    const land = this.places.air(v, look, storm, eye, this.shownAt);
+    if (land) wind = land.wind;
     // ——— things ———
     const items: Item[] = [];
     const bumps = this.worm(items, a, b, k, riding, dt);
@@ -1217,6 +1246,7 @@ export class SunScene {
     this.heapEye = [eye[0], eye[2]];
     this.world(items, v, fwd);
     this.setpieces(items, a, b, k, v, x, y, z, yaw, dt);
+    this.places.items(items, { eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.r.quality === "low", person: (s, px, py, pz, h) => this.person(items, s, px, ground(px, pz, py + 1), pz, h, { stance: 0.2 }) }, a, b, k, v, x, z);
     this.field.items(items, { eye, t: this.t, dt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.r.quality === "low" }, a, b, k, v);
     this.people(items, v, dt);
     for (const f of b.foes) this.foe(items, a.foes.find((o) => o.id === f.id) ?? f, f, k, v, dt);
@@ -1248,7 +1278,7 @@ export class SunScene {
         ...(v.dodge ? this.tumble(v.dodge, x, y, z, yaw) : {}),
       }, this.t), { ghost: !shown, shadow: this.r.shadows }, this.hands.shown);
     // ——— weather and particles ———
-    this.ambient(dt, eye, yaw, wind);
+    if (!land?.away) this.ambient(dt, eye, yaw, wind);
     if (sled && !sled.air) this.wake(v, sled, dt);
     if (b.sled && !b.sled.air) this.ruts("s", b.x, b.z, b.sled.h, b.sled.drift);
     if (went > 0.1 && pace > 1.2 && sandy && Math.random() < dt * 9 * this.opt.sand) this.kickUp(x, y, z, this.heading, 1);
@@ -1259,7 +1289,7 @@ export class SunScene {
     const count = this.stepPuffs(dt);
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     return {
-      ...gr, ...cam, eye, look, items, lamps: this.lampList(v, dt), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
+      ...gr, ...cam, eye, look, items, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
       grade: { ...gr.grade, sight: this.sight, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: clamp(lerp(a.fade, b.fade, k), 0, 1) * 1, bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
     };
   }
@@ -1400,6 +1430,11 @@ export class SunScene {
     }
     const ray = this.field.now;
     if (ray && ray.on > 0.05) out.push(...this.rel(ray.x, ray.y + 2.6, ray.z), ray.on * (9 + Math.sin(this.t * 31)));
+    if (this.places.lamps.length) {
+      const all = [...out, ...this.places.lamps],
+        near = Array.from({ length: all.length / 4 }, (_, i) => i).sort((p, q) => Math.hypot(all[p * 4], all[p * 4 + 2]) - Math.hypot(all[q * 4], all[q * 4 + 2]));
+      return new Float32Array(near.slice(0, 6).flatMap((i) => all.slice(i * 4, i * 4 + 4)));
+    }
     if (v.tod < 0.74) return out.length ? new Float32Array(out) : undefined;
     // By night every jar of day is a lamp too.
     for (const j of jarsIn(v.mission, v.props)) if (Math.hypot(j.x - this.eye[0], j.z - this.eye[2]) < 90) out.push(...this.rel(j.x, j.y + 0.8, j.z), 2.1 + 0.15 * Math.sin(this.t * 3 + j.x));
@@ -1551,6 +1586,7 @@ export class SunScene {
   }
   /** The Field of Mirrors, and the light on it. */
   field = new FieldView();
+  places = new PlacesView();
   private turned: number[] = [];
   private flagUp: number[] = [];
   /** Mission props that move or change. */
@@ -1629,8 +1665,8 @@ export class SunScene {
         items.push({ mesh: this.mesh(sd > 0 ? "arm:r" : "arm:l"), bones: poseArm(g2, norm(add([sd, 0.16 * sd * -1, 0], [0, 0, 0])), [sd * 0.42, -0.62, 0.16], sd, viewRotation(yaw, this.pitch)), glow: 1 });
       }
     }
-    if (v.mission === "horizon")
-      GATES.forEach((g, i) => {
+    if (v.mission === "horizon" || v.stage === "dive")
+      courseOf(v.mission).gates.forEach((g, i) => {
         const n = b.sled ? b.sled.gate : v.stage === "arrive" ? 99 : 0;
         if (Math.hypot(g.x - x, g.z - z) > 1400) return;
         const at = this.rel(g.x, height(g.x, g.z), g.z),
@@ -1905,7 +1941,7 @@ export class SunScene {
         body.p[1] += 0.13 * down - gone * 0.3;
       }
     }
-    items.push({ mesh: this.mesh("person:" + styleOf(b)), bones: poseBody(body), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
+    items.push({ mesh: this.mesh("person:" + (b.k === "furnace" && (b.s === "dead" || (v.props.quenched ?? 0) > this.shownAt) ? "furnace2" : styleOf(b))), bones: poseBody(body), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
     if (b.k === "marksman" && b.s === "wind") {
       // Its line of aim, thin at first, then bright: step off it, or meet it.
       const from = add([x, y + 1.42, z], scale3(forward(h), 0.95)),

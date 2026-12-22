@@ -5,7 +5,8 @@
 import { DISCIPLINES, clamp, type SunView, type Tell, POSES, POSE_LIST } from "../shared/sunbound.ts";
 import { BOSS_BAR, CAMPAIGN, missionOf, readSave, type Save } from "../shared/sunboundstory.ts";
 import { LEVELS, type Level } from "../shared/sunboundwar.ts";
-import { GATES, RIDE, SITES, height, ridePoint } from "../shared/sunboundworld.ts";
+import { AWAY, ROAD, WALK, placeOf } from "../shared/sunboundplaces.ts";
+import { courseOf, RIDE, SITES, height, ridePoint, standOf } from "../shared/sunboundworld.ts";
 import { Connection } from "./net.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
@@ -906,7 +907,7 @@ function display() {
       N = 180,
       gx = v!.goal?.x ?? v!.x,
       gz = v!.goal?.z ?? v!.z;
-    const span = clamp(Math.hypot(gx - v!.x, gz - v!.z) * 2.4, 700, 7000),
+    const span = clamp(Math.hypot(gx - v!.x, gz - v!.z) * 2.4, placeOf(v!.mission) && v!.stage !== "dive" ? 230 : 700, 7000),
       cx = (v!.x + gx) / 2,
       cz = (v!.z + gz) / 2;
     // Ink-wash relief from the real ground.
@@ -938,14 +939,24 @@ function display() {
     p.lineWidth = 3;
     p.setLineDash([10, 9]);
     p.beginPath();
-    if (v!.mission === "horizon") GATES.forEach((g, i) => (i ? p.lineTo(X(g.x), Y(g.z)) : p.moveTo(X(g.x), Y(g.z))));
+    if (v!.mission === "horizon" || v!.stage === "dive") courseOf(v!.mission).gates.forEach((g, i) => (i ? p.lineTo(X(g.x), Y(g.z)) : p.moveTo(X(g.x), Y(g.z))));
     else if (v!.mission === "back" || v!.stage === "saddle") for (let s = 0; s <= RIDE.length; s += 60) p.lineTo(X(ridePoint(s).x), Y(ridePoint(s).z));
+    // The road, or the path, of a later mission; then its walls.
+    const pl = placeOf(v!.mission),
+      st = standOf(v!.mission);
+    if (st && (v!.mission === "caravan" || v!.stage === "path")) (v!.mission === "caravan" ? ROAD : WALK).forEach(([x, z], i) => (i ? p.lineTo(X(st.x + x), Y(st.z + z)) : p.moveTo(X(st.x + x), Y(st.z + z))));
     p.stroke();
     p.setLineDash([]);
+    if (pl && st) {
+      p.fillStyle = "#1d0f0ab8";
+      const k = c.width / span;
+      for (const b of pl.boxes) if (!(b.y > 2.5)) p.fillRect(X(st.x + b.x - b.w / 2), Y(st.z + b.z - b.d / 2), b.w * k, b.d * k);
+      for (const b of pl.posts) p.beginPath(), p.arc(X(st.x + b.x), Y(st.z + b.z), Math.max(2, b.r * k), 0, 7), p.fill();
+    }
     p.font = "500 23px " + FONT;
     p.fillStyle = "#fff1d6";
     const NAMES: Record<string, string> = { wreck: "The Pale Heron", arch: "Sunken gate", statue: "The faceless one", temple: "Ruined temple", karn: "Fort Karn", camp: "Caravan camp", well: "Teshin well", drum: "Drum stone", crest: "The crest", city: "Sael Ombra", thal: "Thalari Stones", toll: "Dray's Toll", sael: "Sael Gate" };
-    for (const s of SITES) {
+    if (!AWAY.has(v!.mission)) for (const s of SITES) {
       const x = X(s.x),
         y = Y(s.z);
       if (!NAMES[s.id] || x < 60 || y < 50 || x > c.width - 170 || y > c.height - 50) continue;
@@ -1079,7 +1090,7 @@ function display() {
     const line = /^([^a-z:{]{3,}(?:, [a-z ]+)?): (.*)$/.exec(sub);
     speak("subtitle", line ? line[2] : sub, !!phone, line ? line[1].toLowerCase().replace(/(^|[\s—])\p{L}/gu, (c) => c.toUpperCase()).replace(/, .*/, (c) => c.toLowerCase()) : "");
     if (busyNow) tips.wait(dt * 1000);
-    speak("tip", s && !busyNow && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
+    speak("tip", s && !busyNow && !s.choice && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
     if (tips.save() !== tipMark) store.set("sunbound-tips", (tipMark = tips.save()));
     $("freeMouse").hidden = busyNow || !controls.freeSince || !!phone;
     // How the katana is linked: always in sight while a phone is paired.
@@ -1358,10 +1369,16 @@ function display() {
         }
       }
     }
+    if (s.mission === "tide" && s.burn > 0.03) {
+      // Breath: only there while it is running out, or coming back.
+      const low = s.burn > 0.7;
+      label(s.burn >= 1 ? "Up!" : "Breath", w / 2, h * 0.7 - 12 * u, 16 * u, 1, "center", low ? "#ff8a5c" : "#d8f2ee");
+      bar(w / 2 - 90 * u, h * 0.7, 180 * u, 1 - s.burn, low ? "#ff7a4d" : "#a9e4dc", 1, 5 * u);
+    }
     if (s.sled) {
       const left = Math.max(0, s.sled.left);
       label(clock(left), 42 * u, 62 * u, 36 * u, 1, "left", left < 15 ? "#ff7a4d" : "#f7e8cb");
-      label("until the storm", 42 * u, 84 * u, 15 * u, 0.9, "left");
+      label(s.mission === "descent" ? "until the guns find you" : "until the storm", 42 * u, 84 * u, 15 * u, 0.9, "left");
       label(Math.round(s.sled.sp * 3.6) + "", w - 42 * u, h - 40 * u, 40 * u, 1, "right");
       label("km/h", w - 42 * u, h - 18 * u, 14 * u, 0.9, "right");
       bar(lx, ly + 8 * u, 200 * u, s.sled.hull / (s.sled.hull > 1 ? 100 : 1), "#f3e4c6", 1, 4 * u);

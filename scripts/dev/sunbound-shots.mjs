@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunshipAt, siteAt } from "../../src/shared/sunboundworld.ts";
+import { gunshipAt, siteAt, standOf } from "../../src/shared/sunboundworld.ts";
 const WELL = siteAt("well");
 const out = process.argv[2] || "shots",
   only = (process.argv[3] || "").split(",").filter(Boolean),
@@ -17,6 +17,8 @@ const port = process.env.PORT || String(31800 + (process.pid % 900)),
 const server = spawn(process.execPath, ["src/server/index.ts"], { env: { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "https://sand.example", PORT: port, DATA_DIR: await mkdtemp(join(tmpdir(), "sunbound-shots-")), SPORTLE_TEST: "1" }, stdio: "inherit" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const field = (x, z, yaw, pitch) => ({ at: [1700 + x, -620 + z], yaw, pitch, hp: 100 });
+/** Somewhere in a later mission's place, in metres from its middle. */
+const stand = (m, stage, wait, x, z, yaw, pitch = 0, more = {}, how = undefined) => { const p = standOf(m); return [m, stage, wait, { at: [p.x + x, p.z + z, p.gy + (more.y ?? 0.1)], yaw, pitch, hp: 100, ...more }, how]; };
 /** name: [mission, stage, seconds to wait, extra test aids] */
 const SHOTS = {
   menu: null, map: "map", comfort: "options",
@@ -67,6 +69,20 @@ const SHOTS = {
   follow: ["ashes", "cross", 1, { at: [52, -160], yaw: 0.3, pitch: 0 }, { walk: 900, third: true, view: "follow", late: 10 }], wide: ["ashes", "cross", 1, { at: [52, -160], yaw: 0.3, pitch: 0 }, { walk: 900, third: true, view: "wide", late: 10 }],
   rideshoulder: ["back", "guns", 5, null, { view: "shoulder", late: 900 }], ridefollow: ["back", "guns", 5, null, { view: "follow", late: 900 }], ridewide: ["back", "guns", 5, null, { view: "wide", late: 900 }], sledfollow: ["horizon", "run", 5, null, { view: "follow", late: 900 }],
   photo: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { photo: 0, late: 700 }], photoblur: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { photo: 0.12, late: 2600 }], replay: ["training", "ring", 3, { yaw: 0.2, pitch: 0, foe: { k: "infantry", d: 2.4 } }, { cut: 1, replay: true, late: 900 }],
+  // The later missions.
+  tempest1: stand("tempest", "shelter", 1.4, -8, 78, 0.1, 0.05), tempest2: stand("tempest", "masts", 1.2, -26, 4, -0.35, 0.16), tempest3: stand("tempest", "hollow", 1.2, 0, -68, 0, 0.04, { props: { bare: 1 } }), tempest4: stand("tempest", "clearing", 2, 0, -60, 0, 0.12),
+  sleeping1: ["sleeping", "descend", 1.6], sleeping2: stand("sleeping", "valves", 1.4, -18, 19, -1.4, -0.06), sleeping3: stand("sleeping", "captain", 1.4, -4, -8, 0.5, 0),
+  caravan1: ["caravan", "depart", 1.6], caravan2: stand("caravan", "haul", 1.6, 14, 96, -1.1, 0, { props: { haul: 45 } }), caravan3: stand("caravan", "haul", 1.4, 2, 66, -0.5, -0.05, { props: { haul: 66 } }),
+  siege1: ["siege", "field", 1.6], siege2: stand("siege", "winches", 1.4, 5, 32, -0.1, 0.12), siege3: ["siege", "yard", 1.6], siege4: ["siege", "vashkar", 3], siege5: ["siege", "verdict", 3.4],
+  fleet1: ["fleet", "boarding", 1.6], fleet2: stand("fleet", "engines", 1.4, -24, 34, -0.6, -0.02), fleet3: stand("fleet", "bridge", 1.4, 0, -48, 0, 0.08), fleet4: stand("fleet", "engines", 1.4, 11, 40, 0.9, -0.2),
+  furnace1: ["furnace", "hammers", 1.6], furnace2: stand("furnace", "bellows", 1.4, -8, 16, -1.1, 0), furnace3: ["furnace", "king", 3], furnace4: ["furnace", "choir", 3], furnace5: stand("furnace", "king", 2, -4, -50, 0.2, 0, { props: { quenched: 1e6 } }),
+  tide1: ["tide", "landing", 1.6], tide2: stand("tide", "bells", 1.4, 8, 54, 0.6, 0), tide5: stand("tide", "bells", 14, 8, 60, 0.2, -0.1), tide6: stand("tide", "bells", 18.5, 8, 60, 0.2, 0.1), tide3: ["tide", "sanctum", 1.6], tide4: stand("tide", "surface", 1.4, 0, -60, 0, 0.05, { y: 3.1 }),
+  garden1: ["garden", "path", 2], garden2: ["garden", "names", 2], garden3: ["garden", "self", 3], garden4: ["garden", "lanterns", 3.4],
+  blades1: ["blades", "pair", 3.6], blades2: ["blades", "closing", 7], blades3: ["blades", "teacher", 3], blades4: ["blades", "ruin", 4],
+  moon1: ["moon", "drift", 1.6], moon2: stand("moon", "relays", 1.4, -40, 6, -0.6, 0.1, { y: 1.5 }), moon3: stand("moon", "beacon", 1.4, 8, 12, -0.55, 0.3, { props: { call: 0.8 } }), moon4: ["moon", "answer", 2],
+  descent1: ["descent", "dive", 3], descent2: ["descent", "dive", 9], descent3: ["descent", "steps", 1.6],
+  sovereign1: ["sovereign", "seals", 1.6], sovereign2: stand("sovereign", "seals", 1.4, 0, 31, 0, 0.08, { props: { door0: 1 } }), sovereign3: ["sovereign", "throne", 3], sovereign4: ["sovereign", "crown", 4], sovereign5: ["sovereign", "people", 4], sovereign6: ["sovereign", "dawn", 4],
+  mapcity: stand("sleeping", "valves", 1.2, -18, 19, -1.4, 0, {}, { taps: ["map"], late: 900 }), mapgarden: ["garden", "path", 2, null, { taps: ["map"], late: 900 }],
   ring: ["training", "ring", 3], karn: ["ashes", "cross", 2, { at: [700, -1100], yaw: 0.6, pitch: 0.04 }],
 };
 /** In the page: press the game's own keys, as a player would. Buttons are numbers in BUTTONS. */

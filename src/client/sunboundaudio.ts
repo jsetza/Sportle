@@ -423,6 +423,10 @@ export class SunAudio {
         if (e.t === "eye") { this.shards(here(160), 0.2, 24, 0.8, 1500); this.steel(here(160), 96, 0.9, 1.8, 6); this.burst(here(160), { f: 1600, f1: 90, q: 0.4, t: 1.2, g: 1 }); break; }
         if (e.t === "lens") { this.shards(here(90), 0.24, 46, 1.9, 1100); this.steel(here(90), 74, 1, 3.4, 7); this.tone(self, { f: 98, f1: 24, t: 1.6, g: 0.9 }); this.burst(here(90), { f: 3600, f1: 160, q: 0.4, t: 1.3, g: 1 }); break; }
         if (e.t === "mirror") { this.steel(here(40), 131, 0.9, 3.2, 7); this.tone(self, { f: 262, f1: 524, t: 1.8, g: 0.13, rise: 0.3 }); this.tone(self, { f: 393, f1: 786, t: 1.8, g: 0.08, rise: 0.5 }); this.drum(self, 42, 0.9, 0.12); break; }
+        if (e.t === "hammer") { const to = here(26); this.drum(to, 30, 1.1); this.steel(to, 88, 0.7, 1.6, 6); this.burst(to, { f: 900, f1: 90, q: 0.5, t: 0.5, g: 0.8 }); break; }
+        if (e.t === "steam") { this.burst(here(40), { f: 5200, f1: 1800, q: 0.4, t: 3.6, g: 0.9, rise: 0.05 }); this.tone(here(40), { f: 70, f1: 30, t: 1, g: 0.8 }); break; }
+        if (e.t === "door") { this.steel(self, 62, 0.8, 3, 7); this.burst(self, { f: 260, f1: 90, q: 0.7, t: 2.4, g: 0.8, rise: 0.3 }); this.rumble(0.6, 2.4); break; }
+        if (e.t === "noon") { this.steel(self, 588, 0.5, 2.6, 6); this.tone(self, { f: 1176, f1: 294, t: 1.6, g: 0.2, rise: 0.01 }); this.drum(self, 34, 1.2); break; }
         const big = e.t === "crash" ? 1.4 : e.t === "bolt" ? 1 : 0.55;
         const to = here(30);
         this.tone(to, { f: 90, f1: 24, t: 0.5 + big, g: Math.min(1.2, big * p) });
@@ -447,7 +451,9 @@ export class SunAudio {
         else this.burst(here(), { f: 900, f1: 700, q: 6, t: 0.16, g: 0.16 });
         break;
       }
-      case "drum": this.drum(self, 38, e.t === "off" ? 0.35 : 0.75 + p * 0.5, 0, 0.5); if (e.t !== "off") this.rumble(0.35, 1); break;
+      case "drum":
+        if (e.t === "bell") { const to = here(120); this.steel(to, 98, 1, 7, 7); this.tone(to, { f: 98, t: 6, g: 0.4, rise: 0.01 }); this.tone(to, { f: 235, t: 3.5, g: 0.14, rise: 0.01 }); break; }
+        this.drum(self, 38, e.t === "off" ? 0.35 : 0.75 + p * 0.5, 0, 0.5); if (e.t !== "off") this.rumble(0.35, 1); break;
       case "anchor": this.steel(self, 200, 0.8, 0.8, 5); this.drum(self, 48, 0.8); this.voice(self, 0.25); break;
       case "pickup": this.burst(self, { f: 1400, q: 0.8, t: 0.14, g: 0.22, rise: 0.04 }); this.tone(self, { f: 440, t: 0.5, g: 0.06 }); break;
       case "echo": [0, 3, 1].forEach((n, i) => this.flute(SCALE[n] + 24, 1.6, i * 0.7, 0.13)); break;
@@ -461,7 +467,10 @@ export class SunAudio {
         if (e.t === "burn") { this.burst(self, { f: 500, f1: 3800, q: 0.5, t: 0.7, g: 0.7, rise: 0.05 }); this.tone(self, { f: 62, t: 0.8, g: 0.5 }); break; }
         this.tone(here(60), { f: 220, f1: 1500, t: 1.2, g: 0.22, type: "sawtooth", rise: 1 }); break;
       case "ship": this.burst(this.fx, { f: 140, f1: 420, q: 0.6, t: 7, g: 0.5, rise: 4 }); break;
-      case "lever": this.burst(self, { f: 500, q: 1.4, t: 0.12, g: 0.6 }); this.steel(self, 150, 0.35, 0.7, 4); break;
+      case "lever":
+        if (e.t === "valve" || e.t === "sluice") { for (let i = 0; i < 6; i++) this.steel(here(30), 210 + (i % 3) * 34, 0.22, 0.5, 4); this.burst(here(30), { f: 700, f1: 1500, q: 0.4, t: 4, g: e.t === "sluice" ? 1 : 0.6, rise: 0.8 }); if (e.t === "sluice") this.rumble(1, 4); }
+        if (e.t === "helm") this.rumble(0.9, 4);
+        this.burst(self, { f: 500, q: 1.4, t: 0.12, g: 0.6 }); this.steel(self, 150, 0.35, 0.7, 4); break;
       case "fail": this.drum(self, 36, 1); this.tone(self, { f: ROOT, f1: ROOT * 0.75, t: 3.5, g: 0.3, rise: 0.1 }); break;
     }
   }

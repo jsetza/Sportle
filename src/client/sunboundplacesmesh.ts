@@ -4,8 +4,8 @@
  * is where it looks. Dressing (roofs, crowds, a throne) stays out of reach of anybody walking.
  */
 import { lerp, type Q4, type V3 } from "../shared/sunbound.ts";
-import { DOORS, HAMMER, NAMES, PLACES, SHARDS, WALK_LENGTH, walkPoint, type PBox, type Place, type Style } from "../shared/sunboundplaces.ts";
-import { KIND, SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
+import { CHANNELS, DOORS, HAMMER, NAMES, PLACES, SHARDS, WALK_LENGTH, walkPoint, type PBox, type Place, type Style } from "../shared/sunboundplaces.ts";
+import { SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
 
 const sq = (y: number, q: number, t = q, x = 0, z = 0): V3[] => [[x + q, y, z + t], [x - q, y, z + t], [x - q, y, z - t], [x + q, y, z - t]];
 const lit = (c: V3, glow: number): Skin => ({ ...SKIN.ember, c, glow });
@@ -127,9 +127,9 @@ const DRESS: Record<string, (b: Builder, p: Place) => void> = {
       b.use(tint(SKIN.hull, 0.8)).at([o.x - s * o.w * 0.2, 3.5, o.z - 0.1], turnZ(s * 0.12), () => b.box([0, 0, 0], o.w * 0.5, 1.4, 0.2, 0.05));
     });
   },
-  cistern(b, p) {
+  cistern(b) {
     b.use(tint(SKIN.darkStone, 0.6)).box([0, -0.42, 0], 60, 0.86, 68, 0.05);
-    for (const [x, z] of p.lamps) b.use(SKIN.iron).tube([[x, -0.3, z], [x, 2.7, z], [x + 0.5, 3.05, z]], 0.07, 6, true);
+    for (const [x, z, w, d] of CHANNELS) b.use({ ...SKIN.water, c: [0.03, 0.11, 0.12] }).quad([x - w / 2, 0.035, z - d / 2], [x + w / 2, 0.035, z - d / 2], [x + w / 2, 0.035, z + d / 2], [x - w / 2, 0.035, z + d / 2], [0, 1, 0]);
     // Pipes under the roof, and what they have dripped.
     b.use(SKIN.oldGold);
     for (const x of [-25.6, 25.6]) b.tube([[x, 4.9, 31], [x, 4.9, -31]], 0.34, 10, true);
@@ -196,17 +196,15 @@ const DRESS: Record<string, (b: Builder, p: Place) => void> = {
       for (let i = 0; i < 5; i++) b.use(tint(SKIN.black, 1.1)).lathe([[0, 3.4], [16, 2.8], [30 + i * 4, 2.2], [31 + i * 4, 2.8]].map(([y, r]) => [y, r, r, s * (34 + (i % 2) * 5), 14 - i * 22] as [number, number, number, number, number]), 12, true).use(MOLTEN).lathe([[31 + i * 4, 2.2], [31.4 + i * 4, 2]].map(([y, r]) => [y, r, r, s * (34 + (i % 2) * 5), 14 - i * 22] as [number, number, number, number, number]), 12, true);
     }
     // The King's pit: a floor of cooled plates over the fire.
-    b.use(MOLTEN).lathe([[-0.02, 18.4], [0.03, 18.4]].map(([y, r]) => [y, r, r, 0, -58] as [number, number, number, number, number]), 36, true);
     const r = rand(9);
     b.use(tint(SKIN.black, 1.25));
-    for (let i = 0; i < 90; i++) {
-      const a = i * 2.39996,
-        q = Math.sqrt((i + 0.5) / 90) * 17.4;
-      b.at([Math.cos(a) * q, 0.05, -58 + Math.sin(a) * q], turnY(r() * 3), () => b.box([0, 0, 0], 1.5 + r() * 0.5, 0.1, 1.5 + r() * 0.5, 0.03));
+    for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) {
+      const x = i * 2.2 + (j % 2) * 0.7,
+        z = j * 2.2;
+      if (Math.hypot(x, z) < 18.4) b.at([x, 0.05, -58 + z], turnY((r() - 0.5) * 0.09), () => b.box([0, 0, 0], 2.1 - r() * 0.14, 0.1, 2.1 - r() * 0.14, 0.03));
     }
     b.use(SKIN.iron);
     sun(b, [0, 10.5, -78.7], 5, null, 0.5);
-    b.use(MOLTEN).at([0, 10.5, -78.75], turnX(Math.PI / 2), () => b.lathe([[-0.1, 3.4], [0.1, 3.4]], 24, true));
   },
   drowned(b, p) {
     const r = rand(33);
@@ -544,4 +542,19 @@ export const seaPlane = () =>
       b.quad([x, 0, z], [x + s, 0, z], [x + s, 0, z + s], [x, 0, z + s], [0, 1, 0]);
     }
   });
-export const channel = () => build((b) => b.use({ ...SKIN.water, c: [0.03, 0.12, 0.13] }).quad([-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5], [0, 1, 0]));
+/** The fire itself: under the plates of the King's floor, and in the eye above it. */
+export const kingFire = () =>
+  build((b) => {
+    b.use(MOLTEN).lathe([[-0.02, 18.6], [0.03, 18.6]].map(([y, r]) => [y, r, r, 0, -58] as [number, number, number, number, number]), 36, true);
+    b.at([0, 10.5, -78.75], turnX(Math.PI / 2), () => b.lathe([[-0.1, 3.4], [0.1, 3.4]], 24, true));
+  });
+/** The way down to the King, drawn up into the wall. */
+export const kingDoor = () =>
+  build((b) => {
+    b.use(SKIN.iron).box([0, 4, 0], 10, 8.2, 1, 0.12);
+    b.use(SKIN.darkHull);
+    for (const x of [-3.4, 0, 3.4]) b.box([x, 4, 0], 0.7, 8, 1.3, 0.08);
+    b.use(MOLTEN).box([0, 0.3, 0], 9.6, 0.12, 1.1, 0.02);
+    b.use(SKIN.oldGold);
+    sun(b, [0, 4.8, 0.72], 1.5, null, 0.12);
+  });
