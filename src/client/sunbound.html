@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0807" />
+    <title>SUNBOUND · Sportle</title>
+    <link rel="stylesheet" href="/sunbound.css" />
+  </head>
+  <body class="sunbound">
+    <canvas id="view" hidden></canvas>
+    <canvas id="hud" hidden aria-hidden="true"></canvas>
+
+    <!-- The display -->
+    <div id="tv" hidden>
+      <section id="title" class="screen" hidden>
+        <div class="wordmark">
+          <svg id="mark" viewBox="0 0 1000 120" role="img" aria-label="SUNBOUND">
+            <g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="butt" stroke-linejoin="miter">
+              <path d="M62 24C48 10 14 14 14 36C14 62 66 52 66 82C66 108 24 110 10 92" />
+              <path d="M142 14V72C142 108 206 108 206 72V14" />
+              <path d="M282 106V14L346 106V14" />
+              <path d="M422 14V106H456C494 106 494 58 456 58H422M422 58H450C486 58 486 14 450 14H422" />
+              <path d="M604 30A46 46 0 1 1 578 15" />
+              <path d="M682 14V72C682 108 746 108 746 72V14" />
+              <path d="M822 106V14L886 106V14" />
+              <path d="M944 14V106H954C1008 106 1008 14 954 14Z" />
+            </g>
+          </svg>
+          <p>The Shattered Dominion</p>
+        </div>
+        <nav id="mainMenu" aria-label="Main menu">
+          <button id="continue" hidden>Continue campaign<small id="continueAt"></small></button>
+          <button id="start">Start campaign</button>
+          <button id="connect">Connect controller<small id="katanaState">No katana paired</small></button>
+          <button id="training">Training grounds</button>
+          <button id="settings">Settings</button>
+          <a id="leave" href="/unlimited">Leave to Sportle</a>
+        </nav>
+        <p id="menuHint">Arrow keys and Enter, or click</p>
+      </section>
+
+      <section id="missions" class="screen side" hidden>
+        <h2>Campaign</h2>
+        <div id="missionList"></div>
+        <label class="check"><input type="checkbox" id="unlockAll" /> Open every built mission</label>
+        <button class="back" data-back>Back</button>
+      </section>
+
+      <section id="pairing" class="screen side" hidden>
+        <h2>Your phone is the katana</h2>
+        <div id="pairBox">
+          <canvas id="qr" hidden></canvas>
+          <div>
+            <p>Scan with your phone’s camera, or open <b id="pairUrl"></b> and enter</p>
+            <strong id="pairCode"></strong>
+          </div>
+        </div>
+        <p id="pairStatus" role="status"></p>
+        <p id="pairNote" class="fine"></p>
+        <div class="row"><button id="pairNew">New code</button><button class="back" data-back>Back</button></div>
+      </section>
+
+      <section id="options" class="screen side" hidden>
+        <h2>Settings</h2>
+        <div class="scroll">
+          <h3>Play</h3>
+          <label>Style<select id="optMode"><option value="full">Full motion adventure</option><option value="cinema">Cinematic combat, one-handed</option></select></label>
+          <label>Sword hand<select id="optHand"><option value="right">Right</option><option value="left">Left</option></select></label>
+          <h3>View</h3>
+          <label>Graphics<select id="optQuality"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+          <label>Field of view<input id="optFov" type="range" min="48" max="80" step="1" /></label>
+          <label>Mouse speed<input id="optMouse" type="range" min="0.3" max="2.5" step="0.05" /></label>
+          <label class="check"><input id="optInvert" type="checkbox" /> Invert vertical look</label>
+          <label class="check"><input id="optCalm" type="checkbox" /> Reduce camera motion</label>
+          <label class="check"><input id="optHud" type="checkbox" /> Hide the on-screen display</label>
+          <label class="check"><input id="optSubs" type="checkbox" /> Subtitles</label>
+          <h3>Sound</h3>
+          <label>Effects<input id="optSfx" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Music and wind<input id="optMusic" type="range" min="0" max="1" step="0.05" /></label>
+          <h3>Diagnostics</h3>
+          <label class="check"><input id="optDiag" type="checkbox" /> Show frame time, latency and katana readings</label>
+          <p class="fine">Blade sensitivity, smoothing, dead zone and vibration are set on the phone.</p>
+        </div>
+        <button class="back" data-back>Done</button>
+      </section>
+
+      <section id="pauseScreen" class="screen side" hidden>
+        <h2 id="pauseTitle">Paused</h2>
+        <p id="pauseText"></p>
+        <nav>
+          <button id="resume">Resume</button>
+          <button id="pausePair">Connect controller</button>
+          <button id="pauseSettings">Settings</button>
+          <button id="restart">Restart mission</button>
+          <button id="quit">Main menu</button>
+        </nav>
+        <dl id="keyList"></dl>
+      </section>
+
+      <section id="mapScreen" class="screen" hidden>
+        <canvas id="map" width="900" height="900"></canvas>
+        <div id="mapText"><h2 id="mapMission"></h2><p id="mapLine"></p><ol id="mapStages"></ol><p class="fine">M or Tab to close</p></div>
+      </section>
+
+      <section id="deadScreen" class="screen low" hidden>
+        <p id="deadLine"></p>
+        <button id="again">Return to the last checkpoint</button>
+      </section>
+      <section id="doneScreen" class="screen low" hidden>
+        <small id="doneAct"></small>
+        <h2 id="doneName"></h2>
+        <p id="doneLine"></p>
+        <button id="nextMission">Continue</button><button id="doneMenu">Main menu</button>
+      </section>
+
+      <div id="card" hidden aria-live="polite"></div>
+      <p id="subtitle" hidden aria-live="polite"></p>
+      <pre id="diag" hidden></pre>
+      <p id="loading" hidden></p>
+    </div>
+
+    <!-- The phone -->
+    <main id="phone" hidden>
+      <section id="pJoin" hidden>
+        <svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="3" /><path d="M50 30V84M44 40L50 30L56 40" fill="none" stroke="currentColor" stroke-width="2.500" /></svg>
+        <h1>Mourning Star</h1>
+        <p>Enter the code shown on the display.</p>
+        <input id="pRoom" maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="Room code" placeholder="CODE" />
+        <button id="pConnect" class="go">Connect</button>
+      </section>
+      <section id="pSafety" hidden>
+        <h1>Before you draw</h1>
+        <ul>
+          <li>Hold the phone firmly. Use a wrist strap or a case that grips.</li>
+          <li>Clear an arm’s length around you: people, pets, lamps, glass.</li>
+          <li>Small, sharp wrist cuts work best. You never need to swing hard.</li>
+        </ul>
+        <button id="pSafe" class="go">My grip is firm and the space is clear</button>
+        <button id="pTouchOnly" class="plain">Use this phone without motion</button>
+      </section>
+      <section id="pSensors" hidden>
+        <h1>Let the blade feel your hand</h1>
+        <p id="pSensorText">Your phone will ask to share motion. Nothing is recorded; only blade movement is sent to your game.</p>
+        <button id="pAllow" class="go">Allow motion</button>
+        <button id="pTouchOnly2" class="plain">Continue without motion</button>
+      </section>
+      <section id="pNeutral" hidden>
+        <h1>Match the blade</h1>
+        <p>Hold the phone upright like a sword hilt, screen toward you, its top edge tipped toward the display. Match the blade you see there.</p>
+        <div id="pPose" aria-hidden="true"><i></i></div>
+        <p id="pNeutralText" role="status"></p>
+        <button id="pHold" class="go">Hold still, then tap</button>
+      </section>
+      <section id="pTest" hidden>
+        <h1>Three cuts</h1>
+        <p id="pTestText" role="status">Cut in any direction with your wrist.</p>
+        <ol id="pTestList"><li data-t="slash">Any slash</li><li data-t="down">A cut downward</li><li data-t="side">A cut to either side</li></ol>
+        <p id="pTestRead"></p>
+        <button id="pTestDone" class="go">Begin</button>
+        <button id="pTestRedo" class="plain">Match the blade again</button>
+      </section>
+      <section id="pPlay" hidden>
+        <div id="pTop">
+          <span id="pLink" role="status"></span><span id="pGoal"></span>
+          <button id="pMenu" aria-label="Pause and settings">Pause</button>
+        </div>
+        <div id="pBars" aria-hidden="true"><i id="pHp"></i><i id="pSta"></i></div>
+        <div id="pField">
+          <div id="pStick"><b></b></div>
+          <div id="pLook"><svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="1.500" /><path d="M50 30V84" fill="none" stroke="currentColor" stroke-width="1.200" /></svg></div>
+        </div>
+        <div id="pButtons">
+          <button data-b="dodge" class="big">Dodge</button>
+          <button data-b="interact" class="big">Act</button>
+          <button data-b="ability">Focus</button>
+          <button data-b="lock">Lock on</button>
+          <button id="pSprint">Sprint</button>
+          <button data-b="recentre">Recentre</button>
+        </div>
+        <div id="pTouchCuts" hidden><button data-cut="left" aria-label="Cut left">←</button><button data-cut="down" aria-label="Cut down">↓</button><button data-cut="right" aria-label="Cut right">→</button><button data-cut="thrust">Thrust</button><button id="pGuard">Guard</button></div>
+        <p id="pRead" role="status"></p>
+      </section>
+      <section id="pPause" hidden>
+        <h1>Paused</h1>
+        <button id="pResume" class="go">Resume</button>
+        <button id="pRedo" class="plain">Match the blade again</button>
+        <label>Play style<select id="pMode"><option value="full">Full motion adventure</option><option value="cinema">Cinematic, one-handed</option></select></label>
+        <label>Sword hand<select id="pHand"><option value="right">Right</option><option value="left">Left</option></select></label>
+        <label>Blade sensitivity<input id="pSens" type="range" min="0.6" max="2" step="0.05" /></label>
+        <label>Smoothing<input id="pSmooth" type="range" min="0.3" max="3" step="0.1" /></label>
+        <label>Dead zone<input id="pDead" type="range" min="0" max="3" step="0.1" /></label>
+        <label>Speed needed for a cut<input id="pSlash" type="range" min="0.5" max="2" step="0.05" /></label>
+        <label>Push needed for a thrust<input id="pThrust" type="range" min="0.5" max="2" step="0.05" /></label>
+        <label>Look speed<input id="pLookSpeed" type="range" min="0.4" max="2.5" step="0.05" /></label>
+        <label class="check"><input id="pHaptic" type="checkbox" /> Vibrate, where the phone can</label>
+        <label class="check"><input id="pClick" type="checkbox" /> Sounds from the phone</label>
+      </section>
+      <p id="pFlash" aria-hidden="true"></p>
+    </main>
+    <output id="error" role="alert"></output>
+    <script type="module" src="/sunbound.js"></script>
+  </body>
+</html>

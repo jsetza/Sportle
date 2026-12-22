@@ -1,0 +1,159 @@
+/** SUNBOUND: missions, stages, spoken lines and saves. Words and order only; no simulation. */
+export type StageDef = { id: string; goal: string; /** Dying or continuing comes back to here. */ cp?: boolean };
+export type MissionDef = { id: string; act: string; name: string; line: string; place: string[]; after: string | null; stages: StageDef[] };
+export const MISSIONS: MissionDef[] = [
+  {
+    id: "ashes",
+    act: "ACT I · EXILE",
+    name: "From the Ashes",
+    line: "Fall. Wake. Find the blade. Learn who was sent to make sure.",
+    place: ["VEYRA", "THE SOUTHERN SAND OCEAN", "17 DAYS AFTER THE FALL OF THE ORDER"],
+    after: null,
+    stages: [
+      { id: "fall", goal: "Hold on", cp: true },
+      { id: "wake", goal: "Find Mourning Star" },
+      { id: "blade", goal: "Match the blade" },
+      { id: "cut", goal: "Cut a way out", cp: true },
+      { id: "supplies", goal: "Search the wreckage", cp: true },
+      { id: "patrol", goal: "Survive the search party", cp: true },
+      { id: "cross", goal: "Reach the ruined temple", cp: true },
+      { id: "boss", goal: "Defeat Harrow Veil", cp: true },
+      { id: "swallow", goal: "Do not move" },
+    ],
+  },
+  {
+    id: "horizon",
+    act: "ACT I · EXILE",
+    name: "The Moving Horizon",
+    line: "Medicine for a cut-off well. A Drift Sled. A storm that does not care.",
+    place: ["VEYRA", "THE CARAVAN ROAD", "21 DAYS AFTER THE FALL OF THE ORDER"],
+    after: "ashes",
+    stages: [
+      { id: "mount", goal: "Take the Drift Sled", cp: true },
+      { id: "run", goal: "Reach the well before the storm", cp: true },
+      { id: "arrive", goal: "Deliver the medicine" },
+    ],
+  },
+  {
+    id: "back",
+    act: "ACT II · UPRISING",
+    name: "The Back of a God",
+    line: "No army crosses the deep sand. So do not cross it as an army.",
+    place: ["VEYRA", "THE DEEP SAND", "63 DAYS AFTER THE FALL OF THE ORDER"],
+    after: "horizon",
+    stages: [
+      { id: "prepare", goal: "Set the pulse drum", cp: true },
+      { id: "call", goal: "Strike the drum on the pulse", cp: true },
+      { id: "sprint", goal: "Run to the standing stone", cp: true },
+      { id: "board", goal: "Place both anchors", cp: true },
+      { id: "rocks", goal: "Steer between the black rocks", cp: true },
+      { id: "ravine", goal: "Cross where the sand still holds", cp: true },
+      { id: "storm", goal: "Hold the creature through the storm", cp: true },
+      { id: "guns", goal: "Turn aside the gunship's fire", cp: true },
+      { id: "crest", goal: "Ride to the crest", cp: true },
+      { id: "arrive", goal: "Let it go" },
+    ],
+  },
+  {
+    id: "training",
+    act: "TRAINING GROUNDS",
+    name: "The Hollow Ring",
+    line: "Cuts, guards, parries and disciplines. Nothing here can kill you.",
+    place: ["VEYRA", "THE HOLLOW RING", "A MEMORY"],
+    after: null,
+    stages: [{ id: "ring", goal: "Practise freely", cp: true }],
+  },
+];
+export const missionOf = (id: string) => MISSIONS.find((m) => m.id === id);
+export const stageOf = (m: string, s: string) => missionOf(m)?.stages.find((x) => x.id === s);
+/** The checkpoint a stage falls back to: itself, or the nearest one before it. */
+export function checkpointFor(m: string, s: string) {
+  const list = missionOf(m)?.stages ?? [];
+  let k = list.findIndex((x) => x.id === s);
+  while (k > 0 && !list[k].cp) k--;
+  return list[Math.max(0, k)]?.id ?? s;
+}
+export const CAMPAIGN = MISSIONS.filter((m) => m.id !== "training");
+
+export type Save = {
+  v: 1;
+  /** Finished missions: best time (s) and deaths in that run. */
+  done: Record<string, { t: number; d: number }>;
+  at: { m: string; s: string; t: number; d: number } | null;
+  echoes: string[];
+  /** Test aid the player can switch on: every mission open. */
+  all?: boolean;
+};
+export const emptySave = (): Save => ({ v: 1, done: {}, at: null, echoes: [] });
+const count = (v: unknown, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(0, v)) : 0);
+/** A save from the browser, checked piece by piece: anything unknown is dropped. */
+export function readSave(raw: unknown): Save {
+  const out = emptySave();
+  let a: unknown = raw;
+  if (typeof raw === "string") {
+    if (raw.length > 4000) return out;
+    try {
+      a = JSON.parse(raw);
+    } catch {
+      return out;
+    }
+  }
+  if (!a || typeof a !== "object" || (a as Save).v !== 1) return out;
+  const s = a as Record<string, unknown>;
+  if (s.done && typeof s.done === "object")
+    for (const m of CAMPAIGN) {
+      const d = (s.done as Record<string, { t?: unknown; d?: unknown }>)[m.id];
+      if (d && typeof d === "object") out.done[m.id] = { t: count(d.t, 1e6), d: count(d.d, 9999) };
+    }
+  const at = s.at as Save["at"];
+  if (at && typeof at === "object" && at.m !== "training" && stageOf(String(at.m), String(at.s))) out.at = { m: at.m, s: checkpointFor(at.m, at.s), t: count(at.t, 1e6), d: count(at.d, 9999) };
+  if (Array.isArray(s.echoes)) out.echoes = [...new Set(s.echoes.filter((e): e is string => ["helm", "hand", "sun"].includes(e as string)))];
+  if (s.all === true) out.all = true;
+  return out;
+}
+export const unlocked = (s: Save, id: string) => {
+  const m = missionOf(id);
+  return !!m && (!m.after || !!s.all || !!s.done[m.after] || !!s.done[m.id]);
+};
+
+/** Lines: [seconds into the stage, words]. Ren's teacher is Ilsabet; the hunter is Harrow Veil. */
+export const LINES: Record<string, [number, string][]> = {
+  fall: [
+    [0.6, "PALE HERON: Hull breach, decks two through five."],
+    [5, "PALE HERON: There are no other survivors aboard."],
+    [10.5, "ILSABET, remembered: They locked the doors from outside, Ren. Ask who held the key."],
+    [17.5, "PALE HERON: Pull the ballast lever, or we strike nose first."],
+    [25, "PALE HERON: It has been an honour to carry the last of you."],
+  ],
+  wake: [[2.4, "The fire has burned out. How long…?"], [6.5, "Mourning Star. Still lit."]],
+  cut: [[0.8, "The way out is forward. Cut it open."]],
+  supplies: [[1.2, "Two suns. No towers, no roads. The south, then."], [6, "Water first. Then anything that still holds a charge."]],
+  patrol: [[0.6, "A Meridian lander. They came to count the bodies."], [4.5, "SOLDIER: One missing. Find the heir."]],
+  cross: [[1, "There is a temple north, past the gate. Stone does not leave tracks."], [40, "Something is moving under the sand. Keep walking."]],
+  boss: [[1.5, "HARROW VEIL: The Order of the Hollow Sun. I closed that book myself."], [6, "HARROW VEIL: You are a line someone forgot to cross out."]],
+  swallow: [
+    [1.6, "The sand is shaking."],
+    [6, "THE STONES, in an old hand: Stand on rock when the Sahrakai walks."],
+    [20, "The Pale Heron…"],
+    [27, "It took everything. The ship, the dead, the proof."],
+    [32, "Then I am the proof."],
+  ],
+  mount: [[1, "CARAVAN MASTER: The well at Teshin has nine days of fever and no healer."], [6, "CARAVAN MASTER: Lean, don't pull. She drifts when you ask her nicely."]],
+  run: [[0.5, "CARAVAN MASTER: Follow the lamps. The storm eats the slow."]],
+  arrive_horizon: [[0.8, "WELL-KEEPER: You came through that? For us?"], [5, "WELL-KEEPER: The Thalari will want to meet whoever does such things."]],
+  prepare: [[1, "NAHL SEFANE: It is not a beast you ride. It is a decision it makes."], [6.5, "NAHL SEFANE: Set the drum on the stone, and strike when the ring closes."]],
+  call: [[0.6, "NAHL SEFANE: Four slow, and mean it."]],
+  sprint: [[0.4, "NAHL SEFANE: It heard you. Run. The tall stone, before the ridge gets there."]],
+  board: [[0.4, "NAHL SEFANE: Now! Both hooks under the plate!"]],
+  rocks: [[0.6, "NAHL SEFANE: Lean where you want it to look. Do not fight it."]],
+  ravine: [[0.6, "NAHL SEFANE: The old ravine. Only one bridge of sand still holds. Right of the middle."]],
+  storm: [[0.6, "NAHL SEFANE: The wind will push. Lean against it, gently."]],
+  guns: [[0.6, "NAHL SEFANE: Throne gunship! Raise your blade when it lights up."]],
+  crest: [[0.6, "NAHL SEFANE: One more dune. Then look."]],
+  arrive_back: [[1, "NAHL SEFANE: Sael Ombra. Forty thousand people who still believe you are dead."], [7, "NAHL SEFANE: Shall we correct them?"]],
+};
+export const ECHO_LINES: Record<string, string[]> = {
+  helm: ["ECHO — THE COURIER: They paid me for one passenger.", "ECHO — THE COURIER: I would have done it for nothing. Tell someone that."],
+  hand: ["ECHO — A STONECUTTER: We carved him with an open hand.", "ECHO — A STONECUTTER: The governor had the face removed. The hand was too heavy."],
+  sun: ["ECHO — ILSABET ORRIN: The Hollow Sun is not a symbol, child. It is a warning.", "ECHO — ILSABET ORRIN: Everything that burns is empty in the middle."],
+};

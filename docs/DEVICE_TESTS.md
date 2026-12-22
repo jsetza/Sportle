@@ -331,3 +331,40 @@ No physical phone tests have been performed. Record model, OS, browser version, 
 - [ ] Try permission denial, missing sensors, saved style, the ten-second local practice and Skip. Check the edge flash where vibration is unavailable.
 - [ ] Scan from a real HTTPS origin. Test two phones on one TV, two households with opposite views, four-player doubles, reconnect after sleep, and host pause and resume.
 - [ ] Compare rapid banks, full-speed hits and goal replays on TV and laptop. Check all four palettes, team rings, the possession timer, Low and Auto quality, reduced motion and sound levels.
+
+## River Rowing
+
+No physical phone tests have been performed (added 2026-12-19). Record model, OS, browser version, connection and observed issues for every row.
+
+| Grip | iPhone Safari | Android Chrome | Check |
+| --- | --- | --- | --- |
+| Paddle (motion) | Pending | Pending | Permission prompt, hold level, left and right calibration strokes, left/right never swapped, gentle vs full strokes give clearly different speed, back-paddle, no strokes while holding still or walking, saved calibration after reload, Re-level |
+| Touch | Pending | Pending | Swipe down strokes on each pad, swipe up back-paddles, hold to steer, thumbs clear of the edges, no page scroll or zoom |
+
+- [ ] Scan from a real HTTPS origin. Race two phones on one TV in split screen, Co-op tandem in one canoe, and an Online race between two households.
+- [ ] Lock and unlock a phone mid-race (autopilot takes over, the phone rejoins), host pause and resume, end race, Race again on the next river.
+- [ ] Check frame rate and readability on a real TV browser at Auto and Low quality, all three cameras, reduced motion, music and sound levels.
+- [ ] Measure stroke-to-TV delay on Wi-Fi and cellular.
+
+## Sunbound
+
+No physical phone tests have been performed (added 2026-12-21). Everything so far used synthetic sensor events in headless Chrome. Record model, OS, browser version, connection and observed issues for every row.
+
+| Check | iPhone Safari | Android Chrome |
+| --- | --- | --- |
+| Permission prompt, refusal message, reload after refusal | Pending | Pending |
+| Neutral hold matches the blade on screen from any compass direction, left and right hand | Pending | Pending |
+| Eight cut directions named correctly in the motion test; an ordinary wind-up is not a cut | Pending | Pending |
+| Gentle and hard cuts clearly differ; thrust is recognised; neither fires while walking the room or resting | Pending | Pending |
+| Level and upright guard; parry timing feels fair with real delay | Pending | Pending |
+| Drift after ten minutes; Recentre; magnetic interference near a TV or speaker | Pending | Pending |
+| Stick, look pad and buttons usable without looking; no page scroll, zoom or edge swipe | Pending | Pending |
+| Vibration (Android), flash and clicks (iPhone) | Pending | Pending |
+| Lock and unlock mid-fight: the game waits and the blade comes back | Pending | Pending |
+
+- [ ] Scan from a real HTTPS origin with the phone on cellular and the display on Wi-Fi. Measure hand-to-screen delay with a slow-motion video.
+- [ ] Play From the Ashes from start to finish with the phone only. Note every death that felt unfair.
+- [ ] Steer the Drift Sled and the Sahrakai by leaning. Check for arm fatigue.
+- [ ] Cinematic combat with one hand, seated and standing.
+- [ ] Check frame rate, text size and sound levels on a real TV browser and an older laptop at Automatic and Low.
+- [ ] Listen to every sound. The audio was written without being heard by anyone.

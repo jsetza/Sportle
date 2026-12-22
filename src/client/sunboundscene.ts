@@ -1,0 +1,1132 @@
+/**
+ * SUNBOUND's display scene: plays the server's snapshots back on its clock, holds the camera,
+ * and says what to draw. All drawing is in sunboundgfx.ts, bodies move in sunboundpose.ts.
+ *
+ * The blade is drawn from the newest snapshot in view space (it must feel attached to the hand);
+ * everything else is played a moment behind so it moves evenly. Looking around is applied here
+ * at once and settled with the server's totals, so the mouse never waits for the network.
+ */
+import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qinv, qmul, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type Q4, type SunEvent, type SunView, type V3 } from "../shared/sunbound.ts";
+import { ECHOES, GATES, OBSTACLES, RIDE_ROCKS, SITES, SLED_START, STONES, SUPPLIES, TEMPLE, WRECK, YARD, ground, height, ridePoint, siteAt } from "../shared/sunboundworld.ts";
+import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
+import { SnapClock } from "./snapclock.ts";
+import { SunGfx, type Item, type Look, type Mesh, type Frame } from "./sunboundgfx.ts";
+import * as M from "./sunboundmesh.ts";
+import { BONES } from "./sunboundmesh.ts";
+import { LONG, angleLerp, foeHand, matrix, poseArm, poseBody, poseStalker, reach, restBody, rx, ry, rz, single, type Body } from "./sunboundpose.ts";
+void reach;
+
+type Prop = { mesh: string; x: number; z: number; y?: number; q?: Q4; s?: number; r: number; sand?: number; far?: boolean; max?: number; lift?: number; when?: (v: SunView) => boolean };
+/** Suns, sky and air through the day. Angles in degrees: heading from north, height. */
+type Hour = { t: number; a: [number, number]; b: [number, number]; look: Omit<Look, "sunA" | "sunB"> };
+const HOURS: Hour[] = [
+  { t: 0.3, a: [98, 15], b: [126, 8], look: { colA: [3.1, 1.85, 0.95], colB: [1, 0.5, 0.26], zenith: [0.2, 0.165, 0.155], horizon: [0.8, 0.47, 0.26], ambSky: [0.36, 0.285, 0.235], ambGround: [0.23, 0.13, 0.07], haze: 0.0003, stars: 0.12, exposure: 0.78 } },
+  { t: 0.4, a: [122, 26], b: [151, 16], look: { colA: [3.5, 2.12, 1.12], colB: [1.15, 0.68, 0.4], zenith: [0.26, 0.225, 0.205], horizon: [0.9, 0.6, 0.375], ambSky: [0.42, 0.345, 0.285], ambGround: [0.28, 0.165, 0.09], haze: 0.00025, stars: 0, exposure: 0.7 } },
+  { t: 0.5, a: [205, 33], b: [234, 20], look: { colA: [3.6, 2.2, 1.2], colB: [1.2, 0.74, 0.46], zenith: [0.28, 0.25, 0.23], horizon: [0.94, 0.66, 0.43], ambSky: [0.45, 0.38, 0.31], ambGround: [0.3, 0.18, 0.1], haze: 0.00028, stars: 0, exposure: 0.66 } },
+  { t: 0.6, a: [246, 20], b: [274, 11], look: { colA: [3.4, 1.85, 0.86], colB: [1.15, 0.5, 0.24], zenith: [0.19, 0.14, 0.125], horizon: [0.88, 0.46, 0.225], ambSky: [0.35, 0.255, 0.2], ambGround: [0.24, 0.125, 0.06], haze: 0.00031, stars: 0.05, exposure: 0.8 } },
+  { t: 0.7, a: [257, 8], b: [282, 4], look: { colA: [3.2, 1.36, 0.5], colB: [1.1, 0.34, 0.14], zenith: [0.105, 0.075, 0.08], horizon: [0.78, 0.31, 0.125], ambSky: [0.27, 0.175, 0.145], ambGround: [0.17, 0.08, 0.04], haze: 0.00034, stars: 0.5, exposure: 1 } },
+];
+const RAD = Math.PI / 180;
+const skyDir = (h: number, e: number): V3 => [Math.sin(h * RAD) * Math.cos(e * RAD), Math.sin(e * RAD), -Math.cos(h * RAD) * Math.cos(e * RAD)];
+export function lookAt(t: number): Look {
+  let i = 0;
+  while (i < HOURS.length - 2 && t > HOURS[i + 1].t) i++;
+  const a = HOURS[i],
+    b = HOURS[i + 1],
+    k = clamp((t - a.t) / (b.t - a.t), 0, 1);
+  const m = (x: V3, y: V3) => mix3(x, y, k),
+    A = a.look,
+    B = b.look;
+  return {
+    sunA: skyDir(lerp(a.a[0], b.a[0], k), lerp(a.a[1], b.a[1], k)), sunB: skyDir(lerp(a.b[0], b.b[0], k), lerp(a.b[1], b.b[1], k)),
+    colA: m(A.colA, B.colA), colB: m(A.colB, B.colB), zenith: m(A.zenith, B.zenith), horizon: m(A.horizon, B.horizon), ambSky: m(A.ambSky, B.ambSky), ambGround: m(A.ambGround, B.ambGround),
+    haze: lerp(A.haze, B.haze, k), stars: lerp(A.stars, B.stars, k), exposure: lerp(A.exposure, B.exposure, k),
+  };
+}
+const rnd = (i: number, s = 0) => {
+  const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+export type SceneOptions = { fov: number; calm: boolean; shake: number };
+type Actor = { phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number };
+type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; age: number; s0: number; s1: number; r: number; g: number; b: number; a: number; drag: number; fall: number; stretch: number; seed: number };
+
+export class SunScene {
+  canvas: HTMLCanvasElement;
+  r: Renderer;
+  gfx: SunGfx;
+  clock = new SnapClock<SunView>(24, 120);
+  opt: SceneOptions = { fov: 60, calm: false, shake: 1 };
+  /** Look totals from the mouse and keys on this page (radians, right and up). */
+  look: [number, number] = [0, 0];
+  view: SunView | null = null;
+  eye: V3 = [0, 0, 0];
+  yaw = 0;
+  pitch = 0;
+  fps = 60;
+  /** Milliseconds between frames, smoothed, and the resolution step in use. */
+  ms = 16;
+  step = 0;
+  w = 1;
+  h = 1;
+  onEvent: (e: SunEvent, v: SunView) => void = () => {};
+  menu = true;
+  /** Show the katana over the opening scene, to match the phone against. */
+  calib = false;
+  windNow = 0.6;
+  private vp: number[] = [];
+  private meshes = new Map<string, Mesh>();
+  private props: Prop[] = [];
+  private actors = new Map<number, Actor>();
+  private puffs: Puff[] = [];
+  private data = new Float32Array(12 * 2400);
+  private last = 0;
+  private t = 0;
+  private lastEvent = -1;
+  private shakeAmt = 0;
+  private kick: V3 = [0, 0, 0];
+  private hurt = 0;
+  private flash: [number, number, number, number] = [0, 0, 0, 0];
+  private bq: Q4 = NEUTRAL;
+  private bp: V3 = [...REST];
+  private trail: { a: V3; b: V3; t: number; hot: number }[] = [];
+  private marks: { x: number; z: number; h: number; t: number; sd: number }[] = [];
+  private foot = 1;
+  private eyeH = 1.66;
+  private roll = 0;
+  private fovK = 1;
+  private bob = 0;
+  private cutAt: Record<string, number> = {};
+  private sight = 0;
+  private charm = 0;
+  private charmV = 0;
+  private slowMs = 0;
+  private fastMs = 0;
+  private lost = false;
+  private crest: { x: number; z: number; y: number; h: number };
+  /** Longest frame gaps, for the performance script. */
+  times: number[] = [];
+  onLost = () => location.reload();
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.r = new Renderer(canvas);
+    this.gfx = new SunGfx(this.r);
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.lost = true;
+      this.onLost();
+    });
+    this.place();
+    this.crest = this.findCrest();
+  }
+  /** A model by name, built the first time it is wanted. */
+  mesh(name: string): Mesh {
+    let m = this.meshes.get(name);
+    if (!m) {
+      const [k, v] = name.split(":");
+      const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
+      const data = k === "person" ? M.person(M.STYLES[v as keyof typeof M.STYLES]) : k === "arm" ? M.arm(v === "r" ? 1 : -1) : k === "rock" ? M.rock(Number(v)) : k === "supply" ? M.supply(v) : make[k]();
+      this.meshes.set(name, (m = this.gfx.mesh(data)));
+    }
+    return m;
+  }
+  /** Build the models a mission needs before it starts, a few at a time. */
+  *warm(mission: string) {
+    const want: Record<string, string[]> = {
+      ashes: ["katana", "arm:r", "arm:l", "wreck", "cables", "strut", "plating", "cockpit", "engine", "wing", "pod", "supply:water", "supply:cell", "supply:salve", "helmet", "gateway", "colossus", "stoneHand", "temple", "lander", "person:infantry", "person:duelist", "person:sentinel", "person:guardian", "person:executioner", "person:ren", "stalker", "sahrakai", "fortress", "scrub", "warship"],
+      horizon: ["sled", "lamps", "tent", "crates", "well", "person:nahl", "person:folk", "person:folk2", "rock:3", "rock:5", "carcass"],
+      back: ["drum", "standingStone", "sahrakai", "person:nahl", "city", "warship", "anchor", "rock:3", "rock:5", "lander"],
+      training: ["yard", "dummy", "person:partner"],
+      menu: ["person:ren", "sahrakai", "warship"],
+    };
+    for (const n of want[mission] ?? []) {
+      if (this.meshes.has(n)) continue;
+      this.mesh(n);
+      yield n;
+    }
+  }
+  private place() {
+    const P = this.props,
+      face = (yaw: number) => ry(-yaw);
+    const ashes = (v: SunView) => v.mission === "ashes" && !v.props.gone,
+      landed = (v: SunView) => ashes(v) && v.stage !== "fall";
+    P.push({ mesh: "wreck", x: 0, z: 0, y: WRECK.y, r: 22, sand: 0.75, max: 2600, when: landed });
+    P.push({ mesh: "engine", x: -44, z: 30, q: face(0.5), r: 12, sand: 0.8, when: (v) => v.mission === "ashes" && v.stage !== "fall" });
+    P.push({ mesh: "wing", x: 38, z: -28, q: face(-0.35), r: 18, sand: 0.8, when: (v) => v.mission === "ashes" && v.stage !== "fall" });
+    P.push({ mesh: "pod", x: -30, z: -47, q: face(0.9), r: 7, sand: 0.8, when: (v) => v.mission === "ashes" && v.stage !== "fall" });
+    for (const s of SUPPLIES) P.push({ mesh: "supply:" + s.id, x: s.x, z: s.z, r: 1, max: 160, when: (v) => v.mission === "ashes" && !v.props[s.id] && v.stage !== "fall" });
+    P.push({ mesh: "helmet", x: ECHOES[0].x, z: ECHOES[0].z, r: 1, sand: 0.5, max: 160, when: (v) => v.mission === "ashes" && v.stage !== "fall" });
+    P.push({ mesh: "gateway", x: 40, z: -190, r: 40, sand: 0.7, far: true, max: 9000 });
+    P.push({ mesh: "colossus", x: -88, z: -292, q: face(Math.PI * 0.86), r: 48, sand: 0.6, far: true, max: 9000 });
+    P.push({ mesh: "stoneHand", x: -66, z: -276, r: 9, sand: 0.8, max: 3000 });
+    P.push({ mesh: "temple", x: TEMPLE.x, z: TEMPLE.z, y: TEMPLE.y, r: 36, sand: 0.55, far: true, max: 5000 });
+    P.push({ mesh: "yard", x: YARD.x, z: YARD.z, y: YARD.y, r: 20, sand: 0.4, max: 3000 });
+    const karn = siteAt("karn"),
+      city = SITES.find((s) => s.id === "city")!,
+      crest = siteAt("crest");
+    P.push({ mesh: "fortress", x: karn.x, z: karn.z, q: ry(2.55), r: 420, far: true, max: 12000 });
+    P.push({ mesh: "city", x: city.x, z: city.z, q: ry(Math.atan2(crest.x - city.x, crest.z - city.z)), r: 620, sand: 0.35, far: true, max: 12000, lift: 0 });
+    for (const [x, z, a] of [[520, -900, 0.6], [-1500, -300, 2.1], [2100, 200, 1.2], [-300, 1700, 0.2], [2600, 2100, 2.8], [-2600, -2600, 1]]) P.push({ mesh: "carcass", x, z, q: qmul(ry(a), rz(0.2)), r: 70, sand: 0.8, far: true, max: 9000, lift: 4 });
+    // The caravan road.
+    const camp = siteAt("camp"),
+      road = (v: SunView) => v.mission === "horizon";
+    for (const [x, z, a, s] of [[-17, 12, 0.3, 1.2], [-25, 2, 1.4, 1], [-12, 22, 2.5, 1.1], [-27, 18, 4, 1.3]]) P.push({ mesh: "tent", x: camp.x + x, z: camp.z + z, q: ry(a), s, r: 6, sand: 0.4, max: 1800 });
+    P.push({ mesh: "crates", x: camp.x - 6, z: camp.z + 1, q: ry(0.5), r: 3, sand: 0.5, max: 900 });
+    P.push({ mesh: "sled", x: SLED_START.x, z: SLED_START.z, lift: 1.02, q: face(SLED_START.h), r: 4, max: 900, when: (v) => !road(v) || v.stage === "mount" });
+    const w = siteAt("well");
+    P.push({ mesh: "well", x: w.x, z: w.z, r: 30, sand: 0.45, max: 4000 });
+    P.push({ mesh: "sled", x: w.x - 17, z: w.z - 8, lift: 0.95, q: face(1), r: 4, max: 500, when: (v) => road(v) && v.stage === "arrive" });
+    STONES.forEach(([x, z, r], i) => P.push({ mesh: "rock:" + (3 + (i % 4)), x, z, q: ry(i * 1.9), s: r, r: r * 3, sand: 0.8, max: 2600 }));
+    // The deep sand.
+    const d = siteAt("drum"),
+      p0 = ridePoint(0);
+    P.push({ mesh: "drum", x: d.x, z: d.z, r: 3, sand: 0.4, max: 900, when: (v) => v.mission !== "back" || !!v.props.drum });
+    P.push({ mesh: "standingStone", x: p0.x + 1.8, z: p0.z + 1.5, q: ry(0.5), r: 12, sand: 0.5, max: 3000 });
+    RIDE_ROCKS.forEach(([s, o, r], i) => {
+      const q = ridePoint(s, o);
+      P.push({ mesh: "rock:" + (3 + (i % 4)), x: q.x, z: q.z, q: ry(i * 2.3), s: r * 0.95, r: r * 3, sand: 0.7, max: 4000 });
+    });
+  }
+  /** Somewhere high with a long view toward the setting suns, for the opening. */
+  private findCrest() {
+    let best = { x: 0, z: 0, y: -1e9, h: 0 },
+      top = -1e9;
+    for (let i = 0; i < 420; i++) {
+      const x = 380 + rnd(i, 1) * 700,
+        z = 980 + rnd(i, 2) * 700,
+        y = height(x, z);
+      // Falls away westward, toward the suns, and behind the camera too.
+      const s = y * 1.4 - height(x - 60, z + 14) - 0.4 * height(x - 160, z + 34) - Math.abs(height(x + 7, z - 1) - y) * 2.5;
+      if (s > top) {
+        top = s;
+        best = { x, z, y, h: -1.79 };
+      }
+    }
+    return best;
+  }
+  push(v: SunView, serverTime: number) {
+    const old = this.view;
+    if (old && (old.phase !== v.phase || old.mission !== v.mission)) {
+      this.actors.clear();
+      this.marks = [];
+      this.trail = [];
+      if (v.time < old.time) this.lastEvent = -1;
+    }
+    this.view = v;
+    this.clock.push(v, serverTime);
+    this.menu = v.phase === "menu";
+    const first = this.lastEvent < 0;
+    for (const e of v.events) {
+      if (e.id <= this.lastEvent) continue;
+      this.lastEvent = e.id;
+      // Joining midway: don't replay what already happened.
+      if (first && e.at < v.time - 0.25) continue;
+      this.happen(e, v);
+      this.onEvent(e, v);
+    }
+  }
+  setQuality(q: "auto" | "high" | "medium" | "low") {
+    this.r.setQuality(q);
+    this.step = 0;
+  }
+  // ——— particles ———
+  private puff(p: Partial<Puff> & { x: number; y: number; z: number }) {
+    if (this.puffs.length > (this.r.quality === "low" ? 420 : 1900)) this.puffs.shift();
+    this.puffs.push({ vx: 0, vy: 0, vz: 0, life: 1, age: 0, s0: 0.2, s1: 0.6, r: 0.62, g: 0.42, b: 0.25, a: 0.5, drag: 1, fall: 0, stretch: 0, seed: Math.random(), ...p });
+  }
+  dust(x: number, y: number, z: number, n: number, size: number, speed: number, a = 0.45, life = 1.4) {
+    if (this.r.quality === "low") n = Math.ceil(n * 0.4);
+    for (let i = 0; i < n; i++) {
+      const h = Math.random() * 6.283,
+        v = speed * (0.3 + Math.random() * 0.7);
+      this.puff({ x, y, z, vx: Math.cos(h) * v + 0.5, vy: v * (0.25 + Math.random() * 0.6), vz: Math.sin(h) * v + 0.7, life: life * (0.6 + Math.random() * 0.8), s0: size * 0.35, s1: size * (0.8 + Math.random()), a, drag: 2.2, fall: 0.5 });
+    }
+  }
+  private sparks(x: number, y: number, z: number, n: number, speed: number, c: V3, life = 0.45) {
+    for (let i = 0; i < n; i++) {
+      const u = Math.random() * 6.283,
+        e = Math.random() * 1.8 - 0.5,
+        v = speed * (0.3 + Math.random());
+      this.puff({ x, y, z, vx: Math.cos(u) * v, vy: e * v, vz: Math.sin(u) * v, life: life * (0.4 + Math.random()), s0: 0.011, s1: 0.004, r: c[0], g: c[1], b: c[2], a: -1, drag: 1.4, fall: 9, stretch: 0.055 });
+    }
+  }
+  private glow(x: number, y: number, z: number, size: number, c: V3, life = 0.16) {
+    this.puff({ x, y, z, life, s0: size, s1: size * 1.5, r: c[0], g: c[1], b: c[2], a: -1, drag: 0 });
+  }
+  private jolt(k: number, from?: V3) {
+    this.shakeAmt = Math.min(1.6, this.shakeAmt + k * this.opt.shake * (this.opt.calm ? 0.25 : 1));
+    if (from) this.kick = add(this.kick, scale3(from, k * (this.opt.calm ? 0.2 : 1)));
+  }
+  private happen(e: SunEvent, v: SunView) {
+    const at: V3 = [e.x, e.y, e.z],
+      GOLD: V3 = [9, 5, 1.8],
+      WHITE: V3 = [10, 8, 5];
+    const near = Math.hypot(e.x - v.x, e.z - v.z);
+    const foe = v.foes.reduce<FoeView | null>((b, f) => (!b || Math.hypot(f.x - e.x, f.z - e.z) < Math.hypot(b.x - e.x, b.z - e.z) ? f : b), null);
+    if (e.k === "hit") {
+      if (foe) this.actor(foe).flash = 1;
+      if (e.t === "hard") this.sparks(...at, 10, 4, GOLD);
+      else {
+        this.sparks(...at, 6 + e.p * 10, 3.5, [4, 2.2, 1]);
+        for (let i = 0; i < 7; i++) this.puff({ x: at[0], y: at[1], z: at[2], vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2, vz: (Math.random() - 0.5) * 3, life: 0.5, s0: 0.05, s1: 0.2, r: 0.2, g: 0.07, b: 0.05, a: 0.7, fall: 5, drag: 2 });
+      }
+      this.glow(...at, 0.12 + e.p * 0.16, [5, 3, 1.5], 0.1);
+      this.jolt(0.08 + e.p * 0.16);
+    } else if (e.k === "block" || e.k === "guard") {
+      this.sparks(...at, 14, 5, GOLD);
+      this.glow(...at, 0.22, GOLD, 0.12);
+      this.jolt(e.k === "guard" ? 0.3 * e.p : 0.14);
+    } else if (e.k === "parry" || e.k === "clash") {
+      this.sparks(...at, 46, 8, WHITE, 0.7);
+      this.glow(...at, 0.5, WHITE, 0.2);
+      this.glow(...at, 1.3, [1.6, 0.9, 0.35], 0.32);
+      this.jolt(0.42);
+      this.flash = [1, 0.86, 0.6, 0.16];
+    } else if (e.k === "break") {
+      this.sparks(...at, 26, 6, [8, 3, 1]);
+      this.jolt(0.35);
+    } else if (e.k === "hurt") {
+      this.hurt = Math.min(1, this.hurt + 0.35 + e.p * 0.6);
+      this.jolt(0.35 + e.p * 0.5, [0, -0.02, 0.05]);
+    } else if (e.k === "impact") {
+      const big = e.t === "crash" ? 5 : e.t === "bolt" ? 2 : 1;
+      this.dust(...at, 14 * big, 0.8 * big * (0.6 + e.p), 3 + 2 * big, 0.55);
+      if (e.t === "bolt" || e.t === "crash") {
+        this.sparks(...at, 60, 14, [10, 4, 1.4], 0.9);
+        this.glow(...at, 4, [10, 5, 2], 0.3);
+      }
+      this.jolt((e.p * (big > 1 ? 1.2 : 0.7)) / (1 + near / 9));
+    } else if (e.k === "quake") this.jolt(e.p * 0.55);
+    else if (e.k === "breach") {
+      const big = e.t === "stalker" ? 1 : 14;
+      for (let i = 0; i < (big > 1 ? 90 : 9); i++) {
+        const h = Math.random() * 6.283,
+          r0 = Math.random() * big * 0.9;
+        this.puff({ x: e.x + Math.cos(h) * r0, y: e.y + Math.random() * big * 0.8, z: e.z + Math.sin(h) * r0, vx: Math.cos(h) * big * 0.75, vy: (0.6 + Math.random()) * big * 1.1, vz: Math.sin(h) * big * 0.75, life: big > 1 ? 4 + Math.random() * 3 : 1, s0: big * 0.35, s1: big * (0.9 + Math.random() * 0.8), a: 0.62, drag: 0.5, fall: big > 1 ? 8 : 6 });
+      }
+      this.jolt(big > 1 ? 1.2 / (1 + near / 260) : 0.05);
+    } else if (e.k === "swallow") {
+      this.dust(e.x, e.y + 4, e.z, 60, 16, 22, 0.6, 5);
+      this.jolt(0.8);
+    } else if (e.k === "cut") {
+      this.cutAt[e.t ?? ""] = this.t;
+      this.sparks(...at, 40, 6, WHITE, 0.7);
+      this.dust(...at, 8, 0.6, 1.6, 0.4);
+      this.jolt(0.3);
+      if (e.t === "cut2") this.flash = [1, 0.8, 0.5, 0.5];
+    } else if (e.k === "down" && foe) this.dust(e.x, foe.y + 0.1, e.z, 10, 0.7, 1.4, 0.4);
+    else if (e.k === "land" || e.k === "step" || e.k === "dodge") {
+      const y = v.y + 0.05;
+      if (v.mission !== "horizon" || v.stage !== "run") this.dust(v.x, y, v.z, e.k === "land" ? 4 + e.p * 12 : e.k === "dodge" ? 8 : e.t === "sand" ? 2 : 0, e.k === "step" ? 0.22 : 0.5, e.k === "step" ? 0.5 + e.p : 1.7, 0.32, 0.9);
+      if (e.k === "land") this.jolt(e.p * 0.2);
+      if (e.k === "step" && e.t === "sand") {
+        this.foot = -this.foot;
+        const r = rightOf(v.yaw);
+        this.marks.push({ x: v.x + r[0] * 0.13 * this.foot, z: v.z + r[2] * 0.13 * this.foot, h: v.yaw, t: this.t, sd: this.foot });
+        if (this.marks.length > 90) this.marks.shift();
+      }
+    } else if (e.k === "wake" || e.k === "ready" || e.k === "charge") {
+      this.flash = [1, 0.7, 0.35, e.k === "wake" ? 0.4 : 0.07];
+      if (e.k === "wake") this.jolt(0.25);
+    } else if (e.k === "ability") {
+      if (e.t === "resonance") {
+        for (let i = 0; i < 70; i++) {
+          const h = (i / 70) * 6.283;
+          this.puff({ x: v.x + Math.cos(h), y: v.y + 0.4 + Math.random() * 0.9, z: v.z + Math.sin(h), vx: Math.cos(h) * 17, vy: 0.8, vz: Math.sin(h) * 17, life: 0.8, s0: 0.4, s1: 1.7, a: 0.5, drag: 3.4 });
+        }
+        this.jolt(0.7);
+        this.flash = [1, 0.8, 0.5, 0.22];
+      } else if (e.t === "step") {
+        this.dust(v.x, v.y + 0.5, v.z, 22, 0.8, 3, 0.4);
+        this.flash = [1, 0.75, 0.4, 0.2];
+      } else this.flash = [1, 0.85, 0.6, 0.18];
+    } else if (e.k === "gate") {
+      if (e.p > 0.5) this.flash = [1, 0.75, 0.4, 0.09];
+    } else if (e.k === "anchor" || e.k === "drum") {
+      this.jolt(0.25 * e.p);
+      const f = forward(v.yaw);
+      this.sparks(v.x + f[0], v.y + 0.9, v.z + f[2], e.k === "anchor" ? 34 : 0, 5, GOLD, 0.6);
+      this.dust(v.x + f[0] * 1.2, v.y + 0.6, v.z + f[2] * 1.2, 7, 0.5, 1.6, 0.35);
+    } else if (e.k === "boost") {
+      this.jolt(0.2);
+      this.flash = [1, 0.6, 0.25, 0.1];
+    } else if (e.k === "whoosh" && foe && (e.t === "raw" || e.t === "heavy")) this.actor(foe).glint = e.t === "raw" ? 2 : 1;
+    else if (e.k === "bolt") this.glow(e.x, e.y, e.z, 1, [8, 2, 0.8], 0.4);
+  }
+  private actor(f: FoeView): Actor {
+    let a = this.actors.get(f.id);
+    if (!a) this.actors.set(f.id, (a = { phase: Math.random() * 6, pace: 0, go: [0, -1], x: f.x, z: f.z, q: NEUTRAL, p: [0.17, 1.2, -0.4], cape: [0.1, 0.12], capeV: 0, flash: 0, glint: 0, seen: 0 }));
+    return a;
+  }
+  // ——— one frame ———
+  frame(now = performance.now()) {
+    if (this.lost) return;
+    const gap = this.last ? now - this.last : 16;
+    const dt = clamp(gap / 1000, 0.001, 0.1);
+    this.last = now;
+    this.t += dt;
+    if (gap < 250) {
+      this.ms += (gap - this.ms) * 0.06;
+      this.fps = 1000 / this.ms;
+      this.times.push(gap);
+      if (this.times.length > 1200) this.times.shift();
+    }
+    this.size(dt);
+    const br = this.clock.bracket(this.clock.time(now, dt));
+    const v = this.view;
+    const f = this.menu || !br || !v ? this.menuFrame(dt) : this.playFrame(br.a, br.b, br.k, v, dt);
+    this.gfx.clock = this.t;
+    this.gfx.frame = f;
+    this.windNow = f.wind;
+    const light: Lighting = { sunDir: f.look.sunA, sunColor: [0, 0, 0], skyAmb: [0, 0, 0], groundAmb: [0, 0, 0], spots: [], sky: [0, 0, 0], fogNear: 1, fogFar: 2, exposure: f.look.exposure, bloom: 0.055 } as unknown as Lighting;
+    const draw: ViewDraw = { rect: [0, 0, this.w, this.h], vp: f.vp, eye: [0, 0, 0], dynamic: NONE, fx: NONE } as unknown as ViewDraw;
+    this.r.frame(this.w, this.h, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.55, focus: [0.5, 0.5] }, this.t);
+  }
+  /** Canvas size: screen pixels, at most ~4 million, then smaller steps while frames run long. */
+  private size(dt: number) {
+    const cw = this.canvas.clientWidth || 1,
+      ch = this.canvas.clientHeight || 1;
+    if (this.r.pref === "auto" && !document.hidden) {
+      this.slowMs = this.ms > 19.5 ? this.slowMs + dt : Math.max(0, this.slowMs - dt * 2);
+      this.fastMs = this.ms < 13 || (this.ms < 17.2 && this.step > 0) ? this.fastMs + dt : 0;
+      if (this.slowMs > 1.2 && this.step < 4) {
+        this.step++;
+        this.slowMs = 0;
+      } else if (this.fastMs > 25 && this.step > 0) {
+        this.step--;
+        this.fastMs = 0;
+      }
+    } else this.step = 0;
+    let k = this.r.scale * [1, 0.86, 0.74, 0.63, 0.54][this.step];
+    const cap = this.r.quality === "high" ? 3.9e6 : this.r.quality === "medium" ? 2.2e6 : 1.1e6;
+    k = Math.min(k, Math.sqrt(cap / (cw * ch)));
+    const w = Math.max(2, Math.round((cw * k) / 8) * 8),
+      h = Math.max(2, Math.round((ch * k) / 8) * 8);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.w = w;
+    this.h = h;
+  }
+  private camera(eye: V3, view: Q4, fov: number) {
+    const a = this.w / this.h,
+      t = 1 / Math.tan((fov * RAD) / 2);
+    const R = matOf(qinv(view));
+    const proj = (t2: number, n: number, far: number) => [t2 / a, 0, 0, 0, 0, t2, 0, 0, 0, 0, -(far + n) / (far - n), -1, 0, 0, (-2 * far * n) / (far - n), 0];
+    const vp = mul4(proj(t, 0.16, 14000), R);
+    const hand = mul4(proj(1 / Math.tan((55 * RAD) / 2), 0.03, 12), R);
+    // Inverse for the sky: only directions matter.
+    const inv = mul4(matOf(view), [a / t, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, 0, 0, 0, 0, -1, 1]);
+    this.eye = eye;
+    this.vp = vp;
+    return { vp, handVP: hand, invVP: inv };
+  }
+  /** World point to screen fractions (0..1, from the top left), or null when behind. */
+  project(x: number, y: number, z: number): { x: number; y: number; d: number } | null {
+    const m = this.vp,
+      a = x - this.eye[0],
+      b = y - this.eye[1],
+      c = z - this.eye[2];
+    const w = m[3] * a + m[7] * b + m[11] * c + m[15];
+    if (!(w > 0.05)) return null;
+    return { x: (m[0] * a + m[4] * b + m[8] * c + m[12]) / w / 2 + 0.5, y: 0.5 - (m[1] * a + m[5] * b + m[9] * c + m[13]) / w / 2, d: Math.hypot(a, b, c) };
+  }
+  private rel(x: number, y: number, z: number): V3 {
+    return [x - this.eye[0], y - this.eye[1], z - this.eye[2]];
+  }
+  /** Skip what can neither be seen nor throw a shadow into view. */
+  private seen(p: V3, r: number, max: number, fwd: V3) {
+    const d = Math.hypot(...p);
+    if (d - r > max) return false;
+    if (d < 70 + r) return true;
+    const along = dot(p, fwd);
+    return along > -r && Math.sqrt(Math.max(0, d * d - along * along)) < along * 1.55 + r * 1.9;
+  }
+  private world(items: Item[], v: SunView | null, fwd: V3) {
+    for (const p of this.props) {
+      if (v ? p.when && !p.when(v) : !!p.when) continue;
+      const max = p.max ?? 1500;
+      if (Math.abs(p.x - this.eye[0]) > max + p.r || Math.abs(p.z - this.eye[2]) > max + p.r) continue;
+      const y = p.y ?? (p.y = height(p.x, p.z) + (p.lift ?? 0));
+      const at = this.rel(p.x, y, p.z);
+      if (!this.seen(at, p.r, max, fwd)) continue;
+      items.push({ mesh: this.mesh(p.mesh), bones: single(p.q ?? QI, at, p.s ?? 1), sand: p.sand ?? 0, far: p.far });
+    }
+    // Scrub and small stones, the same ones every visit, only near the eye.
+    if (this.eye[1] < 400 && this.r.quality !== "low") {
+      const C = 13,
+        cx = Math.floor(this.eye[0] / C),
+        cz = Math.floor(this.eye[2] / C);
+      for (let i = -5; i <= 5; i++)
+        for (let j = -5; j <= 5; j++) {
+          const id = (cx + i) * 7919 + (cz + j) * 104729;
+          if (rnd(id, 3) > 0.2) continue;
+          const x = (cx + i + rnd(id, 4)) * C,
+            z = (cz + j + rnd(id, 5)) * C;
+          const y = height(x, z);
+          if (ground(x, z, y + 9) > y + 0.02 || Math.abs(height(x + 0.5, z) - height(x - 0.5, z)) > 0.42) continue;
+          const at = this.rel(x, y, z);
+          if (!this.seen(at, 1, 70, fwd)) continue;
+          const stone = rnd(id, 6) < 0.35;
+          items.push({ mesh: this.mesh(stone ? "rock:" + (3 + (Math.abs(id) % 4)) : "scrub"), bones: single(ry(rnd(id, 7) * 6), at, stone ? 0.12 + rnd(id, 8) * 0.2 : 0.8 + rnd(id, 8) * 0.8), sand: stone ? 0.5 : 0, shadow: Math.hypot(...at) < 30 });
+        }
+    }
+  }
+  private person(items: Item[], style: string, x: number, y: number, z: number, h: number, o: Partial<Body> = {}, extra: Partial<Item> = {}) {
+    const wind = Math.sin(this.t * 0.9 + x) * 0.05 + Math.sin(this.t * 2.3 + z) * 0.025;
+    const b: Body = { ...restBody(), p: this.rel(x, y, z), h, time: this.t + x, cape: [0.12 + wind, 0.2 + wind * 1.8], ...o };
+    items.push({ mesh: this.mesh("person:" + style), bones: poseBody(b), sand: 0.12, ...extra });
+  }
+  private base(look: Look, yaw: number, pitch: number, fov: number): Omit<Frame, "vp" | "handVP" | "invVP" | "items"> {
+    return {
+      eye: this.eye, look, puffs: this.data, puffCount: 0, trail: NONE, marks: NONE, wind: 0.42, storm: [-0.6, -0.8, 0.055, 0.45], bumps: NONE, terrain: true,
+      grade: { sight: this.sight, hurt: this.hurt, fade: 0, bars: 0, heat: this.r.quality === "low" ? 0 : 0.75, horizon: 0.5 - Math.tan(pitch) / Math.tan((fov * RAD) / 2) / 2, grain: 0.026, sat: 1.04, blade: this.seg, flash: this.flash },
+    };
+  }
+  // ——— the opening ———
+  private menuFrame(dt: number): Frame {
+    const c = this.crest,
+      look = lookAt(0.7);
+    look.sunA = skyDir(257, 6.2);
+    look.sunB = skyDir(278, 3.1);
+    // A slow drift behind the figure's shoulder.
+    const s = Math.sin(this.t * 0.045),
+      yaw = c.h + 0.1 * s - 0.02,
+      back = 6.4 + 0.5 * Math.sin(this.t * 0.031);
+    const f = forward(yaw),
+      r = rightOf(yaw);
+    const ex = c.x - f[0] * back - r[0] * 2.3,
+      ez = c.z - f[2] * back - r[2] * 2.3;
+    const eye: V3 = [ex, Math.max(height(ex, ez) + 0.8, c.y + 1.25 + 0.12 * Math.sin(this.t * 0.05)), ez];
+    const pitch = 0.035;
+    this.yaw = yaw;
+    this.pitch = pitch;
+    const cam = this.camera(eye, viewRotation(yaw, pitch), 46);
+    const items: Item[] = [];
+    const fwd = forward(yaw);
+    this.world(items, null, fwd);
+    const gust = 0.5 + 0.35 * Math.sin(this.t * 0.7) + 0.25 * Math.sin(this.t * 1.9 + 1);
+    this.person(items, "ren", c.x, c.y - 0.03, c.z, c.h + 0.12, { stance: 0.8, cape: [0.35 + 0.22 * gust, 0.75 + 0.5 * gust], lean: 0.03, hand: { p: [0.27, 0.93, 0.02], q: qmul(rx(-2.55), rz(-0.1)) }, turn: 0.12 * Math.sin(this.t * 0.11) });
+    // A Throne warship crosses, low and enormous.
+    const k = ((this.t * 0.0042 + 0.6) % 1) * 2 - 1;
+    const sx = c.x + f[0] * 1500 + r[0] * k * 1500,
+      sz = c.z + f[2] * 1500 + r[2] * k * 1500;
+    items.push({ mesh: this.mesh("warship"), bones: single(qmul(ry(-(yaw + Math.PI / 2)), rz(0.03)), this.rel(sx, c.y + 262, sz), 1.25), shadow: false });
+    // Far off, something swims under the dunes.
+    const spine = new Float32Array(17 * 3),
+      bumps = new Float32Array(17 * 4);
+    for (let i = 0; i < 17; i++) {
+      const q = -140 + this.t * 5.5 - i * 14.4,
+        x = c.x + f[0] * 520 + r[0] * q + f[0] * 30 * Math.sin(q / 70),
+        z = c.z + f[2] * 520 + r[2] * q + f[2] * 30 * Math.sin(q / 70);
+      const g = height(x, z),
+        y = g - 3.4 + 2.6 * Math.sin(q / 26);
+      spine.set(this.rel(x, y, z), i * 3);
+      bumps.set([x - eye[0], z - eye[2], clamp(5 + (y - g), 0, 3), 15], i * 4);
+      if (Math.random() < 0.05) this.puff({ x, y: g + 2, z, vy: 1.5, life: 5, s0: 5, s1: 14, a: 0.22, drag: 0.4 });
+    }
+    items.push({ mesh: this.mesh("sahrakai"), bones: single(QI, [0, 0, 0]), spine, sand: 0.6 });
+    if (this.calib && this.view) this.katana(items, { ...this.view, speed: 0, sled: null, cinema: true, stage: "", bp: REST }, viewRotation(yaw, pitch), dt, false, false);
+    this.ambient(dt, eye, yaw, 0.75);
+    const b = this.base(look, yaw, pitch, 46);
+    const count = this.stepPuffs(dt);
+    this.sight = this.hurt = 0;
+    return { ...b, ...cam, eye, items, puffCount: count, wind: 0.8, bumps, storm: [f[0] * 0.8 - r[0] * 0.6, f[2] * 0.8 - r[2] * 0.6, 0.035, 0.5], grade: { ...b.grade, fade: smooth(1.6, 0, this.t), flash: [0, 0, 0, 0], horizon: 0.46 } };
+  }
+  // ——— the game ———
+  private playFrame(a: SunView, b: SunView, k: number, v: SunView, dt: number): Frame {
+    const same = a.stage === b.stage && a.mission === b.mission && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 14;
+    if (!same) k = 1;
+    const x = lerp(a.x, b.x, k),
+      z = lerp(a.z, b.z, k),
+      y = lerp(a.y, b.y, k);
+    const slip = (i: 0 | 1) => clamp(this.look[i] - lerp(a.ack[i], b.ack[i], k), -1.5, 1.5);
+    const free = v.phase === "play" && !v.paused;
+    if (!free) this.look = [...v.ack];
+    const yaw = wrap(angleLerp(a.yaw, b.yaw, k) + (free ? slip(0) : 0)),
+      pitch = clamp(lerp(a.pitch, b.pitch, k) + (free ? slip(1) : 0), -1.3, 1.25);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    const riding = !!v.ride && v.mission === "back" && !["call", "board"].includes(v.stage),
+      sled = b.sled,
+      falling = v.stage === "fall",
+      calm = this.opt.calm ? 0.2 : 1;
+    // ——— camera ———
+    const lying = v.stage === "wake" ? smooth(2.4, 5.2, v.st) : 1;
+    const wantH = sled ? 0.78 : riding ? 1.42 : falling ? 1.2 : v.phase === "dead" ? lerp(1.66, 0.35, smooth(0, 0.8, 1 - Math.exp(-v.bars * 3))) : lerp(0.34, 1.66, lying);
+    this.eyeH += (wantH - this.eyeH) * (1 - Math.exp(-dt / (lying < 1 || sled ? 0.03 : 0.14)));
+    const walking = !riding && !sled && !falling;
+    const pace = walking ? clamp(v.speed / TUNING.walk, 0, 1.7) : 0;
+    this.bob += dt * (5.4 + 3.4 * Math.min(1, pace)) * (pace > 0.1 ? 1 : 0);
+    const bobY = Math.sin(this.bob * 2) * 0.022 * pace * calm,
+      bobX = Math.sin(this.bob) * 0.016 * pace * calm;
+    this.shakeAmt *= Math.exp(-dt * 3.4);
+    this.kick = scale3(this.kick, Math.exp(-dt * 9));
+    let sh = this.shakeAmt;
+    if (falling) sh += (0.12 + 0.5 * smooth(12, 30, v.st)) * calm;
+    const S = (s: number) => Math.sin(this.t * 31 + s * 7) * 0.6 + Math.sin(this.t * 53 + s * 13) * 0.4;
+    const right = rightOf(yaw);
+    const eye: V3 = [x + right[0] * bobX + S(1) * sh * 0.045, y + this.eyeH + bobY + S(2) * sh * 0.055, z + right[2] * bobX + S(3) * sh * 0.045];
+    if (riding) eye[1] += 0.06 * Math.sin(this.t * 2.6);
+    let rollTo = sled ? -sled.rol * 0.5 * calm : riding ? -v.ride!.steer * 0.08 * calm : 0;
+    if (falling) rollTo = 0.1 * Math.sin(v.st * 0.7) * calm;
+    if (v.stage === "wake") rollTo = 0.5 * (1 - lying);
+    if (v.phase === "dead") rollTo = 0.5;
+    this.roll += (rollTo - this.roll) * (1 - Math.exp(-dt * 6));
+    const fast = sled ? clamp((sled.sp - 20) / 35, 0, 1) * 0.2 + (sled.boost > 0 ? 0.08 : 0) : pace > 1.25 ? 0.05 : 0;
+    this.fovK += (1 + fast * calm - this.fovK) * (1 - Math.exp(-dt * 5));
+    // Far-off giants get a long lens: the finale is watched, not played.
+    const lens = v.stage === "swallow" ? 1 - 0.34 * smooth(17.5, 21, v.st) * (1 - smooth(31, 34, v.st)) : 1;
+    const fov = Math.min(105, this.opt.fov * this.fovK * (falling ? 1.08 : 1) * lens);
+    this.fovNow = fov;
+    const view = qmul(viewRotation(yaw, pitch + S(4) * sh * 0.02 + this.kick[1]), rz(this.roll + S(5) * sh * 0.012));
+    const cam = this.camera(eye, view, fov);
+    const fwd = qrot(view, [0, 0, -1]);
+    // ——— light and air ———
+    const look = lookAt(lerp(a.tod, b.tod, k));
+    const gr = this.base(look, yaw, pitch, fov);
+    let wind = 0.42;
+    const storm: Frame["storm"] = [...gr.storm];
+    if (v.mission === "horizon") {
+      // The wall comes up the road behind you.
+      const s = sled ? 1 - sled.left / 98 : 0.15;
+      storm[0] = -0.94;
+      storm[1] = -0.34;
+      storm[2] = 0.06 + 0.4 * s;
+      storm[3] = v.stage === "arrive" ? 0.5 : 0.65 + 0.35 * s;
+      wind = 0.5 + 0.5 * s;
+    }
+    if (v.stage === "storm" || (v.mission === "back" && v.ride && v.ride.s > 1960 && v.ride.s < 3040)) {
+      const s = v.ride ? smooth(1960, 2180, v.ride.s) * (1 - smooth(2900, 3040, v.ride.s)) : 0;
+      look.haze = lerp(look.haze, 0.0115, s);
+      for (const c of [look.colA, look.colB]) for (let i = 0; i < 3; i++) c[i] *= 1 - 0.78 * s;
+      for (let i = 0; i < 3; i++) look.horizon[i] *= 1 - 0.45 * s;
+      storm[3] = lerp(storm[3], 1, s);
+      storm[2] = lerp(storm[2], 0.9, s);
+      wind = lerp(wind, 1, s);
+    }
+    if (falling) look.haze *= 0.32;
+    // ——— things ———
+    const items: Item[] = [];
+    this.world(items, v, fwd);
+    this.setpieces(items, a, b, k, v, x, y, z, yaw, dt);
+    this.people(items, v, dt);
+    for (const f of b.foes) this.foe(items, a.foes.find((o) => o.id === f.id) ?? f, f, k, v, dt);
+    for (const id of this.actors.keys()) if (!b.foes.some((f) => f.id === id)) this.actors.delete(id);
+    const bumps = this.worm(items, a, b, k, riding, dt);
+    this.stalkerBumps(b, bumps);
+    this.katana(items, v, view, dt, riding, falling);
+    if (walking && this.r.shadows && v.phase === "play" && lying >= 1) this.person(items, "ren", x, y, z, yaw, { pace: Math.min(1, pace), phase: this.bob, lean: 0.06, hand: { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4] }, { ghost: true, shadow: true });
+    // ——— weather and particles ———
+    this.ambient(dt, eye, yaw, wind);
+    if (sled && !sled.air) this.wake(v, sled, dt);
+    if (falling) this.reentry(v, eye, view, dt);
+    this.hurt *= Math.exp(-dt * 1.8);
+    this.flash = [this.flash[0], this.flash[1], this.flash[2], this.flash[3] * Math.exp(-dt * 7)];
+    this.sight += ((v.slow > 0 ? 1 : 0) - this.sight) * (1 - Math.exp(-dt * 8));
+    const count = this.stepPuffs(dt);
+    const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
+    return {
+      ...gr, ...cam, eye, look, items, wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.prints(),
+      grade: { ...gr.grade, sight: this.sight, hurt: Math.min(1, Math.max(this.hurt, low, v.phase === "dead" ? 0.8 : 0)), fade: clamp(lerp(a.fade, b.fade, k), 0, 1) * 1, bars: lerp(a.bars, b.bars, k), sat: v.phase === "dead" ? 0.35 : 1.04, blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
+    };
+  }
+  /** Mission props that move or change. */
+  private setpieces(items: Item[], a: SunView, b: SunView, k: number, v: SunView, x: number, y: number, z: number, yaw: number, dt: number) {
+    const put = (mesh: string, q: Q4, p: V3, s = 1, o: Partial<Item> = {}) => items.push({ mesh: this.mesh(mesh), bones: single(q, p, s), ...o });
+    if (v.mission === "ashes" && v.stage === "fall") {
+      // The ship around you, and the lever between your knees.
+      const view = viewRotation(this.yaw * 1, this.pitch);
+      void view;
+      const lean = viewRotation(this.yaw, clamp(this.pitch, -0.4, 0.2) * 0.35);
+      const m = new Float32Array(32);
+      matrix(m, 0, lean, qrot(lean, [0, -0.06, 0]));
+      const lever = v.props.lever ? 0.75 : -0.25;
+      this.charm += (lever - this.charm) * Math.min(1, dt * 7);
+      matrix(m, 1, qmul(lean, rx(this.charm)), qrot(lean, [0.62, -0.74, -1]));
+      items.push({ mesh: this.mesh("cockpit"), bones: m, view: false, shadow: false });
+    }
+    if (v.mission === "ashes" && v.stage !== "fall" && !v.props.gone) {
+      if (!v.props.katana && v.stage !== "blade") {
+        const q = qmul(rx(-0.18), rz(0.1));
+        const m = new Float32Array(32);
+        matrix(m, 0, q, this.rel(0.95, WRECK.y + 0.86, 3.4));
+        matrix(m, 1, QI, this.rel(0.96, WRECK.y + 0.69, 3.43));
+        items.push({ mesh: this.mesh("katana"), bones: m, glow: 1.2 + 0.5 * Math.sin(this.t * 2) });
+      }
+      OBSTACLES.forEach((o, i) => {
+        const at = this.cutAt[o.id];
+        const age = v.props[o.id] ? (at === undefined ? 99 : this.t - at) : -1;
+        if (age > 9) return;
+        const m = new Float32Array(48),
+          p: V3 = this.rel(0, WRECK.y, o.z);
+        matrix(m, 0, QI, p);
+        const e = age < 0 ? 0 : Math.min(1, age / 0.75) ** 2;
+        const swing = Math.sin(this.t * 1.3 + i) * (i === 0 ? 0.02 : 0);
+        if (i === 0) {
+          matrix(m, 1, rx(swing + (age > 0 ? 0.35 * Math.exp(-age) * Math.sin(age * 5) : 0)), add(p, [0, 0, 0]));
+          matrix(m, 2, qmul(rx(-e * 1.45), rz(0)), add(p, [0, 0.03 - e * 0.01, -e * 0.4]));
+        } else if (i === 1) {
+          matrix(m, 1, rz(e * 0.34), add(p, [-0.16 * e, -0.55 * e, 0]));
+          matrix(m, 2, rz(-e * 0.34), add(p, [0.16 * e, -0.55 * e, 0]));
+        } else {
+          matrix(m, 1, rx(-e * 0.2), add(p, [0, e * 0.5, -e * 0.9]));
+          matrix(m, 2, rx(e * 1.5), add(p, [0, 0.04 * e, -e * 0.2]));
+        }
+        items.push({ mesh: this.mesh(["cables", "strut", "plating"][i]), bones: m });
+      });
+    }
+    const l = lerp(a.props.lander ?? 0, b.props.lander ?? 0, k);
+    if (v.mission === "ashes" && (l > 0 || v.stage === "patrol") && v.stage !== "fall") {
+      const e = 1 - (1 - l) ** 2.2,
+        lx = lerp(330, 58, e),
+        lz = lerp(-420, -96, e),
+        gy = height(58, -96);
+      const ly = gy + 0.35 + (1 - e) * 130;
+      const q = qmul(ry(-lerp(-2.4, Math.PI, smooth(0.3, 1, l))), rx((1 - l) * 0.22 * Math.sin(l * 5)));
+      put("lander", q, this.rel(lx, ly, lz), 1, { sand: l >= 1 ? 0.35 : 0 });
+      if (l < 1) {
+        for (const sx of [-1, 1]) {
+          const w = add([lx, ly, lz], qrot(q, [sx * 5.7, 4, 5.3]));
+          this.puff({ x: w[0], y: w[1], z: w[2], life: 0.12, s0: 0.8, s1: 0.4, r: 6, g: 2.6, b: 0.9, a: -0.8, drag: 0 });
+        }
+        if (ly < gy + 40 && Math.random() < dt * 60) this.dust(lx, gy + 0.5, lz, 3, 3.2, 11, 0.4, 2);
+      }
+    }
+    if (b.sled) {
+      const s = b.sled,
+        s0 = a.sled ?? s;
+      const h = angleLerp(s0.h, s.h, k);
+      const q = qmul(ry(-h), qmul(rx(lerp(s0.pit, s.pit, k)), rz(-lerp(s0.rol, s.rol, k))));
+      put("sled", q, add(this.rel(x, y, z), qrot(q, [0, 0, -0.42])));
+      // Hands on the bar.
+      for (const sd of [1, -1] as const) {
+        const grip = add(this.rel(x, y, z), qrot(q, [sd * 0.33, 0.045, -1.14]));
+        const iv = qinv(viewRotation(yaw, this.pitch));
+        const g2 = qrot(iv, grip);
+        items.push({ mesh: this.mesh(sd > 0 ? "arm:r" : "arm:l"), bones: poseArm(g2, norm(add([sd, 0.16 * sd * -1, 0], [0, 0, 0])), [sd * 0.42, -0.62, 0.16], sd, viewRotation(yaw, this.pitch)), glow: 1 });
+      }
+    }
+    if (v.mission === "horizon")
+      GATES.forEach((g, i) => {
+        const n = b.sled ? b.sled.gate : v.stage === "arrive" ? 99 : 0;
+        if (Math.hypot(g.x - x, g.z - z) > 1400) return;
+        const at = this.rel(g.x, height(g.x, g.z), g.z),
+          m = new Float32Array(32);
+        matrix(m, 0, ry(-g.h), at);
+        matrix(m, 1, ry(-g.h), at, 1);
+        items.push({ mesh: this.mesh("lamps"), bones: m, glow: i < n ? 0.12 : i === n ? 2.6 + Math.sin(this.t * 7) * 0.5 : 1 });
+        if (i === n)
+          for (const sd of [-1, 1]) {
+            const r = rightOf(g.h),
+              gx = g.x + r[0] * 17 * sd,
+              gz = g.z + r[2] * 17 * sd;
+            const top = height(g.x, g.z) + 16.2;
+            this.puff({ x: gx, y: top, z: gz, life: 0.05, s0: 4.4, s1: 4.4, r: 1.6, g: 0.8, b: 0.28, a: -1, drag: 0 });
+            // Signal smoke from the next pair, seen from two dunes away.
+            if (Math.random() < dt * 9) this.puff({ x: gx, y: top + 1.5, z: gz, vx: 1.6 + Math.random(), vy: 6.5 + Math.random() * 2.5, vz: 1, life: 7, s0: 1.1, s1: 7.5, r: 0.2, g: 0.07, b: 0.055, a: 0.6, drag: 0.12, fall: 0 });
+          }
+      });
+    if (v.mission === "back") {
+      // The Throne's gunship, and the ships over the city.
+      const rd = v.ride;
+      const c = siteAt("city");
+      put("warship", ry(0.8 + this.t * 0.002), this.rel(c.x + 160, c.level + 560, c.z - 60), 1.5, { shadow: false });
+      if (rd && rd.s > 3020 && rd.s < 4000) {
+        const p = ridePoint(rd.s + 170 - 55 * smooth(3020, 3200, rd.s), rd.off + 42 * Math.sin(this.t * 0.5)),
+          gy = height(p.x, p.z) + 34 + 5 * Math.sin(this.t * 0.8) + 160 * (1 - smooth(3020, 3180, rd.s)) + 200 * smooth(3850, 3990, rd.s);
+        const h = Math.atan2(x - p.x, -(z - p.z));
+        put("lander", qmul(ry(-h), rx(-0.2)), this.rel(p.x, gy, p.z), 1.7, { shadow: false });
+        if (rd.bolt > 0) {
+          const q = this.rel(p.x, gy + 3, p.z),
+            sz = 0.4 + 2.6 * rd.bolt;
+          this.puff({ x: q[0] + this.eye[0], y: q[1] + this.eye[1], z: q[2] + this.eye[2], life: 0.05, s0: sz, s1: sz, r: 8, g: 1.6, b: 0.5, a: -rd.bolt, drag: 0 });
+          if (rd.bolt > 0.9)
+            for (let i = 0; i < 6; i++) {
+              const e = Math.random();
+              this.puff({ x: lerp(p.x, x, e), y: lerp(gy + 3, y + 1.6, e), z: lerp(p.z, z, e), life: 0.09, s0: 0.35, s1: 0.2, r: 9, g: 2.4, b: 0.8, a: -1, drag: 0 });
+            }
+        }
+      }
+      if (rd && !["call", "board", "sprint", "prepare"].includes(v.stage)) {
+        // Two anchors and their ropes, under your hands.
+        const f = forward(yaw),
+          q = ry(-yaw),
+          r = rightOf(yaw);
+        for (const sd of [-1, 1]) put("anchor", qmul(q, qmul(rx(0.25), rz(sd * 0.12))), this.rel(x + f[0] * 1.05 + r[0] * 0.46 * sd, y + 0.02, z + f[2] * 1.05 + r[2] * 0.46 * sd));
+        this.person(items, "nahl", x + f[0] * 4.4 + r[0] * 1.9, y - 0.05, z + f[2] * 4.4 + r[2] * 1.9, yaw + 0.1, { crouch: 0.42, lean: 0.35, stance: 0.9, cape: [0.7 + 0.2 * Math.sin(this.t * 3), 1.1 + 0.3 * Math.sin(this.t * 3.7)], side: -rd.steer * 0.15 });
+      }
+      if (v.stage === "board" && rd) {
+        const f = forward(yaw);
+        const e = v.props.up ? 1 : 0;
+        put("anchor", qmul(ry(-yaw), rx(-0.6 + e)), this.rel(x + f[0] * 1.1, y + 0.9, z + f[2] * 1.1));
+      }
+    }
+  }
+  private people(items: Item[], v: SunView, _dt: number) {
+    if (v.mission === "horizon" && v.stage === "mount") {
+      const c = SLED_START;
+      this.person(items, "folk2", c.x - 3.4, height(c.x - 3.4, c.z + 2.6), c.z + 2.6, Math.atan2(v.x - c.x + 3.4, -(v.z - c.z - 2.6)), {});
+      this.person(items, "folk", c.x - 14, height(c.x - 14, c.z + 7), c.z + 7, 2.2, { crouch: 0.02 });
+      this.person(items, "folk", c.x - 16.5, height(c.x - 16.5, c.z + 5.4), c.z + 5.4, 1.1);
+    }
+    if (v.mission === "horizon" && v.stage === "arrive") {
+      const w = siteAt("well");
+      const list: [number, number, string][] = [[-4, -1.5, "folk2"], [-5.2, 1.6, "folk"], [2.4, 4.6, "folk"], [-1, 5.2, "folk2"], [5.6, -3, "folk"], [-7.5, 5, "folk"]];
+      list.forEach(([x, z, s], i) => {
+        const px = w.x + x,
+          pz = w.z + z;
+        this.person(items, s, px, height(px, pz), pz, i < 3 ? Math.atan2(v.x - px, -(v.z - pz)) : i * 1.7, { nod: v.props.given && i < 3 ? -0.45 * smooth(0, 1, v.st - v.props.given) : 0, lean: v.props.given && i < 3 ? 0.35 * smooth(0, 1.4, v.st - v.props.given) : 0 });
+      });
+    }
+    if (v.mission === "back" && ["prepare", "call"].includes(v.stage)) {
+      const d = siteAt("drum"),
+        px = d.x + 2.6,
+        pz = d.z - 3.2;
+      this.person(items, "nahl", px, height(px, pz), pz, Math.atan2(v.x - px, -(v.z - pz)), { stance: 0.4 });
+    }
+  }
+  private foe(items: Item[], a: FoeView, b: FoeView, k: number, v: SunView, dt: number) {
+    const at = this.actor(b),
+      far = Math.hypot(a.x - b.x, a.z - b.z) > 6;
+    const x = far ? b.x : lerp(a.x, b.x, k),
+      y = far ? b.y : lerp(a.y, b.y, k),
+      z = far ? b.z : lerp(a.z, b.z, k),
+      h = angleLerp(a.h, b.h, k);
+    // Steps come from distance really covered.
+    const dx = x - at.x,
+      dz = z - at.z,
+      sp = Math.hypot(dx, dz) / dt;
+    at.x = x;
+    at.z = z;
+    const go = clamp(sp / 2.2, 0, 1);
+    at.pace += (go - at.pace) * Math.min(1, dt * 8);
+    const c = Math.cos(h),
+      s = Math.sin(h);
+    if (sp > 0.25) {
+      const l = Math.hypot(dx, dz);
+      const r = (dx * c + dz * s) / l,
+        bk = -(dx * s - dz * c) / l;
+      at.go = [lerp(at.go[0], r, Math.min(1, dt * 8)), lerp(at.go[1], bk, Math.min(1, dt * 8))];
+    }
+    at.phase += Math.hypot(dx, dz) * (b.k === "stalker" ? 3.6 : 3.3);
+    at.flash = Math.max(0, at.flash - dt * 7);
+    at.glint = Math.max(0, at.glint - dt * 1.6);
+    const gone = b.s === "dead" && b.k !== "executioner" ? smooth(8, 13.5, b.a) : 0;
+    const flash: Item["flash"] = at.flash > 0 ? [2.6, 1.6, 0.8, at.flash * 0.4] : [0, 0, 0, 0];
+    const f = a.s === b.s ? lerp(a.f, b.f, k) : b.f;
+    if (b.k === "stalker") {
+      const under = b.s === "under";
+      const p = this.rel(x, y - (under ? 0.86 : 0) - gone * 0.4, z);
+      items.push({ mesh: this.mesh("stalker"), bones: poseStalker(p, h, b.s, f, b.a, at.phase, at.pace, this.t), sand: 0.5, flash, gone });
+      if (under || sp > 3) this.dust(x, y + 0.1, z, Math.random() < dt * (under ? 34 : 12) ? 1 : 0, 0.7, 1.2, 0.5, 1.1);
+      return;
+    }
+    if (b.k === "dummy") {
+      const m = new Float32Array(32),
+        root = ry(-h),
+        p = this.rel(x, y, z);
+      const wob = b.s === "stagger" ? 0.16 * Math.sin(b.a * 26) * Math.exp(-b.a * 6) : 0;
+      matrix(m, 0, qmul(root, rx(-wob)), p);
+      const g = b.g ?? 9;
+      const want = g > 8 ? Math.PI / 2 : Math.atan2(Math.sin(g), -Math.cos(g)) - Math.PI / 2;
+      at.pace = lerp(at.pace, want, 1);
+      at.cape[0] += Math.atan2(Math.sin(2 * (want - at.cape[0])), Math.cos(2 * (want - at.cape[0]))) * 0.5 * Math.min(1, dt * 9);
+      at.cape[1] += ((g > 8 ? 0.62 : 1.24) - at.cape[1]) * Math.min(1, dt * 7);
+      matrix(m, 1, qmul(root, rz(at.cape[0])), add(p, qrot(root, [0, at.cape[1], -0.3])));
+      items.push({ mesh: this.mesh("dummy"), bones: m, flash });
+      return;
+    }
+    const thrust = b.c > 8;
+    const pose = foeHand(b.k, b.s, f, b.c, b.g, thrust);
+    // Follow the pose closely in a blow, loosely otherwise.
+    const tau = b.s === "strike" ? 0.018 : b.s === "wind" ? 0.06 : b.s === "stagger" ? 0.045 : 0.12;
+    const e = 1 - Math.exp(-dt / tau);
+    at.q = slerp(at.q, pose.q, e);
+    at.p = mix3(at.p, pose.p, e);
+    const size = LONG[b.k];
+    const run = clamp(sp / 4, 0, 1);
+    at.cape[0] += (0.1 + run * 0.5 - at.cape[0]) * Math.min(1, dt * 5);
+    at.cape[1] += (0.16 + run * 0.95 + 0.06 * Math.sin(this.t * 2.1) - at.cape[1]) * Math.min(1, dt * 3.4);
+    const body: Body = {
+      ...restBody(), p: this.rel(x, y, z), h, scale: size, crouch: pose.crouch, lean: pose.lean + run * 0.12, twist: pose.twist, time: this.t + b.id, hand: b.k === "guardian" ? { p: add(at.p, [0.06, 0, 0]), q: at.q } : { p: at.p, q: at.q },
+      two: b.k !== "duelist" && b.k !== "partner" && b.k !== "guardian", phase: at.phase, pace: at.pace, go: at.go, stance: b.s === "patrol" || b.s === "idle" ? 0 : 1 - at.pace * 0.6, cape: [...at.cape], turn: 0,
+    };
+    if (b.k === "guardian" && !b.seen) {
+      // Waiting, kneeling, taken for a statue.
+      body.crouch = 0.4;
+      body.lean = 0.35;
+      body.nod = -0.5;
+      body.hand = { p: [0.24, 0.5, -0.32], q: at.q };
+    }
+    if (b.s === "dead") {
+      const down = smooth(0.35, 1.05, b.a);
+      body.crouch = 0.42 * smooth(0, 0.4, b.a) * (1 - down * 0.8);
+      body.stance = 0.6;
+      body.pace = 0;
+      if (b.k === "executioner") {
+        body.crouch = 0.46 * smooth(0, 0.8, b.a);
+        body.lean = 0.5 * smooth(0.2, 1.4, b.a);
+        body.nod = -0.6 * smooth(0.4, 1.4, b.a);
+      } else {
+        body.tilt = qmul(rz((b.id % 2 ? 0.3 : -0.3) * down), rx((b.id % 3 ? 1 : -1) * 1.48 * down));
+        body.p[1] += 0.13 * down - gone * 0.3;
+      }
+    }
+    items.push({ mesh: this.mesh("person:" + b.k), bones: poseBody(body), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : 1) * (b.v !== null ? 1.8 : 1) });
+    // A heavy blow gathers light on the weapon; one that can't be blocked burns red.
+    if (b.s === "wind" && (b.heavy || at.glint > 0)) {
+      const root = qmul(ry(-h), QI),
+        tip = add(at.p, qrot(at.q, [0, b.k === "guardian" ? 0.1 : 1, 0]));
+      const w = add([x, y, z], qrot(root, scale3(tip, size)));
+      const s2 = 0.1 + 0.32 * f;
+      this.puff({ x: w[0], y: w[1], z: w[2], life: 0.05, s0: s2, s1: s2, r: b.heavy ? 7 : 5, g: b.heavy ? 0.9 : 3, b: b.heavy ? 0.5 : 1.2, a: -(0.35 + 0.65 * f), drag: 0 });
+    }
+    if (at.pace > 0.3 && Math.random() < dt * 5) this.dust(x, y + 0.05, z, 1, 0.35, 0.6, 0.25, 0.8);
+  }
+  /** The Sahrakai, and the sand it pushes up. */
+  private worm(items: Item[], a: SunView, b: SunView, k: number, riding: boolean, dt: number) {
+    if (!b.worm) return NONE;
+    const same = !!a.worm && Math.hypot(a.worm[0] - b.worm[0], a.worm[2] - b.worm[2]) < 40;
+    const spine = new Float32Array(51),
+      bumps = new Float32Array(17 * 4);
+    const slow = this.r.quality === "low" ? 0.4 : 1;
+    for (let i = 0; i < 17; i++) {
+      const g = (j: number) => (same ? lerp(a.worm![i * 3 + j], b.worm![i * 3 + j], k) : b.worm![i * 3 + j]);
+      const x = g(0),
+        y = g(1) - (riding ? 1.25 : 0),
+        z = g(2);
+      spine.set(this.rel(x, y, z), i * 3);
+      const h = height(x, z),
+        top = y + 6 - h,
+        wide = i > 9 ? 1 - (i - 9) * 0.1 : 1;
+      // Deep: a travelling mound. Near the surface: banks along its flanks.
+      const lift = top < 0 ? clamp(6.5 + top * 0.45, 0, 6.5) : top < 8 ? 2.6 : top < 16 ? 1.4 * (1 - (top - 8) / 8) : 0;
+      bumps.set([x - this.eye[0], z - this.eye[2], lift * wide, 15], i * 4);
+      const near = Math.hypot(x - this.eye[0], z - this.eye[2]);
+      if (top > -14 && top < 15 && near < 420 && Math.random() < dt * 9 * slow) {
+        const s = Math.random() < 0.5 ? -1 : 1,
+          o = riding ? 10 : 9 * Math.random();
+        const j = Math.min(i, 15),
+          tx = b.worm[j * 3] - b.worm[j * 3 + 3],
+          tz = b.worm[j * 3 + 2] - b.worm[j * 3 + 5],
+          l = Math.hypot(tx, tz) || 1;
+        this.puff({ x: x - (tz / l) * o * s, y: h + lift + 0.6, z: z + (tx / l) * o * s, vx: (-tz / l) * s * 6, vy: 3 + Math.random() * 4, vz: (tx / l) * s * 6, life: 2 + Math.random() * 1.6, s0: 2.2, s1: 6 + Math.random() * 4, a: riding ? 0.34 : 0.5, drag: 1.1, fall: 3 });
+      }
+    }
+    items.push({ mesh: this.mesh("sahrakai"), bones: single(QI, [0, 0, 0]), spine, sand: riding ? 0.5 : 0.65, glow: 1, far: true });
+    return bumps;
+  }
+  private stalkerBumps(b: SunView, bumps: Float32Array) {
+    if (bumps.length) return;
+    void b;
+  }
+  /** The blade on screen, guard to tip, 0..1: heat haze leaves it alone. */
+  private seg: [number, number, number, number] = [9, 9, 9, 9];
+  /** 1 when the sword hangs at the side, out of the way of a view worth having. */
+  private low = 0;
+  private fovNow = 60;
+  private katana(items: Item[], v: SunView, view: Q4, dt: number, riding: boolean, falling: boolean) {
+    this.seg = [9, 9, 9, 9];
+    this.low += ((v.stage === "swallow" && v.st > 17 ? 1 : 0) - this.low) * (1 - Math.exp(-dt * 2.4));
+    if (falling || v.sled || v.stage === "wake" || v.phase === "dead" && v.bars > 0.7) return;
+    // The newest pose, with just enough smoothing to hide the gaps between packets.
+    const e = 1 - Math.exp(-dt / 0.013);
+    this.bq = slerp(this.bq, v.bq, e);
+    this.bp = mix3(this.bp, v.bp, e);
+    const pace = clamp(v.speed / TUNING.walk, 0, 1.6),
+      sway: V3 = [Math.sin(this.bob) * 0.006 * pace, Math.abs(Math.cos(this.bob)) * -0.007 * pace + Math.sin(this.t * 1.5) * 0.0025, 0];
+    const at = add(add(this.bp, sway), [0.05, 0.1 - 1.3 * this.low, -0.13]),
+      q = this.bq,
+      world = (p: V3) => qrot(view, p);
+    // Ornament: a small pendulum driven by the pommel.
+    const pommel = add(at, qrot(q, [0, -0.178, 0]));
+    this.charmV += (-(this.charm - v.speed * 0.02) * 60 - this.charmV * 3.2) * dt + (v.sw ? v.sw.dx * dt * 26 : 0);
+    this.charm = clamp(this.charm + this.charmV * dt, -1.1, 1.1);
+    const m = new Float32Array(32);
+    matrix(m, 0, qmul(view, q), world(at));
+    matrix(m, 1, qmul(ry(-this.yaw), qmul(rz(this.charm), rx(0.12 * Math.sin(this.t * 2.2)))), world(pommel));
+    items.push({ mesh: this.mesh("katana"), bones: m, view: true, glow: 0.7 + 0.35 * Math.sin(this.t * 1.7) + v.focus * 3 + (v.sw?.c ? 3 : 0), shadow: false });
+    const axis = qrot(q, [0, 1, 0]);
+    const T = Math.tan((this.fovNow * RAD) / 2),
+      onScreen = (p: V3) => [0.5 + p[0] / Math.max(0.05, -p[2]) / T / 2 / (this.w / this.h), 0.5 + p[1] / Math.max(0.05, -p[2]) / T / 2];
+    const g0 = onScreen(at),
+      g1 = onScreen(add(at, qrot(q, [0, 1.17, 0.045])));
+    this.seg = [g0[0], g0[1], g1[0], g1[1]];
+    const hd = v.hand;
+    const two = !v.cinema && !riding;
+    items.push({ mesh: this.mesh(hd > 0 ? "arm:r" : "arm:l"), bones: poseArm(add(at, qrot(q, [0, 0.045, 0])), axis, [hd * (0.34 + at[0] * hd * 0.25), -0.66, -0.06 + (at[2] + 0.46) * 0.5], hd, view), view: true, shadow: false });
+    if (two) items.push({ mesh: this.mesh(hd > 0 ? "arm:l" : "arm:r"), bones: poseArm(add(at, qrot(q, [0, -0.095, 0.002])), axis, [hd * (-0.24 + at[0] * hd * 0.3), -0.68, -0.08 + (at[2] + 0.46) * 0.5], hd > 0 ? -1 : 1, view), view: true, shadow: false });
+    // Remember the blade's path for its trail.
+    const hot = v.sw ? (v.sw.f > 0.03 && v.sw.f < 0.9 ? 0.55 + v.sw.p * 0.45 + (v.sw.c ? 0.7 : 0) : 0) : 0;
+    this.trail.push({ a: add(at, qrot(q, [0, 0.62, -0.004])), b: add(at, qrot(q, [0, 1.17, 0.045])), t: this.t, hot });
+    while (this.trail.length && this.t - this.trail[0].t > 0.13) this.trail.shift();
+  }
+  private ribbon(view: Q4, v: SunView): Float32Array {
+    const n = this.trail.length;
+    if (n < 2) return NONE;
+    const out: number[] = [];
+    const hdr = this.r.quality === "low" ? 0.5 : 1.5;
+    const c: V3 = v.sw?.c ? [2.4, 1.3, 0.45] : [1.1, 0.86, 0.6];
+    const put = (p: V3, a: number, edge: number) => {
+      const w = qrot(view, p);
+      out.push(w[0], w[1], w[2], c[0] * a * hdr * edge, c[1] * a * hdr * edge, c[2] * a * hdr * edge, a * 0.18 * edge);
+    };
+    for (let i = 1; i < n; i++) {
+      const p = this.trail[i - 1],
+        q = this.trail[i];
+      const al = (t: (typeof this.trail)[number]) => t.hot * clamp(1 - (this.t - t.t) / 0.13, 0, 1) ** 1.6 * 0.42;
+      const x = al(p),
+        y = al(q);
+      if (x + y < 0.004) continue;
+      put(p.a, x, 0.05), put(p.b, x, 1), put(q.b, y, 1);
+      put(p.a, x, 0.05), put(q.b, y, 1), put(q.a, y, 0.05);
+    }
+    return out.length ? new Float32Array(out) : NONE;
+  }
+  /** Footprints: a dark hollow and a lit far edge, pressed into whatever slope is there. */
+  private prints(): Float32Array {
+    if (!this.marks.length) return NONE;
+    const out: number[] = [];
+    for (const m of this.marks) {
+      const age = this.t - m.t;
+      if (age > 45 || Math.hypot(m.x - this.eye[0], m.z - this.eye[2]) > 40) continue;
+      const a = 0.42 * (1 - age / 45),
+        f = forward(m.h),
+        r = rightOf(m.h);
+      const P = (u: number, w: number): V3 => {
+        const x = m.x + f[0] * w + r[0] * u,
+          z = m.z + f[2] * w + r[2] * u;
+        return this.rel(x, height(x, z) + 0.02, z);
+      };
+      const quad = (u: number, w0: number, w1: number, k: V3, al: number) => {
+        const c = [P(-u, w0), P(u, w0), P(u * 0.8, w1), P(-u * 0.8, w1)];
+        for (const i of [0, 1, 2, 0, 2, 3]) out.push(...c[i], k[0] * al, k[1] * al, k[2] * al, al);
+      };
+      quad(0.055, -0.14, -0.03, [0.09, 0.04, 0.016], a);
+      quad(0.062, 0, 0.14, [0.09, 0.04, 0.016], a);
+      quad(0.05, 0.14, 0.17, [0.85, 0.5, 0.26], a * 0.55);
+    }
+    return out.length ? new Float32Array(out) : NONE;
+  }
+  // ——— air full of sand ———
+  private ambient(dt: number, eye: V3, yaw: number, wind: number) {
+    if (this.puffs.length > 1400) return;
+    const low = this.r.quality === "low";
+    const n = dt * (low ? 5 : 20) * wind;
+    const f = forward(yaw),
+      r = rightOf(yaw);
+    for (let i = 0; i < n || Math.random() < n - i; i++) {
+      const d = 6 + Math.random() * 46,
+        o = (Math.random() - 0.5) * d * 1.6;
+      const x = eye[0] + f[0] * d + r[0] * o,
+        z = eye[2] + f[2] * d + r[2] * o,
+        y = height(x, z);
+      if (Math.abs(y - eye[1]) > 60) break;
+      this.puff({ x, y: y + 0.12 + Math.random() * 0.4, z, vx: 3.2 * wind + 1, vy: 0.25, vz: 4.8 * wind + 1.4, life: 1.6 + Math.random() * 1.6, s0: 0.35, s1: 1.4 + Math.random() * 2.4, a: 0.1 + 0.13 * wind, drag: 0.1 });
+    }
+    // Single grains near the eye, catching the light.
+    const m = dt * (low ? 8 : 46) * (0.4 + wind);
+    for (let i = 0; i < m || Math.random() < m - i; i++) {
+      const p = add(eye, [(Math.random() - 0.7) * 9, (Math.random() - 0.5) * 4, (Math.random() - 0.7) * 9]);
+      this.puff({ x: p[0], y: p[1], z: p[2], vx: 3 * wind + 0.4, vy: (Math.random() - 0.4) * 0.6, vz: 4.4 * wind + 0.6, life: 1.6, s0: 0.006, s1: 0.006, r: 1.5, g: 0.95, b: 0.5, a: -0.5, drag: 0.1, stretch: wind > 0.8 ? 0.03 : 0 });
+    }
+    if (wind > 0.9 && !low)
+      for (let i = 0; i < 3; i++) {
+        const p = add(eye, [f[0] * 14 + (Math.random() - 0.5) * 26 - 8, (Math.random() - 0.3) * 9, f[2] * 14 + (Math.random() - 0.5) * 26 - 10]);
+        this.puff({ x: p[0], y: p[1], z: p[2], vx: 17, vy: 0.6, vz: 21, life: 1, s0: 2.5, s1: 5, a: 0.13, drag: 0 });
+      }
+  }
+  /** Sand thrown up by the sled's runners. */
+  private wake(v: SunView, s: NonNullable<SunView["sled"]>, dt: number) {
+    const f = forward(s.h),
+      r = rightOf(s.h);
+    const n = dt * s.sp * (s.drift > 0 ? 3.4 : 1.5) * (this.r.quality === "low" ? 0.3 : 1);
+    for (let i = 0; i < n || Math.random() < n - i; i++) {
+      const sd = Math.random() < 0.5 ? -1 : 1,
+        b = 1.4 + Math.random();
+      this.puff({ x: v.x - f[0] * b + r[0] * 1.1 * sd, y: v.y - 0.95, z: v.z - f[2] * b + r[2] * 1.1 * sd, vx: f[0] * s.sp * 0.35 + r[0] * sd * 3, vy: 1.4 + Math.random() * 2.4, vz: f[2] * s.sp * 0.35 + r[2] * sd * 3, life: 0.7 + Math.random() * 0.7, s0: 0.35, s1: 1.8 + s.drift * 1.6, a: 0.4, drag: 1.8, fall: 3 });
+    }
+    // Runner spray either side of the nose, in view.
+    if (Math.random() < dt * s.sp * 1.1)
+      for (const sd of [-1, 1]) this.puff({ x: v.x + f[0] * 3 + r[0] * 1.2 * sd, y: v.y - 0.8, z: v.z + f[2] * 3 + r[2] * 1.2 * sd, vx: f[0] * s.sp * 0.75 + r[0] * sd * 4, vy: 1.6 + Math.random() * 1.6, vz: f[2] * s.sp * 0.75 + r[2] * sd * 4, life: 0.5, s0: 0.12, s1: 0.8, a: 0.4, drag: 1, fall: 6 });
+  }
+  /** Fire and torn plate streaming past the falling ship. */
+  private reentry(v: SunView, eye: V3, view: Q4, dt: number) {
+    const heat = smooth(1, 9, v.st) * (1 - smooth(23, 29, v.st));
+    const n = dt * (20 + 90 * heat) * (this.r.quality === "low" ? 0.4 : 1);
+    for (let i = 0; i < n || Math.random() < n - i; i++) {
+      const u = Math.random() * 6.283,
+        q = 2.6 + Math.random() * 3;
+      const p = add(eye, qrot(view, [Math.cos(u) * q * 1.3, Math.sin(u) * q, -16])),
+        d = qrot(view, [Math.cos(u) * 1.4, Math.sin(u) * 1.4, 46]);
+      const smoke = Math.random() < 0.3;
+      if (smoke) this.puff({ x: p[0], y: p[1], z: p[2], vx: d[0], vy: d[1], vz: d[2], life: 0.5, s0: 0.5, s1: 1.7, r: 0.16, g: 0.12, b: 0.1, a: 0.3, drag: 0 });
+      else this.puff({ x: p[0], y: p[1], z: p[2], vx: d[0], vy: d[1], vz: d[2], life: 0.45, s0: 0.02 + Math.random() * 0.05, s1: 0.02, r: 9, g: 3.4, b: 1, a: -(0.25 + 0.75 * heat), drag: 0, stretch: 0.06 });
+    }
+    if (heat > 0.1)
+      for (let i = 0; i < 2; i++) {
+        const u = Math.random() * 6.283,
+          p = add(eye, qrot(view, [Math.cos(u) * 2.7, Math.sin(u) * 1.9 - 0.3, -3.6]));
+        this.puff({ x: p[0], y: p[1], z: p[2], vx: 0, vy: 0, vz: 0, life: 0.12, s0: 0.7, s1: 1.3, r: 2, g: 0.6, b: 0.14, a: -0.3 * heat, drag: 0 });
+      }
+  }
+  private stepPuffs(dt: number) {
+    const d = this.data,
+      e = this.eye;
+    let n = 0;
+    const keep: Puff[] = [];
+    for (const p of this.puffs) {
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      keep.push(p);
+      const drag = Math.exp(-p.drag * dt);
+      p.vx *= drag;
+      p.vy = p.vy * drag - p.fall * dt;
+      p.vz *= drag;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      if (n >= 2400) continue;
+      const k = p.age / p.life,
+        lit = p.a > 0;
+      const a = lit ? p.a * Math.min(1, k * 6) * (1 - k) ** 1.2 : p.a * (1 - k * k);
+      const o = n++ * 12;
+      d[o] = p.x - e[0];
+      d[o + 1] = p.y - e[1];
+      d[o + 2] = p.z - e[2];
+      d[o + 3] = lerp(p.s0, p.s1, Math.sqrt(k));
+      d[o + 4] = p.r;
+      d[o + 5] = p.g;
+      d[o + 6] = p.b;
+      d[o + 7] = a;
+      const st = p.stretch / Math.max(0.004, d[o + 3]);
+      d[o + 8] = p.stretch ? p.vx * st * 0.2 : 0;
+      d[o + 9] = p.stretch ? p.vy * st * 0.2 : 0;
+      d[o + 10] = p.stretch ? p.vz * st * 0.2 : 0;
+      d[o + 11] = p.seed;
+    }
+    this.puffs = keep;
+    // Smoke is blended, so far ones first.
+    if (n > 1) {
+      const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => d[b * 12] ** 2 + d[b * 12 + 1] ** 2 + d[b * 12 + 2] ** 2 - (d[a * 12] ** 2 + d[a * 12 + 1] ** 2 + d[a * 12 + 2] ** 2));
+      const copy = d.slice(0, n * 12);
+      idx.forEach((from, to) => d.set(copy.subarray(from * 12, from * 12 + 12), to * 12));
+    }
+    return n;
+  }
+}
+const NONE = new Float32Array(0),
+  QI: Q4 = [0, 0, 0, 1];
+const matOf = (q: Q4) => {
+  const m = new Float32Array(16);
+  matrix(m, 0, q, [0, 0, 0]);
+  return [...m];
+};
+const mul4 = (a: number[], b: number[]) => {
+  const o = new Array<number>(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  return o;
+};
+export { sub, BONES };

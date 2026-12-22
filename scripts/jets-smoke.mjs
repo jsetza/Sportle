@@ -163,9 +163,9 @@ try {
     if (mode[name] === "chase") {
       const t = s.jets.find((q) => q.name === "Ben" && !q.down) ?? s.jets.filter((q) => q.id !== j.id && !q.down && !q.out).sort((x, y) => Math.hypot(x.x - j.x, x.z - j.z) - Math.hypot(y.x - j.x, y.z - j.z))[0];
       if (!t) return null;
-      const lead = 0.5;
-      const cp = Math.cos(t.p);
-      return { j, g: { x: t.x + Math.cos(t.h) * cp * t.v * lead, y: t.y + Math.sin(t.p) * t.v * lead, z: t.z + Math.sin(t.h) * cp * t.v * lead } };
+      // Straight at the target, on the air brake when close: a heat-seeker only locks from behind,
+      // and the faster jet otherwise flies past and gets shot down before it is ever in place.
+      return { j, g: { x: t.x, y: t.y, z: t.z }, brake: Math.hypot(t.x - j.x, t.y - j.y, t.z - j.z) < 350 };
     }
     if (mode[name] === "duel") {
       const t = s.jets.find((q) => q.id !== j.id && !q.down && !q.out);
@@ -175,6 +175,12 @@ try {
     return null;
   };
   const pages = { Ana: a, Ben: b };
+  let braking = false;
+  const brake = async (on) => {
+    if (on === braking) return;
+    braking = on;
+    await a.locator("#brakeBtn").dispatchEvent(on ? "pointerdown" : "pointerup", { pointerId: 7 }, { timeout: 2000 }).catch(() => (braking = !on));
+  };
   const pilot = async () => {
     while (flying) {
       for (const name of ["Ana", "Ben"]) {
@@ -185,9 +191,11 @@ try {
           const w = steer(want.j, want.g, s.map);
           await pose(pages[name], stick(w.bank, w.pitch, grips[name])).catch(() => {});
         }
+        if (name === "Ana") await brake(!!want?.brake);
       }
       await sleep(40);
     }
+    await brake(false);
   };
   const piloting = pilot();
   // Wait until Ana is off the catapult and flying freely.
@@ -280,7 +288,11 @@ try {
     dodged = false;
   for (let attempt = 0; attempt < 2 && !dodged; attempt++) {
     await a
-      .waitForFunction(() => window.__jetsPhone.state.jets.find((q) => q.name === "Ana").lock.locked, null, { timeout: slow(70000) })
+      .waitForFunction(() => {
+        const j = window.__jetsPhone.state.jets.find((q) => q.name === "Ana");
+        if (j.down) throw Error("Ana was shot down before she had a lock"); // no respawn in this mode
+        return j.lock.locked;
+      }, null, { timeout: slow(70000) })
       .catch((e) => {
         throw Error(e.message.split("\n")[0] + "\n" + lockLog.join("\n"));
       });

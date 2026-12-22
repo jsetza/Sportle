@@ -1,0 +1,898 @@
+/**
+ * SUNBOUND's two pages. This file is the display: title, pairing, settings, keyboard and mouse,
+ * the on-screen display, map and saves. The phone's page is sunboundphone.ts.
+ */
+import { BUTTONS, DISCIPLINES, clamp, type Button, type Slash, type SunView } from "../shared/sunbound.ts";
+import { CAMPAIGN, missionOf, readSave, unlocked, type Save } from "../shared/sunboundstory.ts";
+import { GATES, RIDE, SITES, height, ridePoint } from "../shared/sunboundworld.ts";
+import { Connection } from "./net.ts";
+import { drawQR } from "./qr.ts";
+import { SunAudio } from "./sunboundaudio.ts";
+import { SunScene } from "./sunboundscene.ts";
+import { phonePage } from "./sunboundphone.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const text = (id: string, s: string) => {
+  const e = $(id);
+  if (e.textContent !== s) e.textContent = s;
+};
+export const store = {
+  get(k: string) {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set(k: string, v: string) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* private mode: not kept */
+    }
+  },
+};
+let errorTimer = 0;
+export function fail(e: unknown) {
+  text("error", e instanceof Error ? e.message : String(e));
+  clearTimeout(errorTimer);
+  errorTimer = window.setTimeout(() => text("error", ""), 6000);
+}
+
+if (location.pathname.startsWith("/sunbound/phone")) phonePage();
+else display();
+
+type Options = { mode: string; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean };
+function display() {
+  const canvas = $<HTMLCanvasElement>("view"),
+    hud = $<HTMLCanvasElement>("hud"),
+    pen = hud.getContext("2d")!;
+  $("tv").hidden = false;
+  canvas.hidden = hud.hidden = false;
+  const audio = new SunAudio();
+  let scene: SunScene;
+  try {
+    scene = new SunScene(canvas);
+  } catch (e) {
+    canvas.hidden = true;
+    fail("This browser can’t draw SUNBOUND’s world (it needs WebGL 2). Try a current Chrome, Edge, Firefox or Safari. " + (e as Error).message);
+    return;
+  }
+  if (new URLSearchParams(location.search).has("debug")) (window as unknown as { sun: unknown }).sun = { scene, audio };
+  const net = new Connection();
+  let v: SunView | null = null;
+  let screen = "title";
+  let origin = "";
+  let save: Save = readSave(store.get("sunbound-save"));
+  let savedMark = "";
+
+  // ——— settings ———
+  const opt: Options = { mode: "full", hand: "right", fov: 60, mouse: 1, invert: false, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false };
+  try {
+    const o = JSON.parse(store.get("sunbound-options") || "{}");
+    for (const k of Object.keys(opt) as (keyof Options)[]) if (typeof o[k] === typeof opt[k]) (opt as Record<string, unknown>)[k] = o[k];
+  } catch {
+    /* unreadable: use the defaults */
+  }
+  const bind = (id: string, k: keyof Options) => {
+    const e = $<HTMLInputElement>(id);
+    if (e.type === "checkbox") e.checked = opt[k] as boolean;
+    else e.value = String(opt[k]);
+    e.oninput = () => {
+      (opt as Record<string, unknown>)[k] = e.type === "checkbox" ? e.checked : typeof opt[k] === "number" ? Number(e.value) : e.value;
+      store.set("sunbound-options", JSON.stringify(opt));
+      applyOptions();
+      if ((k === "mode" || k === "hand") && net.credential) sendOptions().catch(fail);
+    };
+  };
+  const applyOptions = () => {
+    scene.opt.fov = opt.fov;
+    scene.opt.calm = opt.calm;
+    audio.levels(opt.sfx, opt.music);
+    $("diag").hidden = !opt.diag;
+  };
+  const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand });
+  bind("optMode", "mode"), bind("optHand", "hand"), bind("optFov", "fov"), bind("optMouse", "mouse"), bind("optInvert", "invert"), bind("optCalm", "calm");
+  bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optDiag", "diag");
+  const quality = $<HTMLSelectElement>("optQuality");
+  quality.value = scene.r.pref;
+  quality.onchange = () => scene.setQuality(quality.value as "auto");
+  applyOptions();
+
+  // ——— screens ———
+  const SCREENS = ["title", "missions", "pairing", "options", "pauseScreen", "mapScreen", "deadScreen", "doneScreen"];
+  let back = "title";
+  function show(s: string) {
+    if (s === screen && s && !$(s).hidden) return;
+    screen = s;
+    for (const id of SCREENS) $(id).hidden = id !== s;
+    canvas.classList.toggle("aim", !s);
+    if (s && document.pointerLockElement) document.exitPointerLock();
+    if (s) (s === "title" && !$("continue").hidden ? $("continue") : $(s).querySelector<HTMLElement>("nav button:not([hidden]), button:not([hidden]):not(:disabled)"))?.focus({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur();
+    scene.calib = s === "pairing";
+  }
+  const home = () => (v && v.phase !== "menu" ? (v.phase === "dead" ? "deadScreen" : v.phase === "done" ? "doneScreen" : v.paused ? "pauseScreen" : "") : "title");
+  document.querySelectorAll<HTMLElement>("[data-back]").forEach((b) => (b.onclick = () => show(back === "pauseScreen" || back === "title" ? back : home())));
+  const open = (s: string) => {
+    back = screen;
+    show(s);
+  };
+  const click = (id: string, f: () => unknown) =>
+    ($(id).onclick = async () => {
+      audio.wake();
+      try {
+        await f();
+      } catch (e) {
+        fail(e);
+      }
+    });
+  function title() {
+    $("continue").hidden = !save.at;
+    if (save.at) {
+      const m = missionOf(save.at.m);
+      text("continueAt", m ? m.name : "");
+    }
+    text("start", save.at || Object.keys(save.done).length ? "Choose a mission" : "Start campaign");
+  }
+  title();
+
+  // ——— room ———
+  let opening: Promise<void> | null = null;
+  async function sync() {
+    let best = Infinity,
+      off = 0;
+    for (let i = 0; i < 3; i++) {
+      await net.clock();
+      if (net.latency < best) {
+        best = net.latency;
+        off = net.offset;
+      }
+    }
+    net.offset = off;
+  }
+  function attach(r: { code: string; credential?: string; publicOrigin?: string; state?: SunView; serverTime?: number }) {
+    net.room = r.code;
+    if (r.credential) net.credential = r.credential;
+    origin = r.publicOrigin || "";
+    try {
+      sessionStorage.setItem("sunbound-host", JSON.stringify({ room: net.room, credential: net.credential }));
+    } catch {
+      /* no session storage: a refresh starts a new room */
+    }
+    if (r.state) got(r.state, r.serverTime ?? Date.now());
+    net.gone = false;
+    void net.stream();
+  }
+  /** The room is made the first time it is needed, then kept for the whole visit. */
+  function room() {
+    if (net.credential) return Promise.resolve();
+    return (opening ??= (async () => {
+      try {
+        await sync();
+        const r = await net.api("create", { game: "sunbound", save });
+        seq = slashId = 0;
+        attach(r);
+        showQR(r.pair);
+        await sendOptions();
+      } finally {
+        opening = null;
+      }
+    })());
+  }
+  /** After a refresh: take the same room, and the same katana, back. */
+  async function reattach() {
+    let old: { room: string; credential: string } | null = null;
+    try {
+      old = JSON.parse(sessionStorage.getItem("sunbound-host") || "null");
+    } catch {
+      return;
+    }
+    if (!old?.room || !old.credential) return;
+    net.room = old.room;
+    net.credential = old.credential;
+    try {
+      await sync();
+      const d = await net.api("sunbound/display", {});
+      seq = d.seq;
+      slashId = d.slash;
+      const s = await net.api("state");
+      if (s.state.phase === "play" && !s.state.paused) await net.api("pause", {});
+      attach({ code: old.room, publicOrigin: d.publicOrigin, state: s.state, serverTime: s.serverTime });
+      if (s.state.phase !== "menu") for (const _ of scene.warm(s.state.mission)) void _;
+    } catch {
+      net.room = net.credential = "";
+      sessionStorage.removeItem("sunbound-host");
+    }
+  }
+  net.onGone = () => {
+    net.room = net.credential = "";
+    sessionStorage.removeItem("sunbound-host");
+    v = null;
+    scene.menu = true;
+    scene.view = null;
+    title();
+    show("title");
+    fail("The game server restarted. Your progress is saved here: choose Continue.");
+  };
+  let link = "";
+  net.onStatus = (s) => (link = s);
+  net.onState = (s) => got(s.state, s.serverTime);
+
+  function showQR(token: string) {
+    $("qr").hidden = !origin;
+    if (origin) drawQR($<HTMLCanvasElement>("qr"), origin + "/sunbound/phone?room=" + net.room + "#pair=" + token);
+    text("pairUrl", (origin || location.origin).replace(/^https?:\/\//, "") + "/sunbound/phone");
+    text("pairCode", net.room);
+    text("pairNote", origin ? "The phone and this display can be on different networks." : "This server has no public HTTPS address, so phones can’t share motion with it. Keyboard and mouse play everything.");
+  }
+  async function pair() {
+    open("pairing");
+    text("pairStatus", "Opening a room…");
+    await room();
+    showQR((await net.api("pair", {})).pair);
+    pairState();
+  }
+  function pairState() {
+    const p = v?.phone ?? "none";
+    text("pairStatus", { none: "Waiting for a phone…", away: "The phone dropped out. Open its page again.", setup: "Phone connected. Follow the steps on it and match this blade.", ready: "Mourning Star is in your hand. Move it." }[p]);
+    text("katanaState", { none: "No katana paired", away: "Katana away", setup: "Katana being set up", ready: "Katana ready" }[p]);
+  }
+
+  // ——— starting ———
+  async function begin(act: Record<string, unknown>, mission: string) {
+    $("loading").hidden = false;
+    text("loading", "Raising the sand…");
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      await room();
+      let n = 0;
+      for (const _ of scene.warm(mission)) if (++n % 6 === 0) await new Promise((r) => setTimeout(r, 0));
+      await net.api("sunbound/act", act);
+      show("");
+      if (v?.phone !== "ready") lockMouse();
+    } finally {
+      $("loading").hidden = true;
+    }
+  }
+  const start = (mission: string) => begin({ do: "start", mission, save }, mission);
+  function lockMouse() {
+    try {
+      const p = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+      p?.catch?.(() => {});
+    } catch {
+      /* no pointer lock here: the mouse still looks, up to the window's edge */
+    }
+  }
+  function missions() {
+    const box = $("missionList");
+    box.textContent = "";
+    for (const m of CAMPAIGN) {
+      const b = document.createElement("button"),
+        d = save.done[m.id],
+        open = unlocked(save, m.id);
+      const line = (tag: string, s: string) => {
+        const e = document.createElement(tag);
+        e.textContent = s;
+        b.append(e);
+      };
+      line("strong", m.name);
+      line("em", d ? "Best " + clock(d.t) : open ? "" : "Locked");
+      line("span", m.line);
+      b.disabled = !open;
+      b.dataset.mission = m.id;
+      b.onclick = () => (audio.wake(), start(m.id).catch(fail));
+      box.append(b);
+    }
+    $<HTMLInputElement>("unlockAll").checked = !!save.all;
+  }
+  $("unlockAll").onchange = () => {
+    if ($<HTMLInputElement>("unlockAll").checked) save.all = true;
+    else delete save.all;
+    store.set("sunbound-save", JSON.stringify(save));
+    missions();
+  };
+  click("start", () => {
+    if (!save.at && !Object.keys(save.done).length) return start("ashes");
+    missions();
+    open("missions");
+  });
+  click("continue", () => begin({ do: "continue", save }, save.at!.m));
+  click("training", () => start("training"));
+  click("connect", pair);
+  click("pausePair", pair);
+  click("pairNew", async () => showQR((await net.api("pair", {})).pair));
+  click("settings", () => open("options"));
+  click("pauseSettings", () => open("options"));
+  click("resume", resume);
+  click("restart", () => begin({ do: "restart" }, v!.mission));
+  const toMenu = async () => {
+    await net.api("sunbound/act", { do: "menu" });
+    title();
+    show("title");
+  };
+  click("quit", toMenu);
+  click("doneMenu", toMenu);
+  click("again", () => net.api("sunbound/act", { do: "retry" }));
+  click("nextMission", () => {
+    const n = CAMPAIGN[CAMPAIGN.findIndex((m) => m.id === v?.mission) + 1];
+    return n ? start(n.id) : toMenu();
+  });
+  async function resume() {
+    await net.api("resume", {});
+    show("");
+    if (v?.phone !== "ready") lockMouse();
+  }
+  async function pause() {
+    if (v?.phase === "play" && !v.paused) await net.api("pause", {}).catch(fail);
+  }
+  const clock = (t: number) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+
+  // ——— snapshots ———
+  let goalAt = 0,
+    goalKey = "";
+  function got(s: SunView, at: number) {
+    const was = v;
+    v = s;
+    scene.push(s, at);
+    const mark = s.save.split("|", 1)[0];
+    if (s.phase !== "menu" && mark !== savedMark) {
+      savedMark = mark;
+      save = readSave(s.save.slice(mark.length + 1));
+      store.set("sunbound-save", JSON.stringify(save));
+    }
+    if (!was || was.phone !== s.phone) pairState();
+    const key = s.mission + s.stage;
+    if (key !== goalKey) {
+      goalKey = key;
+      goalAt = performance.now();
+    }
+    // Which screen the state asks for, unless the player has something else open on top.
+    const want = home();
+    if (["pairing", "options", "missions"].includes(screen) && (s.phase === "menu" || s.paused)) return;
+    if (screen === "mapScreen" && !want) return;
+    if (want === "pauseScreen") {
+      text("pauseTitle", s.lost ? "The katana slipped away" : "Paused");
+      text("pauseText", s.lost ? "The phone stopped answering. Wake it and it takes the blade back, or resume with the keyboard and mouse." : (missionOf(s.mission)?.name ?? "") + ". " + (s.goal?.t ?? ""));
+    } else if (want === "deadScreen") text("deadLine", s.sub || "The sand is patient.");
+    else if (want === "doneScreen") {
+      const m = missionOf(s.mission)!,
+        d = save.done[s.mission],
+        next = CAMPAIGN[CAMPAIGN.findIndex((x) => x.id === s.mission) + 1];
+      text("doneAct", m.act);
+      text("doneName", m.name);
+      text("doneLine", (d ? "Best time " + clock(d.t) + (s.count ? ". You fell " + s.count + (s.count === 1 ? " time." : " times.") : ". You never fell.") : "") + (next ? " Next: " + next.name + "." : " This is as far as the campaign is built."));
+      $("nextMission").hidden = !next;
+    }
+    if (want === "title" && screen !== "" && screen !== "title" && !["pauseScreen", "deadScreen", "doneScreen", "mapScreen"].includes(screen)) return;
+    show(want);
+  }
+  scene.onEvent = (e, s) => audio.event(e, s);
+
+  // ——— keyboard and mouse ———
+  let seq = 0,
+    slashId = 0,
+    lastT = 0,
+    busy = 0,
+    sentAt = 0;
+  const held = new Set<string>();
+  const btn = BUTTONS.map(() => 0);
+  let pick = 0,
+    pickUntil = 0,
+    guard = false,
+    slash: Slash | undefined,
+    slashUntil = 0,
+    drag: { x: number; y: number; t: number; b: number } | null = null,
+    side = 1,
+    device: "keys" | "phone" = "keys";
+  const press = (b: Button) => btn[BUTTONS.indexOf(b)]++;
+  const cut = (dx: number, dy: number, p: number, k: Slash["k"] = "slash") => {
+    const l = Math.hypot(dx, dy) || 1;
+    slash = { id: ++slashId, dx: dx / l, dy: dy / l, p: clamp(p, 0, 1), k };
+    slashUntil = performance.now() + 260;
+    send(true);
+  };
+  const playing = () => !!v && v.phase === "play" && !v.paused && !screen;
+  function send(now = false) {
+    if (!net.credential || !v || v.phase === "menu" || v.phase === "done") return;
+    const t = performance.now();
+    if (!now && (busy >= 4 || t - sentAt < 15)) return;
+    const live = playing();
+    const k = (a: string, b: string) => (live ? (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0) : 0);
+    const stamp = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
+    lastT = stamp;
+    sentAt = t;
+    busy++;
+    void net
+      .api("sunbound/input", {
+        seq: ++seq, t: stamp, mv: [k("KeyD", "KeyA"), k("KeyW", "KeyS")], look: scene.look.map((n) => Math.round(n * 1e5) / 1e5), btn, sprint: live && (held.has("ShiftLeft") || held.has("ShiftRight")),
+        guard: live && (guard || held.has("KeyG")), still: live && held.has("KeyV"), ready: true, ...(pick && t < pickUntil ? { pick } : {}), ...(slash && t < slashUntil ? { slash } : {}),
+      })
+      .catch(() => {})
+      .finally(() => busy--);
+  }
+  setInterval(() => send(), 1000 / 60);
+  const look = (dx: number, dy: number) => {
+    scene.look[0] += dx;
+    scene.look[1] += dy * (opt.invert ? -1 : 1);
+  };
+  const CUT_KEYS: Record<string, [number, number]> = { KeyJ: [-1, 0], KeyL: [1, 0], KeyI: [0, 1], KeyK: [0, -1], KeyU: [-1, 1], KeyO: [1, 1], KeyN: [-1, -1], Comma: [1, -1] };
+  addEventListener("keydown", (e) => {
+    audio.wake();
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches?.("input:not([type=checkbox]):not([type=range]), textarea")) return;
+    if (screen && screen !== "mapScreen") {
+      if (e.code === "Escape") {
+        if (screen === "pauseScreen") resume().catch(fail);
+        else if (["pairing", "options", "missions"].includes(screen)) show(back === "pauseScreen" || back === "title" ? back : home());
+        return;
+      }
+      if (screen === "deadScreen" && (e.code === "KeyE" || e.code === "Space")) {
+        e.preventDefault();
+        void net.api("sunbound/act", { do: "retry" }).catch(fail);
+        return;
+      }
+      if (e.code === "ArrowDown" || e.code === "ArrowUp") {
+        if ((e.target as HTMLElement).matches?.("select")) return;
+        const all = Array.from($(screen).querySelectorAll<HTMLElement>("button, a, select, input")).filter((b) => b.offsetParent && !(b as HTMLButtonElement).disabled);
+        const i = all.indexOf(document.activeElement as HTMLElement);
+        all[(i + (e.code === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+        e.preventDefault();
+      }
+      return;
+    }
+    if (!v || v.phase === "menu") return;
+    if (["Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    if (e.code === "Escape") return void (screen === "mapScreen" ? show("") : pause());
+    if (e.code === "KeyM" || e.code === "Tab") {
+      if (screen === "mapScreen") show("");
+      else if (playing()) openMap();
+      return;
+    }
+    if (!playing()) return;
+    held.add(e.code);
+    device = "keys";
+    if (e.code === "Space") press("dodge");
+    else if (e.code === "KeyE") press("interact");
+    else if (e.code === "KeyF") press("ability");
+    else if (e.code === "KeyQ") press("lock");
+    else if (e.code === "KeyR") press("recentre");
+    else if (e.code === "KeyX") press("sheathe");
+    else if (e.code === "KeyC") cut(0, 0, 0.7, "thrust");
+    else if (CUT_KEYS[e.code]) cut(...CUT_KEYS[e.code], 0.65);
+    else if (/^Digit[1-5]$/.test(e.code)) {
+      pick = Number(e.code[5]);
+      pickUntil = performance.now() + 200;
+    } else if (e.code === "Enter" && v.stage === "fall") void net.api("sunbound/act", { do: "skip" }).catch(fail);
+    send(true);
+  });
+  addEventListener("keyup", (e) => {
+    held.delete(e.code);
+    if (playing()) send(true);
+  });
+  const release = () => {
+    held.clear();
+    guard = false;
+    drag = null;
+  };
+  addEventListener("blur", release);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      release();
+      if (v?.phone !== "ready") void pause();
+      audio.hush(true);
+    } else {
+      audio.hush(false);
+      if (net.credential) void sync().catch(() => {});
+    }
+  });
+  document.addEventListener("pointerlockchange", () => {
+    // Escape while the mouse is captured only releases it, so pause here.
+    if (!document.pointerLockElement && playing() && document.hasFocus()) void pause();
+  });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("mousedown", (e) => {
+    audio.wake();
+    if (!playing()) return;
+    device = "keys";
+    if (!document.pointerLockElement) lockMouse();
+    if (e.button === 2) guard = true;
+    else drag = { x: 0, y: 0, t: performance.now(), b: e.button };
+    send(true);
+  });
+  addEventListener("mouseup", (e) => {
+    if (e.button === 2) guard = false;
+    else if (drag) {
+      // A plain click cuts too, alternating sides, so it never does nothing.
+      if (drag.b === 1) cut(0, 0, 0.7, "thrust");
+      else if (Math.hypot(drag.x, drag.y) < 14) cut((side = -side), -0.75, 0.5);
+      else fire();
+      drag = null;
+    }
+    if (playing()) send(true);
+  });
+  function fire() {
+    if (!drag) return;
+    const l = Math.hypot(drag.x, drag.y),
+      ms = Math.max(16, performance.now() - drag.t);
+    cut(drag.x, -drag.y, clamp((l / ms - 0.25) / 1.9, 0.25, 1));
+    drag = null;
+  }
+  addEventListener("mousemove", (e) => {
+    if (!playing()) return;
+    if (drag && drag.b === 0) {
+      drag.x += e.movementX;
+      drag.y += e.movementY;
+      // The view holds still while the hand draws the cut; it goes as soon as its line is clear.
+      if (Math.hypot(drag.x, drag.y) > 88) fire();
+      return;
+    }
+    if (document.pointerLockElement || e.target === canvas) look(e.movementX * 0.0021 * opt.mouse, -e.movementY * 0.0021 * opt.mouse);
+  });
+  canvas.addEventListener("wheel", (e) => {
+    if (!playing() || !v) return;
+    pick = ((v.ab + (e.deltaY > 0 ? 1 : 2)) % 3) + 1;
+    pickUntil = performance.now() + 160;
+  }, { passive: true });
+  const KEYS: [string, string][] = [
+    ["W A S D", "Move"], ["Mouse", "Look (or arrow keys)"], ["Left drag", "Slash that way"], ["Middle or C", "Thrust"], ["Right hold", "Guard; parry just before a blow"], ["V hold", "Stand still and gather light"],
+    ["Space", "Dodge, or jump standing"], ["Shift", "Sprint"], ["E", "Act"], ["Q", "Lock on"], ["F", "Discipline"], ["1 2 3", "Choose discipline"], ["R", "Recentre"], ["X", "Sheathe"], ["M", "Map and mission"], ["I J K L", "Slash by key"],
+  ];
+  for (const [a, b] of KEYS) {
+    const t = document.createElement("dt"),
+      d = document.createElement("dd");
+    t.textContent = a;
+    d.textContent = b;
+    $("keyList").append(t, d);
+  }
+
+  // ——— map ———
+  function openMap() {
+    if (!v) return;
+    const m = missionOf(v.mission);
+    text("mapMission", m?.name ?? "");
+    text("mapLine", m?.line ?? "");
+    const ol = $("mapStages");
+    ol.textContent = "";
+    const at = m?.stages.findIndex((s) => s.id === v!.stage) ?? 0;
+    m?.stages.forEach((s, i) => {
+      if (i > at) return;
+      const li = document.createElement("li");
+      li.textContent = s.goal;
+      li.className = i === at ? "now" : "done";
+      ol.append(li);
+    });
+    drawMap();
+    show("mapScreen");
+  }
+  function drawMap() {
+    const c = $<HTMLCanvasElement>("map"),
+      p = c.getContext("2d")!,
+      N = 180,
+      gx = v!.goal?.x ?? v!.x,
+      gz = v!.goal?.z ?? v!.z;
+    const span = clamp(Math.hypot(gx - v!.x, gz - v!.z) * 2.4, 700, 7000),
+      cx = (v!.x + gx) / 2,
+      cz = (v!.z + gz) / 2;
+    // Ink-wash relief from the real ground.
+    const img = p.createImageData(N, N),
+      d = span / N;
+    const row = new Float32Array((N + 1) * (N + 1));
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) row[j * (N + 1) + i] = height(cx + (i - N / 2) * d, cz + (j - N / 2) * d);
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const h = row[j * (N + 1) + i],
+          s = clamp(0.5 + ((h - row[j * (N + 1) + i + 1]) * 1.1 + (h - row[(j + 1) * (N + 1) + i]) * 0.6) / d, 0, 1);
+        const line = Math.floor(h / 9) !== Math.floor(row[j * (N + 1) + i + 1] / 9) ? 0.75 : 1;
+        const o = (j * N + i) * 4,
+          e = Math.min(i, j, N - i, N - j) / (N * 0.09);
+        img.data[o] = (70 + 150 * s) * line;
+        img.data[o + 1] = (42 + 98 * s) * line;
+        img.data[o + 2] = (25 + 52 * s) * line;
+        img.data[o + 3] = 255 * clamp(e, 0, 1);
+      }
+    const tmp = document.createElement("canvas");
+    tmp.width = tmp.height = N;
+    tmp.getContext("2d")!.putImageData(img, 0, 0);
+    p.clearRect(0, 0, c.width, c.height);
+    p.imageSmoothingEnabled = true;
+    p.drawImage(tmp, 0, 0, c.width, c.height);
+    const X = (x: number) => ((x - cx) / span + 0.5) * c.width,
+      Y = (z: number) => ((z - cz) / span + 0.5) * c.height;
+    p.strokeStyle = "#f4d9a4";
+    p.lineWidth = 3;
+    p.setLineDash([10, 9]);
+    p.beginPath();
+    if (v!.mission === "horizon") GATES.forEach((g, i) => (i ? p.lineTo(X(g.x), Y(g.z)) : p.moveTo(X(g.x), Y(g.z))));
+    else if (v!.mission === "back") for (let s = 0; s <= RIDE.length; s += 60) p.lineTo(X(ridePoint(s).x), Y(ridePoint(s).z));
+    p.stroke();
+    p.setLineDash([]);
+    p.font = "500 23px " + FONT;
+    p.fillStyle = "#fff1d6";
+    const NAMES: Record<string, string> = { wreck: "The Pale Heron", arch: "Sunken gate", statue: "The faceless one", temple: "Ruined temple", karn: "Fort Karn", camp: "Caravan camp", well: "Teshin well", drum: "Drum stone", crest: "The crest", city: "Sael Ombra" };
+    for (const s of SITES) {
+      const x = X(s.x),
+        y = Y(s.z);
+      if (!NAMES[s.id] || x < 60 || y < 50 || x > c.width - 170 || y > c.height - 50) continue;
+      p.fillRect(x - 3, y - 3, 6, 6);
+      p.fillText(NAMES[s.id], x + 11, y + 8);
+    }
+    if (v!.goal) {
+      p.strokeStyle = "#ffb04d";
+      p.lineWidth = 4;
+      p.beginPath();
+      p.arc(X(gx), Y(gz), 16, 0, 7);
+      p.stroke();
+    }
+    p.save();
+    p.translate(X(v!.x), Y(v!.z));
+    p.rotate(scene.yaw);
+    p.fillStyle = "#fff";
+    p.beginPath();
+    p.moveTo(0, -17);
+    p.lineTo(10, 12);
+    p.lineTo(0, 6);
+    p.lineTo(-10, 12);
+    p.fill();
+    p.restore();
+  }
+
+  // ——— on-screen display ———
+  const FONT = '"Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Roboto, system-ui, sans-serif';
+  let shown = { hp: 100, sta: 100, vit: 0, ab: 0 };
+  const label = (s: string, x: number, y: number, size: number, a: number, align: CanvasTextAlign = "center", colour = "#f7e8cb") => {
+    pen.globalAlpha = a;
+    pen.font = "500 " + size + "px " + FONT;
+    pen.textAlign = align;
+    pen.fillStyle = colour;
+    pen.shadowColor = "#1a0a04";
+    pen.shadowBlur = 8;
+    pen.fillText(s, x, y);
+    pen.shadowBlur = 0;
+  };
+  const bar = (x: number, y: number, w: number, k: number, colour: string, a: number, h = 3) => {
+    pen.globalAlpha = a * 0.4;
+    pen.fillStyle = "#0b0807";
+    pen.fillRect(x, y - 1, w, h + 2);
+    pen.globalAlpha = a;
+    pen.fillStyle = colour;
+    pen.fillRect(x, y, w * clamp(k, 0, 1), h);
+  };
+  const KEY: Record<string, [string, string]> = { interact: ["E", "ACT"], slash: ["Slash", "Slash"], hold: ["R", "RECENTRE"], "": ["", ""] };
+  function paint(dt: number) {
+    const w = innerWidth,
+      h = innerHeight,
+      dpr = Math.min(2, devicePixelRatio || 1);
+    if (hud.width !== Math.round(w * dpr) || hud.height !== Math.round(h * dpr)) {
+      hud.width = Math.round(w * dpr);
+      hud.height = Math.round(h * dpr);
+    }
+    pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pen.clearRect(0, 0, w, h);
+    const s = v;
+    const busyNow = !s || s.phase !== "play" || s.paused || !!screen;
+    const u = clamp(h / 900, 0.72, 1.6);
+    // Text layers are real text, so they can be read aloud and scaled.
+    const sub = s && opt.subs && !busyNow ? s.sub : "";
+    $("subtitle").hidden = !sub;
+    if (sub && $("subtitle").dataset.s !== sub) {
+      $("subtitle").dataset.s = sub;
+      const m = /^([^a-z:]{3,}(?:, [a-z ]+)?): (.*)$/.exec(sub);
+      $("subtitle").textContent = "";
+      if (m) {
+        const b = document.createElement("b");
+        b.textContent = m[1].toLowerCase().replace(/(^|[\s—])\p{L}/gu, (c) => c.toUpperCase()).replace(/, .*/, (c) => c.toLowerCase()) + "  ";
+        $("subtitle").append(b, m[2]);
+      } else $("subtitle").textContent = sub;
+    }
+    const card = s && !busyNow ? s.card : null;
+    if (card ? $("card").dataset.s !== card.join() : !$("card").hidden) {
+      $("card").hidden = !card;
+      $("card").dataset.s = card?.join() ?? "";
+      $("card").textContent = "";
+      card?.forEach((l, i) => {
+        const e = document.createElement(i ? "span" : "b");
+        e.textContent = l;
+        $("card").append(e);
+      });
+    }
+    if (busyNow || !s) return;
+    device = s.input === "phone" ? "phone" : "keys";
+    const phone = device === "phone" ? 1 : 0;
+    const t = performance.now();
+    const foes = s.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy");
+    // ——— what you may do here ———
+    if (s.prompt) {
+      const p = s.prompt.act === "slash" || s.prompt.act === "hold" ? null : scene.project(s.prompt.x, s.prompt.y + 0.25, s.prompt.z);
+      const x = p ? clamp(p.x * w, 160, w - 160) : w / 2,
+        y = p ? clamp(p.y * h, h * 0.22, h * 0.74) : h * 0.7;
+      const k = KEY[s.prompt.act][phone];
+      label(s.prompt.t, x, y, 20 * u, 1);
+      if (k && s.prompt.act !== "slash") label(k, x, y + 27 * u, 16 * u, 1, "center", "#ffbf66");
+    }
+    const beat = s.ride && (s.stage === "call" || s.stage === "board") && s.prompt ? s.ride.beat : 0;
+    if (s.ride && s.prompt && (s.stage === "call" || s.stage === "board")) {
+      const R = 34 * u;
+      pen.lineWidth = 3;
+      pen.globalAlpha = 0.95;
+      pen.strokeStyle = "#ffd48a";
+      pen.beginPath();
+      pen.arc(w / 2, h * 0.52, R, 0, 7);
+      pen.stroke();
+      pen.globalAlpha = 1 - beat * 0.75;
+      pen.strokeStyle = beat < 0.17 ? "#fff" : "#e2702c";
+      pen.lineWidth = beat < 0.17 ? 6 : 3;
+      pen.beginPath();
+      pen.arc(w / 2, h * 0.52, R + 170 * u * beat, 0, 7);
+      pen.stroke();
+    }
+    // The line you are drawing with the mouse.
+    if (drag && Math.hypot(drag.x, drag.y) > 6) {
+      pen.globalAlpha = 0.8;
+      pen.strokeStyle = "#ffd48a";
+      pen.lineWidth = 2;
+      pen.beginPath();
+      pen.moveTo(w / 2 - drag.x * 0.5, h / 2 - drag.y * 0.5);
+      pen.lineTo(w / 2 + drag.x * 1.2, h / 2 + drag.y * 1.2);
+      pen.stroke();
+    }
+    if (opt.hud) return;
+    // ——— body: shown only while it matters ———
+    shown.hp += (s.hp - shown.hp) * (1 - Math.exp(-dt * 9));
+    shown.sta += (s.sta - shown.sta) * (1 - Math.exp(-dt * 14));
+    const matters = foes.length > 0 || s.hp < 99 || s.sta < 80;
+    shown.vit += ((matters && !s.sled ? 1 : 0) - shown.vit) * (1 - Math.exp(-dt * (matters ? 9 : 1.4)));
+    const lx = 42 * u,
+      ly = h - 46 * u;
+    if (shown.vit > 0.02) {
+      bar(lx, ly, 230 * u, shown.hp / 100, s.hp < 35 ? "#e24a32" : "#f3e4c6", shown.vit, 5 * u);
+      bar(lx, ly + 11 * u, 230 * u * 0.72, shown.sta / 100, "#e08a3c", shown.vit * 0.95, 3 * u);
+    }
+    const fight = foes.length > 0 || s.mission === "training" || s.focus > 0.05;
+    shown.ab += ((fight && !s.sled && !s.ride && s.drawn ? 1 : 0) - shown.ab) * (1 - Math.exp(-dt * 4));
+    if (shown.ab > 0.02) {
+      const d = DISCIPLINES[s.ab],
+        cool = s.cool[s.ab] ?? 0,
+        ready = cool <= 0 && s.sta >= d.cost;
+      label(d.name, w - 42 * u, ly + 6 * u, 18 * u, shown.ab * (ready ? 1 : 0.55), "right");
+      label(cool > 0 ? cool.toFixed(1) + " s" : phone ? "FOCUS" : "F", w - 42 * u, ly - 19 * u, 15 * u, shown.ab * (ready ? 1 : 0.6), "right", "#ffbf66");
+    }
+    // Light gathered by standing still: a ring that closes round the centre.
+    if (s.focus > 0.05) {
+      pen.globalAlpha = 0.85;
+      pen.strokeStyle = s.focus >= 1 ? "#fff0cc" : "#ffb04d";
+      pen.lineWidth = 2;
+      pen.beginPath();
+      pen.arc(w / 2, h / 2, 22 * u, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, s.focus));
+      pen.stroke();
+    }
+    // ——— enemies: the lock, their guard line, and the line of a blow on its way ———
+    for (const f of s.foes) {
+      if (f.s === "dead" || !f.seen) continue;
+      const mid = scene.project(f.x, f.y + (f.k === "stalker" ? 0.6 : f.k === "executioner" || f.k === "guardian" ? 1.6 : 1.25), f.z);
+      if (!mid || mid.d > 22) continue;
+      const x = mid.x * w,
+        y = mid.y * h,
+        r = clamp((250 * u) / mid.d, 16, 120);
+      const line = (a: number, len: number, colour: string, al: number, wide: number) => {
+        pen.globalAlpha = al;
+        pen.strokeStyle = colour;
+        pen.lineWidth = wide;
+        pen.beginPath();
+        pen.moveTo(x - Math.cos(a) * len, y + Math.sin(a) * len);
+        pen.lineTo(x + Math.cos(a) * len, y - Math.sin(a) * len);
+        pen.stroke();
+      };
+      const sight = s.slow > 0;
+      if (f.id === s.lock) {
+        pen.globalAlpha = 0.8;
+        pen.strokeStyle = "#ffd48a";
+        pen.lineWidth = 1.5;
+        for (const a of [-0.5, Math.PI - 0.5]) {
+          pen.beginPath();
+          pen.arc(x, y, r * 1.25, a, a + 1);
+          pen.stroke();
+        }
+      }
+      if (f.s === "wind" && f.c < 8) line(f.c, r * (0.5 + f.f * 0.75), f.heavy ? "#ff5433" : "#ffc46b", (sight ? 1 : 0.5) * (0.35 + 0.65 * f.f), sight ? 4 : 2.5);
+      else if (f.s === "wind") {
+        pen.globalAlpha = (sight ? 1 : 0.55) * (0.35 + 0.65 * f.f);
+        pen.fillStyle = f.heavy ? "#ff5433" : "#ffc46b";
+        pen.beginPath();
+        pen.arc(x, y, r * 0.14 * (1.8 - f.f), 0, 7);
+        pen.fill();
+      } else if (f.g !== null && (sight || f.id === s.lock || f.k === "dummy")) line(f.g, r * 0.62, "#c9d3cf", sight ? 0.95 : 0.6, sight ? 4 : 2.5);
+      if (f.v !== null) line(f.v, r * 0.9, "#58a59a", 0.7, 2);
+      if ((f.s === "broken" || (sight && f.g === null)) && f.k !== "dummy") {
+        pen.globalAlpha = 0.9;
+        pen.strokeStyle = "#fff0cc";
+        pen.lineWidth = 2;
+        pen.strokeRect(x - 5 * u, y - 5 * u, 10 * u, 10 * u);
+      }
+      if (f.k !== "executioner" && f.k !== "dummy" && f.hp < 1) bar(x - r * 0.5, y - r * 1.5, r, f.hp, "#e9d3ab", 0.85, 2.5);
+    }
+    const boss = foes.find((f) => f.k === "executioner");
+    if (boss) {
+      const bw = Math.min(560, w * 0.46);
+      label("Harrow Veil", w / 2, 50 * u, 21 * u, 1);
+      bar(w / 2 - bw / 2, 63 * u, bw, boss.hp, "#e9d3ab", 1, 4);
+      bar(w / 2 - bw / 2, 71 * u, bw * boss.sp, 1, "#e2702c", 0.9, 2);
+    }
+    // ——— where to go: strong when it changes, then a small mark ———
+    if (s.goal && s.bars < 0.4) {
+      const age = (t - goalAt) / 1000,
+        strong = clamp(7 - age, 0, 1);
+      const words = s.goal.t + (s.goal.n ? "  " + s.goal.n : "");
+      const keep = strong || (s.goal.n || s.sled || s.ride ? 0.85 : 0);
+      if (keep) label(words, w / 2, (boss ? 104 : 58) * u, 20 * u, keep);
+      const d = Math.hypot(s.goal.x - s.x, s.goal.z - s.z);
+      if (!foes.length && d > 5 && !s.ride) {
+        const p = scene.project(s.goal.x, height(s.goal.x, s.goal.z) + 3 + d * 0.012, s.goal.z);
+        if (p && p.x > 0.03 && p.x < 0.97) {
+          const x = p.x * w,
+            y = clamp(p.y * h, h * 0.16, h * 0.8);
+          pen.globalAlpha = 0.45 + 0.5 * strong;
+          pen.fillStyle = "#ffcf85";
+          pen.beginPath();
+          pen.moveTo(x, y + 7 * u);
+          pen.lineTo(x - 4 * u, y);
+          pen.lineTo(x, y - 7 * u);
+          pen.lineTo(x + 4 * u, y);
+          pen.fill();
+          if (strong) label(Math.round(d) + " m", x, y - 14 * u, 15 * u, strong);
+        }
+      }
+    }
+    if (s.sled) {
+      const left = Math.max(0, s.sled.left);
+      label(clock(left), 42 * u, 62 * u, 36 * u, 1, "left", left < 15 ? "#ff7a4d" : "#f7e8cb");
+      label("until the storm", 42 * u, 84 * u, 15 * u, 0.9, "left");
+      label(Math.round(s.sled.sp * 3.6) + "", w - 42 * u, h - 40 * u, 40 * u, 1, "right");
+      label("km/h", w - 42 * u, h - 18 * u, 14 * u, 0.9, "right");
+      bar(lx, ly + 8 * u, 200 * u, s.sled.hull / (s.sled.hull > 1 ? 100 : 1), "#f3e4c6", 1, 4 * u);
+      label("Hull", lx, ly, 14 * u, 0.9, "left");
+    }
+    if (s.ride && !["call", "board", "sprint"].includes(s.stage)) {
+      bar(w / 2 - 110 * u, h - 40 * u, 220 * u, s.ride.trust, "#e0a24c", 1, 4 * u);
+      label("Trust", w / 2, h - 50 * u, 15 * u, 1);
+      // Steering: where you lean, and how far it has turned.
+      pen.globalAlpha = 0.9;
+      pen.fillStyle = "#fff0cc";
+      pen.fillRect(w / 2 + s.ride.steer * 105 * u - 2, h - 48 * u, 4, 20 * u);
+      if (s.ride.bolt > 0) label(phone ? "Raise your guard" : "Guard", w / 2, h * 0.42, 26 * u, 0.5 + 0.5 * s.ride.bolt, "center", "#ff8a5c");
+    }
+    if (s.stage === "fall" && s.st < 20) label(phone ? "" : "Enter to skip", w - 42 * u, h - 38 * u, 15 * u, 0.7, "right");
+    pen.globalAlpha = 1;
+  }
+
+  // ——— loop ———
+  let last = performance.now(),
+    diagAt = 0;
+  function frame(now: number) {
+    requestAnimationFrame(frame);
+    const dt = clamp((now - last) / 1000, 0.001, 0.1);
+    last = now;
+    if (document.hidden) return;
+    if (playing()) {
+      const k = dt * 1.9;
+      if (held.has("ArrowLeft") || held.has("ArrowRight")) look((held.has("ArrowRight") ? k : 0) - (held.has("ArrowLeft") ? k : 0), 0);
+      if (held.has("ArrowUp") || held.has("ArrowDown")) look(0, ((held.has("ArrowUp") ? k : 0) - (held.has("ArrowDown") ? k : 0)) * 0.7);
+    }
+    scene.frame(now);
+    paint(dt);
+    audio.update(v, { x: scene.eye[0], y: scene.eye[1] - 1.6, z: scene.eye[2], yaw: scene.yaw }, scene.windNow, dt);
+    if (opt.diag && now - diagAt > 250) {
+      diagAt = now;
+      const s = [...scene.times.slice(-240)].sort((a, b) => a - b);
+      text("diag", [
+        `${scene.fps.toFixed(0)} fps   ${scene.ms.toFixed(1)} ms (worst 1%: ${(s[Math.floor(s.length * 0.99)] ?? 0).toFixed(1)} ms)`,
+        `${scene.w}×${scene.h}  ${scene.r.quality}${scene.step ? " step " + scene.step : ""}`,
+        `server ${net.latency} ms round trip   stream ${net.mode} ${link || "off"}   buffer ${scene.clock.delay.toFixed(0)} ms`,
+        v ? `katana ${v.phone}   ${v.hz} readings/s   tip ${v.tip.toFixed(1)} rad/s   last ${v.lastDir || "–"}` : "no room yet",
+      ].join("\n"));
+    }
+  }
+  show("title");
+  requestAnimationFrame(frame);
+  void reattach();
+}

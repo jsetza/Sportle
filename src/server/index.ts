@@ -143,6 +143,10 @@ import { createPulseRoom, joinPulse } from "./rooms.ts"
 import {stepFishing,identify,input as rodInput,start as startFishing,add as addRod} from "./fishing.ts";
 import { hostMallet } from "../shared/hockey.ts";
 import { addHockey, disconnect, hockeyInput, startHockey, stepHockey } from "./hockey.ts";
+import { addPaddler, disconnect as rowAway, rowingInput, startRowing, stepRowing, endRowing, setOptions as rowOptions } from "./rowing.ts";
+import { createRowingRoom, joinRowing } from "./rooms.ts";
+import { displayJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView } from "./sunbound.ts";
+import { createSunRoom, joinSun } from "./rooms.ts";
 import { createHockeyRoom, joinHockey, createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone, createSliceRoom, joinSlicer } from "./rooms.ts";
 import { addSlicer, pauseSlice, rematch as sliceRematch, removeSlicer, sliceInput, sliceOptions, sliceView, startSlice, stepSlice } from "./slice.ts";
 import {
@@ -331,6 +335,9 @@ function gameView(r: Room, s?: Session) {
     return { code: r.code, game: "glide", state: glideView(r.glide), serverTime: Date.now() };
   if (r.pulse) return {code:r.code,game:"pulse",state:r.pulse,serverTime:Date.now()}
   if (r.hockey) return { code:r.code, game:"hockey",state:r.hockey,serverTime:Date.now() };
+  if (r.rowing) return { code: r.code, game: "rowing", state: r.rowing, serverTime: Date.now() };
+  // The phone gets a small status; the display gets the world.
+  if (r.sun) return { code: r.code, game: "sunbound", state: s?.role === "controller" ? sunPhone(r.sun) : sunView(r.sun), serverTime: Date.now() };
   if (r.slice)
     return { code: r.code, game: "slice", state: sliceView(r.slice), serverTime: Date.now() };
   if (r.fishing) {
@@ -563,6 +570,16 @@ const server = createServer(async (req, res) => {
           if(owner&&r.pulse!.mode<4)soloHost.set(r.pulse!,owner)
           return json(res,{...created(r),credential:r.host,pair:r.pair,publicOrigin:publicURL})
         }
+        if (a.game === "sunbound") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const r = createSunRoom(a);
+          return json(res, { ...created(r), credential: r.host, displayId: "host", pair: r.pair, publicOrigin: publicURL });
+        }
+        if (a.game === "rowing") {
+          if (rooms.size >= 100) throw Error("Server room limit reached");
+          const r = createRowingRoom(a);
+          return json(res, { ...created(r), credential: r.host, displayId: "host", pair: r.pair, publicOrigin: publicURL });
+        }
         if (a.game === "hockey") {
           if(rooms.size>=100)throw Error("Server room limit reached")
           const r=createHockeyRoom(a)
@@ -778,6 +795,16 @@ const server = createServer(async (req, res) => {
           r.updated=Date.now()
           return json(res,{...view(r,r.sessions.get(result.credential)),...result})
         }
+        if (r.sun) {
+          const result = joinSun(r, display, a.hand, typeof a.credential === "string" ? a.credential : undefined);
+          r.updated = Date.now();
+          return json(res, { ...view(r, r.sessions.get(result.credential)), ...result });
+        }
+        if (r.rowing) {
+          const result = joinRowing(r, name.slice(0, 16) || "Paddler", display, a.credential, currentAccount(req)?.id);
+          r.updated = Date.now();
+          return json(res, { ...view(r), ...result });
+        }
         if(r.hockey){
           const result=joinHockey(r,name||"Player",display,a.credential,currentAccount(req)?.id)
           r.updated=Date.now()
@@ -953,6 +980,35 @@ const server = createServer(async (req, res) => {
           return json(res, {error:"Daily setup is fixed. Start a fresh attempt to retry."}, 409);
         if (path === "/api/start" && (daily.result || daily.gaveUp))
           return json(res, {error:"Start a fresh Daily attempt"}, 409);
+      }
+      if (r.sun) {
+        const g = r.sun,
+          host = session.role === "host";
+        if (path === "/api/pair" && host) return json(res, issuePair(r, session, null));
+        if (path === "/api/sunbound/input" && session.role !== "display") return json(res, { accepted: sunInput(g, host ? "tv" : "phone", a) });
+        if (path === "/api/sunbound/display" && host) return json(res, { ...displayJoins(g), publicOrigin: publicURL });
+        if (path === "/api/background" && !host) phoneLeaves(g);
+        else if ((path === "/api/pause" || path === "/api/resume") && session.role !== "display") sunAct(g, { do: path === "/api/pause" ? "pause" : "resume" });
+        else if (path === "/api/sunbound/act" && (host || ["options", "retry", "skip"].includes(String(a.do)))) sunAct(g, a);
+        else return json(res, { error: "Unavailable action" }, 403);
+        return json(res, { ok: true });
+      }
+      if (r.rowing) {
+        const g = r.rowing,
+          host = session.role === "host";
+        const p = g.players.find((p) => p.id === (host ? "keys" : session.playerId));
+        if (path === "/api/pair" && session.role !== "controller") return json(res, issuePair(r, session, null));
+        if (path === "/api/rowing/input") return json(res, { accepted: !!p && rowingInput(g, p, a) });
+        if (path === "/api/background" && p) rowAway(p);
+        else if (path === "/api/rowing/keys" && host && !p) {
+          const user = currentAccount(req);
+          return json(res, { player: addPaddler(g, "keys", (user?.name || "Keyboard").slice(0, 16), "host", true, user?.id) });
+        } else if (path === "/api/rowing/options" && host) rowOptions(g, a);
+        else if ((path === "/api/start" || path === "/api/rematch") && host) startRowing(g);
+        else if (path === "/api/end" && host) endRowing(g);
+        else if ((path === "/api/pause" || path === "/api/resume") && (host || (p && p.display === "host"))) g.paused = path === "/api/pause";
+        else return json(res, { error: "Unavailable action" }, 403);
+        return json(res, { ok: true });
       }
       if(r.hockey){
         const g=r.hockey,host=session.role==="host"
@@ -1518,6 +1574,8 @@ const server = createServer(async (req, res) => {
         : path === "/pulse" || path === "/pulse/phone" ? resolve(root,"pulse.html")
         : path === "/fishing" || path === "/fishing/phone" ? resolve(root,"fishing.html")
         : path === "/hockey" || path === "/hockey/phone" ? resolve(root,"hockey.html")
+        : path === "/rowing" || path === "/rowing/phone" ? resolve(root, "rowing.html")
+        : path === "/sunbound" || path === "/sunbound/phone" ? resolve(root, "sunbound.html")
         : path === "/slice" || path === "/slice/phone"
           ? resolve(root, "slice.html")
         : path === "/derby" || path === "/derby/phone"
@@ -1668,7 +1726,9 @@ function safely(r: Room, fn: () => void) {
       r.slice.event++;
     }
     if (r.hockey) r.hockey.paused = true;
-    if (!r.hockey && !r.pulse && !r.slice && !r.fishing && !r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
+    if (r.rowing) r.rowing.paused = true;
+    if (r.sun) r.sun.paused = true;
+    if (!r.sun && !r.rowing && !r.hockey && !r.pulse && !r.slice && !r.fishing && !r.bowl && !r.kart && !r.box && !r.golf && !r.derby && !r.poker && !r.glide && !r.jets && !r.bomber && !r.state.paused) {
       r.state.paused = true;
       r.state.pauseReason = "host";
       r.state.message =
@@ -1687,7 +1747,7 @@ const interval = setInterval(() => {
   while (acc >= 1 / 120) {
     for (const r of rooms.values())
       safely(r, () =>
-        r.hockey ? stepHockey(r.hockey) : r.pulse ? stepPulse(r.pulse) : r.slice ? stepSlice(r.slice) : r.fishing ? stepFishing(r.fishing) : r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
+        r.sun ? stepSun(r.sun) : r.rowing ? stepRowing(r.rowing) : r.hockey ? stepHockey(r.hockey) : r.pulse ? stepPulse(r.pulse) : r.slice ? stepSlice(r.slice) : r.fishing ? stepFishing(r.fishing) : r.bomber ? stepBomberLoop(r.bomber) : r.jets ? stepAces(r.jets) : r.glide ? stepGlide(r.glide) : r.poker ? stepPoker(r.poker) : r.derby ? stepDerby(r.derby) : r.golf ? stepGolf(r.golf) : r.box ? stepBox(r.box) : r.kart ? stepKart(r.kart) : r.bowl ? stepBowl(r.bowl) : step(r.state),
       );
     acc -= 1 / 120;
   }
@@ -1699,7 +1759,8 @@ const interval = setInterval(() => {
   }
   if(sendHockey||tick%4===0){
     for (const [res, { room, session }] of streams) {
-      if(room.hockey?!sendHockey:tick%4!==0)continue;
+      // SUNBOUND's display also runs at 60 Hz (the blade); its phone only needs the slower status.
+      if(room.hockey||(room.sun&&session.role!=="controller")?!sendHockey:tick%4!==0)continue;
       if (!rooms.has(room.code) || session.expires < Date.now()) {
         res.end();
         streams.delete(res);

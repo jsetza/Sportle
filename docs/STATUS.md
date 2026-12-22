@@ -1,5 +1,62 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## SUNBOUND — The Shattered Dominion: the sixteenth game (2026-12-21)
+
+**Tested only with synthetic sensors, keyboard and a scripted player.** Nobody has held a real phone as the katana, played a mission by hand, or listened to the sound. On branch `sunbound`; not merged, pushed or deployed.
+
+Built from docs/prompts/SUNBOUND.md (the owner's brief, the design and the milestone table).
+
+- **Playable:** milestones 1–5 and the Drift Sled half of 6: motion katana and training ground; the desert; combat and the whole of From the Ashes; the Sahrakai; The Back of a God; The Moving Horizon.
+- **Not built:** Skyrake, conquest, Solar Wraith, rulers, fifteen further missions.
+- Pages `/sunbound` and `/sunbound/phone`; hub card after River Rowing with a live backdrop, in the tour.
+- Server (120 Hz, 60 Hz snapshots to this display): input checks and rate limit, swept blade against bodies, directional guards, parry, focus, three disciplines, six enemy kinds and a two-phase boss, checkpoints, saves validated piece by piece, pause when the katana drops out.
+- Rendering is its own set of passes through renderer.ts hooks: terrain rings whose heights come from the same function as the server's, two suns with four shadow maps, depth-only first pass, haze, blown sand, dynamic resolution on Automatic.
+- Tests: tests/sunbound.test.ts (34, including a scripted player finishing every built mission) and tests/sunbound-blade.test.ts (16). scripts/sunbound-smoke.mjs (`npm run test:sunbound`, in `test:browser` and the CI matrix) in two halves, phone and keys.
+- Found by the smoke and fixed: a brisk wind-up counted as a cut the wrong way; the phone's Resume could be ignored if tapped quickly.
+- Frame times (scripts/dev/sunbound-frames.mjs, headless Chrome, Apple M5 through ANGLE Metal, 1280×720 page at 2×, vsync off, a keyboard player attacking throughout the fights), median / 95th / 99th percentile frame interval in ms:
+
+  | Scene | Quality | p50 | p95 | p99 |
+  | --- | --- | --- | --- | --- |
+  | Patrol fight (3 enemies) | High, 2560×1440 | 8.80 | 10.00 | 10.40 |
+  | Temple fight (7 enemies) | High, 2560×1440 | 7.50 | 8.00 | 9.00 |
+  | Temple fight (7 enemies) | Medium, 1600×904 | 4.00 | 4.30 | 4.50 |
+  | Temple fight (7 enemies) | Low, 1280×720 | 1.60 | 2.70 | 3.00 |
+  | Duel | High, 2560×1440 | 7.40 | 8.00 | 8.80 |
+  | Drift sled | High, 2560×1440 | 6.90 | 8.30 | 9.30 |
+  | Creature in the storm | High, 2560×1440 | 7.40 | 8.60 | 8.90 |
+  | City | High, 2560×1440 | 8.70 | 9.90 | 10.90 |
+
+  Only this Mac was measured. Slower computers and TV browsers are unknown.
+- The ten other browser suites pass with this change. Two page loads timed out when three suites ran at once (load average 27); run alone they pass.
+- For whoever deploys: the live service serves `dist/` in the main checkout, so `npm run build` or `npm run check` there changes the live site at once. This work was built in a separate worktree for that reason.
+- Terrain drawn by the graphics card against the server's height function: at most 0.2 mm apart at 1,600 points.
+
+## Sportle River Rowing: the fifteenth game (2026-12-19)
+
+**Tested only with synthetic sensors**: unit tests, server simulations and headless Chrome pages that fire made-up orientation and gyroscope events. Not tried on a real phone or a TV yet. Committed locally on `main`, not pushed or deployed.
+
+- Built from `docs/prompts/SPORTLE_ROWING.md` (owner request: a river rowing game played with the phone as the paddle). Original rivers, boats, characters, art and sounds; generated music only.
+- Pages `/rowing` (TV) and `/rowing/phone`; hub card **River Rowing** after Air Hockey (original SVG, a live preview of the next river on each pick, in the tour order).
+- Shared (src/shared/rowing.ts): five river courses plus the Stroke Lab loop, gates, buoys, rocks, drops, current; Kayak and Canoe; six modes; stroke → thrust and yaw model, back-paddle, rudder; bot levels; StrokeReader (orientation + gyroscope, level / learn-left / learn-right calibration, swipe strokes for touch). No acceleration is integrated.
+- Server (src/server/rowing.ts, 120 Hz, 30 Hz snapshots): validates sequence, timestamps, rudder range and stroke ids (each counted once, at most one per 0.2 s, rate-limited); gates, penalties, collisions, drops, countdown with a good-start bonus, finish order, distance ranking when the host ends a race, bots, autopilot for away phones, pause/resume, rematch on a new river, keyboard paddler for TV-only play.
+- TV (src/client/rowscene.ts + rowgfx.ts): baked terrain per river and biome (meadow, forest, gorge, night, glacier, lagoon), shader water with flow, bank foam, wakes, reflections, mist at drops; lofted kayak/canoe hulls with animated paddlers; chase, first-person and drone cameras; split screen for 2–4 local boats; minimap, standings, name tags, time-trial ghost, sound and river ambience.
+- Phone (src/client/rowing.ts): paddle grip guide, motion permission, hold-level and two-stroke calibration saved on the phone, touch pads fallback, rhythm meter, Re-level, vibration where supported, reconnect.
+- Tests: tests/rowing.test.ts (17). Browser smoke scripts/rowing-smoke.mjs (`npm run test:rowing`, in `test:browser` and the CI matrix): hub card → TV; two phones pair and calibrate; left strokes move the boat and turn it right; a backgrounded phone's boat is paddled through a gate by the autopilot; pause stops the clock; a phone reload rejoins with its saved calibration and strokes again; the host ends the race; results; rematch on the next river; no page errors from the Rowing pages. (The hub's existing wordmark logs CSP inline-style errors; that predates this game and is filtered in this smoke only.)
+- Frame times (scripts/dev/rowing-frames.mjs, headless Chrome on this Mac's GPU via ANGLE Metal, Apple M5, 1280×720 at 2× = 2560×1440, vsync off, a keyboard paddler racing five bots), median / 95th-percentile frame interval:
+
+  | River | High | Low |
+  | --- | --- | --- |
+  | Willow Bend | 6.4 / 8.0 ms (161 fps) | 2.4 / 3.2 ms (389 fps) |
+  | Foxglove Gorge | 5.7 / 7.2 ms (169 fps) | 2.6 / 3.4 ms (370 fps) |
+  | Cedar Falls Run | 6.5 / 7.8 ms (158 fps) | 2.6 / 3.6 ms (360 fps) |
+  | Lantern Creek | 6.1 / 7.5 ms (164 fps) | 2.7 / 3.7 ms (352 fps) |
+  | Glacier Chute | 6.2 / 7.7 ms (163 fps) | 2.7 / 3.7 ms (351 fps) |
+  | Willow, split ×2, Auto | 6.5 / 7.8 ms (154 fps) | |
+
+  A fast laptop GPU, not a TV browser; TV-class hardware is unmeasured.
+- Screenshots checked by eye: every river in chase, first person and drone, the lab, lobby, split screen, results, phone setup and phone pads.
+- Not done / limits: no real-device test of the stroke thresholds, calibration, left/right reading on iPhone Safari vs Android Chrome, or haptics; latency not measured on Wi-Fi or cellular; online race uses the existing household rooms (no public matchmaking); personal bests and ghosts live in the browser, not in accounts.
+
 ## Sportle Slice: the thirteenth game (2026-12-14)
 
 **Tested only with synthetic sensors**: unit tests, server simulations, and headless Chrome pages that fire made-up orientation/motion events and render with software WebGL. Not tried on a real phone, a real GPU or a TV yet. On branch `sportle-slice`, not merged.
@@ -961,6 +1018,7 @@ The server owns a shared start time, progression and timestamp-based hit decisio
 
 Two browser smokes are flaky on GitHub's GPU-less runners. Their code is unchanged, and a re-run of the failed job usually passes:
 - `scripts/jets-smoke.mjs` sometimes waits out its 20-minute limit for the bot-flown duel to finish.
+  A second cause, fixed 2026-12-22: the scripted pilot overshot its target, and with no respawn in that mode it could be shot down before it got a missile lock. It now uses the air brake, and the test stops at once with the reason if the pilot goes down. In a replay on the server code (60 matches per setting) the old steering got the lock in 49 matches with prompt control and 5 with 250 ms steps; the new one in 59 and 60. The game itself did not change.
 - `scripts/fishing-smoke.mjs` sometimes has the second phone's fish spooked before the line can snap.
 
 Both are worth making deterministic later.
