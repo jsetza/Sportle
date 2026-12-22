@@ -26,12 +26,13 @@ export function noise(x: number, z: number, s: number) {
 /** One dune, p 0..1 with the wind: a long rise, a knife edge, a steep fall. */
 function dune(u: number) {
   const p = u - Math.floor(u);
-  if (p < 0.7) {
-    const t = p / 0.7;
-    return t * t * (1.6 - 0.6 * t);
-  }
-  const t = 1 - (p - 0.7) / 0.3;
-  return t * (0.55 + 0.45 * t);
+  const t = Math.min(1.4, p / 0.7),
+    v = (1 - p) / 0.3;
+  const a = t * t * (1.6 - 0.6 * t),
+    b = v * (0.55 + 0.45 * v);
+  // The edge is rounded over a few metres: a true cusp would saw-tooth on any grid.
+  const k = clamp(0.5 + (b - a) / 0.24, 0, 1);
+  return b + (a - b) * k - 0.12 * k * (1 - k);
 }
 /** Open desert, before landmarks press it flat. */
 export function wild(x: number, z: number) {
@@ -99,6 +100,8 @@ const across = (a: number, b: number): Cut => {
 };
 export const CUTS: Cut[] = [
   { x0: 1, z0: 22, x1: 58, z1: 250, w: 15, deep: 5.5 },
+  // A pass through the dunes, so the wreck can be seen from the temple steps.
+  { x0: 8, z0: -100, x1: 22, z1: -262, w: 58, deep: 15.5 },
   across(-420, RAVINE.gap - RAVINE.bridge - RAVINE.width),
   across(RAVINE.gap + RAVINE.bridge + RAVINE.width, 460),
 ];
@@ -139,8 +142,9 @@ float ns(vec2 p, int s){
 }
 float dn(float u){
   float p = u - floor(u);
-  if (p < 0.7) { float t = p/0.7; return t*t*(1.6-0.6*t); }
-  float t = 1.0-(p-0.7)/0.3; return t*(0.55+0.45*t);
+  float t = min(1.4, p/0.7), v = (1.0-p)/0.3;
+  float a = t*t*(1.6-0.6*t), b = v*(0.55+0.45*v), k = clamp(0.5+(b-a)/0.24,0.0,1.0);
+  return b + (a-b)*k - 0.12*k*(1.0-k);
 }
 float wild(vec2 p){
   float bend = ns(p/310.0,1)-0.5;
@@ -294,12 +298,13 @@ export const STONES: [number, number, number][] = GATES.slice(0, -1).flatMap((g,
 export const WORM = { length: 230, joints: 17, half: 9.5 };
 /**
  * End of From the Ashes: the creature's path, t seconds after the ground starts to shake. It
- * comes from the south-east, passes the temple, turns, and takes the wreck from below.
+ * comes from the south-east, passes the temple, turns, takes the wreck from below and falls
+ * back toward the temple.
  */
 export function finaleHead(t: number): V3 {
   const path: [number, number, number, number][] = [
-    [0, 330, -120, -16], [5, 190, -330, -14], [8, 85, -452, -13.5], [10.5, -40, -430, -14], [14, -92, -250, -15], [18, -48, -90, -20],
-    [20.5, -8, -22, -14], [22, 0, -2, 12], [23.6, 5, 14, 36], [25.6, 16, 48, 32], [27.8, 32, 92, 4], [30, 48, 140, -26], [36, 90, 260, -40],
+    [0, 330, -120, -16], [5, 190, -330, -14], [8, 85, -452, -13.5], [10.5, -40, -430, -14], [14, -110, -230, -15], [17.6, -62, 40, -20],
+    [20.5, -6, 40, -22], [22, 0, 4, 26], [23.8, 0, -34, 92], [25.8, -4, -104, 84], [28, -8, -176, 8], [30, -12, -232, -28], [36, -20, -420, -44],
   ];
   let i = 1;
   while (i < path.length - 1 && path[i][0] < t) i++;

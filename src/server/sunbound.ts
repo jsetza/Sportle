@@ -5,9 +5,10 @@
  */
 import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type SunPhone, type SunView } from "../shared/sunbound.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
+import { ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
-import { retry, startMission, stepMission } from "./sunboundmission.ts";
+import { resume, retry, startMission, stepMission } from "./sunboundmission.ts";
 import { SPECS, byPhone, newControl, newSun, type Control, type Sun } from "./sunboundstate.ts";
 export { newSun, type Sun };
 
@@ -43,6 +44,8 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   c.seen = now;
   if (from === "phone") {
     c.ready = i.ready;
+    c.hz = i.hz;
+    c.tip = i.tip;
     if (i.q) c.q = i.q;
     if (i.off) c.off = i.off;
     if (g.lost && i.ready) {
@@ -140,15 +143,14 @@ function testAid(g: Sun, a: Record<string, unknown>) {
     if (typeof a.stage === "string" && stageOf(a.mission, a.stage)) {
       g.save.at = { m: a.mission, s: a.stage, t: 0, d: 0 };
       startMission(g, a.mission, a.stage);
+      // Scenes between checkpoints too, exactly as asked.
+      if (g.stage !== a.stage) resume(g, a.stage);
     }
   }
   if (Array.isArray(a.at)) {
     g.x = Number(a.at[0]);
     g.z = Number(a.at[1]);
-    g.y = 1e3;
-    g.floor = false;
-    g.vy = -1;
-    g.y = a.at[2] === undefined ? g.y : Number(a.at[2]);
+    g.y = a.at[2] === undefined ? ground(g.x, g.z, 1e4) : Number(a.at[2]);
   }
   if (typeof a.yaw === "number") g.yaw = a.yaw;
   if (typeof a.pitch === "number") g.pitch = a.pitch;
@@ -202,7 +204,8 @@ export function sunView(g: Sun, now = Date.now()): SunView {
   return {
     phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), mission: g.mission, stage: g.stage, st: r3(g.st),
     x: r3(g.x), y: r3(g.y), z: r3(g.z), yaw: r4(g.yaw), pitch: r4(g.pitch), ack: g.tv.ack,
-    bq: g.bq.map(r4) as SunView["bq"], bp: g.bp.map(r3) as SunView["bp"], speed: r2(Math.hypot(g.vx, g.vz)),
+    // Before a mission the display shows the phone's blade straight away, to calibrate against.
+    bq: (g.phase === "menu" && g.phone.q ? g.phone.q : g.bq).map(r4) as SunView["bq"], bp: g.bp.map(r3) as SunView["bp"], speed: r2(Math.hypot(g.vx, g.vz)),
     hp: r2(Math.max(0, g.hp)), sta: r2(g.sta), focus: r2(g.focus), guard: g.guard, drawn: g.drawn,
     sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1 } : null,
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
@@ -215,7 +218,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
-    cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths,
+    cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths, hz: Math.round(g.phone.hz), tip: r2(g.phone.tip),
   };
 }
 export function sunPhone(g: Sun): SunPhone {

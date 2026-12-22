@@ -369,7 +369,14 @@ const SCENES: Record<string, Scene> = {
       }
       if (t > 27 && !g.props.dive) {
         g.props.dive = 1;
-        event(g, "breach", [32, height(32, 92), 92], 1, "sahrakai");
+        event(g, "breach", [-8, height(-8, -176), -176], 1, "sahrakai");
+      }
+      // The eye follows what the ground is doing, unless the player looks elsewhere.
+      if (t > 0 && g.worm && g.st < 34) {
+        const w = g.st > 17 ? ([0, height(0, 0) + (g.st > 23.2 ? 48 : 14), 0] as V3) : g.worm[0],
+          k = Math.min(1, dt * (g.st > 17 ? 2.2 : 0.7));
+        g.yaw += wrap(yawTo(g.x, g.z, w[0], w[2]) - g.yaw) * k;
+        g.pitch += (Math.atan2(w[1] + 6 - g.y - 1.6, Math.hypot(w[0] - g.x, w[2] - g.z)) * (g.st > 17 ? 1 : 0.3) - g.pitch) * k;
       }
       // Off the stone while it is under you.
       if (g.st > 3 && g.st < 24 && g.floor && g.y < TEMPLE.y - 1.2) {
@@ -532,6 +539,8 @@ const SCENES: Record<string, Scene> = {
     },
     step(g, dt) {
       if (g.st < 9) {
+        if (!g.ride) rideFrom(g, true, RIDE.length - 110, 0.7);
+        g.fade = Math.max(0, g.fade - dt);
         g.ride!.sp += (6 - g.ride!.sp) * dt;
         moveRide(g, dt, 0);
         g.bars = smooth(0, 1.5, g.st);

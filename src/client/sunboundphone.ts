@@ -1,0 +1,523 @@
+/**
+ * SUNBOUND on the phone: the katana. Safety, permission, neutral hold, a short motion test, then
+ * controls laid out to be used without looking. Everything it sends is checked by the server.
+ */
+import { BUTTONS, DIR_LABEL, clamp, type Button, type Slash, type SunPhone } from "../shared/sunbound.ts";
+import { BladeReader, cleanOptions, type BladeEvent, type BladeOptions } from "../shared/sunboundblade.ts";
+import { Connection } from "./net.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const text = (id: string, s: string) => {
+  const e = $(id);
+  if (e.textContent !== s) e.textContent = s;
+};
+const keep = (k: string, v?: string) => {
+  try {
+    if (v === undefined) return localStorage.getItem(k);
+    localStorage.setItem(k, v);
+  } catch {
+    /* private mode */
+  }
+  return null;
+};
+const PANELS = ["pJoin", "pSafety", "pSensors", "pNeutral", "pTest", "pPlay", "pPause"] as const;
+type Panel = (typeof PANELS)[number];
+type Prefs = BladeOptions & { look: number; haptic: boolean; click: boolean };
+
+export function phonePage() {
+  document.title = "Mourning Star · SUNBOUND";
+  $("phone").hidden = false;
+  const net = new Connection();
+  let panel: Panel = "pJoin",
+    s: SunPhone | null = null,
+    linked = false;
+  let stored: Record<string, unknown> = {};
+  try {
+    stored = JSON.parse(keep("sunbound-blade") || "{}");
+  } catch {
+    /* unreadable: defaults */
+  }
+  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, haptic: stored.haptic !== false, click: stored.click !== false };
+  const reader = new BladeReader(prefs);
+  const savePrefs = () => keep("sunbound-blade", JSON.stringify(prefs));
+  let errorTimer = 0;
+  const fail = (e: unknown) => {
+    text("error", e instanceof Error ? e.message : String(e));
+    clearTimeout(errorTimer);
+    errorTimer = window.setTimeout(() => text("error", ""), 6000);
+  };
+  const click = (id: string, f: () => unknown) =>
+    ($(id).onclick = async () => {
+      sound();
+      try {
+        await f();
+      } catch (e) {
+        fail(e);
+      }
+    });
+  function show(p: Panel) {
+    panel = p;
+    for (const id of PANELS) $(id).hidden = id !== p;
+    $("phone").scrollTop = 0;
+  }
+
+  // ——— feedback ———
+  let ctx: AudioContext | null = null;
+  function sound() {
+    const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (C) ctx ??= new C();
+    if (ctx?.state === "suspended") void ctx.resume();
+  }
+  function tick(f: number, t: number, g: number) {
+    if (!prefs.click || ctx?.state !== "running") return;
+    const o = ctx.createOscillator(),
+      a = ctx.createGain(),
+      n = ctx.currentTime;
+    o.type = "triangle";
+    o.frequency.setValueAtTime(f, n);
+    o.frequency.exponentialRampToValueAtTime(f * 0.5, n + t);
+    a.gain.setValueAtTime(g, n);
+    a.gain.exponentialRampToValueAtTime(0.0001, n + t);
+    o.connect(a).connect(ctx.destination);
+    o.start(n);
+    o.stop(n + t + 0.02);
+  }
+  const canBuzz = typeof navigator.vibrate === "function";
+  const buzz = (p: number | number[]) => {
+    if (canBuzz && prefs.haptic) navigator.vibrate(p);
+  };
+  function flash(bad = false) {
+    const e = $("pFlash");
+    e.className = "";
+    void e.offsetWidth;
+    e.className = bad ? "bad on" : "on";
+  }
+  const FEEL: Record<string, [number | number[], number, number]> = {
+    hit: [18, 320, 0.05], block: [[12, 20, 12], 900, 0.05], guard: [35, 620, 0.09], parry: [[8, 18, 70], 1240, 0.2], clash: [[8, 18, 70], 1240, 0.2], hurt: [[70, 30, 90], 110, 0.25],
+    break: [[20, 30, 120], 180, 0.3], impact: [60, 90, 0.2], cut: [[14, 20, 40], 520, 0.15], anchor: [[30, 40, 60], 240, 0.2], drum: [80, 80, 0.2], gate: [14, 880, 0.06], draw: [[10, 30, 20], 1500, 0.12],
+  };
+
+  // ——— joining ———
+  const params = new URLSearchParams(location.search);
+  $<HTMLInputElement>("pRoom").value = (params.get("room") || "").toUpperCase();
+  async function sync() {
+    let best = Infinity,
+      off = 0;
+    for (let i = 0; i < 3; i++) {
+      await net.clock();
+      if (net.latency < best) {
+        best = net.latency;
+        off = net.offset;
+      }
+    }
+    net.offset = off;
+  }
+  click("pConnect", async () => {
+    net.room = $<HTMLInputElement>("pRoom").value.trim().toUpperCase();
+    if (!net.room) return fail("Enter the code shown on the display.");
+    text("pConnect", "Connecting…");
+    try {
+      await sync();
+      const hand = prefs.hand === -1 ? "left" : "right";
+      const key = "sunbound-phone-" + net.room,
+        pair = new URLSearchParams(location.hash.slice(1)).get("pair") || undefined,
+        old = keep(key) || undefined;
+      let r;
+      try {
+        if (!old) throw Error();
+        r = await net.api("join", { credential: old, hand });
+      } catch {
+        r = await net.api("join", { pair, hand });
+      }
+      net.credential = r.credential;
+      keep(key, r.credential);
+      seq = Math.max(seq, r.seq);
+      reader.resume(r.slash);
+      got(r.state);
+      void net.stream();
+      show("pSafety");
+    } finally {
+      text("pConnect", "Connect");
+    }
+  });
+  net.onState = (a) => got(a.state);
+  net.onStatus = (t) => {
+    linked = t === "Connected";
+    link();
+  };
+  net.onGone = () => {
+    keep("sunbound-phone-" + net.room, "");
+    net.credential = "";
+    show("pJoin");
+    fail("That game has ended. Scan the new code on the display.");
+  };
+
+  // ——— sensors ———
+  let sensing = false,
+    readAt = 0,
+    armed = false,
+    wake: { release(): Promise<void> } | null = null;
+  async function stayAwake() {
+    const n = navigator as unknown as { wakeLock?: { request(k: string): Promise<{ release(): Promise<void> }> } };
+    wake = (await n.wakeLock?.request("screen").catch(() => null)) ?? wake;
+  }
+  click("pSafe", () => {
+    if (sensing) show("pNeutral");
+    else {
+      const why = !isSecureContext ? "This page isn’t on HTTPS, so the phone won’t share motion with it. You can still play with the buttons." : !window.DeviceOrientationEvent ? "This phone or browser has no motion sensors to share. You can still play with the buttons." : "";
+      if (why) text("pSensorText", why);
+      $("pAllow").hidden = !!why;
+      show("pSensors");
+    }
+  });
+  const touchOnly = () => {
+    void stayAwake();
+    begin();
+  };
+  click("pTouchOnly", touchOnly);
+  click("pTouchOnly2", touchOnly);
+  $("pAllow").onclick = async () => {
+    sound();
+    try {
+      // iOS shows its question only when asked straight from a tap, so ask before anything else.
+      const ask = [window.DeviceOrientationEvent, window.DeviceMotionEvent].map((o) => (o as unknown as { requestPermission?: () => Promise<string> })?.requestPermission?.() ?? Promise.resolve("granted"));
+      const got = await Promise.all(ask);
+      if (got.some((g) => g !== "granted")) {
+        text("pSensorText", "Motion was refused. On iPhone, close this tab and open the page again to be asked again; on Android, allow Motion sensors in the site settings.");
+        return;
+      }
+      listen();
+      void stayAwake();
+      text("pSensorText", "Waiting for the first reading…");
+      const t0 = performance.now();
+      while (!readAt && performance.now() - t0 < 2500) await new Promise((r) => setTimeout(r, 60));
+      if (!readAt) {
+        text("pSensorText", "No motion readings came. Check that motion sensors are allowed for this site, then try again.");
+        return;
+      }
+      show("pNeutral");
+    } catch (e) {
+      fail(e);
+    }
+  };
+  function listen() {
+    if (sensing) return;
+    sensing = true;
+    addEventListener("deviceorientation", (e) => {
+      if (e.beta === null || e.gamma === null) return;
+      readAt = performance.now();
+      const hit = reader.orientation(e.alpha ?? 0, e.beta, e.gamma, e.timeStamp || readAt);
+      if (hit) struck(hit);
+    });
+    addEventListener("devicemotion", (e) => {
+      const v = (a: DeviceMotionEventAcceleration | null): [number, number, number] | null => (a && a.x !== null && a.y !== null && a.z !== null ? [a.x, a.y, a.z] : null);
+      const hit = reader.motion(v(e.acceleration), v(e.accelerationIncludingGravity), e.timeStamp || performance.now());
+      if (hit) struck(hit);
+    });
+  }
+  // ——— neutral hold and test ———
+  let testing: Record<string, boolean> = {};
+  click("pHold", async () => {
+    text("pNeutralText", "Hold it there…");
+    const t0 = performance.now();
+    // Wait for the tap's own shake to pass, then for a moment of stillness.
+    await new Promise((r) => setTimeout(r, 450));
+    const why = performance.now() - readAt > 1000 ? "The motion readings stopped. Lock and unlock the phone, then try again." : reader.calibrate();
+    void t0;
+    if (why) {
+      text("pNeutralText", why);
+      flash(true);
+      return;
+    }
+    text("pNeutralText", "");
+    buzz(30);
+    tick(900, 0.15, 0.2);
+    testing = {};
+    testState();
+    text("pTestText", "Cut in any direction with your wrist. Watch the blade on the display follow you.");
+    text("pTestRead", "");
+    show("pTest");
+  });
+  function testState() {
+    document.querySelectorAll<HTMLElement>("#pTestList li").forEach((l) => l.classList.toggle("done", !!testing[l.dataset.t!]));
+    const n = Object.keys(testing).length;
+    if (n >= 3) text("pTestText", "The blade knows your hand.");
+    text("pTestDone", n >= 3 ? "Begin" : "Begin anyway");
+  }
+  click("pTestRedo", () => show("pNeutral"));
+  click("pTestDone", begin);
+  click("pRedo", () => {
+    if (!sensing) return show("pSensors");
+    armed = false;
+    show("pNeutral");
+  });
+  function begin() {
+    armed = true;
+    $("pTouchCuts").hidden = reader.calibrated;
+    show("pPlay");
+    if (s?.paused) void net.api("resume", {}).catch(() => {});
+    link();
+    send(true);
+  }
+  // ——— attacks ———
+  let slash: Slash | null = null,
+    slashUntil = 0;
+  function struck(e: BladeEvent) {
+    const mine = Math.round(e.speed * 10) / 10;
+    if (panel === "pTest") {
+      testing.slash = true;
+      if (e.dir.startsWith("down")) testing.down = true;
+      if (e.dir.endsWith("left") || e.dir.endsWith("right")) testing.side = true;
+      text("pTestRead", DIR_LABEL[e.dir] + (e.k === "slash" ? ", tip " + mine + " rad/s" : ""));
+      testState();
+      buzz(16);
+      tick(600, 0.08, 0.12);
+      return;
+    }
+    if (panel !== "pPlay") return;
+    text("pRead", DIR_LABEL[e.dir]);
+    strike({ id: e.id, dx: e.dx, dy: e.dy, p: e.p, k: e.k });
+  }
+  function strike(a: Slash) {
+    slash = a;
+    slashUntil = performance.now() + 260;
+    send(true);
+  }
+
+  // ——— sending ———
+  let seq = 0,
+    lastT = 0,
+    busy = 0,
+    sentAt = 0;
+  const btn = BUTTONS.map(() => 0);
+  const look: [number, number] = [0, 0];
+  let mv: [number, number] = [0, 0],
+    sprint = false,
+    guard = false;
+  const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
+  function send(now = false) {
+    if (!net.credential || !linked && !now) return;
+    const t = performance.now();
+    if (!now && busy >= 4) return;
+    const fresh = reader.calibrated && t - readAt < 1500;
+    // Moving: as fast as the readings come. Resting on a menu: a slow heartbeat.
+    const quick = panel === "pPlay" || panel === "pTest" || panel === "pNeutral";
+    if (!now && t - sentAt < (quick ? 15 : 400)) return;
+    lastT = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
+    sentAt = t;
+    busy++;
+    const l = Math.hypot(...reader.q);
+    void net
+      .api("sunbound/input", {
+        seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard, still: fresh && reader.still, ready: armed && panel === "pPlay",
+        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
+        ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
+      })
+      .catch(() => {})
+      .finally(() => busy--);
+  }
+  setInterval(() => send(), 1000 / 60);
+
+  // ——— controls ———
+  const press = (b: Button) => {
+    btn[BUTTONS.indexOf(b)]++;
+    buzz(8);
+    send(true);
+  };
+  document.querySelectorAll<HTMLElement>("#pButtons [data-b]").forEach((e) => {
+    e.onpointerdown = (ev) => {
+      ev.preventDefault();
+      sound();
+      const b = e.dataset.b as Button;
+      if (b === "recentre" && sensing) {
+        const why = reader.calibrate();
+        if (why) return text("pRead", why);
+        text("pRead", "Blade matched");
+      }
+      press(b);
+    };
+  });
+  const setSprint = (on: boolean) => {
+    sprint = on;
+    $("pSprint").classList.toggle("on", on);
+    $("pSprint").setAttribute("aria-pressed", String(on));
+  };
+  $("pSprint").onpointerdown = (e) => {
+    e.preventDefault();
+    setSprint(!sprint);
+    buzz(8);
+  };
+  const stick = $("pStick"),
+    knob = stick.querySelector("b")!;
+  let sid = -1,
+    sx = 0,
+    sy = 0;
+  stick.onpointerdown = (e) => {
+    if (sid >= 0) return;
+    sid = e.pointerId;
+    stick.setPointerCapture(sid);
+    // The stick centres wherever the thumb lands: no need to look for it.
+    sx = e.clientX;
+    sy = e.clientY;
+    const r = stick.getBoundingClientRect();
+    knob.style.left = e.clientX - r.left - 37 + "px";
+    knob.style.top = e.clientY - r.top - 37 + "px";
+  };
+  stick.onpointermove = (e) => {
+    if (e.pointerId !== sid) return;
+    const R = 52,
+      dx = (e.clientX - sx) / R,
+      dy = (e.clientY - sy) / R,
+      l = Math.hypot(dx, dy),
+      k = l < 0.16 ? 0 : (Math.min(1, l) - 0.16) / 0.84 / l;
+    mv = [dx * k, -dy * k];
+    knob.style.transform = `translate(${(dx / Math.max(1, l)) * R}px, ${(dy / Math.max(1, l)) * R}px)`;
+  };
+  stick.onlostpointercapture = () => {
+    sid = -1;
+    mv = [0, 0];
+    knob.removeAttribute("style");
+    setSprint(false);
+    send(true);
+  };
+  const pad = $("pLook");
+  let lid = -1,
+    px = 0,
+    py = 0;
+  pad.onpointerdown = (e) => {
+    if (lid >= 0) return;
+    lid = e.pointerId;
+    pad.setPointerCapture(lid);
+    px = e.clientX;
+    py = e.clientY;
+  };
+  pad.onpointermove = (e) => {
+    if (e.pointerId !== lid) return;
+    look[0] += (e.clientX - px) * 0.0085 * prefs.look;
+    look[1] -= (e.clientY - py) * 0.006 * prefs.look;
+    px = e.clientX;
+    py = e.clientY;
+  };
+  pad.onlostpointercapture = () => (lid = -1);
+  const CUTS: Record<string, [number, number]> = { left: [-1, 0], right: [1, 0], down: [0, -1] };
+  let own = 0;
+  document.querySelectorAll<HTMLElement>("[data-cut]").forEach((e) => {
+    e.onpointerdown = (ev) => {
+      ev.preventDefault();
+      const c = CUTS[e.dataset.cut!];
+      own = Math.max(own, slash?.id ?? 0, reader.last?.id ?? 0) + 1;
+      reader.resume(own);
+      strike({ id: own, dx: c?.[0] ?? 0, dy: c?.[1] ?? 0, p: 0.6, k: c ? "slash" : "thrust" });
+    };
+  });
+  const g = $("pGuard");
+  g.onpointerdown = (e) => {
+    g.setPointerCapture(e.pointerId);
+    guard = true;
+    g.classList.add("on");
+    send(true);
+  };
+  g.onlostpointercapture = () => {
+    guard = false;
+    g.classList.remove("on");
+    send(true);
+  };
+
+  // ——— pause and settings ———
+  click("pMenu", async () => {
+    show("pPause");
+    if (s?.phase === "play" && !s.paused) await net.api("pause", {});
+  });
+  click("pResume", async () => {
+    show("pPlay");
+    if (s?.paused) await net.api("resume", {});
+    send(true);
+  });
+  const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look") => {
+    const e = $<HTMLInputElement>(id);
+    e.value = String(prefs[k]);
+    e.oninput = () => {
+      prefs[k] = Number(e.value);
+      reader.opt = cleanOptions(prefs);
+      savePrefs();
+    };
+  };
+  range("pSens", "sensitivity"), range("pSmooth", "smoothing"), range("pDead", "deadZone"), range("pSlash", "slash"), range("pThrust", "thrust"), range("pLookSpeed", "look");
+  for (const [id, k] of [["pHaptic", "haptic"], ["pClick", "click"]] as const) {
+    const e = $<HTMLInputElement>(id);
+    e.checked = prefs[k];
+    e.onchange = () => {
+      prefs[k] = e.checked;
+      savePrefs();
+    };
+  }
+  if (!canBuzz) $("pHaptic").closest("label")!.lastChild!.textContent = " This phone’s browser can’t vibrate: the screen flashes instead";
+  $("pMode").onchange = () => net.api("sunbound/act", { do: "options", cinema: $<HTMLSelectElement>("pMode").value === "cinema" }).catch(fail);
+  $("pHand").onchange = () => {
+    const left = $<HTMLSelectElement>("pHand").value === "left";
+    prefs.hand = left ? -1 : 1;
+    savePrefs();
+    net.api("sunbound/act", { do: "options", hand: left ? "left" : "right" }).catch(fail);
+  };
+
+  // ——— what the game says ———
+  let felt = -1;
+  function link() {
+    const e = $("pLink");
+    const stale = armed && reader.calibrated && performance.now() - readAt > 1500;
+    e.className = linked && !stale ? "" : "off";
+    text("pLink", !linked ? "Reconnecting" : stale ? "No motion readings" : "Connected");
+  }
+  setInterval(link, 700);
+  function got(a: SunPhone) {
+    const was = s;
+    s = a;
+    $("pHp").style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`;
+    $("pSta").style.transform = `scaleX(${clamp(a.sta / 100, 0, 1)})`;
+    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
+    const act = document.querySelector<HTMLElement>('[data-b="interact"]')!,
+      word = a.phase === "dead" ? "Rise" : a.prompt && a.prompt.length < 26 ? a.prompt : "Act";
+    if (act.textContent !== word) act.textContent = word;
+    act.classList.toggle("wait", !a.prompt && a.phase !== "dead");
+    const ab = document.querySelector<HTMLElement>('[data-b="ability"]')!,
+      cool = a.cool[a.ab] ?? 0;
+    const name = cool ? "Focus " + cool : "Focus";
+    if (ab.textContent !== name) ab.textContent = name;
+    ab.classList.toggle("wait", cool > 0);
+    document.querySelector('[data-b="lock"]')!.classList.toggle("on", a.lock);
+    $("phone").classList.toggle("cinema", a.cinema);
+    $("phone").classList.toggle("lefty", a.handSet === -1);
+    if (document.activeElement !== $("pMode")) $<HTMLSelectElement>("pMode").value = a.cinema ? "cinema" : "full";
+    if (document.activeElement !== $("pHand")) $<HTMLSelectElement>("pHand").value = a.handSet === -1 ? "left" : "right";
+    if (panel === "pPause" && was?.paused && !a.paused) show("pPlay");
+    if (a.buzz && a.buzz.id !== felt) {
+      if (felt >= 0 && panel === "pPlay") {
+        const f = FEEL[a.buzz.k];
+        if (f) {
+          buzz(f[0]);
+          tick(f[1], 0.12, f[2]);
+          if (!canBuzz && ["hurt", "parry", "clash", "guard", "break"].includes(a.buzz.k)) flash(a.buzz.k === "hurt" || a.buzz.k === "break");
+        }
+      }
+      felt = a.buzz.id;
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!net.credential) return;
+    if (document.hidden) {
+      mv = [0, 0];
+      setSprint(false);
+      fetch("/api/background?room=" + encodeURIComponent(net.room), { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", Authorization: "Bearer " + net.credential }, body: "{}" }).catch(() => {});
+    } else {
+      net.kick();
+      void stayAwake();
+      void sync().then(() => send(true), () => {});
+      if (panel === "pPlay") text("pRead", "Blade off? Match it, then press Recentre.");
+    }
+  });
+  addEventListener("online", () => net.kick());
+  show("pJoin");
+  $("pRoom").onkeydown = (e) => {
+    if (e.key === "Enter") $("pConnect").click();
+  };
+}

@@ -296,6 +296,9 @@ export type SunInput = {
   slash?: Slash;
   pick: number;
   ready: boolean;
+  /** Phone readings for the optional diagnostics: sensor rate (Hz) and tip speed (rad/s). */
+  hz: number;
+  tip: number;
 };
 const num = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 const list = (v: unknown, n: number, lo: number, hi: number): v is number[] =>
@@ -303,7 +306,7 @@ const list = (v: unknown, n: number, lo: number, hi: number): v is number[] =>
 /** A checked copy of an input packet, or null when anything in it is malformed. */
 export function parseInput(a: Record<string, unknown>): SunInput | null {
   if (!Number.isSafeInteger(a.seq) || (a.seq as number) < 0 || !num(a.t, 0, 1e15)) return null;
-  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, pick: 0, ready: a.ready === true };
+  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, pick: 0, ready: a.ready === true, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
   if (a.q !== undefined) {
     if (!list(a.q, 4, -1.01, 1.01)) return null;
     const l = Math.hypot(...a.q);
@@ -443,6 +446,9 @@ export type SunView = {
   hand: 1 | -1;
   tod: number;
   count: number;
+  /** Phone sensor rate and blade tip speed, for diagnostics. */
+  hz: number;
+  tip: number;
 };
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };

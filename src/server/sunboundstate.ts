@@ -166,9 +166,11 @@ export type Control = {
   q: Q4 | null;
   off: V3;
   ready: boolean;
+  hz: number;
+  tip: number;
 };
 export const newControl = (): Control => ({
-  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, q: null, off: [0, 0, 0], ready: false,
+  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, q: null, off: [0, 0, 0], ready: false, hz: 0, tip: 0,
 });
 export type Mode = "walk" | "fall" | "ride" | "sled" | "still";
 export type Sun = {
