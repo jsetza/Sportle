@@ -52,6 +52,8 @@ const rnd = (i: number, s = 0) => {
   const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
   return x - Math.floor(x);
 };
+/** Down on one knee, held up by the sword; `s` seconds since falling. */
+const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, s), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
 /** `shake` and `flash` run from 0 (none) to 1; `widen` lets the view open up in a crowd; `third` puts it behind the shoulder. */
 export type SceneOptions = { fov: number; calm: boolean; shake: number; flash: number; widen: boolean; third: boolean };
 type Actor = { phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number] };
@@ -633,7 +635,7 @@ export class SunScene {
       calm = this.opt.calm ? 0.2 : 1;
     // ——— camera ———
     const lying = v.stage === "wake" ? smooth(2.4, 5.2, v.st) : 1;
-    const wantH = sled ? 0.78 : riding ? 1.42 : falling ? 1.2 : v.phase === "dead" ? lerp(1.66, 0.35, smooth(0, 0.8, 1 - Math.exp(-v.bars * 3))) : lerp(0.34, 1.66, lying);
+    const wantH = sled ? 0.78 : riding ? 1.42 : falling ? 1.2 : v.down ? 0.92 : v.phase === "dead" ? lerp(1.66, 0.35, smooth(0, 0.8, 1 - Math.exp(-v.bars * 3))) : lerp(0.34, 1.66, lying);
     this.eyeH += (wantH - this.eyeH) * (1 - Math.exp(-dt / (lying < 1 || sled ? 0.03 : 0.14)));
     const walking = !riding && !sled && !falling;
     const pace = walking ? clamp(v.speed / TUNING.walk, 0, 1.7) : 0;
@@ -718,7 +720,11 @@ export class SunScene {
     const bumps = this.worm(items, a, b, k, riding, dt);
     this.stalkerBumps(b, bumps);
     this.katana(items, v, view, dt, riding, falling);
-    if (walking && (this.r.shadows || shown) && v.phase === "play" && lying >= 1) this.person(items, v.seat ? "blade" + v.seat : "ren", x, y, z, yaw, { pace: Math.min(1, pace), phase: this.bob, lean: 0.06, hand: { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4], stance: v.guard || v.sw ? 0.7 : 0.3, crouch: v.guard ? 0.05 : 0.02, twist: v.sw ? 0.3 * v.sw.dx * (v.sw.f - 0.4) : 0, nod: pitch * 0.4 }, { ghost: !shown, shadow: this.r.shadows });
+    if (walking && (this.r.shadows || shown) && v.phase === "play" && lying >= 1)
+      this.person(items, v.seat ? "blade" + v.seat : "ren", x, y, z, yaw, v.down ? kneeling(v.down) : {
+        pace: Math.min(1, pace), phase: this.bob, lean: 0.06, hand: { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4],
+        stance: v.guard || v.sw ? 0.7 : 0.3, crouch: v.guard ? 0.05 : 0.02, twist: v.sw ? 0.3 * v.sw.dx * (v.sw.f - 0.4) : 0, nod: pitch * 0.4,
+      }, { ghost: !shown, shadow: this.r.shadows });
     // ——— weather and particles ———
     this.ambient(dt, eye, yaw, wind);
     if (sled && !sled.air) this.wake(v, sled, dt);
@@ -730,7 +736,7 @@ export class SunScene {
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     return {
       ...gr, ...cam, eye, look, items, lamps: this.lampList(v), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.prints(),
-      grade: { ...gr.grade, sight: this.sight, hurt: Math.min(1, Math.max(this.hurt, low, v.phase === "dead" ? 0.8 : 0)), fade: clamp(lerp(a.fade, b.fade, k), 0, 1) * 1, bars: lerp(a.bars, b.bars, k), sat: v.phase === "dead" ? 0.35 : 1.04, blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
+      grade: { ...gr.grade, sight: this.sight, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: clamp(lerp(a.fade, b.fade, k), 0, 1) * 1, bars: lerp(a.bars, b.bars, k), sat: v.phase === "dead" ? 0.35 : 1.04, blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
     };
   }
   private crowd = 0;
@@ -1113,8 +1119,7 @@ export class SunScene {
       at.go = [lerp(at.go[0], (dx * c + dz * s) / gone, Math.min(1, dt * 8)), lerp(at.go[1], -(dx * s - dz * c) / gone, Math.min(1, dt * 8))];
     }
     const cape: [number, number] = riding ? [0.7 + 0.2 * Math.sin(this.t * 3 + x), 1.1 + 0.3 * Math.sin(this.t * 3.7 + z)] : [0.15 + at.pace * 0.25, 0.3 + at.pace * 0.4];
-    // Down on one knee, held up by the sword.
-    if (b.down) return this.person(items, style, x, y, z, yaw, { crouch: 0.42 * smooth(0, 0.5, b.down), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
+    if (b.down) return this.person(items, style, x, y, z, yaw, kneeling(b.down));
     const q = slerp(a.bq, b.bq, k),
       p = mix3(a.bp, b.bp, k);
     this.person(items, style, x, y, z, yaw, {
@@ -1287,7 +1292,7 @@ export class SunScene {
   private fovNow = 60;
   private katana(items: Item[], v: SunView, view: Q4, dt: number, riding: boolean, falling: boolean) {
     this.seg = [9, 9, 9, 9];
-    this.low += ((v.stage === "swallow" && v.st > 17 ? 1 : 0) - this.low) * (1 - Math.exp(-dt * 2.4));
+    this.low += ((v.stage === "swallow" && v.st > 17 ? 1 : v.down ? 0.24 : 0) - this.low) * (1 - Math.exp(-dt * 2.4));
     if (falling || v.sled || v.stage === "wake" || v.phase === "dead" && v.bars > 0.7) return;
     // Seen from behind, the sword is in the figure's hand, not ours.
     const outside = !!this.base3;

@@ -374,6 +374,18 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] Compare the round trip shown on the display with a slow-motion video of hand and screen, on Wi-Fi and cellular.
 - [ ] Shoulder camera against first person: which one do people keep? Does anyone feel sick in either?
 
+### Sunbound with friends
+
+Nothing here has been tried with real people, real phones or separate computers. So far: scripted players, and browser pages on one Mac.
+
+- [ ] Two homes, two computers: join by code, then by invite link. Note the time from "send the link" to both standing in the world.
+- [ ] Each player pairs their own phone. Each phone moves only its owner's blade, and typing `ABC123-2` works as well as the QR code.
+- [ ] Finish From the Ashes together. Did anyone wonder where their friend was, or who was fallen?
+- [ ] Lift a fallen friend in the middle of a fight, with the phone.
+- [ ] Close the host's laptop for ten seconds, then a friend's. The world waits for the host, goes on without the friend, and both come back.
+- [ ] Ride the Sahrakai and race the sleds with four. Is steering together clear?
+- [ ] Are fights with two, three and four players about as hard as alone?
+
 ### Watching new players
 
 Three to five people who have not seen the game, one at a time, about 20 minutes each. Say nothing unless they are stuck for a minute. Film the hand and the screen if they agree.

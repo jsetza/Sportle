@@ -11,7 +11,7 @@ import { GATES, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
-import { crewOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover } from "./sunboundparty.ts";
+import { apart, crewOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover } from "./sunboundparty.ts";
 import { SPECS, byPhone, leadOf, newControl, newSun, together, type Control, type Sun } from "./sunboundstate.ts";
 export { joinParty, leaveParty, leadOf, newSun, type Sun };
 
@@ -176,6 +176,13 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   if (typeof a.pitch === "number") g.pitch = a.pitch;
   if (typeof a.st === "number") g.st = a.st;
   if (typeof a.hp === "number") g.hp = a.hp;
+  if (Array.isArray(a.party))
+    for (const o of a.party as Record<string, unknown>[]) {
+      const p = g.party.find((q) => q.seat === o.seat);
+      if (!p || p === g) continue;
+      testAid(p, { at: o.at, yaw: o.yaw, hp: o.hp });
+      if (typeof o.down === "number") Object.assign(p, { down: o.down, hp: 0 });
+    }
   if (a.props && typeof a.props === "object") Object.assign(g.props, a.props);
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }
@@ -221,6 +228,7 @@ export function stepSun(g: Sun, now = Date.now()) {
       }
       stepPlayer(p, own * (p.slow > 0 ? 0.8 : 1), now);
     }
+    apart(g, dt);
     stepFoes(g, dt * (g.party.some((p) => p.slow > 0) ? 0.32 : 1));
     if (g.phase === "play") stepMission(g, C.dt);
     recover(g);

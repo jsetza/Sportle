@@ -22,7 +22,7 @@ An experimental browser-based hub of sixteen 3D phone-controlled games. A TV or 
 - **Air Hockey** is played in first person; slide your phone like a mallet, or use touch, pointing or tilt ([details](#sportle-air-hockey)).
 
 - **River Rowing**: your phone is the paddle ([details](#sportle-river-rowing)).
-- **Sunbound**: your phone is the katana ([details](#sunbound--the-shattered-dominion)). A first-person story campaign on a desert world with two suns, for one player.
+- **Sunbound**: your phone is the katana ([details](#sunbound--the-shattered-dominion)). A first-person story campaign on a desert world with two suns, alone or with up to three friends.
 
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
@@ -523,7 +523,7 @@ Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing
 
 ## SUNBOUND — The Shattered Dominion
 
-Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one player: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
+Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one to four players: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
 
 **What is built.** Six missions, seven short lessons and a training ground:
 
@@ -546,6 +546,19 @@ Missions open in order on the **war map**, which also shows who holds each regio
 3. **Connect controller** shows a QR code, a six-character room code and the address to type. The phone and display can be on different networks.
 4. On the phone: read the safety notice, tap **Allow motion** (iPhone asks once per page; on Android allow Motion sensors for the site), hold the phone upright like a hilt with the screen toward you and its top tipped toward the display, match the blade on screen, tap **Hold still, then tap**, then make three test cuts.
 5. Progress is kept in the display's browser: checkpoints, finished missions, best times. **Continue campaign** also works after a refresh or a server restart. Clearing site data clears it.
+
+### Play with friends
+
+Up to four players share one world. Each needs their own computer or TV; each may add their own phone.
+
+1. One player presses **Play with friends**, then **Get a code for your friends**, and shares the six characters or **Copy invite link**.
+2. The others open the same address, press **Play with friends**, type the code and press **Join**. The invite link fills it in.
+3. To add a phone, each player presses **Connect your katana** on their own screen and scans the code there. To type it instead, the host's phone uses the six characters and a friend's adds their number (`ABC123-2`).
+4. The host chooses missions, makes the story's choices, pauses the world and can remove a friend or close the party to new ones. If the host's screen closes, the world waits. If a friend's does, the others go on.
+
+A player who falls kneels: stand beside them and press **Act** (E) to lift them, or they rise when the fighting stops. The attempt ends only when everyone is down. Enemies are tougher and more of them attack at once as the party grows. Blades never hurt friends. Everyone keeps the missions they finish, in their own browser. There is no voice or text chat and no matching with strangers.
+
+**Its own address.** Set `SUNBOUND_ORIGIN` to a second HTTPS address that reaches the same server and SUNBOUND opens there by itself; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#a-second-address-for-sunbound).
 
 ### Controls
 
@@ -582,4 +595,4 @@ Orientation becomes a quaternion, and the blade is the phone's long axis. A cut 
 
 ### Tests
 
-`node --test tests/sunbound.test.ts tests/sunbound-blade.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).
+`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).

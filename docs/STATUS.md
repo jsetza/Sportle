@@ -1108,10 +1108,14 @@ Owner report: the side view felt awkward, there was delay, and tilt control was 
 - **Frame time** in first person against a bot (headless Chrome, M5, 1280×760 ×2): High 2.3 ms (about 480 fps), Low 1.2 ms.
 - **Not measured:** real phones (iPhone Safari's and Android Chrome's motion axes and noise), real stroke feel and drift over a full game, and end-to-end delay over the public tunnel.
 
-## SUNBOUND with friends, and its own address (2026-12-22, in progress)
+## SUNBOUND with friends, and its own address (2026-12-22)
+
+**On the `sunbound` branch, not live.** Tested with scripted players and browser pages on one Mac only. Never tried with real people, real phones or two separate computers.
 
 - Up to four players share one world, joined by the host's six-character code or an invite link. The host leads (`party[0]`); a friend is a second body whose world fields read the host's (`newFriend` in src/server/sunboundstate.ts, rules in src/server/sunboundparty.ts). Each friend has their own screen, phone katana (code `ABC123-2`), comfort settings and save.
 - Fallen friends are lifted with Act; the attempt ends only when all are down. Only the host pauses the world, and it waits if the host's screen closes.
-- `SUNBOUND_ORIGIN=https://…` gives the game its own address on the same server. Not set anywhere yet: no DNS record, tunnel route or live change has been made.
-- Checked: 80 SUNBOUND unit tests, including all six missions finished by two or four scripted players; `scripts/sunbound-party-smoke.mjs` (two browser pages and one simulated phone on one Mac) passed once, taking 2 min 35 s in software rendering.
-- Not done: rerunning the solo SUNBOUND browser smoke, `npm run check` and the other games' suites after this change (src/server/index.ts and rooms.ts are shared); pictures of friends in the sled, ride and fallen poses; frame times with four players; README, DEVICE_TESTS, CLAUDE.md and SUNBOUND.md updates. Never tried with real phones, two real computers or real people.
+- Looking at four players in 13 scenes (scripts/dev/sunbound-party.mjs) led to three fixes: names had been hard to read on bright sand, a fallen player still saw the world from standing height, and friends could stand inside one another.
+- `SUNBOUND_ORIGIN=https://…` gives the game its own address on the same server (docs/DEPLOYMENT.md). Not set anywhere yet: no DNS record, tunnel route or live change has been made.
+- **Frame times** (headless Chrome, Apple M5 through ANGLE Metal, 1280×720 page at 2×, High, vsync off, other programs running), median / 95th / 99th percentile in ms, alone then with three friends: duel 10.4 / 11.8 / 14.0 then 10.7 / 12.2 / 14.1; banner battle 11.4 / 12.7 / 14.0 then 11.4 / 13.3 / 15.5; sled 10.8 / 12.6 / 15.5 then 8.2 / 12.4 / 13.7 (the two sled runs see different ground).
+- **Tests:** `npm run check` 512 of 512. SUNBOUND has 81 of those: a scripted player finishes all six missions alone, and scripted parties finish them too (three missions with two players, three with four). Every browser suite passed on this Mac: SUNBOUND by phone, by keyboard and with a friend on the final code, and hockey, rowing, pulse, fishing, core, bowling-kart, boxing-golf, derby-poker, flight and bomber-slice just before two last SUNBOUND-only drawing fixes. (core and bowling-kart first timed out while three suites ran at once; each passed when run alone.)
+- **Next:** the "Sunbound with friends" list in docs/DEVICE_TESTS.md.

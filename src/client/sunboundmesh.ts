@@ -551,9 +551,11 @@ export const person = (s: Style, h: Shape = SHAPE) =>
       // Two joints, so a long cloak can trail, and folds that deepen toward the hem.
       const n = 21,
         w = 0.215 * k,
-        half = s.cape / 2;
+        half = s.cape / 2,
+        // The lower joint hangs 0.62 below the collar: short cloaks still have to reach it.
+        upper = Math.max(half, 0.64);
       const row = (y: number, r: number, z: number): V3[] => Array.from({ length: n }, (_, i) => { const a = lerp(-1.75, 1.75, i / (n - 1)); return [Math.sin(a) * r, y, z + Math.cos(a) * r * 0.62]; });
-      b.use(s.cloth, BONE.cape).drape(row(0, w, 0.01), row(-half, w * 1.35, 0.03), 7, 0.4, 0.02);
+      b.use(s.cloth, BONE.cape).drape(row(0, w, 0.01), row(-upper, w * 1.35, 0.03), 7, 0.4, 0.02);
       b.use(s.cloth, BONE.capeLow);
       b.cloth = null;
       const y0 = 0;

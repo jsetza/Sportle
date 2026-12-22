@@ -835,6 +835,18 @@ function display() {
     pen.fillText(s, x, y);
     pen.shadowBlur = 0;
   };
+  /** A name over a head can fall on bright sand or dark stone, so it carries its own dark edge. */
+  const tag = (s: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = "center") => {
+    pen.globalAlpha = 1;
+    pen.font = "600 " + size + "px " + FONT;
+    pen.textAlign = align;
+    pen.lineJoin = "round";
+    pen.lineWidth = Math.max(3.5, size * 0.26);
+    pen.strokeStyle = "#1a0d08";
+    pen.strokeText(s, x, y);
+    pen.fillStyle = colour;
+    pen.fillText(s, x, y);
+  };
   const bar = (x: number, y: number, w: number, k: number, colour: string, a: number, h = 3) => {
     pen.globalAlpha = a * 0.4;
     pen.fillStyle = "#0b0807";
@@ -949,8 +961,8 @@ function display() {
       const c = SEAT[f.seat];
       if (!opt.hud) {
         const y = 40 * u + i * 34 * u + (s.sled ? 76 * u : 0);
-        label(f.n, 42 * u, y, 16 * u, f.away ? 0.6 : 1, "left", c);
-        if (f.away || f.down) label(f.away ? "away" : "down", 42 * u + 132 * u, y, 14 * u, 1, "left", f.down ? "#ff9a78" : "#d8c2a2");
+        tag(f.n, 42 * u, y, 16 * u, c, "left");
+        if (f.away || f.down) tag(f.away ? "away" : "down", 42 * u + 132 * u, y + 11 * u, 14 * u, f.down ? "#ffb59c" : "#e8d5b8", "left");
         bar(42 * u, y + 8 * u, 120 * u, f.hp / 100, f.hp < 35 ? "#e24a32" : c, 0.95, 3 * u);
       }
       if (f.away || s.stage === "fall") return;
@@ -960,9 +972,11 @@ function display() {
         if (opt.hud && !f.down) return;
         const x = p.x * w,
           y = p.y * h;
-        label(f.n, x, y, clamp(20 - d * 0.12, 13, 18) * u, d > 60 ? 0.75 : 1, "center", c);
-        if (f.down) label("Down. Lift them up", x, y + 19 * u, 15 * u, 1, "center", "#ffb59c");
-        else if (d > 25) label(Math.round(d) + " m", x, y + 17 * u, 13 * u, 0.85, "center", c);
+        // A line higher when there are two, so neither covers the face.
+        const z = clamp(21 - d * 0.1, 15, 20) * u;
+        if (f.down) tag("Down. Lift them up", x, y - 2 * u, 16 * u, "#ffd0bd");
+        else if (d > 25) tag(Math.round(d) + " m", x, y - 2 * u, 14 * u, c);
+        tag(f.n, x, y - (f.down || d > 25 ? 22 * u : 0), z, c);
       } else if (f.down || d > 12) {
         const a = Math.atan2(f.x - s.x, -(f.z - s.z)) - scene.yaw,
           sd = Math.sin(a) < 0 ? -1 : 1,
@@ -975,12 +989,12 @@ function display() {
         pen.lineTo(ex - sd * 4 * u, ey - 8 * u);
         pen.lineTo(ex - sd * 4 * u, ey + 8 * u);
         pen.fill();
-        label(f.n + (f.down ? " is down" : ""), ex - sd * 14 * u, ey + 5 * u, 14 * u, 1, sd < 0 ? "left" : "right", c);
+        tag(f.n + (f.down ? " is down" : ""), ex - sd * 14 * u, ey + 5 * u, 15 * u, c, sd < 0 ? "left" : "right");
       }
     });
     if (s.down) {
       label("You are down", w / 2, h * 0.44, 34 * u, 1);
-      label("A friend can lift you, or you rise when the fighting stops", w / 2, h * 0.44 + 30 * u, 17 * u, 1, "center", "#ffcf9c");
+      tag("A friend can lift you, or you rise when the fighting stops", w / 2, h * 0.44 + 32 * u, 18 * u, "#ffe0bd");
     }
     if (opt.hud) return;
     // ——— body: shown only while it matters ———

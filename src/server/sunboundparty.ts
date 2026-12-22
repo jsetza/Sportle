@@ -74,6 +74,27 @@ export function minded(g: Sun, now: number) {
   // The leader's screen runs the campaign: without it, everyone waits.
   if (g.away && g.phase === "play" && !g.paused) g.paused = true;
 }
+/** Two friends can't stand in the same spot: they ease each other aside, never through a wall. */
+export function apart(g: Sun, dt: number) {
+  if (g.mode !== "walk") return;
+  for (const [i, a] of g.party.entries())
+    for (const b of g.party.slice(i + 1)) {
+      if (a.down || b.down || a.away || b.away || a.dodge || b.dodge || Math.abs(a.y - b.y) > 1.5) continue;
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d >= ROOM) continue;
+      const h = d > 0.02 ? Math.atan2(b.z - a.z, b.x - a.x) : a.seat * 2.4 + b.seat,
+        k = Math.min(1, dt * 7) * (ROOM - d) * 0.5;
+      for (const [p, s] of [[a, -1], [b, 1]] as const) {
+        const at = { x: p.x + Math.cos(h) * k * s, z: p.z + Math.sin(h) * k * s };
+        collide(at, p.y, C.radius, (id) => !!g.props[id]);
+        // Not off a ledge either.
+        if (p.floor && ground(at.x, at.z, p.y) < p.y - 0.5) continue;
+        p.x = at.x;
+        p.z = at.z;
+      }
+    }
+}
+const ROOM = 1.2;
 export function recover(g: Sun) {
   if (g.phase !== "play") return;
   const hot = g.foes.some((f) => foeAlive(f) && f.seen && f.k !== "dummy" && f.k !== "partner");

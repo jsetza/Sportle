@@ -172,6 +172,17 @@ test("with the fighting over, the fallen get up on their own", () => {
   c.run(6);
   assert.equal(f.down, 0);
 });
+test("friends ease apart instead of standing in one another, and a fallen one stays put", () => {
+  const { g, c, f } = field();
+  Object.assign(f, { x: g.x, z: g.z });
+  c.run(1.5);
+  const d = Math.hypot(f.x - g.x, f.z - g.z);
+  assert.ok(d > 0.9 && d < 1.5, String(d));
+  Object.assign(f, { x: g.x + 0.2, z: g.z, down: 1, hp: 0 });
+  const at = f.x;
+  c.run(0.5);
+  assert.equal(f.x, at);
+});
 test("a friend's screen going dark leaves the others playing; the host's makes everyone wait", () => {
   const { g, c, f } = field();
   const [host, ash] = c.players;

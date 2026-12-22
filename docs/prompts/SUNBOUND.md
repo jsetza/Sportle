@@ -2,7 +2,7 @@
 
 Design and roadmap for Sportle's sixteenth game. It expands the owner's brief so later sessions can continue the work. **This file says what the game should become. `docs/STATUS.md` says what exists and what was tested.** The "Built" column in the milestone table below is kept in step with the code.
 
-A first-person sci-fi samurai adventure. The player's real phone is their katana. The computer or TV is the display. Routes: `/sunbound` (display) and `/sunbound/phone` (katana).
+A first-person sci-fi samurai adventure. The player's real phone is their katana. The computer or TV is the display. Up to four friends can share one world, each with their own display and phone (section 6b). Routes: `/sunbound` (display) and `/sunbound/phone` (katana).
 
 ---
 
@@ -117,6 +117,15 @@ AI: patrol, sight, hearing, investigate, flank, retreat, group coordination (att
 - **Vehicles:** Skyrake (aircraft with four crescent wings), Drift Sled (hover sled with drifting and jumps), Bastion Crawler (walking fortress), Eclipsed Dawn (command ship and hub with a 3D planetary map).
 - **Worlds:** Veyra (desert), Korvath (volcanic industry), Nahara (ocean), Ishara (misty forest monasteries), Aurelion (golden capital).
 
+## 6b. Friends
+
+- One host, up to three friends, joined by a six-character code or a link. No public matching.
+- One world and one story: the host picks missions, swears the choices and pauses. Each player has their own body, health, blade, phone, settings and save.
+- The phone rule still holds for everyone: moving a katana never turns a camera, not even a friend's.
+- Falling is not failing. A fallen player kneels until a friend lifts them or the fight ends. The attempt ends when all are down.
+- Foes gain health and may attack in greater numbers with more players. The lessons stay with the host. Friends do not block or hurt one another; they ease apart when they stand in one spot.
+- On the Sahrakai everyone's lean counts. In the timed run everyone has a sled.
+
 ## 7. Campaign
 
 | Act | Missions |
@@ -169,6 +178,7 @@ Missions 5, 6, 8 and 10 to 18 are one-line promises until someone writes them pr
 | 5 | The Back of a God | yes |
 | 6 | Drift Sled and Skyrake, with a timed mission | Drift Sled and its timed mission yes; Skyrake not built |
 | 7 | Conquest: one fortress, allies, a boss duel, territory, planetary map | yes: Sael Gate, three banners, allies, Marshal Orune, a war map of Veyra. Only Veyra can be fought over |
+| 7b | Friends: up to four in one world by code or link, all built missions | yes; never tried by real people or on separate computers |
 | 8 | Campaign expansion | missions 3, 4 and 9 built (six of eighteen in all) |
 
 ### Next stages
@@ -196,6 +206,7 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/shared/sunboundwar.ts` | Difficulty, skills, blades, choices, factions, regions, worlds |
 | `src/server/sunboundstate.ts` | Game state, enemy tables, events and helpers |
 | `src/server/sunbound.ts` | Rooms' game: input, actions, the step loop, snapshots |
+| `src/server/sunboundparty.ts` | Friends: joining, leaving, falling, lifting, staying together, what each sees of the others |
 | `src/server/sunboundfight.ts` | The player: swings, blade sweep, damage, guard, abilities, movement |
 | `src/server/sunboundai.ts` | Enemies |
 | `src/server/sunboundmission.ts` | Mission scripts, checkpoints, the Sahrakai, riding, the sled |
@@ -214,5 +225,6 @@ Each stage should end in something a person can play from start to finish. Stage
 
 - Unit tests: quaternion mapping, slash recognition from synthetic data, no false attacks from small motion, swept hits, one damage per swing, guard and parry, enemies can hurt and be beaten, mission progress, checkpoints, saves, input validation.
 - `scripts/sunbound-smoke.mjs`: pairing, combat, disconnect and reconnect, fallback controls, save after refresh.
+- `scripts/sunbound-party-smoke.mjs`: two pages and a phone share a world; `scripts/dev/sunbound-party.mjs`: pictures and frame times with four.
 - Frame times on a real GPU; screenshots checked by eye; no console errors.
 - Real-phone checks are listed in docs/DEVICE_TESTS.md and stay unticked until a person does them.
