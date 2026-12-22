@@ -1,5 +1,5 @@
 /** SUNBOUND on the server: the game's state and the small helpers every part of it uses. */
-import { NEUTRAL, REST, TUNING as C, clamp, forward, type FoeKind, type FoeState, type Q4, type RideView, type SledView, type Slash, type SunEvent, type V3 } from "../shared/sunbound.ts";
+import { NEUTRAL, REST, TUNING as C, clamp, forward, type DodgeKind, type FoeKind, type FoeState, type Q4, type RideView, type SledView, type Slash, type SunEvent, type SwingStyle, type V3 } from "../shared/sunbound.ts";
 import { BOSS_BAR, readSave, type Save } from "../shared/sunboundstory.ts";
 import { FLASK, GEAR, GUN, type ArmId, type GearId, type GunId } from "../shared/sunboundarms.ts";
 import { LEVELS, bladeOf, has, type Level, type SkillId } from "../shared/sunboundwar.ts";
@@ -295,6 +295,8 @@ export type Foe = {
   mark: number;
   /** Cracks in the mirror it carries. */
   chips: number;
+  /** Extra time it needs to find its feet, after swinging at someone who was no longer there. */
+  reel: number;
   /** Where it was these last few moments (time, x, y, z, over and over), so a shot is judged by what the shooter saw. */
   was: number[];
   /** The seat of the player it has its eye on, and since when. Only matters with friends. */
@@ -308,6 +310,7 @@ export type Swing = Slash & {
   dur: number;
   hit: Set<number | string>;
   charged: number;
+  style: SwingStyle;
   quick: boolean;
   tired: boolean;
   repeat: number;
@@ -452,7 +455,14 @@ export type Sun = {
   swingAt: number;
   /** Lines and times of recent cuts, newest last. */
   cuts: { line: number | null; t: number }[];
-  dodge: { t: number; x: number; z: number; safe: number; speed: number; dur: number } | null;
+  dodge: { t: number; x: number; z: number; k: DodgeKind; safe: number; speed: number; dur: number; /** Where it began, and whether it has already been a perfect one. */ fx: number; fz: number; clean: boolean } | null;
+  /** When the button was pressed (-9 when it wasn't), when the next may start, how much is left of the moment after a perfect one, and until when its counter lasts. */
+  dodgeAsk: number;
+  dodgeAt: number;
+  evade: number;
+  counter: number;
+  /** Help with dodging: 0 none, 1 a little, 2 a lot. */
+  assist: 0 | 1 | 2;
   stun: number;
   lock: number;
   stop: number;
@@ -508,7 +518,7 @@ export type Sun = {
   foeId: number;
   tod: number;
   stepFoot: number;
-  buzz: { id: number; k: string } | null;
+  buzz: { id: number; k: string; t?: string } | null;
   saves: number;
 };
 export function newSun(save: unknown, seed: number): Sun {
@@ -517,7 +527,7 @@ export function newSun(save: unknown, seed: number): Sun {
     phase: "menu", paused: false, lost: false, time: 0, mission: "", stage: "", st: 0, mode: "still", run: 0, deaths: 0,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, floor: true, fallFrom: 0,
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
-    guard: false, guardAt: -9, guardLine: null, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, stun: 0,
+    guard: false, guardAt: -9, guardLine: null, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
     lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
@@ -533,7 +543,7 @@ export function newSun(save: unknown, seed: number): Sun {
  */
 const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
   "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
-  "drawn", "swing", "swingAt", "cuts", "dodge", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "stepFoot", "buzz", "saves", "kit",
+  "drawn", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "stepFoot", "buzz", "saves", "kit",
 ]);
 export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {
   const g = newSun(save, 0);
@@ -557,13 +567,13 @@ export function nearest(g: Sun, x: number, z: number) {
 /** Enemies hold out longer against several swords: bosses most of all. */
 export const tough = (g: Sun, k: FoeKind) => 1 + (g.party.length - 1) * (BOSSES[k] ? 0.6 : 0.25);
 /** Things felt by one player only. The rest of the party sees and hears them from where they are. */
-const PERSONAL: ReadonlySet<string> = new Set(["swing", "hit", "block", "parry", "clash", "guard", "hurt", "break", "dodge", "ability", "step", "ready", "charge", "sheathe", "draw", "tired", "land", "boost", "shot", "fire", "struck", "empty", "load", "swap", "throw", "sip"]);
+const PERSONAL: ReadonlySet<string> = new Set(["swing", "hit", "block", "parry", "clash", "guard", "hurt", "break", "dodge", "refuse", "evade", "warn", "ability", "step", "ready", "charge", "sheathe", "draw", "tired", "land", "boost", "shot", "fire", "struck", "empty", "load", "swap", "throw", "sip"]);
 export function random(g: Sun) {
   g.seed = (Math.imul(g.seed, 1664525) + 1013904223) >>> 0;
   return g.seed / 4294967296;
 }
 /** What a phone in the hand feels. */
-const FELT: ReadonlySet<string> = new Set(["hit", "parry", "clash", "guard", "hurt", "break", "impact", "cut", "anchor", "drum", "gate", "draw", "alarm", "banner", "swear", "lesson", "fire", "empty", "load", "swap", "throw", "sip", "struck"]);
+const FELT: ReadonlySet<string> = new Set(["dodge", "refuse", "evade", "warn", "hit", "parry", "clash", "guard", "hurt", "break", "impact", "cut", "anchor", "drum", "gate", "draw", "alarm", "banner", "swear", "lesson", "fire", "empty", "load", "swap", "throw", "sip", "struck"]);
 export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?: string) {
   const [x, y, z] = at ?? [g.x, g.y + 1.2, g.z];
   const r = (v: number) => Math.round(v * 100) / 100;
@@ -571,7 +581,7 @@ export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?:
   g.events.push({ id: ++g.eventId, k, x: r(x), y: r(y), z: r(z), p: r(p), ...(t ? { t } : {}), at: r(g.time), ...(mine ? { w: g.seat } : {}) });
   // Enough history for a slow poll or a late packet, no more.
   while (g.events.length > 24 * Math.min(2, g.party.length) || (g.events.length && g.events[0].at < g.time - 1)) g.events.shift();
-  if (FELT.has(k)) for (const p of mine ? [g] : g.party) p.buzz = { id: g.eventId, k };
+  if (FELT.has(k)) for (const p of mine ? [g] : g.party) p.buzz = { id: g.eventId, k, ...(t && (k === "refuse" || k === "warn") ? { t } : {}) };
 }
 export function say(g: Sun, s: string, hold = 0) {
   g.sub = s;
@@ -592,7 +602,7 @@ export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> 
   const s = SPECS[k];
   const f: Foe = {
     id: ++g.foeId, k, x, y: ground(x, z, (o.y ?? 1e4)), z, vy: 0, h: 0, s: "patrol", a: 0, span: 0, hp: s.hp, poise: 0, g: null, guardAt: 0, atk: null, done: false,
-    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, chips: 0, was: [], prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
+    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, chips: 0, reel: 0, was: [], prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
   };
   // Word of an example made travels ahead of you.
   if (g.save.picks?.garrison === "fear" && (k === "infantry" || k === "warden" || k === "marksman")) f.poise = s.poise * 0.25;

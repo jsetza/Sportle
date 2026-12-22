@@ -932,10 +932,76 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-#pRight {
+#pRight,
+#pLeft {
   display: grid;
   grid-template-rows: 1fr auto;
   min-height: 0;
+}
+/* The one button that must never be missed: wide, tall, and it fills again as it becomes ready. */
+#pDodge {
+  position: relative;
+  overflow: hidden;
+  min-height: var(--dodge, 92px) !important;
+  border: 2px solid var(--gold) !important;
+  touch-action: none;
+}
+#pField #pDodge {
+  margin-top: 9px;
+  background: #1a120d;
+  font-size: 20px;
+}
+#pBig:has(#pDodge) {
+  grid-template-columns: 7fr 3fr;
+  grid-auto-flow: row;
+}
+#pDodge i {
+  position: absolute;
+  inset: 0;
+  background: #5a3a19;
+  transform-origin: left;
+}
+#pDodge span {
+  position: relative;
+}
+#pDodge.dry i {
+  background: #3a1d14;
+}
+#pDodge.press i {
+  background: #8a5a24;
+}
+#pDodge.no {
+  border-color: #ff8a5c !important;
+  animation: refuse 0.26s linear;
+}
+#pDodge.counter {
+  border-color: #dff2ff !important;
+  color: #dff2ff;
+}
+@keyframes refuse {
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+#signs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+#signs li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#signs canvas {
+  width: 26px;
+  height: 26px;
+  flex: none;
 }
 #pGun {
   margin-top: 9px;
@@ -994,7 +1060,7 @@
   width: min(70%, 150px);
   opacity: 0.55;
 }
-.lefty #pStick {
+.lefty #pLeft {
   order: 2;
 }
 #pButtons,
@@ -1122,6 +1188,9 @@
   }
   #pButtons div {
     display: contents;
+  }
+  #pButtons #pDodge {
+    grid-column: span 2;
   }
   #pButtons button,
   #pButtons .big button,

@@ -4,17 +4,18 @@
  * their display's keyboard and mouse). Input is checked here, the
  * world steps at 120 Hz, and the display and the phone each get their own snapshot.
  */
-import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type FoeView, type SunPhone, type SunView } from "../shared/sunbound.ts";
+import { BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView } from "../shared/sunbound.ts";
 import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
 import { courseOf, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
+import { danger, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
-import { apart, crewOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover } from "./sunboundparty.ts";
-import { SPECS, byPhone, leadOf, newControl, newSun, together, type Control, type Sun } from "./sunboundstate.ts";
+import { apart, crewOf, dodgeOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover } from "./sunboundparty.ts";
+import { SPECS, byPhone, leadOf, newControl, newSun, spawn, together, type Control, type Sun } from "./sunboundstate.ts";
 export { joinParty, leaveParty, leadOf, newSun, type Sun };
 
 /** A phone took the katana (again). Presses it made before the drop are not replayed. */
@@ -178,6 +179,7 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     if (g.phase === "play" && g.seat && !g.down && g.mode === "walk") gather(g, g);
   } else if (act === "options") {
     if (typeof a.cinema === "boolean") g.cinema = a.cinema;
+    if (a.assist === 0 || a.assist === 1 || a.assist === 2) g.assist = a.assist;
     if (isLevel(a.level) && !g.seat) g.level = a.level;
     if (a.hand === "left" || a.hand === "right") g.hand = a.hand === "left" ? -1 : 1;
     if (typeof a.upright === "boolean") g.props.upright = a.upright ? 1 : 0;
@@ -219,6 +221,18 @@ function testAid(g: Sun, a: Record<string, unknown>) {
       if (typeof o.down === "number") Object.assign(p, { down: o.down, hp: 0 });
     }
   if (a.props && typeof a.props === "object") Object.assign(g.props, a.props);
+  // One enemy, a chosen way through a chosen blow, and the world almost still: to look at.
+  if (a.foe && typeof a.foe === "object") {
+    const o = a.foe as { k: Sun["foes"][number]["k"]; d?: number; side?: number; atk: string; f: number },
+      d = o.d ?? 2.8,
+      h = g.yaw + (o.side ?? 0),
+      f = spawn(g, o.k, g.x + Math.sin(h) * d, g.z - Math.cos(h) * d, { h: h + Math.PI, y: g.y, seen: true, notice: 1, s: "wind", next: 1e9, prey: g.seat });
+    f.atk = SPECS[o.k].attacks.find((x) => x.name === o.atk) ?? SPECS[o.k].attacks[0];
+    f.span = f.atk.wind;
+    f.a = f.span * o.f;
+  }
+  if (typeof a.stop === "number") g.stop = a.stop;
+  if (typeof a.dodge === "string") g.dodge = { t: DODGE.kinds[a.dodge as "left"].dur * 0.35, x: -forward(g.yaw)[2], z: forward(g.yaw)[0], k: a.dodge as "left", safe: 0.2, dur: DODGE.kinds[a.dodge as "left"].dur, speed: 0, fx: g.x, fz: g.z, clean: false };
   if (g.beam && a.beam && typeof a.beam === "object") Object.assign(g.beam, a.beam);
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }
@@ -260,7 +274,8 @@ export function stepSun(g: Sun, now = Date.now()) {
     dt *= 0.06;
   }
   stepPlayer(g, dt * (g.slow > 0 ? 0.8 : 1), now);
-  stepFoes(g, dt * (g.slow > 0 ? 0.32 : 1));
+  // Alone, the moment after a perfect dodge really does stretch. With friends it only looks that way.
+  stepFoes(g, dt * (g.slow > 0 ? 0.32 : g.evade > 0 ? 0.34 : 1));
   if (g.phase === "play") stepMission(g, C.dt);
 }
 
@@ -280,10 +295,16 @@ export function sunView(g: Sun, now = Date.now()): SunView {
   const gate = g.seat && g.sled && g.goal ? courseOf(g.mission).gates[Math.min(g.sled.gate, g.sled.of - 1)] : null;
   const s = g.swing;
   const ride = g.ride;
+  const signal = (f: Sun["foes"][number]): Partial<FoeView> => {
+    const t = landsIn(f),
+      a = f.atk;
+    if (t === null || !a) return {};
+    return { tell: tellOf(a), at: f.mark ? -1 : f.prey, in: r3(t), ...(a.ring || a.raw ? { area: r2(a.ring ?? danger(a)), wide: r2(spread(a)) } : {}) };
+  };
   const foe = (f: Sun["foes"][number]): FoeView => ({
     id: f.id, k: f.k, x: r2(f.x), y: r2(f.y), z: r2(f.z), h: r3(f.h), s: f.s, f: r3(f.span ? Math.min(1, f.a / f.span) : 0), a: r2(f.a),
     hp: r3(clamp(f.hp / SPECS[f.k].hp, 0, 1)), g: f.g === null ? null : r2(f.g), c: r2(f.atk?.line ?? 9), heavy: !!f.atk?.raw, seen: f.seen, v: f.v === null || g.time - f.vAt > 5 ? null : r2(f.v),
-    sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice),
+    sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice), ...signal(f),
   });
   return {
     phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), mission: g.mission, stage: g.stage, st: r3(g.st),
@@ -291,7 +312,8 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     // Before a mission the display shows the phone's blade straight away, to calibrate against.
     bq: (g.phase === "menu" && g.phone.q ? g.phone.q : g.bq).map(r4) as SunView["bq"], bp: g.bp.map(r3) as SunView["bp"], speed: r2(Math.hypot(g.vx, g.vz)),
     hp: r2(Math.max(0, g.hp)), sta: r2(g.sta), focus: r2(g.focus), guard: g.guard, drawn: g.drawn,
-    sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1 } : null,
+    sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1, s: s.style } : null,
+    dodge: dodgeOf(g), wait: r2(Math.max(0, g.dodgeAt - g.time)), evade: r2(g.evade), counter: r2(Math.max(0, g.counter - g.time)),
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
     foes: g.foes.map(foe), allies: g.allies.map(foe), choice: g.choice ? { id: g.choice.id, q: g.choice.q, a: g.choice.a, an: g.choice.an, b: g.choice.b, bn: g.choice.bn, on: g.choice.on } : null, level: g.level, blade: g.save.blade ?? "star", lag: Math.round(g.phone.lag),
     props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + g.sled!.of } : g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
@@ -310,7 +332,7 @@ export function sunPhone(g: Sun): SunPhone {
   const k = kitView(g);
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
-    seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
+    seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), wait: r2(Math.max(0, g.dodgeAt - g.time)), breath: g.sta >= DODGE.cost * 0.5, counter: g.counter > g.time, focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
     prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand,
     arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0,
   };

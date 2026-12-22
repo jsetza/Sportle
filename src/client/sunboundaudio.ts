@@ -282,7 +282,18 @@ export class SunAudio {
     const p = clamp(e.p, 0, 1.5);
     const here = (reach?: number) => this.place(at, reach).to;
     switch (e.k) {
-      case "swing": this.burst(self, { f: 500 + p * 500, f1: 2400 + p * 1500, q: 1.3, t: 0.17, g: 0.16 + p * 0.2, rise: 0.06 }); break;
+      case "swing": case "draw": {
+        // The air says how fast it went and which way: higher and shorter for quick cuts, falling for ones that fall.
+        const st = v.sw?.s ?? "flat",
+          down = st === "fall" || st === "heavy" || st === "air";
+        this.burst(self, { f: (down ? 1500 : 480) + p * 500, f1: (down ? 420 : 2300) + p * 1600, q: 1.1 + p, t: 0.21 - p * 0.07, g: 0.13 + p * 0.24, rise: 0.05 });
+        if (st === "heavy") { this.burst(self, { f: 220, f1: 90, q: 0.8, t: 0.32, g: 0.4, rise: 0.08 }); this.tone(self, { f: 588, f1: 294, t: 0.5, g: 0.06 }); }
+        else if (st === "counter") { this.steel(self, 1320, 0.2, 0.9, 4); this.burst(self, { f: 3800, f1: 7000, q: 3, t: 0.12, g: 0.2 }); }
+        else if (st === "slide" || st === "run") this.burst(self, { f: 1900, f1: 700, q: 0.5, t: 0.24, g: 0.12 });
+        else if (st === "thrust") this.burst(self, { f: 3200, f1: 5200, q: 4, t: 0.1, g: 0.12 });
+        if (e.k === "draw") { this.burst(self, { f: 2200, f1: 6500, q: 3, t: 0.3, g: 0.3, rise: 0.12 }); this.steel(self, 900, 0.22, 1.2, 4); }
+        break;
+      }
       case "whoosh": {
         const to = here(9);
         if (e.t === "raw") { this.tone(to, { f: 62, f1: 124, t: 1, g: 0.5, type: "sawtooth", rise: 0.6 }); this.burst(to, { f: 200, f1: 1500, q: 2, t: 1.1, g: 0.35, rise: 0.8 }); }
@@ -371,9 +382,25 @@ export class SunAudio {
         break;
       }
       case "land": this.burst(self, { f: 500, f1: 120, q: 0.6, t: 0.25, g: 0.2 + p * 0.5 }); this.tone(self, { f: 80, f1: 40, t: 0.2, g: 0.2 + p * 0.4 }); break;
-      case "dodge": this.burst(self, { f: 800, f1: 260, q: 0.7, t: 0.3, g: 0.34, rise: 0.05 }); break;
+      case "dodge":
+        if (e.t === "slide") { this.burst(self, { f: 2600, f1: 700, q: 0.5, t: 0.55, g: 0.36, rise: 0.04 }); this.burst(self, { f: 300, q: 0.7, t: 0.4, g: 0.2 }); }
+        else if (e.t === "roll") { this.burst(self, { f: 700, f1: 240, q: 0.7, t: 0.26, g: 0.34, rise: 0.05 }); this.tone(self, { f: 92, f1: 48, t: 0.14, g: 0.32, at: 0.12 }); this.burst(self, { f: 1500, f1: 500, q: 0.5, t: 0.2, g: 0.18, at: 0.3 }); }
+        else if (e.t === "back") { this.burst(self, { f: 420, f1: 950, q: 0.8, t: 0.2, g: 0.3, rise: 0.03 }); this.burst(self, { f: 2200, f1: 800, q: 0.5, t: 0.16, g: 0.16, at: 0.24 }); }
+        else { this.burst(self, { f: 900, f1: 300, q: 0.7, t: 0.24, g: 0.34, rise: 0.04 }); this.burst(self, { f: 2400, f1: 1100, q: 0.5, t: 0.12, g: 0.12, at: 0.2 }); }
+        break;
+      // No: a dry double knock, close to the ear.
+      case "refuse": for (const at of [0, 0.07]) this.tone(self, { f: e.t === "breath" ? 150 : 190, f1: 120, t: 0.05, g: 0.2, at, type: "triangle" }); if (e.t === "breath") this.burst(self, { f: 700, f1: 420, q: 2, t: 0.4, g: 0.14, rise: 0.12 }); break;
+      // It goes by. Everything low, then the breath let go.
+      case "evade": this.burst(self, { f: 3600, f1: 500, q: 1, t: 0.34, g: 0.5 }); this.tone(self, { f: 98, f1: 41, t: 0.9, g: 0.55 }); this.tone(self, { f: 1176, t: 1.1, g: 0.05, rise: 0.04 }); this.burst(self, { f: 300, f1: 700, q: 0.7, t: 0.6, g: 0.12, at: 0.35, rise: 0.2 }); break;
+      // Metal gathering itself: each signal has its own voice, so it can be told apart with eyes elsewhere.
+      case "warn": {
+        const to = here(14);
+        if (e.t === "2") { this.tone(to, { f: 220, f1: 494, t: 0.62, g: 0.2, rise: 0.4, type: "sawtooth" }); this.steel(to, 233, 0.4, 0.9, 5); this.burst(to, { f: 700, f1: 4200, q: 2.4, t: 0.6, g: 0.2, rise: 0.45 }); }
+        else if (e.t === "1") { this.steel(to, 740, 0.24, 0.8, 4); this.burst(to, { f: 1600, f1: 4200, q: 3, t: 0.3, g: 0.12, rise: 0.2 }); }
+        else { this.tone(to, { f: 392, f1: 466, t: 0.4, g: 0.1, rise: 0.12 }); this.tone(to, { f: 415, f1: 370, t: 0.4, g: 0.08, rise: 0.12 }); }
+        break;
+      }
       case "tired": this.burst(self, { f: 700, f1: 420, q: 2, t: 0.45, g: 0.14, rise: 0.15 }); break;
-      case "draw": this.burst(self, { f: 2200, f1: 6500, q: 3, t: 0.3, g: 0.3, rise: 0.12 }); this.steel(self, 900, 0.22, 1.2, 4); break;
       case "sheathe": this.burst(self, { f: 5000, f1: 1500, q: 3, t: 0.35, g: 0.18, rise: 0.05 }); this.burst(self, { f: 500, q: 1, t: 0.05, g: 0.3, at: 0.33 }); break;
       case "wake": this.steel(self, 294, 0.5, 3.6, 6); this.tone(self, { f: 73, f1: 147, t: 3, g: 0.35, rise: 1.2 }); this.drum(self, 44, 0.8, 0.1); break;
       case "ready": this.tone(self, { f: 588, t: 1.1, g: 0.1, rise: 0.05 }); this.tone(self, { f: 882, t: 0.9, g: 0.05, rise: 0.05 }); break;

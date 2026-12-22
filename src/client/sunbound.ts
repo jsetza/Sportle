@@ -2,13 +2,14 @@
  * SUNBOUND's two pages. This file is the display: title, pairing, settings, keyboard and mouse,
  * the on-screen display, map and saves. The phone's page is sunboundphone.ts.
  */
-import { DISCIPLINES, clamp, type SunView } from "../shared/sunbound.ts";
+import { DISCIPLINES, clamp, type SunView, type Tell } from "../shared/sunbound.ts";
 import { BOSS_BAR, CAMPAIGN, missionOf, readSave, type Save } from "../shared/sunboundstory.ts";
 import { LEVELS, type Level } from "../shared/sunboundwar.ts";
 import { GATES, RIDE, SITES, height, ridePoint } from "../shared/sunboundworld.ts";
 import { Connection } from "./net.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
+import { Warnings, sign, tellColour } from "./sunboundwarn.ts";
 import { FONT, KitHud, Tips, cap, type Pen } from "./sunboundhud.ts";
 import { Controls } from "./sunboundinput.ts";
 import { ACTIONS, Bindings, GROUPS, nameOf, usable, words, type Action } from "./sunboundkeys.ts";
@@ -49,7 +50,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean };
+type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -91,7 +92,7 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true };
+  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1 };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
     for (const k of Object.keys(opt) as (keyof Options)[]) if (typeof o[k] === typeof opt[k]) (opt as Record<string, unknown>)[k] = o[k];
@@ -118,7 +119,7 @@ function display() {
         tips.forget();
         store.set("sunbound-tips", "");
       }
-      if ((k === "mode" || k === "hand" || k === "level") && net.credential) sendOptions().catch(fail);
+      if ((k === "mode" || k === "hand" || k === "level" || k === "assist") && net.credential) sendOptions().catch(fail);
     };
   };
   const applyOptions = () => {
@@ -128,15 +129,38 @@ function display() {
     scene.opt.flash = clamp(opt.flash, 0, 1);
     scene.opt.widen = opt.widen;
     scene.opt.third = opt.view === "shoulder";
+    scene.opt.warn = opt.warn;
+    scene.opt.palette = opt.palette;
+    drawSigns();
     text("levelNote", LEVELS[opt.level as Level]?.note ?? "");
     audio.levels(opt.sfx, opt.music);
     $("diag").hidden = !opt.diag;
   };
-  const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand, level: opt.level });
+  const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand, level: opt.level, assist: opt.assist });
   bind("optMode", "mode"), bind("optHand", "hand"), bind("optFov", "fov"), bind("optMouse", "mouse"), bind("optInvert", "invert"), bind("optCalm", "calm");
   bind("optLevel", "level"), bind("optView", "view"), bind("optShake", "shake"), bind("optFlash", "flash"), bind("optWiden", "widen");
   bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optDiag", "diag");
   bind("optAim", "aimSpeed"), bind("optRaw", "raw"), bind("optSprint", "sprintTap"), bind("optGuard", "guardTap"), bind("optDraw", "draw"), bind("optTips", "tips");
+  bind("optWarn", "warn"), bind("optTiming", "timing"), bind("optPalette", "palette"), bind("optAssist", "assist");
+  // What each signal means, drawn exactly as it is in a fight.
+  const MEANS = ["Guard, parry or dodge", "Heavy: parry it as it falls", "No guard holds: dodge", "Not the usual way: a feint, a shot or a shock through the ground"];
+  const drawSigns = () => {
+    $("signs").replaceChildren(
+      ...MEANS.map((m, i) => {
+        const li = document.createElement("li"),
+          c = document.createElement("canvas"),
+          x = c.getContext("2d")!;
+        c.width = c.height = 52;
+        x.lineCap = "round";
+        x.lineWidth = 6;
+        x.strokeStyle = tellColour(opt.palette, i as Tell);
+        sign(x, i as Tell, 26, 26, 17);
+        x.stroke();
+        li.append(c, m);
+        return li;
+      }),
+    );
+  };
   const quality = $<HTMLSelectElement>("optQuality");
   quality.value = scene.r.pref;
   quality.onchange = () => scene.setQuality(quality.value as "auto");
@@ -560,6 +584,7 @@ function display() {
     audio.event(e, s, early);
     if (e.w !== undefined && e.w !== s.seat) return;
     kitHud.note(e, performance.now());
+    warnings.note(e, performance.now());
     if (e.k === "down") kitHud.fell(performance.now());
   };
 
@@ -571,6 +596,7 @@ function display() {
     device: "keys" | "phone" = "keys";
   const playing = () => !!v && v.phase === "play" && !v.paused && !screen;
   const keys = new Bindings(store.get("sunbound-keys"));
+  const warnings = new Warnings();
   const kitHud = new KitHud(),
     tips = new Tips(store.get("sunbound-tips"));
   const controls = new Controls(
@@ -1111,6 +1137,7 @@ function display() {
       bar(lx, ly + 11 * u, 230 * u * 0.72, shown.sta / 100, "#e08a3c", shown.vit * 0.95, 3 * u);
       kitHud.carried(pencil, s, phone ? null : keys, lx, ly - 13 * u, shown.vit, t);
     }
+    if (!s.sled && !s.ride) warnings.ready(pencil, s, lx + 252 * u, ly + 6 * u, shown.vit, t);
     const fight = foes.length > 0 || s.mission === "training" || s.stage === "still" || s.focus > 0.05;
     const armed = !s.sled && !s.choice && kitHud.weapons(pencil, s, phone ? null : keys, w - 42 * u, ly, dt, t, foes.length > 0);
     shown.ab += ((fight && !s.sled && !s.ride && s.drawn && !armed ? 1 : 0) - shown.ab) * (1 - Math.exp(-dt * (armed ? 20 : 4)));
@@ -1151,24 +1178,6 @@ function display() {
         }
       }
       if (f.s === "dead" || !f.seen) continue;
-      if (f.s === "wind" && Math.hypot(f.x - s.x, f.z - s.z) < (f.k === "marksman" ? 30 : 6)) {
-        // A blow coming from outside the picture: an arrow at the edge, on the side it comes from.
-        const p = scene.project(f.x, f.y + 1.2, f.z);
-        if (!p || p.x < 0.02 || p.x > 0.98) {
-          const a = Math.atan2(f.x - s.x, -(f.z - s.z)) - scene.yaw,
-            sd = Math.sin(a) < 0 ? -1 : 1,
-            ex = sd < 0 ? 34 * u : w - 34 * u,
-            ey = h * (0.5 + 0.16 * (1 - Math.cos(a))),
-            z = (13 + 9 * f.f) * u;
-          pen.globalAlpha = 0.5 + 0.5 * f.f;
-          pen.fillStyle = f.heavy ? "#ff5433" : "#ffc46b";
-          pen.beginPath();
-          pen.moveTo(ex + sd * z, ey);
-          pen.lineTo(ex - sd * z * 0.5, ey - z);
-          pen.lineTo(ex - sd * z * 0.5, ey + z);
-          pen.fill();
-        }
-      }
       const mid = scene.project(f.x, f.y + (f.k === "stalker" ? 0.6 : f.k === "executioner" || f.k === "guardian" || f.k === "marshal" || f.k === "furnace" || f.k === "sovereign" ? 1.6 : 1.25), f.z);
       if (!mid || mid.d > (f.k === "marksman" ? 34 : 22) || f.s === "under") continue;
       const x = mid.x * w,
@@ -1183,7 +1192,8 @@ function display() {
         pen.lineTo(x + Math.cos(a) * len, y - Math.sin(a) * len);
         pen.stroke();
       };
-      const sight = s.slow > 0;
+      const sight = s.slow > 0,
+        tint = tellColour(opt.palette, f.tell ?? (f.heavy ? 2 : 0));
       if (f.id === s.lock) {
         pen.globalAlpha = 0.8;
         pen.strokeStyle = "#ffd48a";
@@ -1194,10 +1204,10 @@ function display() {
           pen.stroke();
         }
       }
-      if (f.s === "wind" && f.c < 8) line(f.c, r * (0.5 + f.f * 0.75), f.heavy ? "#ff5433" : "#ffc46b", (sight ? 1 : 0.5) * (0.35 + 0.65 * f.f), sight ? 4 : 2.5);
+      if (f.s === "wind" && f.c < 8) line(f.c, r * (0.5 + f.f * 0.75), tint, (sight ? 1 : 0.5) * (0.35 + 0.65 * f.f), sight ? 4 : 2.5);
       else if (f.s === "wind") {
         pen.globalAlpha = (sight ? 1 : 0.55) * (0.35 + 0.65 * f.f);
-        pen.fillStyle = f.heavy ? "#ff5433" : "#ffc46b";
+        pen.fillStyle = tint;
         pen.beginPath();
         pen.arc(x, y, r * 0.14 * (1.8 - f.f), 0, 7);
         pen.fill();
@@ -1211,6 +1221,7 @@ function display() {
       }
       if (!BOSS_BAR[f.k] && f.k !== "dummy" && f.hp < 1) bar(x - r * 0.5, y - r * 1.5, r, f.hp, "#e9d3ab", 0.85, 2.5);
     }
+    warnings.draw(pencil, s, (x, y, z) => scene.project(x, y, z), scene.yaw, opt, phone ? null : keys, t);
     for (const a of s.allies) {
       if (a.s === "dead") continue;
       const p = scene.project(a.x, a.y + (a.s === "broken" ? 1.5 : 2.15), a.z);

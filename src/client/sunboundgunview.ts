@@ -241,6 +241,37 @@ export class Strips {
       }
     }
   }
+  /** Ground a blow will cover: its edge, and a second one growing out to meet it. `wide` is half its angle; `h` the way it faces. */
+  reachOf(c: V3, r: number, h: number, wide: number, f: number, col: V3, floor: (x: number, z: number) => number) {
+    const whole = wide > 3,
+      n = whole ? 52 : 26,
+      at = (i: number, k: number): V3 => {
+        const a = whole ? (i / n) * Math.PI * 2 : h + (i / n - 0.5) * 2 * wide,
+          x = c[0] + Math.sin(a) * k,
+          z = c[2] - Math.cos(a) * k;
+        return sub([x, floor(x, z) + 0.05, z], this.eye);
+      };
+    // Part light, part paint: on sand in full sun light alone would wash out.
+    const band = (k0: number, k1: number, c0: V3, c1: V3, a0 = 0, a1 = 0) => {
+      for (let i = 0; i < n; i++) {
+        const a = at(i, k0),
+          b = at(i + 1, k0),
+          d = at(i + 1, k1),
+          e = at(i, k1);
+        this.put(a, c0, a0), this.put(b, c0, a0), this.put(d, c1, a1);
+        this.put(a, c0, a0), this.put(d, c1, a1), this.put(e, c1, a1);
+      }
+    };
+    const edge = mul(col, 0.5 + 0.5 * f);
+    band(r - 0.34, r - 0.05, NOTHING, edge, 0, 0.75);
+    band(r - 0.05, r + 0.03, edge, edge, 0.75, 0.75);
+    band(r + 0.03, r + 0.07, edge, NOTHING, 0.75, 0);
+    // What has filled so far: when it reaches the edge, the blow lands.
+    const g = 0.4 + (r - 0.4) * f;
+    band(Math.max(0.2, g - 0.9), g, NOTHING, mul(col, 0.16 + 0.22 * f), 0, 0.2 + 0.25 * f);
+    if (!whole)
+      for (const i of [0, n]) this.line(add(at(i, 0.5), this.eye), add(at(i, r), this.eye), 0.02, 0.04, NOTHING, edge);
+  }
   /** Sand shaken until it runs: a dark, wet-looking round with rings travelling in to the middle. `f` is how much of its time is left. */
   pool(c: V3, f: number, now: number, floor: (x: number, z: number) => number) {
     const age = (1 - f) * POOL.life,

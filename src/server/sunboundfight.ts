@@ -3,14 +3,15 @@
  * guards, parries, stamina and the disciplines. Phones and keyboards only say what they want.
  */
 import {
-  DISCIPLINES, NEUTRAL, REST, THRUST_POSE, TUNING as C, add, arcPose, bladeFrom, clamp, crosses, damageOf, dirOf, forward, guardLine, lineGap, mul, qaxis, qmul, qrot, rightOf,
-  slerp, smooth, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3,
+  DISCIPLINES, DODGE, NEUTRAL, REST, THRUST_POSE, TUNING as C, add, arcPose, bladeFrom, clamp, crosses, damageOf, dirOf, forward, guardLine, lineGap, mul, qaxis, qmul, qrot, rightOf,
+  slerp, smooth, swingStyle, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3,
 } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
 import { FIELD, TIES } from "../shared/sunboundfield.ts";
 import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn, stand, slopeAt } from "../shared/sunboundworld.ts";
 import { GUN, isGun } from "../shared/sunboundarms.ts";
 import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
+import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
 import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
 import { MOON } from "../shared/sunboundplaces.ts";
@@ -84,7 +85,7 @@ export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   g.sta = Math.max(0, g.sta - cost);
   g.staAt = g.time;
   const phone = byPhone(g, now);
-  g.swing = { ...s, t: phone ? C.swing * 0.16 : 0, dur: C.swing, hit: new Set(), charged: g.focus >= 1 ? 1 : 0, quick, tired, repeat, stopped: false };
+  g.swing = { ...s, t: phone ? C.swing * 0.16 : 0, dur: C.swing, hit: new Set(), charged: g.focus >= 1 ? 1 : 0, style: swingStyle(s, { counter: g.time < g.counter, quick, charged: g.focus >= 1, dodge: g.dodge?.k ?? null, floor: g.floor, speed: Math.hypot(g.vx, g.vz) }), quick, tired, repeat, stopped: false };
   g.swingAt = g.time;
   if (g.focus >= 1) event(g, "charge");
   g.focus = 0;
@@ -182,7 +183,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   let run = 1;
   for (let i = g.cuts.length - 1; i > 0 && g.cuts[i].t - g.cuts[i - 1].t < 0.52; i--) run++;
   const hasty = run >= (g.level === "story" ? 5 : 4);
-  if (hasty && !open && f.s !== "strike" && s.charged < 1 && unseen === 1 && READERS.has(f.k)) {
+  if (hasty && !open && g.time >= g.counter && f.s !== "strike" && s.charged < 1 && unseen === 1 && READERS.has(f.k)) {
     event(g, "block", at, 1);
     if (g.swing) g.swing.stopped = true;
     g.stop = Math.max(g.stop, 0.06);
@@ -210,7 +211,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     return;
   }
   // Its guard: a blade across the cut stops it; a stab is stopped by an upright guard.
-  if (f.g !== null && !open && f.s !== "strike" && s.charged < 1) {
+  if (f.g !== null && !open && f.s !== "strike" && s.charged < 1 && g.time >= g.counter) {
     const stopped = line === null ? lineGap(f.g, Math.PI / 2) < 0.5 : crosses(f.g, line);
     if (stopped) {
       f.poise += damageOf({ power: s.p, kind: s.k, charged: 0, quick: s.quick, repeat: s.repeat, tired: s.tired }, { armour: 0, open: false, weak: false, reinforced: false }).stagger * GAIN.blockedPoise * blade.poise;
@@ -240,6 +241,9 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   }
   let k = blade.damage * unseen;
   if (g.time < g.riposte && skilled(g, "riposte")) k *= 1.5;
+  // The answer to a perfect dodge: one cut, harder than any other.
+  if (g.time < g.counter) k *= DODGE.bonus;
+  g.counter = -9;
   // White-hot iron: the blade slides off until water has been thrown on him.
   if (f.k === "furnace" && !((g.props.quenched ?? 0) > g.time)) {
     k *= 0.3;
@@ -389,7 +393,7 @@ function staged(g: Sun): Cuttable[] {
 /** A foe's blow reaches the player: clash, parry, block, or hurt. Returns what happened. */
 export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "block" | "hurt" {
   if (g.dodge && g.dodge.t < g.dodge.safe) {
-    g.props.dodged = (g.props.dodged ?? 0) + 1;
+    slipped(g, f);
     return "miss";
   }
   const lv = levelOf(g);
@@ -414,7 +418,7 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
         return "parry" as const;
       }
     }
-    f.poise += SPECS[f.k].poise * (a.heavy ? 0.34 : 0.5);
+    f.poise += SPECS[f.k].poise * (a.heavy ? 0.42 : 0.5);
     f.atk = null;
     if (f.poise >= SPECS[f.k].poise || soft) breakFoe(g, f, soft ? 1.1 : 2.1);
     else {
@@ -541,7 +545,7 @@ function useAbility(g: Sun) {
       dz = fwd[1] / n;
       far = 6.5;
     }
-    g.dodge = { t: 0, x: dx, z: dz, safe: 0.3, dur: 0.24, speed: far / 0.24 };
+    g.dodge = { t: 0, x: dx, z: dz, k: "roll", safe: 0.3, dur: 0.24, speed: far / 0.24, fx: g.x, fz: g.z, clean: true };
   } else {
     for (const f of g.foes) {
       const n = gapTo(g, f);
@@ -654,6 +658,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   // ——— stamina, focus, cooldowns ———
   for (let i = 0; i < 3; i++) g.cool[i] = Math.max(0, g.cool[i] - dt);
   g.slow = Math.max(0, g.slow - dt);
+  g.evade = Math.max(0, g.evade - dt);
   g.stun = Math.max(0, g.stun - dt);
   if (g.time - g.staAt > C.staminaDelay) g.sta = Math.min(C.stamina, g.sta + C.staminaRegen * (skilled(g, "breath") ? 1.25 : 1) * (g.guard ? 0.45 : 1) * dt);
   if (!fighting && g.time - g.hurtAt > 6 && walk) g.hp = Math.min(C.health, g.hp + 5 * dt);
@@ -729,21 +734,14 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
         g.floor = false;
         g.fallFrom = g.y;
         event(g, "whoosh", null, 0.5);
-      } else if (wish > 0.25 || fighting || g.lock) {
-        if (g.sta >= C.dodgeCost * 0.5) {
-          const b: [number, number] = wish > 0.25 ? [mv[0] / wish, mv[1] / wish] : [-forward(g.yaw)[0], -forward(g.yaw)[2]];
-          g.dodge = { t: 0, x: b[0], z: b[1], safe: C.dodgeSafe + (skilled(g, "sandstep") ? 0.06 : 0), dur: C.dodgeTime, speed: C.dodgeSpeed };
-          g.sta = Math.max(0, g.sta - C.dodgeCost * (skilled(g, "sandstep") ? 0.7 : 1));
-          g.staAt = g.time;
-          g.swing = null;
-          event(g, "dodge");
-        } else event(g, "tired");
-      } else {
+      } else if (wish > 0.25 || fighting || g.lock) askDodge(g);
+      else {
         g.vy = C.jump;
         g.floor = false;
         event(g, "whoosh", null, 0.3);
       }
-    }
+    } else if (jump) askDodge(g);
+    tryDodge(g, mv, sprint || Math.hypot(g.vx, g.vz) > C.walk + 1);
     if (g.dodge) {
       g.dodge.t += dt;
       const k = g.dodge.t / g.dodge.dur,
@@ -780,7 +778,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
     }
     const p = { x: g.x + g.vx * dt, z: g.z + g.vz * dt };
     for (const f of g.foes) {
-      if (!foeAlive(f) || f.s === "under" || f.s === "strike") continue;
+      if (!foeAlive(f) || f.s === "under" || (f.s === "strike" && !g.dodge)) continue;
       const dx = p.x - f.x,
         dz = p.z - f.z,
         d = Math.hypot(dx, dz),

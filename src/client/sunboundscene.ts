@@ -19,6 +19,8 @@ import * as FIELDS from "./sunboundfieldmesh.ts";
 import { FieldView } from "./sunboundfieldview.ts";
 import { GunHand, LASTS, PARTS, Strips, gunBones, gunHold, gunOn, poseOf, tumble, type Thread } from "./sunboundgunview.ts";
 import { BONE, BONES } from "./sunboundmesh.ts";
+import { Idle, cutLight, cutLook, dodgeBody, dodgeLook } from "./sunboundmove.ts";
+import { tellLight } from "./sunboundwarn.ts";
 import { LONG, angleLerp, foeHand, matrix, poseArm, poseBody, poseStalker, reach, restBody, rx, ry, rz, single, type Body } from "./sunboundpose.ts";
 void reach;
 const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS };
@@ -60,7 +62,7 @@ const rnd = (i: number, s = 0) => {
 /** Down on one knee, held up by the sword; `s` seconds since falling. */
 const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, s), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
 /** `shake` and `flash` run from 0 (none) to 1; `widen` lets the view open up in a crowd; `third` puts it behind the shoulder. */
-export type SceneOptions = { fov: number; calm: boolean; shake: number; flash: number; widen: boolean; third: boolean };
+export type SceneOptions = { fov: number; calm: boolean; shake: number; flash: number; widen: boolean; third: boolean; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
 type Actor = { phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number] };
 type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; age: number; s0: number; s1: number; r: number; g: number; b: number; a: number; drag: number; fall: number; stretch: number; seed: number };
 
@@ -72,7 +74,7 @@ export class SunScene {
   r: Renderer;
   gfx: SunGfx;
   clock = new SnapClock<SunView>(24, 120);
-  opt: SceneOptions = { fov: 60, calm: false, shake: 1, flash: 1, widen: true, third: false };
+  opt: SceneOptions = { fov: 60, calm: false, shake: 1, flash: 1, widen: true, third: false, warn: 2, palette: "usual" };
   /** Look totals from the mouse and keys on this page (radians, right and up). */
   look: [number, number] = [0, 0];
   view: SunView | null = null;
@@ -371,6 +373,21 @@ export class SunScene {
       this.glow(...at, 1.3, [1.6, 0.9, 0.35], 0.32);
       this.jolt(0.42);
       this.bright([1, 0.86, 0.6, 0.16]);
+    } else if (e.k === "evade") {
+      // The blade goes by: a streak of light where it passed, the air it pushed, and sand that hangs.
+      const r = rightOf(who.yaw),
+        f = forward(who.yaw),
+        sd = e.t === "left" ? -1 : 1;
+      this.lately = e.t === "left" || e.t === "right" ? sd : 0;
+      const p: V3 = [who.x - r[0] * 0.5 * sd + f[0] * 0.8, who.y + 1.45, who.z - r[2] * 0.5 * sd + f[2] * 0.8];
+      this.sparks(...p, 18, 7, WHITE, 0.35);
+      if (this.mine) this.glow(...p, 0.7, [1.5, 1.8, 2.2], 0.18);
+      for (let i = 0; i < 16; i++) {
+        const s = (Math.random() - 0.5) * 2.4;
+        this.puff({ x: who.x + r[0] * s + f[0], y: who.y + 0.6 + Math.random() * 1.3, z: who.z + r[2] * s + f[2], vx: -f[0] * 5 - r[0] * sd * 3, vy: 0.25, vz: -f[2] * 5 - r[2] * sd * 3, life: 0.5, s0: 0.05, s1: 0.5, a: 0.18, drag: 3 });
+      }
+      this.dust(who.x, who.y + 0.08, who.z, 10, 0.6, 1.2, 0.4);
+      if (this.mine) this.jolt(0.12);
     } else if (e.k === "break") {
       this.sparks(...at, 26, 6, [8, 3, 1]);
       this.jolt(0.35);
@@ -429,6 +446,11 @@ export class SunScene {
     else if (e.k === "land" || e.k === "step" || e.k === "dodge") {
       const y = who.y + 0.05;
       if (v.mission !== "horizon" || v.stage !== "run") this.dust(who.x, y, who.z, e.k === "land" ? 4 + e.p * 12 : e.k === "dodge" ? 8 : e.t === "sand" ? 2 : 0, e.k === "step" ? 0.22 : 0.5, e.k === "step" ? 0.5 + e.p : 1.7, 0.32, 0.9);
+      if (e.k === "dodge" && (e.t === "slide" || e.t === "back") && ground(who.x, who.z, who.y + 0.3) < height(who.x, who.z) + 0.06) {
+        // Two grooves where the feet went.
+        const d = who.dodge;
+        if (d) for (let i = 0; i < 9; i++) for (const s of [-0.12, 0.12]) this.marks.push({ x: who.x + d.x * i * 0.28 - d.z * s, z: who.z + d.z * i * 0.28 + d.x * s, h: Math.atan2(d.x, -d.z), t: this.t + i * 0.03, sd: Math.sign(s) });
+      }
       if (e.k === "land") this.jolt(e.p * 0.2);
       if (e.k === "step" && e.t === "sand") {
         this.foot = -this.foot;
@@ -462,6 +484,7 @@ export class SunScene {
       this.jolt(0.2);
       this.bright([1, 0.6, 0.25, 0.1]);
     } else if (e.k === "whoosh" && foe && (e.t === "raw" || e.t === "heavy")) this.actor(foe).glint = e.t === "raw" ? 2 : 1;
+    else if (e.k === "warn" && foe) this.actor(foe).glint = Math.max(1, this.actor(foe).glint);
     else if (e.k === "bolt" && !["open", "hunt", "burn"].includes(e.t ?? "")) this.glow(e.x, e.y, e.z, 1, [8, 2, 0.8], 0.4);
   }
   // ——— guns and gear ———
@@ -756,6 +779,9 @@ export class SunScene {
       prints = this.prints();
     for (const p of b.pools) if (Math.hypot(p.x - this.eye[0], p.z - this.eye[2]) < 90) s.pool([p.x, p.y, p.z], p.f, this.t, height);
     this.field.strips(s, { eye: this.eye, t: this.t, age: (id) => this.cutAge(v, id) }, v);
+    if (this.opt.warn > 0)
+      for (const f of b.foes)
+        if (f.area && f.tell !== undefined && (f.tell === 2 || this.opt.warn > 1) && (f.s === "wind" || f.s === "strike") && Math.hypot(f.x - this.eye[0], f.z - this.eye[2]) < 40) s.reachOf([f.x, f.y, f.z], f.area, f.h, f.wide ?? 3.2, f.s === "strike" ? 1 : f.f, tellLight(this.opt.palette, f.tell, 1.9), (x, z) => ground(x, z, f.y + 0.6));
     this.threads = this.threads.filter((q) => this.t - q.t < LASTS[q.k]);
     for (const q of this.threads) {
       if (q.own && this.hands.shown === q.k) q.a = this.muzzle();
@@ -999,6 +1025,12 @@ export class SunScene {
     if (v.stage === "wake") rollTo = 0.5 * (1 - lying);
     if (v.phase === "dead") rollTo = 0.5;
     this.roll += (rollTo - this.roll) * (1 - Math.exp(-dt * 6));
+    // Each dodge has its own way of moving the head, and each cut leans into its line.
+    const dg = b.dodge && walking ? dodgeLook(b.dodge.k, a.dodge && a.dodge.k === b.dodge.k && a.dodge.f <= b.dodge.f ? lerp(a.dodge.f, b.dodge.f, k) : b.dodge.f, v.hand) : null,
+      ct = v.sw && walking ? cutLook(v.sw.s, v.sw.dx, v.sw.dy, v.sw.f, v.hand) : null,
+      lean = calm * this.opt.shake;
+    this.near += ((v.evade > 0 ? 1 : 0) - this.near) * (1 - Math.exp(-dt * (v.evade > 0 ? 22 : 5)));
+    if (dg) eye[1] -= dg.drop * (this.opt.calm ? 0.45 : 1);
     const fast = sled ? clamp((sled.sp - 20) / 35, 0, 1) * 0.2 + (sled.boost > 0 ? 0.08 : 0) : pace > 1.25 ? 0.05 : 0;
     // Several blades close by: the view opens a little, slowly, and closes again after.
     const close = v.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy" && Math.hypot(f.x - x, f.z - z) < 10).length;
@@ -1007,9 +1039,9 @@ export class SunScene {
     this.fovK += (1 + fast * calm - this.fovK) * (1 - Math.exp(-dt * 5));
     // Far-off giants get a long lens: the finale is watched, not played.
     const lens = v.stage === "swallow" ? 1 - 0.34 * smooth(17.5, 21, v.st) * (1 - smooth(31, 34, v.st)) : 1;
-    const fov = Math.min(105, this.opt.fov * (this.fovK + this.crowd) * (falling ? 1.08 : 1) * lens * (gun ? lerp(1, GUN[gun].zoom, smooth(0, 1, this.hands.aim)) : 1));
+    const fov = Math.min(105, this.opt.fov * (this.fovK + this.crowd + (dg ? dg.fov * calm : 0) - 0.07 * this.near * calm) * (falling ? 1.08 : 1) * lens * (gun ? lerp(1, GUN[gun].zoom, smooth(0, 1, this.hands.aim)) : 1));
     this.fovNow = fov;
-    const view = qmul(viewRotation(yaw, pitch + S(4) * sh * 0.02 + this.kick[1] + this.hands.climb * this.opt.shake * calm), rz(this.roll + S(5) * sh * 0.012));
+    const view = qmul(viewRotation(yaw + (ct ? ct.yaw * lean : 0), pitch + S(4) * sh * 0.02 + this.kick[1] + this.hands.climb * this.opt.shake * calm + (dg ? dg.pitch * calm : 0) + (ct ? ct.pitch * lean : 0)), rz(this.roll + S(5) * sh * 0.012 - (dg ? dg.roll * calm : 0) - (ct ? ct.roll * lean : 0) + this.near * this.lately * 0.035 * calm));
     // Behind the shoulder, if that is how they like it: only on foot, never through scenery.
     const third = this.opt.third && walking && lying >= 1 && v.phase === "play" && v.stage !== "swallow" && v.stage !== "blade";
     this.behind += ((third ? 1 : 0) - this.behind) * (1 - Math.exp(-dt * 7));
@@ -1077,6 +1109,7 @@ export class SunScene {
       this.person(items, v.seat ? "blade" + v.seat : "ren", x, y, z, yaw, v.down ? kneeling(v.down) : {
         pace: Math.min(1, pace), phase: this.bob, lean: 0.06, hand: held ? held.hand : { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4],
         stance: v.guard || v.sw || gun ? 0.7 : 0.3, crouch: v.guard ? 0.05 : 0.02, twist: held ? held.twist : v.sw ? 0.3 * v.sw.dx * (v.sw.f - 0.4) : 0, nod: pitch * 0.4, ...(held ? { fore: held.fore } : {}),
+        ...(v.dodge ? this.tumble(v.dodge, x, y, z, yaw) : {}),
       }, { ghost: !shown, shadow: this.r.shadows }, this.hands.shown);
     // ——— weather and particles ———
     this.ambient(dt, eye, yaw, wind);
@@ -1084,7 +1117,7 @@ export class SunScene {
     if (falling) this.reentry(v, eye, view, dt);
     this.hurt *= Math.exp(-dt * 1.8);
     this.flash = [this.flash[0], this.flash[1], this.flash[2], this.flash[3] * Math.exp(-dt * 7)];
-    this.sight += ((v.slow > 0 ? 1 : 0) - this.sight) * (1 - Math.exp(-dt * 8));
+    this.sight += ((v.slow > 0 ? 1 : v.evade > 0 ? 0.7 : 0) - this.sight) * (1 - Math.exp(-dt * (v.evade > 0 ? 18 : 8)));
     const count = this.stepPuffs(dt);
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     return {
@@ -1093,6 +1126,15 @@ export class SunScene {
     };
   }
   private crowd = 0;
+  /** How much of a perfect dodge's moment is on the screen, and the side it went. */
+  private near = 0;
+  private lately = 0;
+  private idle = new Idle();
+  /** A dodge, on a whole body. */
+  private tumble(d: NonNullable<SunView["dodge"]>, x: number, y: number, z: number, yaw: number): Partial<Body> {
+    const t = dodgeBody(d.k, d.f);
+    return { ...t.body, p: add(this.rel(x, y, z), qrot(ry(-yaw), t.lift)) };
+  }
   private behind = 0;
   private boom = 1;
   /** Where the player's own eyes are from the camera, when the camera is not behind them. */
@@ -1500,6 +1542,7 @@ export class SunScene {
     this.person(items, style, x, y, z, yaw, {
       pace: riding ? 0 : Math.min(1, at.pace), phase: at.phase, go: at.go, cape, lean: riding ? 0.3 : 0.06, crouch: riding ? 0.38 : b.guard ? 0.05 : 0.02, stance: riding ? 0.9 : b.guard || b.sw ? 0.7 : 0.3,
       twist: b.sw ? 0.3 * b.sw.dx * (b.sw.f - 0.4) : 0, nod: lerp(a.pitch, b.pitch, k) * 0.5, hand: gun ? gun.hand : b.drawn ? { p: add([0, 1.56, 0], p), q } : { p: [0.27, 0.93, 0.02], q: qmul(rx(-2.55), rz(-0.1)) }, two: gun ? b.two : b.two && b.drawn && !riding, ...(gun ? { fore: gun.fore, twist: gun.twist, stance: 0.7 } : {}),
+      ...(b.dodge ? this.tumble(b.dodge, x, y, z, yaw) : {}),
     }, {}, b.arm);
   }
   private foe(items: Item[], a: FoeView, b: FoeView, k: number, v: SunView, dt: number) {
@@ -1613,13 +1656,18 @@ export class SunScene {
           this.puff({ x: q[0], y: q[1], z: q[2], life: 0.03, s0: 0.012 + 0.03 * f * f, s1: 0.012, r: 8, g: 2, b: 0.6, a: -(0.2 + 0.8 * f), drag: 0 });
         }
     }
-    // A heavy blow gathers light on the weapon; one that can't be blocked burns red.
-    if (b.s === "wind" && (b.heavy || at.glint > 0)) {
+    // The blow gathers light on the weapon, in the colour that says what it is.
+    if (b.s === "wind" && b.tell !== undefined && (b.tell > 0 || at.glint > 0) && (this.opt.warn > 1 || (this.opt.warn > 0 && b.tell === 2))) {
       const root = qmul(ry(-h), QI),
         tip = add(at.p, qrot(at.q, [0, b.k === "guardian" ? 0.1 : 1, 0]));
       const w = add([x, y, z], qrot(root, scale3(tip, size)));
-      const s2 = 0.1 + 0.32 * f;
-      this.puff({ x: w[0], y: w[1], z: w[2], life: 0.05, s0: s2, s1: s2, r: b.heavy ? 7 : 5, g: b.heavy ? 0.9 : 3, b: b.heavy ? 0.5 : 1.2, a: -(0.35 + 0.65 * f), drag: 0 });
+      const s2 = 0.05 + 0.15 * f,
+        c = tellLight(this.opt.palette, b.tell, 2.6);
+      // A small hot heart inside it, so it still reads as light and not as paint.
+      this.puff({ x: w[0], y: w[1], z: w[2], life: 0.05, s0: s2 * 0.4, s1: s2 * 0.4, r: 5, g: 4.4, b: 3.6, a: -(0.3 + 0.7 * f), drag: 0 });
+      this.puff({ x: w[0], y: w[1], z: w[2], life: 0.05, s0: s2, s1: s2, r: c[0], g: c[1], b: c[2], a: -(0.35 + 0.65 * f), drag: 0 });
+      // Weight going into the back foot moves the sand under it.
+      if (b.tell !== 3 && ground(x, z, y + 0.3) - height(x, z) < 0.06 && Math.random() < dt * (b.tell === 2 ? 26 : 12)) this.dust(x - forward(h)[0] * 0.3, y + 0.05, z - forward(h)[2] * 0.3, 1, 0.45, 0.9, 0.35, 0.8);
     }
     if (at.pace > 0.3 && Math.random() < dt * 5) this.dust(x, y + 0.05, z, 1, 0.35, 0.6, 0.25, 0.8);
   }
@@ -1758,8 +1806,16 @@ export class SunScene {
     // Going away, or coming back up from the hip.
     const put = 1 - smooth(0, 1, this.hands.up),
       drink = this.hands.sip * 0.35;
-    const at = add(add(this.bp, sway), [0.05, 0.1 - 1.3 * this.low - 0.5 * put - 0.3 * drink, -0.13 + 0.1 * put]),
-      q = put || drink ? qmul(rx(-0.9 * put - 0.3 * drink), this.bq) : this.bq,
+    this.idle.step(v, dt);
+    const rest = this.idle.look(v.hand),
+      dg = v.dodge && !v.sw ? dodgeLook(v.dodge.k, v.dodge.f, v.hand) : null,
+      ct = v.sw ? cutLook(v.sw.s, v.sw.dx, v.sw.dy, v.sw.f, v.hand) : null;
+    // Eased, so a dodge that turns into a cut carries the sword across instead of jumping.
+    const ease = 1 - Math.exp(-dt / 0.03);
+    this.offP = mix3(this.offP, add(add(dg?.p ?? [0, 0, 0], ct?.p ?? [0, 0, 0]), rest.p), ease);
+    this.offQ = slerp(this.offQ, qmul(qmul(dg?.q ?? QI, ct?.q ?? QI), rest.q), ease);
+    const at = add(add(add(this.bp, sway), this.offP), [0.05, 0.1 - 1.3 * this.low - 0.5 * put - 0.3 * drink, -0.13 + 0.1 * put]),
+      q = qmul(this.offQ, put || drink ? qmul(rx(-0.9 * put - 0.3 * drink), this.bq) : this.bq),
       world = (p: V3) => qrot(view, p);
     // Ornament: a small pendulum driven by the pommel.
     const pommel = add(at, qrot(q, [0, -0.178, 0]));
@@ -1782,14 +1838,18 @@ export class SunScene {
     // Remember the blade's path for its trail.
     const hot = v.sw ? (v.sw.f > 0.03 && v.sw.f < 0.9 ? 0.55 + v.sw.p * 0.45 + (v.sw.c ? 0.7 : 0) : 0) : 0;
     this.trail.push({ a: add(at, qrot(q, [0, 0.62, -0.004])), b: add(at, qrot(q, [0, 1.17, 0.045])), t: this.t, hot });
-    while (this.trail.length && this.t - this.trail[0].t > 0.13) this.trail.shift();
+    while (this.trail.length && this.t - this.trail[0].t > 0.2) this.trail.shift();
   }
+  private offP: V3 = [0, 0, 0];
+  private offQ: Q4 = QI;
+  private light = cutLight("flat", false);
   private ribbon(view: Q4, v: SunView): Float32Array {
     const n = this.trail.length;
     if (n < 2) return NONE;
     const out: number[] = [];
     const hdr = this.r.quality === "low" ? 0.5 : 1.5;
-    const c: V3 = v.sw?.c ? [2.4, 1.3, 0.45] : [1.1, 0.86, 0.6];
+    if (v.sw) this.light = cutLight(v.sw.s, v.sw.c);
+    const { c, life } = this.light;
     const own = this.base3,
       flat = viewRotation(this.yaw, 0);
     const put = (p: V3, a: number, edge: number) => {
@@ -1799,7 +1859,7 @@ export class SunScene {
     for (let i = 1; i < n; i++) {
       const p = this.trail[i - 1],
         q = this.trail[i];
-      const al = (t: (typeof this.trail)[number]) => t.hot * clamp(1 - (this.t - t.t) / 0.13, 0, 1) ** 1.6 * 0.42;
+      const al = (t: (typeof this.trail)[number]) => t.hot * clamp(1 - (this.t - t.t) / life, 0, 1) ** 1.6 * 0.42 * this.light.wide;
       const x = al(p),
         y = al(q);
       if (x + y < 0.004) continue;

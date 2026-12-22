@@ -2,7 +2,7 @@
  * SUNBOUND on the phone: the katana. Safety, permission, neutral hold, a short motion test, then
  * controls laid out to be used without looking. Everything it sends is checked by the server.
  */
-import { BUTTONS, DIR_LABEL, clamp, type Button, type Slash, type SunPhone } from "../shared/sunbound.ts";
+import { BUTTONS, DIR_LABEL, DODGE, clamp, type Button, type Slash, type SunPhone } from "../shared/sunbound.ts";
 import { GEAR, isGun, meant } from "../shared/sunboundarms.ts";
 import { BladeReader, cleanOptions, type BladeEvent, type BladeOptions } from "../shared/sunboundblade.ts";
 import { Connection } from "./net.ts";
@@ -23,7 +23,7 @@ const keep = (k: string, v?: string) => {
 };
 const PANELS = ["pJoin", "pSafety", "pSensors", "pNeutral", "pTest", "pPlay", "pPause"] as const;
 type Panel = (typeof PANELS)[number];
-type Prefs = BladeOptions & { look: number; haptic: boolean; click: boolean };
+type Prefs = BladeOptions & { look: number; haptic: boolean; click: boolean; dodgeAt: string; dodgeSize: number };
 
 export function phonePage() {
   document.title = "Mourning Star · SUNBOUND";
@@ -38,7 +38,7 @@ export function phonePage() {
   } catch {
     /* unreadable: defaults */
   }
-  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, haptic: stored.haptic !== false, click: stored.click !== false };
+  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, haptic: stored.haptic !== false, click: stored.click !== false, dodgeAt: ["bar", "left", "right"].includes(stored.dodgeAt as string) ? (stored.dodgeAt as string) : "bar", dodgeSize: typeof stored.dodgeSize === "number" ? clamp(stored.dodgeSize, 64, 190) : 92 };
   const reader = new BladeReader(prefs);
   const savePrefs = () => keep("sunbound-blade", JSON.stringify(prefs));
   let errorTimer = 0;
@@ -94,6 +94,8 @@ export function phonePage() {
     e.className = bad ? "bad on" : "on";
   }
   const FEEL: Record<string, [number | number[], number, number]> = {
+    // Told apart in the hand: a pulse that climbs for a blow to dodge, two small taps for a no, one long soft one for a dodge at the last moment.
+    warn2: [[30, 40, 45], 330, 0.16], warn: [14, 520, 0.05], refuse: [[6, 45, 6], 160, 0.08], evade: [[10, 25, 55], 1480, 0.2],
     hit: [18, 320, 0.05], block: [[12, 20, 12], 900, 0.05], guard: [35, 620, 0.09], parry: [[8, 18, 70], 1240, 0.2], clash: [[8, 18, 70], 1240, 0.2], hurt: [[70, 30, 90], 110, 0.25],
     break: [[20, 30, 120], 180, 0.3], impact: [60, 90, 0.2], cut: [[14, 20, 40], 520, 0.15], anchor: [[30, 40, 60], 240, 0.2], drum: [80, 80, 0.2], gate: [14, 880, 0.06], draw: [[10, 30, 20], 1500, 0.12],
     fire: [[14, 10, 26], 210, 0.12], empty: [10, 700, 0.05], load: [[12, 30, 20], 500, 0.08], throw: [16, 400, 0.06], swap: [[10, 20, 10], 760, 0.06], sip: [12, 260, 0.05], struck: [12, 1300, 0.05],
@@ -338,12 +340,53 @@ export function phonePage() {
   setInterval(() => send(), 1000 / 60);
 
   // ——— controls ———
+  // ——— the dodge button ———
+  const dodge = $("pDodge"),
+    gauge = dodge.querySelector("i")!,
+    says = dodge.querySelector("span")!;
+  let filling: Animation | null = null,
+    downAt = -1e9,
+    noUntil = 0;
+  /** Empty, then full again when the next one is ready. */
+  function fill(left: number) {
+    filling?.cancel();
+    filling = gauge.animate([{ transform: `scaleX(${clamp(1 - left / DODGE.cool, 0, 1)})` }, { transform: "scaleX(1)" }], { duration: Math.max(1, left * 1000) });
+    filling.onfinish = () => (filling = null);
+  }
+  function layDodge() {
+    const e = prefs.dodgeAt === "left" ? $("pLeft") : prefs.dodgeAt === "right" ? $("pRight") : $("pBig");
+    if (dodge.parentElement !== e) prefs.dodgeAt === "bar" ? e.prepend(dodge) : e.append(dodge);
+    $("phone").style.setProperty("--dodge", prefs.dodgeSize + "px");
+  }
+  layDodge();
+  dodge.onpointerdown = (ev) => {
+    ev.preventDefault();
+    const now = performance.now();
+    // One finger, one dodge: a screen that reports the same touch twice doesn't get two.
+    if (now - downAt < 80) return;
+    downAt = now;
+    sound();
+    press("dodge");
+    dodge.classList.add("press");
+    if (s && s.phase === "play" && s.wait <= 0 && s.breath && !filling && s.mode === "blade") fill(DODGE.cool);
+  };
+  for (const e of ["pointerup", "pointercancel"] as const) dodge.addEventListener(e, () => dodge.classList.remove("press"));
+  function refused(why: string) {
+    noUntil = performance.now() + 700;
+    says.textContent = why === "breath" ? "Out of breath" : why === "hurt" ? "Stunned" : why === "air" ? "In the air" : "Not yet";
+    dodge.classList.remove("no");
+    void dodge.offsetWidth;
+    dodge.classList.add("no");
+    // It never went: show what is really left.
+    if (s) s.wait > 0 ? fill(s.wait) : filling?.finish();
+  }
   const press = (b: Button) => {
     btn[BUTTONS.indexOf(b)]++;
     buzz(8);
     send(true);
   };
   document.querySelectorAll<HTMLElement>("#pButtons [data-b]").forEach((e) => {
+    if (e === dodge) return;
     e.onpointerdown = (ev) => {
       ev.preventDefault();
       sound();
@@ -509,16 +552,23 @@ export function phonePage() {
     await net.api("resume", {});
     send(true);
   });
-  const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look") => {
+  const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look" | "dodgeSize") => {
     const e = $<HTMLInputElement>(id);
     e.value = String(prefs[k]);
     e.oninput = () => {
       prefs[k] = Number(e.value);
       reader.opt = cleanOptions(prefs);
+      layDodge();
       savePrefs();
     };
   };
-  range("pSens", "sensitivity"), range("pSmooth", "smoothing"), range("pDead", "deadZone"), range("pSlash", "slash"), range("pThrust", "thrust"), range("pLookSpeed", "look");
+  range("pSens", "sensitivity"), range("pSmooth", "smoothing"), range("pDead", "deadZone"), range("pSlash", "slash"), range("pThrust", "thrust"), range("pLookSpeed", "look"), range("pDodgeSize", "dodgeSize");
+  $<HTMLSelectElement>("pDodgeAt").value = prefs.dodgeAt;
+  $("pDodgeAt").onchange = () => {
+    prefs.dodgeAt = $<HTMLSelectElement>("pDodgeAt").value;
+    layDodge();
+    savePrefs();
+  };
   for (const [id, k] of [["pHaptic", "haptic"], ["pClick", "click"]] as const) {
     const e = $<HTMLInputElement>(id);
     e.checked = prefs[k];
@@ -582,6 +632,14 @@ export function phonePage() {
     const name = cool ? "Focus " + cool : "Focus";
     if (ab.textContent !== name) ab.textContent = name;
     ab.classList.toggle("wait", cool > 0);
+    dodge.classList.toggle("dry", !a.breath);
+    dodge.classList.toggle("counter", a.counter);
+    if (a.wait > 0.06 && !filling) fill(a.wait);
+    if (performance.now() > noUntil) {
+      const d = a.phase === "dead" ? "Rise" : a.counter ? "Counter: cut now" : a.mode === "sled" ? "Jump" : "Dodge";
+      if (says.textContent !== d) says.textContent = d;
+      dodge.classList.remove("no");
+    }
     document.querySelector('[data-b="lock"]')!.classList.toggle("on", a.lock);
     carried(a);
     $("phone").classList.toggle("cinema", a.cinema);
@@ -591,7 +649,8 @@ export function phonePage() {
     if (panel === "pPause" && was?.paused && !a.paused) show("pPlay");
     if (a.buzz && a.buzz.id !== felt) {
       if (felt >= 0 && panel === "pPlay") {
-        const f = FEEL[a.buzz.k];
+        if (a.buzz.k === "refuse") refused(a.buzz.t ?? "");
+        const f = FEEL[a.buzz.k + (a.buzz.t ?? "")] ?? FEEL[a.buzz.k];
         if (f) {
           buzz(f[0]);
           tick(f[1], 0.12, f[2]);

@@ -3,7 +3,7 @@
  * One world, up to four bodies in it (see newFriend in sunboundstate.ts). The leader's campaign is
  * the one being played; everyone keeps the missions they finish.
  */
-import { PARTY_MAX, forward, rightOf, type CrewView, type FriendView } from "../shared/sunbound.ts";
+import { PARTY_MAX, forward, rightOf, type CrewView, type FriendView, type SunView } from "../shared/sunbound.ts";
 import { TUNING as C } from "../shared/sunbound.ts";
 import { collide, ground, goneFrom } from "../shared/sunboundworld.ts";
 import { rise } from "./sunboundfight.ts";
@@ -112,11 +112,12 @@ const r2 = (v: number) => Math.round(v * 100) / 100,
   r3 = (v: number) => Math.round(v * 1000) / 1000;
 export const phoneState = (g: Sun, now: number): CrewView["phone"] => (!g.phoneSeen ? "none" : now - g.phone.seen > C.timeout ? "away" : g.phone.ready ? "ready" : "setup");
 export const crewOf = (g: Sun, now: number): CrewView[] => g.party.map((p) => ({ seat: p.seat, n: p.name, phone: phoneState(p, now), away: p.away }));
+export const dodgeOf = (g: Sun): SunView["dodge"] => (g.dodge ? { k: g.dodge.k, f: r3(Math.min(1, g.dodge.t / g.dodge.dur)), x: r3(g.dodge.x), z: r3(g.dodge.z), clean: g.dodge.clean && g.evade > 0 } : null);
 export const friendsOf = (g: Sun): FriendView[] =>
   g.party.filter((p) => p !== g).map((p) => ({
     seat: p.seat, n: p.name, x: r3(p.x), y: r3(p.y), z: r3(p.z), yaw: r3(p.yaw), pitch: r3(p.pitch), bq: p.bq.map(r3) as FriendView["bq"], bp: p.bp.map(r3) as FriendView["bp"], speed: r2(Math.hypot(p.vx, p.vz)),
     hp: Math.round(p.hp), guard: p.guard, drawn: p.drawn, two: !p.cinema, down: r2(p.down), away: p.away, blade: p.save.blade ?? "star",
     arm: p.kit.arm, aim: r2(p.kit.aim), off: [r3(p.kit.off[0]), r3(p.kit.off[1])],
-    sw: p.swing ? { id: p.swing.id, f: r3(p.swing.t / p.swing.dur), dx: r3(p.swing.dx), dy: r3(p.swing.dy), k: p.swing.k, p: r2(p.swing.p), c: p.swing.charged >= 1 } : null,
+    sw: p.swing ? { id: p.swing.id, f: r3(p.swing.t / p.swing.dur), dx: r3(p.swing.dx), dy: r3(p.swing.dy), k: p.swing.k, p: r2(p.swing.p), c: p.swing.charged >= 1, s: p.swing.style } : null, dodge: dodgeOf(p),
     sled: p.sled ? { h: r3(p.sled.h), pit: r3(p.sled.pit), rol: r3(p.sled.rol), sp: r2(p.sled.sp), gate: p.sled.gate, of: p.sled.of, left: r2(p.sled.left), drift: r2(p.sled.drift), air: p.sled.air, boost: r2(p.sled.boost), hull: r2(p.sled.hull) } : null,
   }));

@@ -28,11 +28,6 @@ export const TUNING = {
   accel: 26,
   jump: 4.6,
   gravity: 13,
-  dodgeTime: 0.34,
-  dodgeSpeed: 9.2,
-  dodgeCost: 18,
-  /** Seconds at the start of a dodge when nothing can hit you. */
-  dodgeSafe: 0.24,
   health: 100,
   stamina: 100,
   staminaRegen: 30,
@@ -61,6 +56,52 @@ export const TUNING = {
   arcAssist: 0.62,
   light: 100,
 } as const;
+
+export type DodgeKind = "left" | "right" | "back" | "roll" | "slide";
+export const DODGE_KINDS: readonly DodgeKind[] = ["left", "right", "back", "roll", "slide"];
+/** What sort of cut it is, for the eye and the ear: from how you were standing or moving when it began. */
+export type SwingStyle = "flat" | "slant" | "fall" | "rise" | "thrust" | "draw" | "counter" | "heavy" | "run" | "slide" | "air" | "dodge";
+export function swingStyle(s: { k: "slash" | "thrust"; dx: number; dy: number }, how: { counter: boolean; quick: boolean; charged: boolean; dodge: DodgeKind | null; floor: boolean; speed: number }): SwingStyle {
+  if (how.counter) return "counter";
+  if (how.quick) return "draw";
+  if (how.charged) return "heavy";
+  if (how.dodge) return how.dodge === "slide" ? "slide" : "dodge";
+  if (!how.floor) return "air";
+  if (how.speed > 4.7) return "run";
+  if (s.k === "thrust") return "thrust";
+  return s.dy > 0.6 ? "rise" : s.dy < -0.6 ? (Math.abs(s.dx) < 0.45 ? "fall" : "slant") : "flat";
+}
+export const DODGE = {
+  /** Seconds at the start when nothing can hit you, and between the start of one and the next. */
+  safe: 0.22,
+  cool: 0.75,
+  cost: 18,
+  /** A press this long before it is possible still counts (s). */
+  buffer: 0.18,
+  /** Started this shortly before the blow lands, it is a perfect one. */
+  perfect: 0.14,
+  /** What that is worth: breath back, how long the moment stretches, how long the counter lasts, and how hard it hits. */
+  reward: 26,
+  slow: 0.55,
+  counter: 1.7,
+  bonus: 1.6,
+  /** Each way of going: how long it takes and its speed (m/s). */
+  kinds: {
+    left: { dur: 0.42, speed: 7.4 },
+    right: { dur: 0.42, speed: 7.4 },
+    back: { dur: 0.42, speed: 7 },
+    roll: { dur: 0.48, speed: 7.2 },
+    slide: { dur: 0.5, speed: 8.8 },
+  } as Record<DodgeKind, { dur: number; speed: number }>,
+} as const;
+/**
+ * What an attack's wind-up says about it. White: guard, parry or dodge. Gold: a guard barely
+ * holds, a parry throws it open. Red: nothing stops it, dodge. Purple: it doesn't come the usual
+ * way (a feint, a shot, a shock through the ground).
+ */
+export const TELLS = ["white", "gold", "red", "purple"] as const;
+export type Tell = 0 | 1 | 2 | 3;
+export const tellOf = (a: { raw?: boolean; heavy?: boolean; feint?: boolean; shot?: boolean; ring?: number }): Tell => (a.raw ? 2 : a.feint || a.shot || a.ring ? 3 : a.heavy ? 1 : 0);
 
 // ——— maths ———
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
@@ -401,6 +442,13 @@ export type FoeView = {
   phase: number;
   /** How much it has noticed you, 0..1, before it knows. */
   n: number;
+  /** While a blow is on its way: what it is, whose it is, the seconds until it lands, and the ground it covers (0 when it only reaches what is in front). */
+  tell?: Tell;
+  at?: number;
+  in?: number;
+  area?: number;
+  /** Half the angle that ground spans (radians): PI all round. */
+  wide?: number;
 };
 /** A question answered with the sword: cut left or right to pick, the same way again to swear it. */
 export type ChoiceView = { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1 };
@@ -408,7 +456,7 @@ export type SunEvent = {
   id: number;
   k:
     | "swing" | "hit" | "block" | "parry" | "clash" | "guard" | "hurt" | "break" | "down" | "dodge" | "ability" | "pickup" | "cut" | "step" | "say"
-    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "alarm" | "banner" | "swear" | "lesson" | "shot"
+    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "refuse" | "evade" | "warn" | "alarm" | "banner" | "swear" | "lesson" | "shot"
     | "fire" | "struck" | "empty" | "load" | "swap" | "throw" | "sip" | "pool" | "mirage";
   x: number;
   y: number;
@@ -430,6 +478,7 @@ export type FriendView = {
   /** Seconds since they fell, 0 while standing. */
   down: number; away: boolean; blade: string; sw: SunView["sw"]; sled: SledView | null;
   arm: ArmId; aim: number; off: [number, number];
+  dodge: SunView["dodge"];
 };
 export type Prompt = { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | "" } | null;
 /** The tower's light in the Field of Mirrors: where it falls, how bright, how far the eye is open, and how many lenses are broken. */
@@ -462,9 +511,15 @@ export type SunView = {
   guard: boolean;
   drawn: boolean;
   /** Attack in progress: id and 0..1, or null. */
-  sw: { id: number; f: number; dx: number; dy: number; k: "slash" | "thrust"; p: number; c: boolean } | null;
+  sw: { id: number; f: number; dx: number; dy: number; k: "slash" | "thrust"; p: number; c: boolean; s: SwingStyle } | null;
   lock: number;
   slow: number;
+  /** The dodge under way: which, how far through, and the way it goes. Then the seconds until the next is ready. */
+  dodge: { k: DodgeKind; f: number; x: number; z: number; clean: boolean } | null;
+  wait: number;
+  /** Seconds left of the moment after a perfect dodge, and of the counter it opened. */
+  evade: number;
+  counter: number;
   ab: number;
   cool: number[];
   foes: FoeView[];
@@ -526,12 +581,17 @@ export type SunPhone = {
   stage: string;
   hp: number;
   sta: number;
+  /** Seconds until the next dodge, and whether there is breath for it. */
+  wait: number;
+  breath: boolean;
+  /** A counter is open. */
+  counter: boolean;
   focus: number;
   ab: number;
   cool: number[];
   prompt: string;
   goal: string;
-  buzz: { id: number; k: string } | null;
+  buzz: { id: number; k: string; t?: string } | null;
   lock: boolean;
   drawn: boolean;
   cinema: boolean;

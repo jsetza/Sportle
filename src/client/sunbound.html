@@ -118,6 +118,12 @@
           <label>Flashes<select id="optFlash"><option value="1">Full</option><option value="0.35">Reduced</option><option value="0">Off</option></select></label>
           <label class="check"><input id="optCalm" type="checkbox" /> Reduce camera motion (bob, tilt, speed stretch)</label>
           <label class="check"><input id="optWiden" type="checkbox" /> Widen the view in crowded fights</label>
+          <h3>Fighting</h3>
+          <label>Help with dodging<select id="optAssist"><option value="0">None</option><option value="1">A little</option><option value="2">A lot</option></select></label>
+          <label>Attack signals<select id="optWarn"><option value="2">All</option><option value="1">Only blows you must dodge</option><option value="0">None</option></select></label>
+          <label>Signal colours<select id="optPalette"><option value="usual">White, gold, red, violet</option><option value="clear">Colourblind-friendly</option></select></label>
+          <label class="check"><input id="optTiming" type="checkbox" /> Show a closing ring for the moment to dodge</label>
+          <ul id="signs" class="fine" aria-label="What the signals mean"></ul>
           <h3>View</h3>
           <label>Camera<select id="optView"><option value="first">Your own eyes</option><option value="shoulder">Behind the shoulder</option></select></label>
           <label>Graphics<select id="optQuality"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
@@ -250,12 +256,12 @@
         </div>
         <div id="pBars" aria-hidden="true"><i id="pHp"></i><i id="pSta"></i></div>
         <div id="pField">
-          <div id="pStick"><b></b></div>
+          <div id="pLeft"><div id="pStick"><b></b></div></div>
           <div id="pRight"><div id="pLook"><svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="1.500" /><path d="M50 30V84" fill="none" stroke="currentColor" stroke-width="1.200" /></svg></div>
           <div id="pGun" hidden><button id="pAim" aria-pressed="false">Aim</button><button id="pFire">Fire</button></div></div>
         </div>
         <div id="pButtons">
-          <div class="big"><button data-b="dodge">Dodge</button><button data-b="interact">Act</button></div>
+          <div class="big" id="pBig"><button id="pDodge" data-b="dodge"><i aria-hidden="true"></i><span>Dodge</span></button><button data-b="interact">Act</button></div>
           <div><button data-b="arm" hidden>Weapon</button><button id="pThrow" hidden>Throw</button><button data-b="drink" hidden>Drink</button><button data-b="ability">Focus</button><button data-b="lock">Lock on</button></div>
           <div><button id="pSprint">Sprint</button><button data-b="recentre">Recentre</button><button data-b="sheathe">Sheathe</button><button data-b="reload" hidden>Refill</button><button data-b="gear" hidden>Sinkstone</button></div>
         </div>
@@ -275,6 +281,8 @@
         <label>Dead zone<input id="pDead" type="range" min="0" max="3" step="0.1" /></label>
         <label>Speed needed for a cut<input id="pSlash" type="range" min="0.5" max="2" step="0.05" /></label>
         <label>Push needed for a thrust<input id="pThrust" type="range" min="0.5" max="2" step="0.05" /></label>
+        <label>Dodge button<select id="pDodgeAt"><option value="bar">Along the bottom</option><option value="right">Under the look pad</option><option value="left">Under the stick</option></select></label>
+        <label>Dodge button size<input id="pDodgeSize" type="range" min="64" max="190" step="6" /></label>
         <label>Look speed<input id="pLookSpeed" type="range" min="0.4" max="2.5" step="0.05" /></label>
         <label class="check"><input id="pHaptic" type="checkbox" /> Vibrate, where the phone can</label>
         <label class="check"><input id="pClick" type="checkbox" /> Sounds from the phone</label>

@@ -2,9 +2,10 @@
  * SUNBOUND: enemies. They patrol, see and hear, investigate, close in, circle for an opening and
  * attack one or two at a time through a shared token. Every blow has a wind-up you can read.
  */
-import { TUNING as C, clamp, crosses, forward, lineGap, wrap, yawTo } from "../shared/sunbound.ts";
+import { TUNING as C, clamp, crosses, forward, lineGap, tellOf, wrap, yawTo } from "../shared/sunbound.ts";
 import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, pathTo, roundTo, standOf, walled, wayTo, goneFrom, stand, skirt } from "../shared/sunboundworld.ts";
 import { POOL } from "../shared/sunboundarms.ts";
+import { nearMiss, spread } from "./sunbounddodge.ts";
 import { breakFoe, fell, strikePlayer } from "./sunboundfight.ts";
 import { bare, hitLure, lureOf, mire, solid, stepGear } from "./sunboundguns.ts";
 import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, shielded, skilled, standing, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
@@ -127,7 +128,12 @@ function wind(g: Sun, f: Foe, a: Attack) {
   f.g = null;
   f.feinted = !!a.feint && random(g) < 0.35;
   // Late phases press harder, but the shortest tell stays readable.
-  state(f, "wind", Math.max(0.34, a.wind * levelOf(g).wind * (BOSSES[f.k] ? 1 - 0.1 * (f.phase - 1) : 1)));
+  // No two are drawn back for quite as long, so the blade has to be watched and not counted.
+  const drag = BOSSES[f.k] ? 0.93 + 0.24 * random(g) : 0.96 + 0.12 * random(g);
+  state(f, "wind", Math.max(0.34, a.wind * drag * levelOf(g).wind * (BOSSES[f.k] ? 1 - 0.1 * (f.phase - 1) : 1)));
+  const tell = tellOf(a);
+  // Said once, to whoever it is for: a sound, a light on the blade, and a pulse in the hand.
+  if (tell && !f.mark) event(g, "warn", midOf(f), a.raw ? 1 : 0.6, String(tell));
   if (!f.mark) g.tokenAt = g.time;
   event(g, "whoosh", midOf(f), a.raw ? 1 : 0.5, a.raw ? "raw" : a.heavy ? "heavy" : "");
 }
@@ -270,17 +276,21 @@ export function stepFoes(w: Sun, dt: number) {
       }
       if (!f.done && f.a >= a.strike * 0.5) {
         f.done = true;
-        const cos = Math.cos(wrap(toMe - f.h));
+        const off = Math.abs(wrap(toMe - f.h));
         const clear = !a.shot || !walled(f.x, f.y + 1.4, f.z, T.x, T.y + 1.2, T.z, goneFrom(g));
         if (a.shot) event(g, "shot", [f.x + dir[0] * 0.9, f.y + 1.42, f.z + dir[2] * 0.9], ally || lure ? 0.4 : 1, ally || lure ? "ally" : clear ? "" : "wall");
         if (a.heavy) event(g, "impact", [f.x + dir[0] * 1.8, f.y + 0.1, f.z + dir[2] * 1.8], a.raw ? 1 : 0.6, a.ring ? "ring" : undefined);
-        if (d <= a.reach && (a.ring || cos > (a.line === 0 ? 0.2 : 0.55)) && Math.abs(f.y - T.y) < (a.shot ? 9 : 2.4) && alert && clear) {
+        if (d <= a.reach && off <= spread(a) && Math.abs(f.y - T.y) < (a.shot ? 9 : 2.4) && alert && clear) {
           if (ally) hitAlly(g, f, ally, a);
           else if (lure) hitLure(w, lure);
           else if (strikePlayer(g, f, a) === "parry") continue;
-        }
+        } else if (!ally && !lure && alert && clear) nearMiss(g, f, a);
       }
-      if (f.s === "strike" && f.a >= f.span) state(f, "recover", a.rest);
+      if (f.s === "strike" && f.a >= f.span) {
+        // Slipped at the last moment, it takes longer to find its feet.
+        state(f, "recover", a.rest + f.reel);
+        f.reel = 0;
+      }
       continue;
     }
     // ——— noticing ———

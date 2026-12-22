@@ -288,7 +288,10 @@ type Tip = { id: string; arm?: ArmId; keys: string; phone?: string; when: (v: Su
 const near = (v: SunView, r: number) => v.foes.filter((f) => f.seen && f.s !== "dead" && f.s !== "under" && f.k !== "dummy" && f.k !== "partner" && Math.hypot(f.x - v.x, f.z - v.z) < r);
 export const TIPS: readonly Tip[] = [
   { id: "cut", arm: "blade", keys: "{attack} cuts. Flick the mouse as you click and the blade goes that way.", when: (v) => v.kit.arm === "blade" && near(v, 11).length > 0 },
-  { id: "red", keys: "Red light goes through any guard. {sides} with {dodge} takes you clear of it.", phone: "Red light goes through any guard. Push the stick aside and press Dodge.", when: (v) => near(v, 5).some((f) => f.s === "wind" && f.heavy) },
+  { id: "red", keys: "A red cross goes through any guard. {dodge} takes you clear of it. Hold {sides} to choose the side.", phone: "A red cross goes through any guard. Press Dodge. Push the stick to choose the side.", when: (v) => near(v, 5).some((f) => f.tell === 2) },
+  { id: "gold", keys: "A gold diamond is a heavy blow. Raise {guard} as it falls, not before, and it opens them wide.", phone: "A gold diamond is a heavy blow. Raise the blade across it as it falls, not before, and it opens them wide.", when: (v) => near(v, 5).some((f) => f.tell === 1) },
+  { id: "purple", keys: "A violet wave doesn’t come the way you expect. Watch the ring, not the arm.", when: (v) => near(v, 30).some((f) => f.tell === 3) },
+  { id: "late", keys: "Dodge as the ring closes, not before. Time stretches, and your next cut lands harder.", when: (v) => (v.props.dodged ?? 0) > 1 && !v.props.perfect && near(v, 6).length > 0 },
   { id: "guard", keys: "Hold {guard} to block. Press it just as the blow falls and it throws them open.", when: (v) => near(v, 4.5).some((f) => f.s === "wind" && !f.heavy) },
   { id: "drink", keys: "{drink} drinks. Get clear first: a blow spills it.", phone: "Drink is on your phone. Get clear first: a blow spills it.", when: (v) => v.hp < 45 && v.kit.sips > 0 && !near(v, 4).length },
   { id: "glass", arm: "glass", keys: "{attack} fires, {guard} aims, {reload} refills it from the sand. {blade} or {thrust} brings the sword back.", phone: "Point with the phone, press Fire. A real cut brings the sword back.", when: (v) => v.kit.arm === "glass" },
