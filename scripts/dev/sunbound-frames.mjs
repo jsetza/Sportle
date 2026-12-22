@@ -22,6 +22,12 @@ const RUNS = {
   "duel, high": ["ashes", "boss", true, "high"],
   "drift sled, high": ["horizon", "run", false, "high"],
   "creature in the storm, high": ["back", "storm", false, "high"],
+  "tollhouse at night, high": ["shadow", "cells", false, "high", { at: [2368, -604], yaw: -1.1 }],
+  "tollhouse at night, low": ["shadow", "cells", false, "low", { at: [2368, -604], yaw: -1.1 }],
+  "banner battle, high": ["banners", "third", true, "high"],
+  "banner battle, medium": ["banners", "third", true, "medium"],
+  "banner battle, low": ["banners", "third", true, "low"],
+  "ride to the line, high": ["banners", "saddle", false, "high"],
   "city, high": ["back", "arrive", false, "high"],
 };
 let browser;

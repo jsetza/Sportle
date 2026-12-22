@@ -29,6 +29,8 @@ const SHOTS = {
   rocks: ["back", "rocks", 5], ravine: ["back", "ravine", 4], storm: ["back", "storm", 5], guns: ["back", "guns", 6], crest: ["back", "crest", 6], reveal: ["back", "arrive", 5],
   across: ["lessons", "across", 3], parry: ["lessons", "parry", 4], stones: ["master", "stones", 4], nahl: ["master", "nahl", 6], oath: ["master", "oath", 4],
   watch: ["shadow", "watch", 4], yard: ["shadow", "watch", 2, { at: [2368, -604], yaw: -1.1, pitch: 0.02 }], cells: ["shadow", "cells", 3, { at: [2362, -622], yaw: 1.4, pitch: 0 }], mark: ["shadow", "mark", 3], terrace: ["shadow", "mark", 2, { at: [2345, -622], yaw: 0, pitch: 0.05 }], ledger: ["shadow", "ledger", 3], out: ["shadow", "out", 4],
+  slab: ["master", "stones", 2, { at: [-2048, 907], yaw: 0.35, props: { slab0: 1 } }], opened: ["shadow", "cells", 3, { at: [2362, -622], yaw: 1.4, pitch: 0, props: { cell0: 1, cell1: 1 } }],
+  line: ["banners", "saddle", 13],
   saddle: ["banners", "saddle", 8], first: ["banners", "first", 5], second: ["banners", "second", 5], third: ["banners", "third", 5], marshal: ["banners", "marshal", 5], garrison: ["banners", "garrison", 4],
   ring: ["training", "ring", 3], karn: ["ashes", "cross", 2, { at: [700, -1100], yaw: 0.6, pitch: 0.04 }],
 };

@@ -134,6 +134,7 @@ function poseBlade(g: Sun, dt: number, now: number) {
 }
 export const GAIN = { blockedPoise: 0.4 };
 /** A blow lands on a foe. Decides guard, armour, damage, stagger and death. */
+const READERS: ReadonlySet<string> = new Set(["duelist", "castellan", "executioner", "nahl", "marshal"]);
 export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number; k: "slash" | "thrust"; charged: number; quick: boolean; tired: boolean; repeat: number }, at: V3, high = 0.6) {
   const spec = SPECS[f.k];
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
@@ -154,6 +155,25 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   f.seen = true;
   f.notice = 1;
   f.mark = 0;
+  // Anyone who knows a sword reads a flurry: swing without a pause and the blade is turned aside
+  // and answered. Openings, gathered light and cuts with a breath between them are never punished.
+  let run = 1;
+  for (let i = g.cuts.length - 1; i > 0 && g.cuts[i].t - g.cuts[i - 1].t < 0.52; i--) run++;
+  const hasty = run >= (g.level === "story" ? 5 : 4);
+  if (hasty && !open && f.s !== "strike" && s.charged < 1 && unseen === 1 && READERS.has(f.k)) {
+    event(g, "block", at, 1);
+    if (g.swing) g.swing.stopped = true;
+    g.stop = Math.max(g.stop, 0.06);
+    g.stun = Math.max(g.stun, 0.3);
+    g.sta = Math.max(0, g.sta - 12);
+    g.cuts = [];
+    if (f.s !== "wind") f.next = g.time;
+    if (!g.props.hintHaste) {
+      g.props.hintHaste = 1;
+      say(g, f.k === "nahl" ? "NAHL SEFANE: You are cutting the wind. Stop. Wait for me." : "Too many cuts, too fast: it turns them aside. Wait for the opening.");
+    }
+    return;
+  }
   // A tower shield covers everything ahead of it. A gathered cut throws it wide.
   const shield = f.k === "warden" || (f.k === "marshal" && f.phase === 1);
   if (shield && !open && f.s !== "strike" && front > 0.25 && unseen === 1) {

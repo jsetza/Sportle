@@ -368,3 +368,25 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] Cinematic combat with one hand, seated and standing.
 - [ ] Check frame rate, text size and sound levels on a real TV browser and an older laptop at Automatic and Low.
 - [ ] Listen to every sound. The audio was written without being heard by anyone.
+- [ ] First Lessons with the phone only: every lesson passes without the skip button.
+- [ ] Oath stones: across, down and slanted cuts each part the right stone. Swear a choice with two cuts; no choice is ever sworn by accident.
+- [ ] The Governor's Shadow with the phone: reach Castellan Dray unseen and end it with one cut.
+- [ ] Compare the round trip shown on the display with a slow-motion video of hand and screen, on Wi-Fi and cellular.
+- [ ] Shoulder camera against first person: which one do people keep? Does anyone feel sick in either?
+
+### Watching new players
+
+Three to five people who have not seen the game, one at a time, about 20 minutes each. Say nothing unless they are stuck for a minute. Film the hand and the screen if they agree.
+
+| Watch for | Note |
+| --- | --- |
+| Time from opening the page to the first intended cut | |
+| Cuts the game named differently from what they meant | |
+| Do they wait for the enemy's blow, or swing without stopping? Does swinging without stopping win? | |
+| First parry: on purpose or by luck? Do they try again? | |
+| Every moment they look at the phone instead of the display | |
+| Anything they say out loud when a hit lands | |
+| Where they lose sight of an enemy or the sword | |
+| Where they stop knowing what to do | |
+
+Then ask: What killed you last, and what would you do differently? Would you play another mission now?

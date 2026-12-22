@@ -116,11 +116,11 @@ export const SPECS: Record<FoeKind, Spec> = {
   nahl: {
     hp: 820, armour: 0.06, poise: 120, r: 0.33, h: 1.78, walk: 2, run: 4.6, ring: 3.1, sight: 60, guards: true, tempo: [0.95, 1.9],
     attacks: [
-      { name: "wind", line: H, wind: 0.7, strike: 0.2, rest: 0.7, damage: 15, reach: 2.8, lunge: 0.7, then: "rain" },
-      { name: "rain", line: V, wind: 0.46, strike: 0.18, rest: 0.95, damage: 17, reach: 2.8, lunge: 0.6, then: "tide" },
-      { name: "tide", line: A, wind: 0.4, strike: 0.18, rest: 1.1, damage: 17, reach: 2.8, lunge: 0.8 },
-      { name: "fall", line: V, wind: 0.78, strike: 0.18, rest: 0.9, damage: 20, reach: 2.8, lunge: 0.9, feint: true },
-      { name: "sting", line: null, wind: 0.6, strike: 0.16, rest: 0.95, damage: 18, reach: 3.2, lunge: 1.6 },
+      { name: "wind", line: H, wind: 0.7, strike: 0.2, rest: 0.7, damage: 19, reach: 2.8, lunge: 0.7, then: "rain" },
+      { name: "rain", line: V, wind: 0.46, strike: 0.18, rest: 0.95, damage: 21, reach: 2.8, lunge: 0.6, then: "tide" },
+      { name: "tide", line: A, wind: 0.4, strike: 0.18, rest: 1.1, damage: 22, reach: 2.8, lunge: 0.8 },
+      { name: "fall", line: V, wind: 0.78, strike: 0.18, rest: 0.9, damage: 24, reach: 2.8, lunge: 0.9, feint: true },
+      { name: "sting", line: null, wind: 0.6, strike: 0.16, rest: 0.95, damage: 22, reach: 3.2, lunge: 1.6 },
       { name: "sun", line: H, wind: 1.3, strike: 0.24, rest: 1.35, damage: 34, reach: 3.5, raw: true, heavy: true, lunge: 1.2, phase: 3 },
     ],
   },

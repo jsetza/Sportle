@@ -478,6 +478,31 @@ test("an unseen cut from behind is worth three, and one fells the castellan", ()
   assert.ok(quiet.dead, "one cut: " + quiet.lost);
   assert.ok(loud.lost > 0 && !loud.dead, "but not once he has seen you: " + loud.lost);
 });
+test("swinging without a pause is answered; the same cuts with a breath between them land", () => {
+  const fight = (gap: number) => {
+    const { g, p } = arena(8);
+    const f = put(g, "nahl", 1.7, { hp: 1e6 });
+    const was = f.hp;
+    let turned = 0;
+    for (let i = 0; i < 8; i++) {
+      f.g = null;
+      f.s = "circle";
+      // Held within reach: left alone she simply steps out of it.
+      f.x = g.x + Math.sin(g.yaw) * 1.7;
+      f.z = g.z - Math.cos(g.yaw) * 1.7;
+      g.sta = 100;
+      p.cut(Math.cos(i * 1.9), Math.sin(i * 1.9), 0.8);
+      p.run(gap);
+      if (!g.cuts.length) turned++;
+    }
+    return { turned, lost: was - f.hp };
+  };
+  const hasty = fight(0.42),
+    patient = fight(0.62);
+  assert.ok(hasty.turned > 0, "a flurry is turned aside");
+  assert.equal(patient.turned, 0);
+  assert.ok(patient.lost > hasty.lost);
+});
 test("the castellan can be reached and felled without raising the alarm", () => {
   const g = newSun({ ...all(), at: { m: "shadow", s: "mark", t: 0, d: 0 } }, 3);
   sunAct(g, { do: "continue" });

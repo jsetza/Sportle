@@ -525,9 +525,19 @@ Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing
 
 Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one player: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
 
-**What is built.** Three missions and a training ground: **From the Ashes** (the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai), **The Moving Horizon** (a timed run on the Drift Sled), **The Back of a God** (call, board and ride the Sahrakai to the city) and **The Hollow Ring** (practice). Missions open in order; **Open every built mission** in the mission list skips that.
+**What is built.** Six missions, seven short lessons and a training ground:
 
-**What is not built.** The Skyrake (the flying craft), conquest (fortresses, allies, the planetary map), the Solar Wraith and rulers, and the other fifteen campaign missions. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
+- **Learn the blade**: cuts, guard, parry, dodge and gathered light, about three minutes. Enter skips a lesson.
+- **From the Ashes**: the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai.
+- **The Moving Horizon**: a timed run on the Drift Sled.
+- **A Blade Without a Master**: three oath stones and a three-phase duel.
+- **The Governor's Shadow**: a tollhouse by night. Go in quietly, or don't.
+- **The Back of a God**: call, board and ride the Sahrakai.
+- **The Three Banners**: ride it through the Throne's wall, take three banners beside allies, face Marshal Orune.
+
+Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. Three decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later.
+
+**What is not built.** The Skyrake (the flying craft), the other four worlds, the Solar Wraith and rulers, and twelve of the eighteen campaign missions. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
 
 ### Set up and play
 
@@ -549,11 +559,13 @@ Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A fir
 | Dodge, sprint, act | Buttons | Space, Shift, E |
 | Lock on, discipline | **Lock on**, **Focus** | Q, F (1–3 choose: Fractured Sight, Sunstep, Resonance) |
 | Steer the creature or sled | Lean the blade | A and D, W and S |
-| Recentre, sheathe, map, pause | **Recentre**, –, –, **Pause** | R, X, M or Tab, Esc |
+| Recentre, sheathe, map, pause | **Recentre**, **Sheathe**, –, **Pause** | R, X, M or Tab, Esc |
 
 **Play style** (Settings, or the phone's pause page): *Full motion adventure* gives the thumbs movement and looking; *Cinematic combat* walks and faces the enemy for you, so one hand is enough. It never attacks or guards for you. Moving the katana never turns the camera. Without motion the phone still works: it shows cut and guard buttons.
 
-The phone's pause page has blade sensitivity, smoothing, dead zone, the speed needed for a cut and a thrust, look speed, sword hand, vibration and sounds. The display has graphics quality, field of view, mouse speed, reduced camera motion, subtitles, sound levels, a hidden HUD and optional diagnostics (frame time, latency, sensor rate, tip speed).
+The phone's pause page has blade sensitivity, smoothing, dead zone, the speed needed for a cut and a thrust, look speed, sword hand, vibration and sounds. The display has difficulty (Story, Warrior, Master), screen shake and flashes down to none, a view that widens in crowded fights (or doesn't), your own eyes or a camera behind the shoulder, graphics quality, field of view, mouse speed, reduced camera motion, subtitles, sound levels, a hidden HUD and optional diagnostics (frame time, latency, sensor rate, tip speed).
+
+**Link status.** While a phone is paired, the top right of the display shows whether the katana is linked, the round trip in milliseconds and the motion readings a second. The phone shows the same. Over 140 ms it says the link is slow. The figure is network time only, not the full delay from hand to screen.
 
 ### How it reads the phone
 
