@@ -20,7 +20,11 @@ try {
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
     args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   }));
-  const d = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // A small, plain picture: this checks keys, not graphics. The server pauses a match when its
+  // keyboard player goes quiet for 2.5 s, so on a machine without a GPU one large frame could
+  // take longer than that and the match would pause for ever.
+  const d = await browser.newPage({ viewport: { width: 800, height: 500 } });
+  await d.addInitScript(() => localStorage.setItem("pov-quality", "low"));
   const errors = [];
   d.on("pageerror", (e) => errors.push(e.message));
   await d.goto(`http://127.0.0.1:${PORT}/unlimited#test`);
