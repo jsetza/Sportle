@@ -430,7 +430,8 @@ export function phonePage() {
   });
   click("pResume", async () => {
     show("pPlay");
-    if (s?.paused) await net.api("resume", {});
+    // Ask even if the last snapshot says it is running: a quick tap can be ahead of the news.
+    await net.api("resume", {});
     send(true);
   });
   const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look") => {

@@ -218,3 +218,13 @@ test("settings from storage are made safe", () => {
   assert.equal(cleanOptions({ hand: -1 }).hand, -1);
   void qmul;
 });
+test("winding up briskly is not a cut; the cut that follows is", () => {
+  for (const dir of ["left", "right", "down"] as const) {
+    const p = new Phone();
+    p.go({}, CUTS[dir][0], 270);
+    p.go(CUTS[dir][0], CUTS[dir][1], 190);
+    p.rest(0.13, CUTS[dir][1]);
+    p.go(CUTS[dir][1], {}, 380);
+    assert.deepEqual(p.got.map((g) => g.dir), [dir]);
+  }
+});

@@ -8,7 +8,7 @@ import { HEIGHT_GLSL, SITES, TEMPLE, WRECK, collide, finaleSpine, ground, height
 import { CAMPAIGN, LINES, MISSIONS, checkpointFor, emptySave, readSave, stageOf, unlocked } from "../src/shared/sunboundstory.ts";
 import { displayJoins, newSun, phoneJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView, type Sun } from "../src/server/sunbound.ts";
 import { SPECS, spawn, type Foe } from "../src/server/sunboundstate.ts";
-import { strikePlayer } from "../src/server/sunboundfight.ts";
+import { startSwing, strikePlayer } from "../src/server/sunboundfight.ts";
 import { createSunRoom, joinSun } from "../src/server/rooms.ts";
 import { Player } from "../scripts/sunbound-player.ts";
 
@@ -508,4 +508,15 @@ test("rooms: one katana; a new phone replaces the old, a saved credential return
   const b = joinSun(r, "host", "left");
   assert.notEqual(a.credential, b.credential);
   assert.throws(() => joinSun(r, "", "right", a.credential), /Pairing expired/);
+});
+test("a brisk wind-up gives way to the harder cut that follows, but a hard cut does not", () => {
+  const soft = { id: 1, dx: 1, dy: 0, p: 0.12, k: "slash" as const },
+    hard = { id: 2, dx: -1, dy: 0, p: 0.7, k: "slash" as const };
+  for (const [first, taken] of [[soft, true], [{ ...soft, p: 0.8 }, false]] as const) {
+    const { g, p } = arena();
+    assert.ok(startSwing(g, first));
+    p.run(0.08);
+    assert.equal(startSwing(g, hard), taken);
+    assert.equal(g.lastDir, taken ? "left" : "right");
+  }
 });

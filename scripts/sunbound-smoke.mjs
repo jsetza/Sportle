@@ -1,0 +1,295 @@
+// Browser check for SUNBOUND (synthetic katana sensors, tests only): hub card → title; pairing
+// screen with QR, code and address; a phone pairs, matches the blade, passes the motion test and
+// moves the blade on the menu; cuts and a held guard in the training grounds; the phone drops out,
+// the game waits, the phone reloads and takes the blade back; keyboard and mouse fight without a
+// phone; a mission checkpoint survives a refresh and Continue; settings persist. No page errors.
+import { chromium } from "playwright";
+import { patientBrowser, slow } from "./patient.mjs";
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { aim, calibrate, cut, pairKatana } from "./sunbound-phone.mjs";
+// "phone" or "keys" runs one half, so the two can run side by side; no argument runs both.
+const part = process.argv[2] || "both";
+const port = part === "keys" ? "31708" : "31707",
+  base = "http://127.0.0.1:" + port,
+  shots = process.env.SUNBOUND_SHOTS;
+const server = spawn(process.execPath, ["src/server/index.ts"], {
+  env: { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "https://sand.example", PORT: port, DATA_DIR: await mkdtemp(join(tmpdir(), "sportle-sunbound-")), SPORTLE_TEST: "1" },
+  stdio: "inherit",
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(label, fn, ms = 15000) {
+  const end = Date.now() + slow(ms);
+  do {
+    const a = await fn();
+    if (a) return a;
+    await sleep(40);
+  } while (Date.now() < end);
+  throw Error("Timeout: " + label);
+}
+let browser;
+const errors = [];
+const watch = (p, name) => {
+  p.on("pageerror", (e) => errors.push(name + ": " + (e.stack || e)));
+  p.on("console", (m) => {
+    if (m.type() !== "error" || /favicon|Failed to load resource/.test(m.text()) || /\/hub\.js/.test(m.location().url)) return;
+    errors.push(name + " console: " + m.text());
+  });
+};
+if (shots) await mkdir(shots, { recursive: true });
+const shot = (p, name) => shots && p.screenshot({ path: join(shots, name + ".png") });
+try {
+  await until("server", () => fetch(base + "/healthz").then((r) => r.ok, () => false));
+  browser = patientBrowser(
+    await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.SUNBOUND_GPU ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }),
+  );
+  // ——— Hub: the card sits after River Rowing ———
+  const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+  await context.addInitScript(() => localStorage.getItem("pov-quality") ?? localStorage.setItem("pov-quality", "low"));
+  const tv = await context.newPage();
+  watch(tv, "tv");
+  let code, credential;
+  const head = () => ({ "Content-Type": "application/json", Authorization: "Bearer " + credential });
+  const state = async () => (await (await fetch(base + "/api/state?room=" + code, { headers: head() })).json()).state;
+  const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: head(), body: JSON.stringify(o) }).then((r) => r.json());
+  const dummy = async () => (await state()).foes.find((f) => f.k === "dummy");
+  const face = async () => { const d = await dummy(); await act({ do: "test", at: [d.x, d.z + 1.7], yaw: 0, pitch: 0 }); };
+  // Hits by event id: they stay in the snapshots for a few seconds, however slowly a page draws.
+  let seen = 0;
+  const mark = async () => (seen = Math.max(seen, ...(await state()).events.map((e) => e.id)));
+  const landed = (ms = 2500) => until("a hit", async () => (await state()).events.some((e) => e.k === "hit" && e.id > seen), ms).catch(() => false);
+  const settled = () => until("dummy settles", async () => (await dummy()).s !== "stagger", 4000);
+  if (part !== "keys") {
+  await tv.goto(base + "/unlimited");
+  await tv.locator("#hubIntro").waitFor();
+  await tv.keyboard.press("x");
+  await tv.locator("#hubPick").waitFor();
+  for (let i = 0; i < 15; i++) await tv.keyboard.press("ArrowRight");
+  await tv.locator("#playSunbound.active").waitFor();
+  if (shots) await sleep(2500);
+  await shot(tv, "hub");
+  await tv.keyboard.press("Enter");
+  await tv.waitForURL(/\/sunbound$/);
+  await tv.waitForSelector("#title:visible");
+  assert.equal(await tv.locator("#continue").isVisible(), false, "nothing to continue yet");
+  for (const id of ["start", "connect", "training", "settings"]) assert.ok(await tv.locator("#" + id).isVisible(), id);
+
+  // ——— Pairing ———
+  const created = tv.waitForResponse((r) => r.url().endsWith("/api/create")),
+    paired = tv.waitForResponse((r) => r.url().includes("/api/pair"));
+  await tv.click("#connect");
+  ({ code, credential } = await (await created).json());
+  const { pair: token } = await (await paired).json();
+  await tv.waitForSelector("#qr:visible");
+  assert.equal(await tv.locator("#pairCode").innerText(), code);
+  assert.match(await tv.locator("#pairUrl").innerText(), /sand\.example\/sunbound\/phone/);
+  assert.match(await tv.locator("#pairStatus").innerText(), /Waiting/);
+  const phone = await pairKatana(browser, base, code, token, (p) => watch(p, "phone"));
+  await tv.waitForFunction(() => /match this blade/.test(document.querySelector("#pairStatus").textContent));
+  await shot(tv, "pairing");
+  // The motion test hears real cuts and names them.
+  await cut(phone, "down");
+  await cut(phone, "left");
+  await phone.waitForFunction(() => document.querySelectorAll("#pTestList .done").length === 3);
+  await shot(phone, "phone-test");
+  await phone.click("#pTestDone");
+  await phone.waitForSelector("#pPlay:visible");
+  await until("katana ready", async () => (await state()).phone === "ready");
+  // The blade on the menu follows the hand, and only the blade: the view does not turn.
+  const s0 = await state();
+  await aim(phone, { right: 45 });
+  await until("the blade follows on the menu", async () => { const s = await state(); return Math.hypot(...s.bq.map((q, i) => q - s0.bq[i])) > 0.25; }, 4000);
+  assert.equal((await state()).yaw, s0.yaw, "moving the katana never turns the camera");
+  await aim(phone, {}, { from: { right: 45 } });
+
+  // ——— Combat with the phone ———
+  await tv.click("#pairing [data-back]");
+  await tv.click("#training");
+  await until("training begins", async () => (await state()).stage === "ring");
+  await sleep(600);
+  await face();
+  for (const dir of ["left", "down", "right"]) {
+    let struck = false;
+    // A software-rendered page can swallow one cut: allow a second try, never a free pass.
+    for (let n = 0; n < 3 && !struck; n++) {
+      await mark();
+      const swing = cut(phone, dir);
+      struck = await landed();
+      await swing;
+      await settled();
+    }
+    assert.ok(struck, "a " + dir + " cut lands");
+    assert.ok((await state()).events.some((e) => e.id > seen && ["swing", "draw"].includes(e.k) && e.t === dir), "read as " + dir);
+  }
+  assert.equal((await state()).input, "phone");
+  // A blade held across the body is a guard; at rest it is not.
+  await aim(phone, { right: 72, up: 0 });
+  await until("held blade guards", async () => (await state()).guard, 4000);
+  await aim(phone, {}, { from: { right: 72 } });
+  await until("guard drops", async () => !(await state()).guard, 4000);
+  // Touch: the look pad turns the view, the stick walks.
+  const pad = await phone.locator("#pLook").boundingBox(),
+    stick = await phone.locator("#pStick").boundingBox();
+  const y0 = (await state()).yaw;
+  await phone.mouse.move(pad.x + 60, pad.y + 80);
+  await phone.mouse.down();
+  await phone.mouse.move(pad.x + 120, pad.y + 80, { steps: 4 });
+  await phone.mouse.up();
+  await until("look pad turns the view", async () => (await state()).yaw - y0 > 0.2, 4000);
+  const p0 = await state();
+  await phone.mouse.move(stick.x + 80, stick.y + 80);
+  await phone.mouse.down();
+  await phone.mouse.move(stick.x + 80, stick.y + 140, { steps: 4 });
+  await until("the stick walks", async () => { const s = await state(); return Math.hypot(s.x - p0.x, s.z - p0.z) > 1; }, 6000);
+  await phone.mouse.up();
+  await shot(phone, "phone-play");
+  await shot(tv, "training");
+
+  // ——— The katana drops out, then comes back ———
+  await phone.evaluate(() => (window.sbStop = true));
+  await phone.context().setOffline(true);
+  await until("the game waits", async () => { const s = await state(); return s.paused && s.lost; }, 9000);
+  await tv.waitForSelector("#pauseScreen:visible");
+  assert.match(await tv.locator("#pauseTitle").innerText(), /slipped/);
+  await phone.context().setOffline(false);
+  await phone.reload();
+  await phone.click("#pConnect");
+  await calibrate(phone);
+  await phone.click("#pTestDone");
+  await until("the blade is taken back", async () => { const s = await state(); return s.phone === "ready" && !s.paused && !s.lost; }, 9000);
+  await face();
+  await sleep(300);
+  let again = false;
+  for (let n = 0; n < 3 && !again; n++) {
+    await mark();
+    const swing = cut(phone, "left");
+    again = await landed();
+    await swing;
+  }
+  assert.ok(again, "a cut lands after reconnecting");
+  // Pause from the phone, resume from the phone.
+  await phone.click("#pMenu");
+  await until("phone pauses", async () => (await state()).paused);
+  await phone.click("#pResume");
+  await until("phone resumes", async () => !(await state()).paused);
+
+  // The phone goes for good: the display can carry on alone.
+  await phone.close();
+  await until("phone away", async () => (await state()).phone === "away", 9000);
+  if ((await state()).paused) {
+    await tv.waitForSelector("#pauseScreen:visible");
+    await tv.click("#resume");
+  }
+  await until("resumed by the display", async () => !(await state()).paused);
+  await tv.waitForSelector("#pauseScreen", { state: "hidden" });
+  assert.deepEqual(errors, []);
+  console.log("SUNBOUND phone smoke passed: hub, pairing, motion test, cuts, guard, touch, drop-out and return");
+  }
+  if (part !== "phone") {
+  // ——— Keyboard and mouse, no phone, in a room of its own ———
+  await tv.goto(base + "/sunbound");
+  await tv.evaluate(() => { sessionStorage.clear(); localStorage.removeItem("sunbound-save"); });
+  await tv.reload();
+  await tv.waitForSelector("#training:visible");
+  const opened = tv.waitForResponse((r) => r.url().endsWith("/api/create"));
+  await tv.click("#training");
+  ({ code, credential } = await (await opened).json());
+  await until("training begins", async () => (await state()).stage === "ring");
+  await tv.waitForSelector("#title", { state: "hidden" });
+  const k0 = await state();
+  await tv.keyboard.down("KeyS");
+  await until("S walks back", async () => { const s = await state(); return Math.hypot(s.x - k0.x, s.z - k0.z) > 0.8; }, 6000);
+  await tv.keyboard.up("KeyS");
+  await face();
+  await sleep(300);
+  let keyed = false;
+  for (let n = 0; n < 3 && !keyed; n++) {
+    await mark();
+    await tv.keyboard.press("KeyJ");
+    keyed = await landed();
+  }
+  assert.ok(keyed, "a keyboard cut lands");
+  assert.equal((await state()).input, "keys");
+  // Left-drag cuts along the drag; right button guards.
+  await settled();
+  let dragged = false;
+  for (let n = 0; n < 3 && !dragged; n++) {
+    // Placing the pointer turns the view, so face the post again after it.
+    await tv.mouse.move(560, 240);
+    await sleep(slow(200));
+    await face();
+    await sleep(slow(200));
+    await mark();
+    await tv.mouse.down();
+    await tv.mouse.move(400, 250, { steps: 5 });
+    await tv.mouse.up();
+    dragged = await landed();
+  }
+  assert.ok(dragged, "a mouse drag cuts");
+  await tv.mouse.down({ button: "right" });
+  await until("right button guards", async () => (await state()).guard, 4000);
+  await tv.mouse.up({ button: "right" });
+  await tv.keyboard.press("KeyM");
+  await tv.waitForSelector("#mapScreen:visible");
+  await tv.keyboard.press("KeyM");
+  await tv.waitForSelector("#mapScreen", { state: "hidden" });
+  await tv.keyboard.press("Escape");
+  await tv.waitForSelector("#pauseScreen:visible");
+  await until("Escape pauses", async () => (await state()).paused);
+  await shot(tv, "pause");
+  await tv.click("#pauseSettings");
+  await tv.check("#optDiag");
+  await shot(tv, "settings");
+  await tv.click("#options [data-back]");
+  await tv.click("#quit");
+  await tv.waitForSelector("#title:visible");
+
+  // ——— The campaign, a fight, and a save that survives a refresh ———
+  await tv.click("#start");
+  await until("the campaign starts", async () => (await state()).stage === "fall", 20000);
+  await act({ do: "test", mission: "ashes", stage: "patrol" });
+  await until("a checkpoint", async () => (await state()).stage === "patrol");
+  await until("a search party", async () => (await state()).foes.length >= 3, 15000);
+  const foe = (await state()).foes[0];
+  await act({ do: "test", at: [foe.x, foe.z + 1.8], yaw: 0, pitch: 0 });
+  await until("steel meets the search party", async () => {
+    await tv.keyboard.press(["KeyJ", "KeyL", "KeyK"][Math.floor(Math.random() * 3)]);
+    const s = await state(),
+      near = s.foes.filter((f) => f.s !== "dead").sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
+    if (!near || s.foes.some((f) => f.s === "dead")) return true;
+    if (Math.hypot(near.x - s.x, near.z - s.z) > 2.2) await act({ do: "test", at: [near.x, near.z + 1.7], yaw: 0, pitch: 0, hp: 100 });
+    await sleep(300);
+    return false;
+  }, 40000);
+  await shot(tv, "patrol");
+  const saved = await until("a local save", () => tv.evaluate(() => { const s = JSON.parse(localStorage.getItem("sunbound-save") || "null"); return s?.at?.m === "ashes" && s; }));
+  await tv.reload();
+  await tv.waitForSelector("#pauseScreen:visible");
+  assert.equal((await state()).stage, "patrol", "a refresh takes the same room back, paused");
+  await tv.click("#quit");
+  await tv.waitForSelector("#title:visible");
+  // A brand new room (as after a server restart) continues from the browser's save.
+  await tv.evaluate(() => sessionStorage.clear());
+  await tv.reload();
+  await tv.waitForSelector("#continue:visible");
+  await shot(tv, "title");
+  const next = tv.waitForResponse((r) => r.url().endsWith("/api/create"));
+  await tv.click("#continue");
+  const fresh = await (await next).json();
+  const other = async () => (await (await fetch(base + "/api/state?room=" + fresh.code, { headers: { Authorization: "Bearer " + fresh.credential } })).json()).state;
+  await until("Continue restores the checkpoint", async () => { const s = await other(); return s.mission === "ashes" && s.stage === saved.at.s; }, 20000);
+  assert.ok(await tv.locator("#diag").isVisible(), "settings persist: diagnostics still on");
+  await until("diagnostics read out", async () => /ms/.test(await tv.locator("#diag").innerText()));
+  assert.deepEqual(errors, []);
+  console.log("SUNBOUND keyboard smoke passed: walking, cuts by key and mouse, guard, map, pause, settings, a fight, save after refresh, Continue");
+  }
+} catch (e) {
+  if (errors.length) console.error("Page errors:\n" + errors.join("\n"));
+  throw e;
+} finally {
+  await browser?.close();
+  server.kill();
+}

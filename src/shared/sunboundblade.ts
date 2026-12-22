@@ -15,7 +15,7 @@ import {
 
 export const BLADE = {
   /** Tip speed (rad/s) that starts reading a cut, and the angle it must cover before it counts. */
-  speed: 4.2,
+  speed: 4.8,
   arc: 0.3,
   /** Speed at which a cut is at full power. */
   full: 15,

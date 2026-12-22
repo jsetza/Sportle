@@ -106,6 +106,7 @@ export class SunScene {
   private crest: { x: number; z: number; y: number; h: number };
   /** Longest frame gaps, for the performance script. */
   times: number[] = [];
+  onLost = () => location.reload();
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.r = new Renderer(canvas);
@@ -113,7 +114,7 @@ export class SunScene {
     canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       this.lost = true;
-      location.reload();
+      this.onLost();
     });
     this.place();
     this.crest = this.findCrest();
@@ -508,10 +509,10 @@ export class SunScene {
     const gust = 0.5 + 0.35 * Math.sin(this.t * 0.7) + 0.25 * Math.sin(this.t * 1.9 + 1);
     this.person(items, "ren", c.x, c.y - 0.03, c.z, c.h + 0.12, { stance: 0.8, cape: [0.35 + 0.22 * gust, 0.75 + 0.5 * gust], lean: 0.03, hand: { p: [0.27, 0.93, 0.02], q: qmul(rx(-2.55), rz(-0.1)) }, turn: 0.12 * Math.sin(this.t * 0.11) });
     // A Throne warship crosses, low and enormous.
-    const k = ((this.t * 0.0042 + 0.36) % 1) * 2 - 1;
+    const k = ((this.t * 0.0042 + 0.6) % 1) * 2 - 1;
     const sx = c.x + f[0] * 1500 + r[0] * k * 1500,
       sz = c.z + f[2] * 1500 + r[2] * k * 1500;
-    items.push({ mesh: this.mesh("warship"), bones: single(qmul(ry(-(yaw + Math.PI / 2)), rz(0.03)), this.rel(sx, c.y + 370, sz), 1.25), shadow: false });
+    items.push({ mesh: this.mesh("warship"), bones: single(qmul(ry(-(yaw + Math.PI / 2)), rz(0.03)), this.rel(sx, c.y + 262, sz), 1.25), shadow: false });
     // Far off, something swims under the dunes.
     const spine = new Float32Array(17 * 3),
       bumps = new Float32Array(17 * 4);

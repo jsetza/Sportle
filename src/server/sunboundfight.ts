@@ -37,7 +37,12 @@ export function targetOf(g: Sun, reach: number, cone = 0.55): Foe | null {
 }
 export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   if (g.phase !== "play" || g.paused || !g.armed || g.mode === "fall" || (g.mode === "still" && !g.ride) || g.stun > 0) return false;
-  if (g.time - g.swingAt < C.gap || (g.swing && g.swing.t < g.swing.dur * 0.5)) return false;
+  // A brisk wind-up can look like a soft cut the other way. The real cut, clearly harder and
+  // reversed, takes its place as long as nothing was struck.
+  const old = g.swing,
+    windup = !!old && !old.hit.size && !old.stopped && old.k === "slash" && s.k === "slash" && old.p < 0.35 && s.p > old.p + 0.12 && old.dx * s.dx + old.dy * s.dy < -0.3;
+  if (windup) g.cuts.pop();
+  else if (g.time - g.swingAt < C.gap || (old && old.t < old.dur * 0.5)) return false;
   const quick = !g.drawn;
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
   let repeat = 0;
