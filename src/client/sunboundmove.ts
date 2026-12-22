@@ -99,3 +99,42 @@ export class Idle {
 }
 /** Which way, on this screen, something in the world is: 0 ahead, positive to the right. */
 export const bearing = (yaw: number, dx: number, dz: number) => wrap(Math.atan2(dx, -dz) - yaw);
+
+/** A cloak with some weight to it: it lags behind, swings past, and settles. */
+export class Cloth {
+  private a = 0.12;
+  private av = 0;
+  private b = 0.2;
+  private bv = 0;
+  private s = 0;
+  private sv = 0;
+  private yaw = 0;
+  private fwd = 0;
+  /** Speed forward and to the right, heading, and wind in the body's own frame; `rise` when falling. */
+  step(dt: number, fwd: number, side: number, yaw: number, wind: [number, number], fall = 0) {
+    dt = Math.min(dt, 0.04);
+    let turn = yaw - this.yaw;
+    turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+    this.yaw = yaw;
+    const rate = Math.max(-9, Math.min(9, turn / Math.max(dt, 1e-3))),
+      push = (fwd - this.fwd) / Math.max(dt, 1e-3);
+    this.fwd += (fwd - this.fwd) * (1 - Math.exp(-dt * 14));
+    // Out behind by speed and wind; thrown forward when the body stops under it.
+    const air = Math.max(0, fwd) * 0.085 + wind[0] * 0.16 + fall * 0.09,
+      want = 0.1 + Math.min(1.1, air),
+      over = -Math.max(-0.35, Math.min(0.5, push * 0.006));
+    this.av += ((want - this.a) * 46 - this.av * 7.5 - over * 22) * dt;
+    this.a = Math.max(-0.12, Math.min(1.5, this.a + this.av * dt));
+    // The lower half hangs from the upper one and follows it late.
+    this.bv += ((this.a * 1.45 + 0.05 - this.b) * 30 - this.bv * 4.6) * dt;
+    this.b = Math.max(-0.2, Math.min(2.1, this.b + this.bv * dt));
+    this.sv += ((-side * 0.07 - rate * 0.075 + wind[1] * 0.13 - this.s) * 34 - this.sv * 5) * dt;
+    this.s = Math.max(-0.75, Math.min(0.75, this.s + this.sv * dt));
+  }
+  get cape(): [number, number] {
+    return [this.a, this.b];
+  }
+  get blow() {
+    return this.s;
+  }
+}

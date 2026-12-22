@@ -166,6 +166,63 @@
 }
 
 /* Side screens: the picture falls into shadow instead of a box */
+#lens {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.studio {
+  pointer-events: none;
+}
+.studio .tray {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(330px, 80vw);
+  padding: 26px 26px 20px;
+  overflow: auto;
+  background: #0a0605d9;
+}
+.studio .tray label {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 13px;
+}
+.studio .tray label.check {
+  display: flex;
+  gap: 10px;
+}
+.studio .row {
+  display: flex;
+  flex-wrap: wrap;
+}
+.studio .row button {
+  margin-top: 8px;
+  margin-right: 10px;
+}
+.studio.bare .tray {
+  display: none;
+}
+#pPoseList {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-content: center;
+  padding: 14px;
+  background: #0a0605f5;
+}
+#pPoseList[hidden] {
+  display: none;
+}
+#pPoseList button {
+  min-height: 58px;
+}
 .side {
   padding: clamp(26px, 6vh, 70px) clamp(28px, 7vw, 120px);
   width: min(100vw, 1000px);

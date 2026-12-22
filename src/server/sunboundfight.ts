@@ -10,6 +10,7 @@ import { FIELD, TIES } from "../shared/sunboundfield.ts";
 import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn, stand, slopeAt } from "../shared/sunboundworld.ts";
 import { GUN, isGun } from "../shared/sunboundarms.ts";
 import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
+import { IAI, askPose, calm, drawn, kneels, stepIai, stepPose } from "./sunboundaura.ts";
 import { balance, grudge, scaled, tough, warded } from "./sunboundcrowd.ts";
 import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
@@ -73,6 +74,11 @@ export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   const quick = !g.drawn && g.kit.arm === "blade";
   toBlade(g);
   g.kit.drink = 0;
+  g.pose = null;
+  // From the stance, the draw carries everything that was gathered.
+  const iai = quick ? g.iai : 0;
+  if (iai) s = { ...s, p: drawn(g, s.p) };
+  g.iai = 0;
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
   let repeat = 0;
   for (let i = g.cuts.length - 1; i >= 0; i--) {
@@ -85,7 +91,7 @@ export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   g.sta = Math.max(0, g.sta - cost);
   g.staAt = g.time;
   const phone = byPhone(g, now);
-  g.swing = { ...s, t: phone ? C.swing * 0.16 : 0, dur: C.swing, hit: new Set(), charged: g.focus >= 1 ? 1 : 0, style: swingStyle(s, { counter: g.time < g.counter, quick, charged: g.focus >= 1, dodge: g.dodge?.k ?? null, floor: g.floor, speed: Math.hypot(g.vx, g.vz) }), quick, tired, repeat, stopped: false };
+  g.swing = { ...s, t: phone ? C.swing * 0.16 : 0, dur: C.swing, hit: new Set(), charged: g.focus >= 1 || iai >= 1 ? 1 : 0, style: swingStyle(s, { counter: g.time < g.counter, quick, charged: g.focus >= 1, dodge: g.dodge?.k ?? null, floor: g.floor, speed: Math.hypot(g.vx, g.vz) }), quick, tired, repeat, stopped: false };
   g.swingAt = g.time;
   if (g.focus >= 1) event(g, "charge");
   g.focus = 0;
@@ -298,6 +304,10 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
 }
 /** Someone goes down for good. */
 export function fell(g: Sun, f: Foe) {
+  if (BOSSES[f.k] && !YIELDS.has(f.k) && kneels(g, f)) {
+    event(g, "break", midOf(f), 1, "last");
+    return;
+  }
   f.hp = 0;
   f.a = 0;
   f.atk = null;
@@ -676,6 +686,9 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   if (guard && !g.guard) g.guardAt = g.time;
   g.guard = guard;
   g.guardLine = guard ? (phone && g.phone.q ? guardLine(g.phone.q) : g.props.upright ? Math.PI / 2 : keysLine(g)) : null;
+  // On a phone, sheathed and held still says it too: the draw itself is the hand's.
+  stepIai(g, dt, src.guard || (phone && !g.drawn && src.still));
+  stepPose(g, dt);
   // ——— focus: hold steady, out of guard ———
   const steady = free && !guard && src.still && g.sta > 5;
   if (steady) {
@@ -687,8 +700,11 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   if (pressed(g, "sheathe") && g.armed && !g.swing) {
     // With a gun out: put it away, and leave the sword where it is.
     if (gun) toBlade(g);
-    g.drawn = !g.drawn;
-    event(g, "sheathe", null, g.drawn ? 1 : 0);
+    if (g.drawn && calm(g) && walk && g.floor) askPose(g, "sheathe");
+    else {
+      g.drawn = !g.drawn;
+      event(g, "sheathe", null, g.drawn ? 1 : 0);
+    }
   }
   if (g.pick) {
     if (g.pick <= DISCIPLINES.length) g.ab = g.pick - 1;
@@ -763,6 +779,8 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       let top = (sprint ? C.sprint : g.hush && !g.drawn && !gun ? 2.3 : C.walk) * (guard ? 0.55 : g.stun > 0 ? 0.25 : g.swing ? 0.7 : 1);
       if (gun) top *= 1 - (1 - GUN[gun].walk) * g.kit.aim;
       if (g.kit.drink) top *= 0.55;
+      if (g.iai > 0) top *= 1 - (1 - IAI.walk) * g.iai;
+      if (g.pose) top = Math.min(top, g.pose.k === "walk" ? 1.75 : g.pose.k === "shoulder" ? 2.6 : 2.1);
       if (moon && !g.floor && wish > 0.1) top = MOON.leap;
       if (g.mission === "tide") top *= wade(g);
       if (g.pools.length) top *= 1 - 0.55 * mire(g, g.x, g.z);

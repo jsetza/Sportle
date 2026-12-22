@@ -104,6 +104,7 @@ export function recover(g: Sun) {
 export const fallen = (g: Sun) => (together(g) ? g.party.filter((p) => p !== g && p.down > 0.8 && Math.abs(p.y - g.y) < 2) : []);
 export function lift(g: Sun, p: Sun) {
   rise(p, 45);
+  if (!g.swing && !g.dodge) g.pose = { k: "lift", t: 0, at: g.time };
   g.props.lifted = (g.props.lifted ?? 0) + 1;
   event(g, "pickup", [p.x, p.y + 1, p.z], 1, "ally");
 }
@@ -112,11 +113,12 @@ const r2 = (v: number) => Math.round(v * 100) / 100,
   r3 = (v: number) => Math.round(v * 1000) / 1000;
 export const phoneState = (g: Sun, now: number): CrewView["phone"] => (!g.phoneSeen ? "none" : now - g.phone.seen > C.timeout ? "away" : g.phone.ready ? "ready" : "setup");
 export const crewOf = (g: Sun, now: number): CrewView[] => g.party.map((p) => ({ seat: p.seat, n: p.name, phone: phoneState(p, now), away: p.away }));
+export const poseOf = (g: Sun): SunView["pose"] => (g.pose ? { k: g.pose.k, t: r2(g.pose.t) } : null);
 export const dodgeOf = (g: Sun): SunView["dodge"] => (g.dodge ? { k: g.dodge.k, f: r3(Math.min(1, g.dodge.t / g.dodge.dur)), x: r3(g.dodge.x), z: r3(g.dodge.z), clean: g.dodge.clean && g.evade > 0 } : null);
 export const friendsOf = (g: Sun): FriendView[] =>
   g.party.filter((p) => p !== g).map((p) => ({
     seat: p.seat, n: p.name, x: r3(p.x), y: r3(p.y), z: r3(p.z), yaw: r3(p.yaw), pitch: r3(p.pitch), bq: p.bq.map(r3) as FriendView["bq"], bp: p.bp.map(r3) as FriendView["bp"], speed: r2(Math.hypot(p.vx, p.vz)),
-    hp: Math.round(p.hp), guard: p.guard, drawn: p.drawn, two: !p.cinema, down: r2(p.down), away: p.away, blade: p.save.blade ?? "star",
+    pose: poseOf(p), iai: r2(p.iai), hp: Math.round(p.hp), guard: p.guard, drawn: p.drawn, two: !p.cinema, down: r2(p.down), away: p.away, blade: p.save.blade ?? "star",
     arm: p.kit.arm, aim: r2(p.kit.aim), off: [r3(p.kit.off[0]), r3(p.kit.off[1])],
     sw: p.swing ? { id: p.swing.id, f: r3(p.swing.t / p.swing.dur), dx: r3(p.swing.dx), dy: r3(p.swing.dy), k: p.swing.k, p: r2(p.swing.p), c: p.swing.charged >= 1, s: p.swing.style } : null, dodge: dodgeOf(p),
     sled: p.sled ? { h: r3(p.sled.h), pit: r3(p.sled.pit), rol: r3(p.sled.rol), sp: r2(p.sled.sp), gate: p.sled.gate, of: p.sled.of, left: r2(p.sled.left), drift: r2(p.sled.drift), air: p.sled.air, boost: r2(p.sled.boost), hull: r2(p.sled.hull) } : null,

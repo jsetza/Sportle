@@ -167,6 +167,10 @@ try {
   await shot(phone, "phone-play");
   await shot(tv, "training");
 
+  await phone.click("#pPoses");
+  await phone.locator("#pPoseList button", { hasText: "Bow" }).click();
+  await until("the phone's list strikes a pose", async () => (await state()).pose?.k === "bow", 6000);
+  assert.ok(await phone.locator("#pPoseList").isHidden());
   // ——— A gun and a throw from the phone ———
   await phone.click('[data-b="arm"]');
   // Pointing is measured from how the phone is held once the gun is up.
@@ -340,6 +344,46 @@ try {
   await tv.mouse.up({ button: "right" });
   await tv.keyboard.press("KeyJ");
   await until("a cut brings the sword back", async () => (await kit()).arm === "blade", 6000);
+  // Cameras, poses, a photograph and a look back.
+  const view = () => tv.evaluate(() => document.getElementById("optView").value);
+  await tv.keyboard.press("KeyY");
+  assert.equal(await view(), "shoulder", "Y changes the camera");
+  for (let i = 0; i < 3; i++) await tv.keyboard.press("KeyY");
+  assert.equal(await view(), "first");
+  await settled();
+  await tv.keyboard.down("KeyB");
+  await tv.mouse.move(600, 200);
+  await tv.mouse.move(600, 330, { steps: 4 });
+  await sleep(slow(150));
+  await shot(tv, "poses");
+  const y1 = (await state()).yaw;
+  await tv.keyboard.up("KeyB");
+  await until("the wheel strikes a pose", async () => (await state()).pose, 6000);
+  assert.ok(Math.abs((await state()).yaw - y1) < 0.02, "pointing at a pose never turns the view");
+  await tv.keyboard.press("KeyJ");
+  await until("a cut ends it", async () => !(await state()).pose, 6000);
+  await tv.keyboard.press("KeyP");
+  await tv.waitForSelector("#photo:visible");
+  await until("alone, the world waits for the picture", async () => (await state()).paused, 6000);
+  await tv.selectOption("#phPose", "bow");
+  const [picture] = await Promise.all([tv.waitForEvent("download"), tv.click("#phTake")]);
+  assert.equal(picture.suggestedFilename(), "sunbound.png");
+  await shot(tv, "photo");
+  await tv.click("#phBack");
+  await until("and goes on after it", async () => !(await state()).paused, 6000);
+  await tv.keyboard.press("Escape");
+  await tv.waitForSelector("#pauseScreen:visible");
+  await tv.click("#pauseReplay");
+  await tv.waitForSelector("#replay:visible");
+  await tv.selectOption("#rpAngle", "orbit");
+  await tv.fill("#rpAt", "0.9");
+  await shot(tv, "replay");
+  const [clip] = await Promise.all([tv.waitForEvent("download", { timeout: slow(30000) }), tv.click("#rpSave")]);
+  assert.match(clip.suggestedFilename(), /^sunbound\.(webm|mp4)$/);
+  await tv.keyboard.press("Escape");
+  await tv.waitForSelector("#pauseScreen:visible");
+  await tv.click("#resume");
+  await tv.waitForSelector("#pauseScreen", { state: "hidden" });
   // The map opens and shuts by key, and shuts by mouse.
   await tv.keyboard.press("KeyM");
   await tv.waitForSelector("#mapScreen:visible");
@@ -457,7 +501,7 @@ try {
   assert.ok(await tv.locator("#diag").isVisible(), "settings persist: diagnostics still on");
   await until("diagnostics read out", async () => /ms/.test(await tv.locator("#diag").innerText()));
   assert.deepEqual(errors, []);
-  console.log("SUNBOUND keyboard smoke passed: walking, cuts by key, click and flick, guard, a gun, map, pause, changed keys, settings, a fight, a question, the light, save after refresh, Continue");
+  console.log("SUNBOUND keyboard smoke passed: walking, cuts by key, click and flick, guard, a gun, cameras, poses, a photograph, a replay clip, map, pause, changed keys, settings, a fight, a question, the light, save after refresh, Continue");
   }
 } catch (e) {
   if (errors.length) console.error("Page errors:\n" + errors.join("\n"));

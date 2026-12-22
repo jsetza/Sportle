@@ -128,11 +128,15 @@
           <label>Help with dodging<select id="optAssist"><option value="0">None</option><option value="1">A little</option><option value="2">A lot</option></select></label>
           <label>Attack signals<select id="optWarn"><option value="2">All</option><option value="1">Only blows you must dodge</option><option value="0">None</option></select></label>
           <label>Signal colours<select id="optPalette"><option value="usual">White, gold, red, violet</option><option value="clear">Colourblind-friendly</option></select></label>
+          <label class="check"><input id="optAuto" type="checkbox" /> Finish a beaten boss automatically</label>
           <label class="check"><input id="optTiming" type="checkbox" /> Show a closing ring for the moment to dodge</label>
           <ul id="signs" class="fine" aria-label="What the signals mean"></ul>
           <h3>View</h3>
-          <label>Camera<select id="optView"><option value="first">Your own eyes</option><option value="shoulder">Behind the shoulder</option></select></label>
+          <label>Camera<select id="optView"><option value="first">Your own eyes</option><option value="shoulder">Behind the shoulder</option><option value="follow">Following</option><option value="wide">Wide</option></select></label>
+          <label>Camera shots of its own<select id="optOften"><option value="0">Never</option><option value="1">Finishing blows and poses</option><option value="2">Often</option></select></label>
+          <label class="check"><input id="optCloth" type="checkbox" /> Cloaks move with the body and the wind</label>
           <label>Graphics<select id="optQuality"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+          <label>Motion blur when you turn<input id="optBlur" type="range" min="0" max="1" step="0.1" /></label>
           <label>Sand in the air and underfoot<select id="optSand"><option value="1">Full</option><option value="0.6">Some</option><option value="0.25">A little</option></select></label>
           <label>Field of view<input id="optFov" type="range" min="48" max="80" step="1" /></label>
           <label class="check"><input id="optHud" type="checkbox" /> Hide the on-screen display</label>
@@ -157,6 +161,34 @@
         <button class="back" data-back>Done</button>
       </section>
 
+      <canvas id="lens" hidden aria-hidden="true"></canvas>
+      <section id="photo" class="screen studio" hidden>
+        <div class="tray">
+          <label>Lens<input id="phFov" type="range" min="14" max="90" step="1" /></label>
+          <label>Tilt<input id="phRoll" type="range" min="-45" max="45" step="1" /></label>
+          <label>Background blur<input id="phBlur" type="range" min="0" max="0.14" step="0.005" /></label>
+          <label>Sharp at<input id="phFocus" type="range" min="0" max="4.4" step="0.02" /></label>
+          <label>Exposure<input id="phLight" type="range" min="-2" max="2" step="0.1" /></label>
+          <label>Colour<select id="phGrade"><option value="film">As it is</option><option value="ember">Ember</option><option value="bleach">Bleached</option><option value="night">Cold</option><option value="ink">Black and white</option></select></label>
+          <label>Pose<select id="phPose"></select></label>
+          <label class="check"><input id="phBody" type="checkbox" checked /> Show yourself</label>
+          <p class="fine">Drag to look. W A S D to move, E and Q up and down, Shift faster. Escape brings this back, then closes it.</p>
+          <p id="phSaid" role="status"></p>
+          <div class="row"><button id="phTake">Save picture</button><button id="phHide">Hide this</button><button id="phBack">Done</button></div>
+        </div>
+      </section>
+      <section id="replay" class="screen studio" hidden>
+        <div class="tray">
+          <label>Moment<input id="rpAt" type="range" min="0" max="1" step="0.001" /></label>
+          <label>Camera<select id="rpAngle"></select></label>
+          <label>Speed<select id="rpSpeed"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.1">A tenth</option></select></label>
+          <label>Shape of a saved clip<select id="rpShape"><option value="wide">Wide, 16:9</option><option value="tall">Tall, 9:16</option></select></label>
+          <p id="rpSaid" role="status"></p>
+          <div class="row"><button id="rpPlay">Hold</button><button id="rpSave">Save clip</button><button id="rpHide">Hide this</button><button id="rpBack">Done</button></div>
+          <p class="fine">A clip runs from the chosen moment to the end, without sound. Pictures and clips are saved on this computer and sent nowhere.</p>
+        </div>
+      </section>
+
       <section id="keysScreen" class="screen side" hidden>
         <h2>Change keys</h2>
         <p class="fine">Choose a slot, then press the key, mouse button or wheel you want there. Escape leaves it as it was. Delete empties it.</p>
@@ -175,6 +207,8 @@
           <button id="regroup" hidden>Return to the others</button>
           <button id="pausePair">Connect controller</button>
           <button id="pauseSettings">Settings</button>
+          <button id="pausePhoto">Photo mode</button>
+          <button id="pauseReplay">Replay the last moments</button>
           <button id="restart">Restart mission</button>
           <button id="skipLesson" hidden>Skip this lesson</button>
           <button id="quit">Main menu</button>
@@ -270,10 +304,11 @@
         <div id="pButtons">
           <div class="big" id="pBig"><button id="pDodge" data-b="dodge"><i aria-hidden="true"></i><span>Dodge</span></button><button data-b="interact">Act</button></div>
           <div><button data-b="arm" hidden>Weapon</button><button id="pThrow" hidden>Throw</button><button data-b="drink" hidden>Drink</button><button data-b="ability">Focus</button><button data-b="lock">Lock on</button></div>
-          <div><button id="pSprint">Sprint</button><button data-b="recentre">Recentre</button><button data-b="sheathe">Sheathe</button><button data-b="reload" hidden>Refill</button><button data-b="gear" hidden>Sinkstone</button></div>
+          <div><button id="pSprint">Sprint</button><button data-b="recentre">Recentre</button><button data-b="sheathe">Sheathe</button><button data-b="reload" hidden>Refill</button><button data-b="gear" hidden>Sinkstone</button><button id="pPoses" aria-expanded="false">Poses</button></div>
         </div>
         <div id="pTouchCuts" hidden><button data-cut="left" aria-label="Cut left">←</button><button data-cut="down" aria-label="Cut down">↓</button><button data-cut="right" aria-label="Cut right">→</button><button data-cut="thrust">Thrust</button><button id="pGuard">Guard</button></div>
         <p id="pRead" role="status"></p>
+        <div id="pPoseList" hidden></div>
       </section>
       <section id="pPause" hidden>
         <h1 id="pPauseTitle">Paused</h1>

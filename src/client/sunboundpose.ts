@@ -93,6 +93,12 @@ export type Body = {
   time: number;
   /** The slope underfoot, rise per metre to the right and behind: each foot finds its own height. */
   slope?: [number, number];
+  /** Where the left hand goes when it isn't on the sword; a sword hung at the hip instead of held; and how far down they are sitting. */
+  left?: V3;
+  sheath?: { p: V3; q: Q4 };
+  sit?: number;
+  /** The cloak pushed to one side. */
+  blow?: number;
 };
 const LEVEL_FOOT: Q4 = [0, 0, 0, 1];
 export const restBody = (): Body => ({ p: [0, 0, 0], h: 0, scale: 1, tilt: [0, 0, 0, 1], crouch: 0, lean: 0, side: 0, twist: 0, nod: 0, turn: 0, hand: null, two: false, phase: 0, pace: 0, go: [0, -1], stance: 0, cape: [0.1, 0.12], time: 0 });
@@ -124,8 +130,9 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
   const ra = reach(R, rt, S.arm, S.fore, [0.55, -0.75, 0.35]);
   set(BONE.armR, ra.upper, R);
   set(BONE.foreR, ra.lower, ra.mid);
-  set(BONE.weapon, gripQ, ra.end);
-  const lt: V3 = b.shield !== undefined ? add(hips, qrot(cq, [lerp(-0.42, -0.1, b.shield), lerp(-0.16, 0.24, b.shield), lerp(-0.08, -0.44, b.shield)])) : b.two && b.hand ? add(ra.end, qrot(gripQ, [0, b.fore ?? -0.13, 0])) : hang(-1);
+  if (b.sheath) set(BONE.weapon, qmul(hq, b.sheath.q), add(b.sheath.p, [hips[0], hips[1] - S.hip, hips[2]]));
+  else set(BONE.weapon, gripQ, ra.end);
+  const lt: V3 = b.shield !== undefined ? add(hips, qrot(cq, [lerp(-0.42, -0.1, b.shield), lerp(-0.16, 0.24, b.shield), lerp(-0.08, -0.44, b.shield)])) : b.two && b.hand ? add(ra.end, qrot(gripQ, [0, b.fore ?? -0.13, 0])) : b.left ?? hang(-1);
   const la = reach(L, lt, S.arm, S.fore, [-0.55, -0.75, 0.3]);
   set(BONE.armL, la.upper, L);
   set(BONE.foreL, la.lower, la.mid);
@@ -137,17 +144,23 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
       along = Math.sin(f) * 0.34 * b.pace,
       up = Math.max(0, Math.cos(f)) * 0.15 * b.pace;
     const foot: V3 = [sd * (S.width + 0.03 + b.stance * 0.07) + b.go[0] * along, 0.075 + up, b.go[1] * along + sd * -0.13 * b.stance + 0.02];
+    if (b.sit) {
+      // Cross-legged: each foot tucked in front of the other knee.
+      foot[0] = lerp(foot[0], sd * -0.1, b.sit);
+      foot[1] = lerp(foot[1], 0.08, b.sit);
+      foot[2] = lerp(foot[2], sd > 0 ? -0.34 : -0.24, b.sit);
+    }
     if (b.slope) foot[1] += clamp(b.slope[0] * foot[0] + b.slope[1] * foot[2], -0.3, 0.3);
-    const l = reach(top, foot, S.thigh, S.shin, [sd * 0.18, 0, -1]);
+    const l = reach(top, foot, S.thigh, S.shin, [sd * (0.18 + 1.6 * (b.sit ?? 0)), 0, -1]);
     set(T, l.upper, top);
     set(K, l.lower, l.mid);
     set(F, qmul(qmul(ry(sd * -0.14 - b.stance * (sd > 0 ? 0 : 0.35)), rx(-up * 2.2)), b.slope ? qmul(rx(-Math.atan(b.slope[1]) * (1 - Math.min(1, up * 6))), rz(Math.atan(b.slope[0]) * (1 - Math.min(1, up * 6)))) : LEVEL_FOOT), l.end);
   }
   // The cloak trails from the shoulders on two joints.
   const top = add(chest, qrot(cq, [0, 0.3, 0.045])),
-    c0 = qmul(cq, rx(-b.cape[0]));
+    c0 = qmul(cq, qmul(rz((b.blow ?? 0) * 0.6), rx(-b.cape[0])));
   set(BONE.cape, c0, top);
-  set(BONE.capeLow, qmul(cq, rx(-b.cape[1])), add(top, qrot(c0, [0, -0.62, 0])));
+  set(BONE.capeLow, qmul(cq, qmul(rz(b.blow ?? 0), rx(-b.cape[1]))), add(top, qrot(c0, [0, -0.62, 0])));
   return out;
 }
 

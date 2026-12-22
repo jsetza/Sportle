@@ -47,7 +47,7 @@ function desk(o: { opt?: Partial<HandOptions>; keys?: Bindings; mission?: string
         state.look[0] += x;
         state.look[1] += y;
       },
-      send, skip: () => {}, pause: () => void state.paused++, map: () => void state.map++,
+      send, skip: () => {}, pause: () => void state.paused++, map: () => void state.map++, camera: () => {}, photo: () => {}, pose: () => {},
     },
     o.keys ?? new Bindings(),
   );
@@ -104,13 +104,13 @@ test("keys can be changed, are remembered, and never do two things", () => {
   const k = new Bindings();
   assert.equal(k.save(), "{}");
   assert.ok(!k.changed);
-  assert.equal(k.bind("dodge", 1, "KeyB"), null, "nothing used that one");
+  assert.equal(k.bind("dodge", 1, "Period"), null, "nothing used that one");
   assert.equal(k.bind("dodge", 0, "KeyE"), "interact", "and it says who lost it");
   assert.deepEqual([k.of("KeyE"), k.of("Space"), k.key("interact")], ["dodge", null, ""]);
-  assert.equal(k.bind("dodge", 0, "KeyB"), null, "from one place to the other");
-  assert.deepEqual(k.map.dodge, ["KeyB", ""]);
+  assert.equal(k.bind("dodge", 0, "Period"), null, "from one place to the other");
+  assert.deepEqual(k.map.dodge, ["Period", ""]);
   assert.equal(k.bind("dodge", 0, "Escape"), null);
-  assert.equal(k.key("dodge"), "KeyB", "Escape always pauses");
+  assert.equal(k.key("dodge"), "Period", "Escape always pauses");
   const again = new Bindings(k.save());
   assert.deepEqual(again.map, k.map);
   assert.ok(again.changed);

@@ -68,7 +68,7 @@ export type Frame = {
   lamps?: Float32Array;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
-  grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; blade: [number, number, number, number]; flash: [number, number, number, number] };
+  grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; /** Colder or warmer, -1 to 1, and how far the picture slid since the last one. */ warm: number; move: [number, number]; blade: [number, number, number, number]; flash: [number, number, number, number] };
 };
 
 const SKY = `
@@ -412,7 +412,7 @@ void main(){ vC=aC; gl_Position=uVP*vec4(aPos,1.0); }`;
 const TRAIL_FS = `in vec4 vC; out vec4 o; void main(){ o = vC; }`;
 const FINAL_FS = `
 in vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomOn, uBloomStrength, uExposure, uVignette, uTime; uniform vec2 uAspect;
-uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat; uniform vec4 uFlashC, uBlade;
+uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm; uniform vec2 uMove; uniform vec4 uFlashC, uBlade;
 out vec4 o;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -427,10 +427,17 @@ void main(){
   vec2 d = uv-0.5; vec3 c;
   float split = uSight*0.004+uHurt*0.003;
   if(split>0.0) c = vec3(texture(uScene,uv+d*split).r,texture(uScene,uv).g,texture(uScene,uv-d*split).b); else c = texture(uScene,uv).rgb;
+  // The world smears when the head turns; the sword in the hand does not.
+  if(dot(uMove,uMove)>1e-7){
+    vec3 s = c; float n = 1.0, off = smoothstep(0.02,0.07,length(ba-be*clamp(dot(ba,be)/max(1e-5,dot(be,be)),0.0,1.0)));
+    for(int i=1;i<=4;i++){ vec2 q = uMove*float(i)*0.125*off; s += texture(uScene,clamp(uv+q,0.001,0.999)).rgb+texture(uScene,clamp(uv-q,0.001,0.999)).rgb; n += 2.0; }
+    c = s/n;
+  }
   if(uBloomOn>0.5) c += texture(uBloom,uv).rgb*uBloomStrength;
   c = aces(c*uExposure);
   float l = dot(c,vec3(0.2126,0.7152,0.0722));
   c = mix(vec3(l),c,uSat);
+  c *= vec3(1.0+uWarm*0.16,1.0,1.0-uWarm*0.24);
   // Shadows lean to umber, lights to ivory.
   c = mix(c, c*vec3(1.05,0.985,0.90)+vec3(0.010,0.004,0.0), 0.8);
   c = mix(c, (l*l*(3.0-2.0*l))*vec3(1.22,0.96,0.62), uSight*0.62);
@@ -522,6 +529,8 @@ export class SunGfx {
         gl.uniform1f(r.u(p, "uHorizonY"), g.horizon);
         gl.uniform1f(r.u(p, "uGrain"), g.grain);
         gl.uniform1f(r.u(p, "uSat"), g.sat);
+        gl.uniform1f(r.u(p, "uWarm"), g.warm);
+        gl.uniform2fv(r.u(p, "uMove"), g.move);
         gl.uniform4fv(r.u(p, "uFlashC"), g.flash);
         gl.uniform4fv(r.u(p, "uBlade"), g.blade);
       },

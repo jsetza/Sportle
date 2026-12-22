@@ -213,6 +213,11 @@ export function stepFoes(w: Sun, dt: number) {
     if (f.s !== "leap" && !(f.s === "strike" && f.atk?.name === "leap")) f.y = soft ? f.y + (ground(f.x, f.z, f.y + 0.6) - soft * POOL.deep * (HEAVY.has(f.k) ? 0.4 : 1) - f.y) * Math.min(1, dt * 5) : stand(f.x, f.z, f.y, 0.6, dt * 14);
     if (f.s === "dead") continue;
     if (many && BOSSES[f.k]) stepBoss(w, f, dt);
+    // Nobody made the last cut: it falls by itself.
+    if (f.last && f.s === "broken" && f.a > f.span) {
+      fell(w, f);
+      continue;
+    }
     if (soft > 0.4 && f.s === "under" && f.k === "stalker") {
       // Loose sand won't hold a burrow: up it comes, on its side.
       event(w, "breach", [f.x, f.y, f.z], 0.5, "stalker");

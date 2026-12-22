@@ -5,7 +5,7 @@
  *
  * Two promises: a click always does something at once, and the mouse never needs to be dragged.
  */
-import { BUTTONS, clamp, lerp, type Button, type Slash, type SunView } from "../shared/sunbound.ts";
+import { BUTTONS, clamp, lerp, type Button, type Slash, type SunView, POSE_LIST } from "../shared/sunbound.ts";
 import { ARMS, GUN, HELD, SWAP, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
 import { CLICK, CUTS, Hand, clickCut, type Action, type Bindings, type Click } from "./sunboundkeys.ts";
 
@@ -33,6 +33,9 @@ type Host = {
   skip: () => void;
   pause: () => void;
   map: () => void;
+  camera: () => void;
+  photo: () => void;
+  pose: (i: number) => void;
 };
 /** Radians the view turns for one count of the mouse at speed 1. */
 const TURN = 0.0021;
@@ -50,6 +53,15 @@ export class Controls {
   /** The mouse is free although we asked for it, since when (0: it isn't). */
   freeSince = 0;
   slashId = 0;
+  /** The wheel of poses is open, and how far the hand has gone from its middle. */
+  wheelAsk: { x: number; y: number } | null = null;
+  /** Which pose the hand points at, or -1. */
+  pointed() {
+    const w = this.wheelAsk;
+    if (!w || Math.hypot(w.x, w.y) < 34) return -1;
+    const n = POSE_LIST.length;
+    return Math.round((Math.atan2(w.x, -w.y) / (Math.PI * 2)) * n + n) % n;
+  }
   private host: Host;
   private down = new Set<string>();
   private btn = BUTTONS.map(() => 0);
@@ -297,8 +309,14 @@ export class Controls {
     const a = this.keys.of(code);
     if (!a) return false;
     if (this.down.has(code)) return true;
-    if (a === "map") {
-      this.host.map();
+    if (a === "map" || a === "camera" || a === "photo") {
+      this.host[a]();
+      return true;
+    }
+    if (a === "poses") this.wheelAsk = { x: 0, y: 0 };
+    else if (this.wheelAsk && /^Digit\d$/.test(code)) {
+      this.host.pose((Number(code.slice(5)) + 9) % 10);
+      this.wheelAsk = null;
       return true;
     }
     this.down.add(code);
@@ -309,6 +327,11 @@ export class Controls {
   lift(code: string) {
     if (!this.down.delete(code)) return;
     const a = this.keys.of(code);
+    if (a === "poses" && this.wheelAsk) {
+      const i = this.pointed();
+      this.wheelAsk = null;
+      if (i >= 0 && this.host.playing()) this.host.pose(i);
+    }
     if (a && this.host.playing() && !this.on(a)) this.end(a, performance.now());
     if (this.host.playing()) this.host.send();
   }
@@ -342,6 +365,14 @@ export class Controls {
       y = e.movementY;
     // Browsers sometimes report one enormous step as the mouse is taken.
     if (Math.abs(x) > 900 || Math.abs(y) > 900) return;
+    if (this.wheelAsk) {
+      const w = this.wheelAsk;
+      w.x += x;
+      w.y += y;
+      const l = Math.hypot(w.x, w.y);
+      if (l > 120) (w.x *= 120 / l), (w.y *= 120 / l);
+      return;
+    }
     this.hand.move(x, y, t);
     if (this.drag) {
       this.drag.x += x;

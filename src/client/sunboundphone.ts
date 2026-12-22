@@ -2,7 +2,7 @@
  * SUNBOUND on the phone: the katana. Safety, permission, neutral hold, a short motion test, then
  * controls laid out to be used without looking. Everything it sends is checked by the server.
  */
-import { BUTTONS, DIR_LABEL, DODGE, clamp, type Button, type Slash, type SunPhone } from "../shared/sunbound.ts";
+import { BUTTONS, DIR_LABEL, DODGE, clamp, type Button, type Slash, type SunPhone, POSES, POSE_LIST } from "../shared/sunbound.ts";
 import { GEAR, isGun, meant } from "../shared/sunboundarms.ts";
 import { BladeReader, cleanOptions, type BladeEvent, type BladeOptions } from "../shared/sunboundblade.ts";
 import { Connection } from "./net.ts";
@@ -309,6 +309,30 @@ export function phonePage() {
     trigger = false,
     aiming = false,
     lob = false;
+  /** A pose asked for, repeated for a moment in case a message is lost: when, and which. */
+  let poseAsk: [number, number] = [0, 0],
+    poseUntil = 0;
+  const poses = $("pPoseList");
+  const showPoses = (on: boolean) => {
+    poses.hidden = !on;
+    $("pPoses").setAttribute("aria-expanded", String(on));
+  };
+  POSE_LIST.forEach((k, i) => {
+    const b = document.createElement("button");
+    b.textContent = POSES[k].name;
+    b.onclick = () => {
+      poseAsk = [Math.max(poseAsk[0] + 1, Math.round(Date.now() + net.offset)), i];
+      poseUntil = performance.now() + 500;
+      showPoses(false);
+      send(true);
+    };
+    poses.append(b);
+  });
+  const shut = document.createElement("button");
+  shut.textContent = "Close";
+  shut.onclick = () => showPoses(false);
+  poses.append(shut);
+  $("pPoses").onclick = () => showPoses(poses.hidden);
   const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
   function send(now = false) {
     if (!net.credential || !linked && !now) return;
@@ -328,6 +352,7 @@ export function phonePage() {
       .api("sunbound/input", {
         seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard: guard || aiming, hold: trigger, lob, still: fresh && reader.still, ready: armed && panel === "pPlay",
         ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.round(lag), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
+        ...(t < poseUntil ? { pose: poseAsk } : {}),
         ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
       })
       .then(() => {

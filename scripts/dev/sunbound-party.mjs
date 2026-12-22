@@ -111,7 +111,7 @@ try {
     for (const x of ["Bex", "Cal"]) await bot(x);
     for (const [name, [mission, stage, wait, more = {}, who, third = false]] of Object.entries(SHOTS)) {
       if (only.length && !only.includes(name)) continue;
-      for (const p of [a, b]) await p.evaluate((t) => (window.sun.scene.opt.third = t), third);
+      for (const p of [a, b]) await p.evaluate((t) => (window.sun.scene.opt.view = t ? "shoulder" : "first"), third);
       await act({ mission, stage });
       await sleep(700);
       const { spread: s, party = [], arms = false, aim = false, fire = false, turn, ...rest } = more;

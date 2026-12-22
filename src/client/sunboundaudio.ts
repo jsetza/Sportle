@@ -402,6 +402,8 @@ export class SunAudio {
       }
       case "tired": this.burst(self, { f: 700, f1: 420, q: 2, t: 0.45, g: 0.14, rise: 0.15 }); break;
       case "sheathe": this.burst(self, { f: 5000, f1: 1500, q: 3, t: 0.35, g: 0.18, rise: 0.05 }); this.burst(self, { f: 500, q: 1, t: 0.05, g: 0.3, at: 0.33 }); break;
+      case "click": this.steel(self, 1480, 0.2, 0.25, 4); this.burst(self, { f: 420, q: 1.2, t: 0.06, g: 0.34 }); break;
+      case "salute": this.steel(here(12), e.t === "raise" ? 392 : 294, 0.34, 2.2, 5); break;
       case "wake": this.steel(self, 294, 0.5, 3.6, 6); this.tone(self, { f: 73, f1: 147, t: 3, g: 0.35, rise: 1.2 }); this.drum(self, 44, 0.8, 0.1); break;
       case "ready": this.tone(self, { f: 588, t: 1.1, g: 0.1, rise: 0.05 }); this.tone(self, { f: 882, t: 0.9, g: 0.05, rise: 0.05 }); break;
       case "charge": this.steel(self, 294, 0.5, 1.6, 5); this.drum(self, 50, 0.8); break;
@@ -562,7 +564,7 @@ export class SunAudio {
     if (!c || c.state !== "running") return;
     const t = c.currentTime;
     const menu = !v || v.phase === "menu",
-      quiet = !!v && (v.paused || v.phase === "dead");
+      quiet = !!v && (v.paused || v.phase === "dead" || ["sheathe", "sit", "meditate", "horizon"].includes(v.pose?.k ?? ""));
     const foes = v && !quiet ? v.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") : [];
     const near = foes.filter((f) => Math.hypot(f.x - ear.x, f.z - ear.z) < 26).length,
       lead = foes.find((f) => THEMES[f.k]),

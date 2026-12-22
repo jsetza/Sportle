@@ -58,10 +58,19 @@ const SHOTS = {
   whole: ["mirrors", "glare", 1, field(-6, 31, -0.1, 0.02), { late: 200 }], breaking: ["mirrors", "glare", 1, field(-6, 31, -0.1, 0.02), { back: { props: { mir18: 1 } }, late: 90 }], broken: ["mirrors", "glare", 1, field(-6, 31, -0.1, 0.02), { back: { props: { mir18: 1 } }, late: 1500 }],
   eyeopen: ["mirrors", "eye", 1, { ...field(6, -26, -0.17, 0.56), beam: { mode: "open", t: 0.6 } }], eyeburn: ["mirrors", "eye", 1, { ...field(14, -18, -0.3, 0.34), beam: { mode: "burn", t: 0.1, x: 1700 + 4, z: -620 - 30, on: 1, open: 1 } }], eyelens: ["mirrors", "eye", 1, { ...field(10, 0, -0.16, 0.4), beam: { mode: "burn", t: 0, x: 1700 + 2, z: -620 - 24, on: 1, open: 1 } }, { arm: 3, guard: true }],
   dusk1: ["mirrors", "dusk", 2.4, field(6, -22, 0, 0.2)], dusk2: ["mirrors", "dusk", 4.2, { ...field(8, 6, 0, 0), st: 7.4 }], dusk3: ["mirrors", "dusk", 2, { ...field(-12, 149, 0, -0.16), st: 11 }],
+  // Poses, the stance before a quick draw, a last cut, and the other cameras.
+  ...Object.fromEntries(["sheathe", "inspect", "shoulder", "arms", "bow", "challenge", "raise", "victory", "horizon", "cloak", "sit", "meditate", "walk"].map((k) => ["p" + k, ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { pose: k, often: 2, late: k === "sheathe" ? 1000 : 1300 }]])),
+  handsheathe: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { pose: "sheathe", late: 1000 }], handinspect: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { pose: "inspect", late: 1000 }],
+  iai: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { taps: ["sheathe"], late: 60, then: "guard", view: "shoulder" }], iaihand: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { taps: ["sheathe"], late: 60, then: "guard" }],
+  wheel: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { keep: "poses" }],
+  finish: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0, foe: { k: "champion", atk: "", f: 0.05, d: 1.9, hp: 1 } }, { cut: 2, late: 300 }], entrance: ["shadow", "watch", 0.2, null, { often: 2, late: 1000 }], kneel: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0, foe: { k: "champion", atk: "", f: 0.05, d: 1.9, hp: 1 } }, { taps: ["attack"], late: 900 }],
+  follow: ["ashes", "cross", 1, { at: [52, -160], yaw: 0.3, pitch: 0 }, { walk: 900, third: true, view: "follow", late: 10 }], wide: ["ashes", "cross", 1, { at: [52, -160], yaw: 0.3, pitch: 0 }, { walk: 900, third: true, view: "wide", late: 10 }],
+  rideshoulder: ["back", "guns", 5, null, { view: "shoulder", late: 900 }], ridefollow: ["back", "guns", 5, null, { view: "follow", late: 900 }], ridewide: ["back", "guns", 5, null, { view: "wide", late: 900 }], sledfollow: ["horizon", "run", 5, null, { view: "follow", late: 900 }],
+  photo: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { photo: 0, late: 700 }], photoblur: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0 }, { photo: 0.12, late: 2600 }], replay: ["training", "ring", 3, { yaw: 0.2, pitch: 0, foe: { k: "infantry", d: 2.4 } }, { cut: 1, replay: true, late: 900 }],
   ring: ["training", "ring", 3], karn: ["ashes", "cross", 2, { at: [700, -1100], yaw: 0.6, pitch: 0.04 }],
 };
 /** In the page: press the game's own keys, as a player would. Buttons are numbers in BUTTONS. */
-const hold = async ({ arm, guard, hold, keep, cut, walk, third, taps = [] }) => {
+const hold = async ({ arm, guard, hold, keep, cut, walk, third, view, often = 1, photo, replay, taps = [] }) => {
   const c = window.sun.controls,
     key = (a) => c.keys.map[a].find(Boolean),
     wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,11 +80,24 @@ const hold = async ({ arm, guard, hold, keep, cut, walk, third, taps = [] }) => 
   if (guard) c.press(key("guard"));
   if (hold) c.press(key("attack"));
   if (keep) c.press(key(keep));
-  window.sun.scene.opt.third = !!third;
+  window.sun.scene.opt.view = view ?? (third ? "shoulder" : "first");
+  window.sun.scene.opt.often = often;
   if (walk) c.press(key("forward")), await wait(walk);
   if (walk && !third) c.release();
-  if (cut) for (let i = 0; i < 3; i++) c.press(key("attack")), c.lift(key("attack")), await wait(420);
+  if (cut) for (let i = 0; i < (cut > 1 ? cut : 3); i++) c.press(key("attack")), c.lift(key("attack")), await wait(420);
   for (const a of taps) c.press(key(a)), c.lift(key(a)), await wait(130);
+  if (photo !== undefined) {
+    c.press(key("photo"));
+    await wait(500);
+    const b = document.getElementById("phBlur");
+    b.value = photo;
+    b.dispatchEvent(new Event("input"));
+  }
+  if (replay) {
+    document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true }));
+    await wait(600);
+    document.getElementById("pauseReplay").click();
+  }
 };
 let browser;
 try {
@@ -108,13 +130,16 @@ try {
     const { code, credential } = await (await made).json();
     const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify({ do: "test", ...o }) }).then((r) => r.json());
     await sleep(900);
-    if (process.env.VIEW === "shoulder") await page.evaluate(() => (window.sun.scene.opt.third = true));
+    if (process.env.VIEW === "shoulder") await page.evaluate(() => (window.sun.scene.opt.view = "shoulder"));
     for (const n of list) {
       const [mission, stage, wait, more, kit] = SHOTS[n];
+      await page.evaluate((o) => (window.sun.scene.opt.often = o), kit?.often ?? 1);
       await act({ mission, stage });
       if (more) await sleep(250), await act(more);
       await sleep(wait * 1000 + 500);
       if (kit) await page.evaluate(hold, kit);
+      if (kit?.pose) await act({ do: "pose", k: kit.pose });
+      if (kit?.then) await page.evaluate((a) => { const c = window.sun.controls; c.press(c.keys.map[a].find(Boolean)); }, kit.then), await sleep(1100);
       if (kit?.aim === "eye") {
         // Keep the gunship in the middle for a moment, as a player would.
         for (let i = 0; i < 14; i++) {

@@ -2,7 +2,7 @@
  * SUNBOUND's two pages. This file is the display: title, pairing, settings, keyboard and mouse,
  * the on-screen display, map and saves. The phone's page is sunboundphone.ts.
  */
-import { DISCIPLINES, clamp, type SunView, type Tell } from "../shared/sunbound.ts";
+import { DISCIPLINES, clamp, type SunView, type Tell, POSES, POSE_LIST } from "../shared/sunbound.ts";
 import { BOSS_BAR, CAMPAIGN, missionOf, readSave, type Save } from "../shared/sunboundstory.ts";
 import { LEVELS, type Level } from "../shared/sunboundwar.ts";
 import { GATES, RIDE, SITES, height, ridePoint } from "../shared/sunboundworld.ts";
@@ -13,7 +13,9 @@ import { Warnings, sign, tellColour } from "./sunboundwarn.ts";
 import { FONT, KitHud, Tips, cap, type Pen } from "./sunboundhud.ts";
 import { Controls } from "./sunboundinput.ts";
 import { ACTIONS, Bindings, GROUPS, nameOf, usable, words, type Action } from "./sunboundkeys.ts";
+import { VIEWS, type View } from "./sunboundcine.ts";
 import { SunScene } from "./sunboundscene.ts";
+import { Studio } from "./sunboundstudio.ts";
 import { phonePage } from "./sunboundphone.ts";
 import { clock, spoils, warMap } from "./sunboundwarmap.ts";
 
@@ -50,7 +52,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; sand: number };
+type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; sand: number; often: number; cloth: boolean; blur: number; auto: boolean };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -92,7 +94,7 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, sand: 1 };
+  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, sand: 1, often: gentle ? 0 : 1, cloth: true, blur: 0, auto: false };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
     for (const k of Object.keys(opt) as (keyof Options)[]) if (typeof o[k] === typeof opt[k]) (opt as Record<string, unknown>)[k] = o[k];
@@ -119,7 +121,7 @@ function display() {
         tips.forget();
         store.set("sunbound-tips", "");
       }
-      if ((k === "mode" || k === "hand" || k === "level" || k === "assist") && net.credential) sendOptions().catch(fail);
+      if ((k === "mode" || k === "hand" || k === "level" || k === "assist" || k === "auto") && net.credential) sendOptions().catch(fail);
     };
   };
   const applyOptions = () => {
@@ -128,7 +130,10 @@ function display() {
     scene.opt.shake = clamp(opt.shake, 0, 1);
     scene.opt.flash = clamp(opt.flash, 0, 1);
     scene.opt.widen = opt.widen;
-    scene.opt.third = opt.view === "shoulder";
+    scene.opt.view = VIEWS.some((o) => o.id === opt.view) ? (opt.view as View) : "first";
+    scene.opt.often = opt.often;
+    scene.opt.cloth = opt.cloth;
+    scene.opt.blur = opt.calm ? 0 : clamp(opt.blur, 0, 1);
     scene.opt.warn = opt.warn;
     scene.opt.palette = opt.palette;
     Object.assign(scene.opt.move, { bob: opt.bob, breath: opt.breath, sway: opt.sway, landing: opt.landing, rush: opt.rush, tilt: opt.tilt });
@@ -138,7 +143,8 @@ function display() {
     audio.levels(opt.sfx, opt.music);
     $("diag").hidden = !opt.diag;
   };
-  const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand, level: opt.level, assist: opt.assist });
+  const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand, level: opt.level, assist: opt.assist, auto: opt.auto });
+  bind("optOften", "often"), bind("optCloth", "cloth"), bind("optBlur", "blur"), bind("optAuto", "auto");
   bind("optMode", "mode"), bind("optHand", "hand"), bind("optFov", "fov"), bind("optMouse", "mouse"), bind("optInvert", "invert"), bind("optCalm", "calm");
   bind("optLevel", "level"), bind("optView", "view"), bind("optShake", "shake"), bind("optFlash", "flash"), bind("optWiden", "widen");
   bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optDiag", "diag");
@@ -170,10 +176,11 @@ function display() {
   applyOptions();
 
   // ——— screens ———
-  const SCREENS = ["title", "missions", "party", "pairing", "options", "keysScreen", "pauseScreen", "mapScreen", "deadScreen", "doneScreen"];
+  const SCREENS = ["title", "missions", "party", "pairing", "options", "keysScreen", "pauseScreen", "mapScreen", "deadScreen", "doneScreen", "photo", "replay"];
   let back = "title";
   function show(s: string) {
     if (s === screen && s && !$(s).hidden) return;
+    if (studio.mode && s !== "photo" && s !== "replay") studio.close();
     screen = s;
     for (const id of SCREENS) $(id).hidden = id !== s;
     canvas.classList.toggle("aim", !s);
@@ -182,6 +189,34 @@ function display() {
     else (document.activeElement as HTMLElement | null)?.blur();
     scene.calib = s === "pairing";
   }
+  /** Leaving a photograph or a replay: to the menu it was opened from, or straight back into the world. */
+  let direct = false;
+  const leaveStudio = async () => {
+    studio.close();
+    if (!direct) return show(home());
+    aside = false;
+    if (v?.paused && !v.seat) await net.api("resume", {}).catch(fail);
+    show(home());
+    if (!screen && v?.phone !== "ready") lockMouse();
+  };
+  const studio: Studio = new Studio(scene, canvas, () => void leaveStudio());
+  const photo = async () => {
+    if (!v || v.phase !== "play" || studio.mode) return;
+    direct = !screen;
+    controls.release();
+    // Alone, the world waits. With friends it goes on, and only this picture stands still.
+    if (v.crew.length > 1) {
+      if (direct) (aside = true), send(true);
+    } else if (!v.paused) await net.api("pause", {}).catch(fail);
+    studio.photo();
+    show("photo");
+  };
+  const replay = () => {
+    if (!v || studio.mode) return;
+    direct = false;
+    if (!studio.replay()) return fail("There is nothing to look back at yet.");
+    show("replay");
+  };
   const home = () => (v && v.phase !== "menu" ? (v.phase === "dead" ? "deadScreen" : v.phase === "done" ? "doneScreen" : v.paused || aside ? "pauseScreen" : "") : guest() ? "party" : "title");
   const goBack = () => {
     // The world may have moved on under a menu.
@@ -544,7 +579,7 @@ function display() {
     }
     // Which screen the state asks for, unless the player has something else open on top.
     const want = home();
-    if (["pairing", "options", "keysScreen", "missions", "party"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
+    if (["pairing", "options", "keysScreen", "missions", "party", "photo", "replay"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
     if (screen === "mapScreen" && !want) return;
     if (want === "pauseScreen") {
       text("pauseTitle", s.lost ? "The katana slipped away" : "Paused");
@@ -614,6 +649,23 @@ function display() {
       skip: () => void net.api("sunbound/act", { do: "skip" }).catch(fail),
       pause: () => void pause(),
       map: () => openMap(),
+      camera: () => {
+        // Down, the same key looks in on a friend instead.
+        const pals = v?.down ? v.friends.filter((f) => !f.away) : [];
+        if (pals.length) {
+          const i = pals.findIndex((f) => f.seat === scene.watch);
+          scene.watch = pals[i + 1]?.seat ?? null;
+          return;
+        }
+        const i = VIEWS.findIndex((o) => o.id === opt.view);
+        opt.view = VIEWS[(i + 1) % VIEWS.length].id;
+        $<HTMLSelectElement>("optView").value = opt.view;
+        store.set("sunbound-options", JSON.stringify(opt));
+        applyOptions();
+        said = { t: VIEWS[(i + 1) % VIEWS.length].name, at: performance.now() };
+      },
+      photo: () => void photo(),
+      pose: (i) => void net.api("sunbound/act", { do: "pose", k: POSE_LIST[i] }).catch(fail),
     },
     keys,
   );
@@ -635,6 +687,7 @@ function display() {
   setInterval(() => send(), 1000 / 60);
   addEventListener("keydown", (e) => {
     audio.wake();
+    if (studio.key(e, true)) return;
     if (!e.shiftKey) keys.learn(e.code, e.key);
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches?.("input:not([type=checkbox]):not([type=range]), textarea")) return;
     if (screen && screen !== "mapScreen") {
@@ -670,7 +723,9 @@ function display() {
     if (e.code === "Enter" && skippable()) return void net.api("sunbound/act", { do: "skip" }).catch(fail);
     controls.press(e.code);
   });
-  addEventListener("keyup", (e) => controls.lift(e.code));
+  addEventListener("keyup", (e) => {
+    if (!studio.key(e, false)) controls.lift(e.code);
+  });
   addEventListener("blur", () => controls.release());
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
@@ -707,7 +762,7 @@ function display() {
       [n("blade", "glass", "noon"), "Sword, Sandglass, Long Noon"], [n("reload"), "Refill the Sandglass"],
       [n("throw"), "Throw gear; " + n("nextGear") + " changes it"], [n("drink"), "Drink"],
       [n("ability"), "Discipline; " + n("nextAbility") + " changes it"], [n("lock"), "Lock on"],
-      [n("interact"), "Act"], [n("map"), "Map and mission"],
+      [n("interact"), "Act"], [n("map"), "Map and mission"], [n("poses") + ", held", "Poses"], [n("camera"), "Change camera"], [n("photo"), "Photo mode"],
       [n("cutLeft", "cutDown", "cutRight", "cutUp"), "Cut by key"], ["Esc", "Pause"],
     ];
     $("keyList").textContent = "";
@@ -974,7 +1029,34 @@ function display() {
     }
   };
   const pencil: Pen = { c: pen, w: 1, h: 1, u: 1, label, bar };
-  let tipMark = "";
+  let tipMark = "",
+    said = { t: "", at: -1e9 };
+  /** The wheel of poses, round the middle of the screen. */
+  const wheel = (w: number, h: number, u: number) => {
+    const o = controls.wheelAsk;
+    if (!o) return;
+    const n = POSE_LIST.length,
+      on = controls.pointed(),
+      R = 205 * u,
+      wide = 1.35,
+      cy = h * 0.42;
+    pen.globalAlpha = 0.72;
+    pen.fillStyle = "#0a0605";
+    pen.beginPath();
+    pen.ellipse(w / 2, cy, R * wide + 105 * u, R + 42 * u, 0, 0, 7);
+    pen.fill();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      label((i < 10 ? ((i + 1) % 10) + "  " : "") + POSES[POSE_LIST[i]].name, w / 2 + Math.sin(a) * R * wide, cy - Math.cos(a) * R + 6 * u, (i === on ? 20 : 16) * u, i === on ? 1 : 0.75, "center", i === on ? "#ffcf85" : "#f7e8cb");
+    }
+    pen.globalAlpha = 0.9;
+    pen.strokeStyle = "#ffcf85";
+    pen.lineWidth = 2;
+    pen.beginPath();
+    pen.moveTo(w / 2, cy);
+    pen.lineTo(w / 2 + o.x * 0.8 * u, cy + o.y * 0.8 * u);
+    pen.stroke();
+  };
   function paint(dt: number) {
     const w = innerWidth,
       h = innerHeight,
@@ -997,7 +1079,7 @@ function display() {
     const line = /^([^a-z:{]{3,}(?:, [a-z ]+)?): (.*)$/.exec(sub);
     speak("subtitle", line ? line[2] : sub, !!phone, line ? line[1].toLowerCase().replace(/(^|[\s—])\p{L}/gu, (c) => c.toUpperCase()).replace(/, .*/, (c) => c.toLowerCase()) : "");
     if (busyNow) tips.wait(dt * 1000);
-    speak("tip", s && !busyNow && opt.tips && !opt.hud ? tips.step(s, t, !!phone) : "", !!phone);
+    speak("tip", s && !busyNow && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
     if (tips.save() !== tipMark) store.set("sunbound-tips", (tipMark = tips.save()));
     $("freeMouse").hidden = busyNow || !controls.freeSince || !!phone;
     // How the katana is linked: always in sight while a phone is paired.
@@ -1294,6 +1376,9 @@ function display() {
       pen.fillRect(w / 2 + s.ride.steer * 105 * u - 2, h - 48 * u, 4, 20 * u);
       if (s.ride.bolt > 0) label(phone ? "Raise your guard" : "Guard", w / 2, h * 0.42, 26 * u, 0.5 + 0.5 * s.ride.bolt, "center", "#ff8a5c");
     }
+    if (t - said.at < 1600) label(said.t, w / 2, h * 0.8, 18 * u, clamp((1600 - (t - said.at)) / 400, 0, 1));
+    if (s.down && !phone && s.friends.length) label(keys.label(keys.key("camera")) + (scene.watch === null ? ": watch a friend" : ": watch another"), w / 2, h - 30 * u, 15 * u, 0.85);
+    wheel(w, h, u);
     if (!phone && skippable()) label(s.mission === "lessons" ? "Enter to skip this one" : "Enter to skip", w - 42 * u, h - 38 * u, 15 * u, 0.7, "right");
     pen.globalAlpha = 1;
   }
@@ -1301,6 +1386,12 @@ function display() {
   // ——— loop ———
   let last = performance.now(),
     diagAt = 0;
+  click("pausePhoto", photo);
+  click("pauseReplay", replay);
+  $("phBack").onclick = $("rpBack").onclick = () => void leaveStudio();
+  addEventListener("mousemove", (e) => {
+    if (studio.mode === "photo" && e.buttons & 1 && !(e.target as HTMLElement).closest?.(".tray")) studio.drag(e.movementX, e.movementY);
+  });
   function frame(now: number) {
     requestAnimationFrame(frame);
     const dt = clamp((now - last) / 1000, 0.001, 0.1);
@@ -1314,7 +1405,11 @@ function display() {
       audio.shot(shot);
     }
     scene.arc = controls.throwing || (!!v && v.input === "phone" && v.kit.arc);
+    if (!v?.down) scene.watch = null;
+    studio.step(dt);
     scene.frame(now);
+    studio.after();
+    studio.copy?.();
     paint(dt);
     audio.update(v, { x: scene.eye[0], y: scene.eye[1] - 1.6, z: scene.eye[2], yaw: scene.yaw }, scene.windNow, dt);
     if (opt.diag && now - diagAt > 250) {

@@ -57,6 +57,29 @@ export const TUNING = {
   light: 100,
 } as const;
 
+/** Ways of standing that say something. `dur` 0: until you move or act. */
+export type PoseKind = "sheathe" | "inspect" | "bow" | "shoulder" | "arms" | "meditate" | "challenge" | "raise" | "sit" | "horizon" | "cloak" | "victory" | "walk" | "lift";
+export const POSES: Record<PoseKind, { name: string; dur: number; blade: "in" | "out" | "any"; move?: boolean; ride?: boolean; click?: number; own?: boolean }> = {
+  inspect: { name: "Look over the sword", dur: 4.2, blade: "out", ride: true },
+  sheathe: { name: "Sheathe slowly", dur: 2.7, blade: "in", click: 1.85, move: true },
+  walk: { name: "Walk on, unhurried", dur: 0, blade: "in", move: true },
+  shoulder: { name: "Rest it on the shoulder", dur: 0, blade: "out", move: true, ride: true },
+  bow: { name: "Bow", dur: 2.6, blade: "in" },
+  arms: { name: "Cross your arms", dur: 0, blade: "in", ride: true },
+  challenge: { name: "Call them out", dur: 2.2, blade: "out", ride: true },
+  raise: { name: "Raise the sword", dur: 2.8, blade: "out", ride: true },
+  horizon: { name: "Look to the horizon", dur: 0, blade: "in", ride: true },
+  cloak: { name: "Settle the cloak", dur: 2, blade: "in" },
+  sit: { name: "Sit", dur: 0, blade: "in", ride: true },
+  meditate: { name: "Meditate", dur: 0, blade: "in" },
+  victory: { name: "Together", dur: 3.6, blade: "out" },
+  // Not chosen: it comes with the deed.
+  lift: { name: "", dur: 1.1, blade: "any", own: true },
+};
+/** In the order a wheel or a list shows them. */
+export const POSE_LIST = (Object.keys(POSES) as PoseKind[]).filter((k) => !POSES[k].own);
+export const isPose = (k: unknown): k is PoseKind => typeof k === "string" && Object.hasOwn(POSES, k) && !POSES[k as PoseKind].own;
+export type PoseView = { k: PoseKind; t: number } | null;
 /** Metres from one footfall to the next: the server's steps and the picture's keep the same time. */
 export const stride = (v: number) => (v > 4.5 ? 1.7 : 1.15);
 export type DodgeKind = "left" | "right" | "back" | "roll" | "slide";
@@ -350,6 +373,8 @@ export type SunInput = {
   pick: number;
   /** Weapon asked for by its own key: 0 none, then the places in ARMS. */
   arm: number;
+  /** A pose asked for: which asking this is, and its place in POSE_LIST. */
+  pose: [number, number] | null;
   /** Game time of the picture the player was looking at, 0 when unknown. */
   view: number;
   ready: boolean;
@@ -364,7 +389,7 @@ const list = (v: unknown, n: number, lo: number, hi: number): v is number[] =>
 /** A checked copy of an input packet, or null when anything in it is malformed. */
 export function parseInput(a: Record<string, unknown>): SunInput | null {
   if (!Number.isSafeInteger(a.seq) || (a.seq as number) < 0 || !num(a.t, 0, 1e15)) return null;
-  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, hold: a.hold === true, lob: a.lob === true, pick: 0, arm: 0, view: num(a.view, 0, 1e9) ? (a.view as number) : 0, ready: a.ready === true, lag: num(a.lag, 0, 60000) ? (a.lag as number) : 0, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
+  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, hold: a.hold === true, lob: a.lob === true, pose: null, pick: 0, arm: 0, view: num(a.view, 0, 1e9) ? (a.view as number) : 0, ready: a.ready === true, lag: num(a.lag, 0, 60000) ? (a.lag as number) : 0, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
   if (a.q !== undefined) {
     if (!list(a.q, 4, -1.01, 1.01)) return null;
     const l = Math.hypot(...a.q);
@@ -392,6 +417,10 @@ export function parseInput(a: Record<string, unknown>): SunInput | null {
   if (a.pick !== undefined) {
     if (!num(a.pick, 0, 5) || !Number.isInteger(a.pick)) return null;
     out.pick = a.pick as number;
+  }
+  if (a.pose !== undefined) {
+    if (!Array.isArray(a.pose) || a.pose.length !== 2 || !Number.isSafeInteger(a.pose[0]) || !Number.isInteger(a.pose[1]) || a.pose[0] < 0 || !num(a.pose[1], 0, POSE_LIST.length - 1)) return null;
+    out.pose = [a.pose[0], a.pose[1]];
   }
   if (a.arm !== undefined) {
     if (!num(a.arm, 0, 3) || !Number.isInteger(a.arm)) return null;
@@ -454,6 +483,10 @@ export type FoeView = {
   /** Against several: a ward only two of you together can break (1 fresh, 0 gone), and nothing held back any more. */
   ward?: number;
   rage?: boolean;
+  /** A beaten boss on its knees; and once it is over, the line of the last cut (right, up, and 1 for a thrust) and whose it was. */
+  last?: boolean;
+  fin?: [number, number, number];
+  finBy?: number;
 };
 /** A question answered with the sword: cut left or right to pick, the same way again to swear it. */
 export type ChoiceView = { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1 };
@@ -461,7 +494,7 @@ export type SunEvent = {
   id: number;
   k:
     | "swing" | "hit" | "block" | "parry" | "clash" | "guard" | "hurt" | "break" | "down" | "dodge" | "ability" | "pickup" | "cut" | "step" | "say"
-    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "refuse" | "evade" | "warn" | "alarm" | "banner" | "swear" | "lesson" | "shot"
+    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "refuse" | "evade" | "warn" | "click" | "salute" | "alarm" | "banner" | "swear" | "lesson" | "shot"
     | "fire" | "struck" | "empty" | "load" | "swap" | "throw" | "sip" | "pool" | "mirage";
   x: number;
   y: number;
@@ -479,6 +512,8 @@ export const PARTY_MAX = 4;
 export type CrewView = { seat: number; n: string; phone: "none" | "away" | "setup" | "ready"; away: boolean };
 /** A friend's body and blade, as everyone else sees it. */
 export type FriendView = {
+  pose: PoseView;
+  iai: number;
   seat: number; n: string; x: number; y: number; z: number; yaw: number; pitch: number; bq: Q4; bp: V3; speed: number; hp: number; guard: boolean; drawn: boolean; two: boolean;
   /** Seconds since they fell, 0 while standing. */
   down: number; away: boolean; blade: string; sw: SunView["sw"]; sled: SledView | null;
@@ -489,6 +524,9 @@ export type Prompt = { x: number; y: number; z: number; t: string; act: "interac
 /** The tower's light in the Field of Mirrors: where it falls, how bright, how far the eye is open, and how many lenses are broken. */
 export type BeamView = { x: number; z: number; on: number; open: number; k: string; t: number; lens: number; chips: number };
 export type SunView = {
+  /** How they carry themselves, and the stance before a quick draw (0..1). */
+  pose: PoseView;
+  iai: number;
   phase: "menu" | "play" | "dead" | "done";
   paused: boolean;
   /** Paused because the katana dropped out. */
