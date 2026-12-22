@@ -24,9 +24,28 @@ export function phoneJoins(g: Sun, hand: unknown) {
 
   return { seq: old.seq, slash: old.slash };
 }
-export function phoneLeaves(g: Sun) {
-  g.phone.seen = 0;
+/** The phone says it is going: its screen locked, or its page was shut. The world waits at once. */
+export function phoneLeaves(g: Sun, now = Date.now()) {
   g.phone.mv = [0, 0];
+  if (!g.phone.seen) return;
+  // In a fight it is missed: seen long ago, but not never. Put away between missions, it isn't.
+  g.phone.seen = g.phase === "play" ? 1 : 0;
+  // Anything it sent before this and that is still on its way comes too late.
+  g.phone.last = Math.max(g.phone.last, now);
+  missing(leadOf(g), now);
+}
+/**
+ * A katana that drops out mid-fight pauses the world until it comes back or someone resumes.
+ * With friends the world goes on: that player falls back to their keys until it returns.
+ */
+function missing(g: Sun, now: number) {
+  const out = (p: Sun) => p.phone.seen > 0 && now - p.phone.seen > C.timeout,
+    drop = (p: Sun) => Object.assign(p.phone, { seen: 0, ready: false });
+  if (together(g)) return void g.party.filter(out).forEach(drop);
+  if (!g.phoneSeen || !out(g) || g.phase !== "play" || g.paused) return;
+  drop(g);
+  if (now - g.tv.seen < C.timeout && g.time - g.lastKeys < 8) return;
+  g.paused = g.lost = true;
 }
 /** The display's page (re)opened: forget its old counters. */
 export function displayJoins(g: Sun) {
@@ -191,23 +210,7 @@ export const FRIEND_ACTS: readonly string[] = ["options", "retry", "regroup"];
 export function stepSun(g: Sun, now = Date.now()) {
   const many = together(g);
   if (many) minded(g, now);
-  // A katana that drops out mid-fight pauses the world until it comes back or someone resumes.
-  // With friends the world goes on: that player falls back to their keys until it returns.
-  if (many) {
-    for (const p of g.party)
-      if (p.phone.seen && now - p.phone.seen > C.timeout) {
-        p.phone.seen = 0;
-        p.phone.ready = false;
-      }
-  } else if (g.phoneSeen && g.phone.seen && g.phase === "play" && !g.paused && now - g.phone.seen > C.timeout) {
-    const keys = now - g.tv.seen < C.timeout && g.time - g.lastKeys < 8;
-    g.phone.seen = 0;
-    g.phone.ready = false;
-    if (!keys) {
-      g.paused = g.lost = true;
-      return;
-    }
-  }
+  missing(g, now);
   if (g.paused || g.phase === "menu" || g.phase === "done") return;
   let dt: number = C.dt;
   g.time += dt;

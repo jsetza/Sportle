@@ -325,15 +325,41 @@ test("a phone that drops out pauses the fight and picks it up again", () => {
   };
   step(1);
   assert.equal(g.paused, false);
-  phoneLeaves(g);
-  g.phone.seen = p.now - C.timeout - 1;
-  step(0.1);
-  assert.equal(g.paused && g.lost, true);
+  // It says goodbye: its screen locked, or its page was shut.
+  phoneLeaves(g, p.now);
+  assert.equal(g.paused && g.lost, true, "the game waits at once");
+  assert.equal(send(2), false, "and nothing it sent just before wakes it");
   assert.equal(phoneJoins(g, "left").seq, 1, "a reload carries the sequence on");
   p.now += 5;
   assert.equal(send(2, BUTTONS.map(() => 4)), true);
   assert.equal(g.paused, false, "back in the fight");
   assert.deepEqual(Object.values(g.press).filter(Boolean), [], "old presses are not replayed");
+  // Or it says nothing and just goes quiet.
+  g.phone.seen = p.now;
+  step(C.timeout / 1000 - 0.2);
+  assert.equal(g.paused, false);
+  step(0.4);
+  assert.equal(g.paused && g.lost, true);
+  assert.ok(!g.phone.ready);
+  // Whoever has their hands on the keys plays on. So does everyone, when friends are there.
+  sunAct(g, { do: "resume" });
+  Object.assign(g.phone, { seen: p.now, ready: true });
+  g.lastKeys = g.time;
+  g.tv.seen = p.now;
+  phoneLeaves(g, p.now);
+  assert.equal(g.paused, false);
+  step(1);
+  assert.equal(g.paused, false, "and it is not missed twice");
+  phoneLeaves(g, p.now);
+  assert.equal(g.paused, false);
+  // Put away between missions, nobody waits for it.
+  Object.assign(g.phone, { seen: p.now, ready: true });
+  sunAct(g, { do: "menu" });
+  phoneLeaves(g, p.now);
+  sunAct(g, { do: "start", mission: "training" });
+  g.lastKeys = -99;
+  step(1);
+  assert.equal(g.paused, false);
 });
 test("the display's page can reload mid-mission and carry on", () => {
   const { g, p } = arena();
