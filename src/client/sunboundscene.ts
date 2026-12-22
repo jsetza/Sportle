@@ -722,7 +722,10 @@ export class SunScene {
             const r = rightOf(g.h),
               gx = g.x + r[0] * 17 * sd,
               gz = g.z + r[2] * 17 * sd;
-            this.puff({ x: gx, y: height(g.x, g.z) + 4.9, z: gz, life: 0.05, s0: 1.5, s1: 1.5, r: 1.6, g: 0.8, b: 0.28, a: -1, drag: 0 });
+            const top = height(g.x, g.z) + 16.2;
+            this.puff({ x: gx, y: top, z: gz, life: 0.05, s0: 4.4, s1: 4.4, r: 1.6, g: 0.8, b: 0.28, a: -1, drag: 0 });
+            // Signal smoke from the next pair, seen from two dunes away.
+            if (Math.random() < dt * 9) this.puff({ x: gx, y: top + 1.5, z: gz, vx: 1.6 + Math.random(), vy: 6.5 + Math.random() * 2.5, vz: 1, life: 7, s0: 1.1, s1: 7.5, r: 0.2, g: 0.07, b: 0.055, a: 0.6, drag: 0.12, fall: 0 });
           }
       });
     if (v.mission === "back") {

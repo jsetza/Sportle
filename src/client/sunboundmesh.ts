@@ -1367,15 +1367,21 @@ export const sled = () =>
     b.use(SKIN.glass).loft([[[-0.26, -0.12, -1.3], [0.26, -0.12, -1.3], [0.24, -0.12, -1.28], [-0.24, -0.12, -1.28]], [[-0.2, 0.22, -1.02], [0.2, 0.22, -1.02], [0.19, 0.22, -1], [-0.19, 0.22, -1]]], { flat: true });
     b.use(SKIN.crimson).drape([[0.05, 0.02, 2.1], [0, 0.02, 2.1], [-0.05, 0.02, 2.1]], [[0.1, -0.3, 3.4], [0, -0.3, 3.5], [-0.1, -0.3, 3.4]], 8, 1);
   });
-/** A pair of road lamps, 34 m apart. Bone 0; the flames are bone 1 so they can go out. */
+/** A pair of road beacons, 34 m apart. Bone 0; the flames are bone 1 so they can go out. */
 export const lamps = () =>
   build((b) => {
     for (const sx of [-1, 1])
       b.at([sx * 17, 0, 0], null, () => {
-        b.use(SKIN.wood, 0).lathe([[-3, 0.16], [6.2, 0.09]], 8);
-        b.use(SKIN.iron, 0).box([0, 6.1, 0], 0.1, 0.1, 1.6, 0.02).lathe([[5.2, 0.24], [5.3, 0.3], [5.4, 0.1]], 8, true).lathe([[4.5, 0.12], [4.56, 0.26], [4.62, 0.26]], 8, true);
-        b.use(SKIN.lamp, 1).lathe([[4.62, 0.14], [4.85, 0.2], [5.1, 0.14], [5.2, 0.05]], 9);
-        b.use(SKIN.crimson, 0).drape([[0, 6, 0.1], [0, 6, 0.4], [0, 6, 0.75]], [[0, 3, 0.1], [0, 2.8, 0.4], [0, 3, 0.75]], 8, 1);
+        // Ship's masts, set deep: tall enough to show over a dune.
+        b.use(SKIN.wood, 0).lathe([[-14, 0.42], [0, 0.36], [18.6, 0.15]], 9);
+        b.use(SKIN.iron, 0).lathe([[0.4, 0.46], [0.5, 0.52], [1.1, 0.5], [1.2, 0.42]], 9, true).box([0, 18.3, 0.9], 0.16, 0.16, 3.4, 0.03).lathe([[16.9, 0.5], [17.05, 0.62], [17.25, 0.2]], 9, true).lathe([[15.3, 0.24], [15.42, 0.56], [15.55, 0.56]], 9, true);
+        b.use(SKIN.lamp, 1).lathe([[15.55, 0.34], [16.05, 0.48], [16.6, 0.36], [16.9, 0.12]], 10);
+        // A long banner, crimson on the outside of the road.
+        b.use(SKIN.crimson, 0).drape([[0, 18.2, 0.5], [0, 18.2, 1.4], [0, 18.2, 2.5]], [[0, 9.6, 0.5], [0, 8.8, 1.4], [0, 9.8, 2.5]], 12, 1);
+        b.use(SKIN.oldGold, 0).box([0, 18.02, 1.5], 0.07, 0.34, 2.04, 0.01);
+        // Stones banked round the foot.
+        b.use(SKIN.darkStone, 0);
+        for (let i = 0; i < 6; i++) b.box([Math.cos(i * 1.05) * 0.95, 0.1 + (i % 2) * 0.14, Math.sin(i * 1.05) * 0.95], 0.8, 0.9, 0.7, 0.12, turnY(i * 1.3));
       });
   });
 export const tent = () =>

@@ -24,7 +24,7 @@ const SHOTS = {
   patrol: ["ashes", "patrol", 9], cross: ["ashes", "cross", 2, { at: [44, -135], yaw: 0, pitch: 0.08 }],
   statue: ["ashes", "cross", 2, { at: [-40, -262], yaw: -1.1, pitch: 0.14 }], temple: ["ashes", "cross", 2, { at: [30, -385], yaw: 0, pitch: 0.06 }],
   boss: ["ashes", "boss", 5], swallow1: ["ashes", "swallow", 9], swallow2: ["ashes", "swallow", 5, { st: 20 }], swallow3: ["ashes", "swallow", 7, { st: 20 }], swallow4: ["ashes", "swallow", 9, { st: 20 }],
-  mount: ["horizon", "mount", 3], run: ["horizon", "run", 5], arrive: ["horizon", "arrive", 3],
+  swallow0: ["ashes", "swallow", 3, { st: 9 }], mount: ["horizon", "mount", 3], run0: ["horizon", "run", 2], run: ["horizon", "run", 5], arrive: ["horizon", "arrive", 3],
   prepare: ["back", "prepare", 3], call: ["back", "call", 2], sprint: ["back", "sprint", 5], board: ["back", "board", 1.6],
   rocks: ["back", "rocks", 5], ravine: ["back", "ravine", 4], storm: ["back", "storm", 5], guns: ["back", "guns", 6], crest: ["back", "crest", 6], reveal: ["back", "arrive", 5],
   ring: ["training", "ring", 3], karn: ["ashes", "cross", 2, { at: [700, -1100], yaw: 0.6, pitch: 0.04 }],

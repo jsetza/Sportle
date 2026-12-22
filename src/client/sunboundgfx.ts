@@ -260,7 +260,8 @@ void main(){
   vC = pow(aColor,vec3(2.2)); vM = aMat;
   gl_Position = uVP*vec4(vRel,1.0);
 }`;
-const SOLID_FS = `
+/** `gone`: with the dissolve. Kept apart because a `discard` stops the card skipping hidden pixels. */
+const SOLID_FS = (gone: boolean) => `
 in vec3 vRel; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vO; in float vCloth; out vec4 fragColor;
 uniform float uSand, uGlow, uGone, uEyeY; uniform vec4 uFlash;
 ${SKY}${TONE}${SHADOW}
@@ -272,8 +273,7 @@ float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(L+V); float a=r*r, 
 void main(){
   vec3 N = normalize(vN); float dist = length(vRel); vec3 V = -vRel/dist;
   if(!gl_FrontFacing) N = -N;
-  if(uGone>0.0){ float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.1-0.05) discard; }
-  vec3 base = vC; float rough = vM.x, metal = vM.y, emit = vM.z; int kind = int(vM.w+0.5);
+${gone ? "  float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.1-0.05) discard;\n" : ""}  vec3 base = vC; float rough = vM.x, metal = vM.y, emit = vM.z; int kind = int(vM.w+0.5);
   vec3 on = normalize(cross(dFdx(vO),dFdy(vO))+1e-9); vec2 q = face(vO,on);
   float wear = vn(q*2.3)*0.6+vn(q*9.1)*0.4;
   if(kind==1){ // dressed stone, weathered
@@ -436,9 +436,10 @@ export class SunGfx {
   private trailBuf: WebGLBuffer;
   private maps: { fb: WebGLFramebuffer; tex: WebGLTexture; vp: number[] }[] = [];
   private dummy: WebGLTexture;
-  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail", WebGLProgram>;
+  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail", WebGLProgram>;
   private terrainOnce = -1;
   drawn = 0;
+  prepass = true;
   constructor(r: Renderer) {
     if (!r.webgl2 || !r.hdr) throw Error("SUNBOUND needs WebGL 2 with float textures. Try a current Chrome, Edge, Safari or Firefox.");
     this.r = r;
@@ -455,9 +456,10 @@ export class SunGfx {
       bake: r.program(QUAD_VS, BAKE_FS),
       terrain: r.program(TERRAIN_VS, TERRAIN_FS),
       terrainDepth: r.program(TERRAIN_VS, DEPTH_FS),
-      solid: r.program(SOLID_VS(false), SOLID_FS),
+      solid: r.program(SOLID_VS(false), SOLID_FS(false)),
+      gone: r.program(SOLID_VS(false), SOLID_FS(true)),
       solidDepth: r.program(SOLID_VS(false), DEPTH_FS),
-      worm: r.program(SOLID_VS(true), SOLID_FS),
+      worm: r.program(SOLID_VS(true), SOLID_FS(false)),
       wormDepth: r.program(SOLID_VS(true), DEPTH_FS),
       sky: r.program(QUAD_VS, SKY_FS),
       puff: r.program(PUFF_VS, PUFF_FS),
@@ -717,15 +719,15 @@ export class SunGfx {
     }
     gl.activeTexture(gl.TEXTURE0);
   }
-  private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands", ctx: FrameCtx | null) {
+  private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands" | "depth", ctx: FrameCtx | null) {
     const gl = this.gl,
       r = this.r;
     let bound: WebGLProgram | null = null;
     for (const it of this.frame.items) {
       if ((pass === "hands") !== !!it.view) continue;
-      if (ctx ? it.ghost : it.shadow === false) continue;
+      if (pass === "depth" ? it.ghost || it.gone : ctx ? it.ghost : it.shadow === false) continue;
       if (pass === "far" && !it.far) continue;
-      const p = it.spine ? worm : solid;
+      const p = it.spine ? worm : ctx && it.gone ? this.p.gone : solid;
       if (p !== bound) {
         bound = p;
         gl.useProgram(p);
@@ -780,6 +782,15 @@ export class SunGfx {
     gl.depthRange(0, 0.04);
     this.solids(this.p.solid, this.p.worm, f.handVP, "hands", ctx);
     gl.depthRange(0.04, 1);
+    // Depth alone first, set back a hair: then each pixel's costly shading runs once.
+    if (this.prepass) {
+      gl.colorMask(false, false, false, false);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1, 2);
+      this.solids(this.p.solidDepth, this.p.wormDepth, f.vp, "depth", null);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.colorMask(true, true, true, true);
+    }
     this.solids(this.p.solid, this.p.worm, f.vp, "all", ctx);
     if (f.terrain) {
       const p = this.p.terrain;
