@@ -4,7 +4,7 @@
  */
 import { DODGE, clamp, forward, wrap, type DodgeKind } from "../shared/sunbound.ts";
 import { solid } from "./sunboundguns.ts";
-import { SPECS, event, foeAlive, gapTo, levelOf, skilled, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, skilled, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 /** Seconds until a blow lands, or null when none is on its way. */
 export function landsIn(f: Foe): number | null {
@@ -16,13 +16,15 @@ export function landsIn(f: Foe): number | null {
 export const danger = (a: Attack) => a.reach + (a.lunge ?? 0) * 0.5;
 /** Half the angle a blow covers in front of whoever swings it: a stab is narrow, a level sweep wide. What is drawn on the ground is what is tested. */
 export const spread = (a: Attack) => (a.ring ? Math.PI : a.line === 0 ? 1.37 : a.line === null ? 0.55 : 0.78);
+/** A boss's blow that will catch this player too, whoever it was meant for. */
+export const inPath = (g: Sun, f: Foe) => !!f.atk && !!BOSSES[f.k] && !f.atk.shot && gapTo(g, f) <= danger(f.atk) + 0.4 && Math.abs(wrap(Math.atan2(g.x - f.x, -(g.z - f.z)) - f.h)) <= spread(f.atk) + 0.15;
 /** The next blow that could reach this player: the one a dodge should answer. */
 export function threatTo(g: Sun): Foe | null {
   let best: Foe | null = null,
     soon = 1.6;
   for (const f of g.foes) {
     const t = foeAlive(f) ? landsIn(f) : null;
-    if (t === null || t >= soon || f.mark || (g.party.length > 1 && f.prey !== g.seat && !f.atk!.ring) || gapTo(g, f) > danger(f.atk!) + 1.6) continue;
+    if (t === null || t >= soon || f.mark || (g.party.length > 1 && f.prey !== g.seat && !inPath(g, f)) || gapTo(g, f) > danger(f.atk!) + 1.6) continue;
     best = f;
     soon = t;
   }

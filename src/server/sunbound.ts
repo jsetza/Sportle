@@ -10,7 +10,8 @@ import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
 import { courseOf, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
-import { danger, landsIn, spread } from "./sunbounddodge.ts";
+import { BLAST, WARD } from "./sunboundcrowd.ts";
+import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
@@ -230,7 +231,9 @@ function testAid(g: Sun, a: Record<string, unknown>) {
     f.atk = SPECS[o.k].attacks.find((x) => x.name === o.atk) ?? SPECS[o.k].attacks[0];
     f.span = f.atk.wind;
     f.a = f.span * o.f;
+    if (a.ward) f.ward = WARD.time;
   }
+  if (Array.isArray(a.blasts)) for (const [x, z, t] of a.blasts as number[][]) g.blasts.push({ id: ++g.foeId, x: g.x + x, z: g.z + z, y: ground(g.x + x, g.z + z, g.y + 1), r: BLAST.r, t: t * BLAST.wait, done: false });
   if (typeof a.stop === "number") g.stop = a.stop;
   if (typeof a.dodge === "string") g.dodge = { t: DODGE.kinds[a.dodge as "left"].dur * 0.35, x: -forward(g.yaw)[2], z: forward(g.yaw)[0], k: a.dodge as "left", safe: 0.2, dur: DODGE.kinds[a.dodge as "left"].dur, speed: 0, fx: g.x, fz: g.z, clean: false };
   if (g.beam && a.beam && typeof a.beam === "object") Object.assign(g.beam, a.beam);
@@ -299,12 +302,12 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     const t = landsIn(f),
       a = f.atk;
     if (t === null || !a) return {};
-    return { tell: tellOf(a), at: f.mark ? -1 : f.prey, in: r3(t), ...(a.ring || a.raw ? { area: r2(a.ring ?? danger(a)), wide: r2(spread(a)) } : {}) };
+    return { tell: tellOf(a), at: f.mark ? -1 : many && inPath(g, f) ? g.seat : f.prey, in: r3(t), ...(a.ring || a.raw ? { area: r2(a.ring ?? danger(a)), wide: r2(spread(a)) } : {}) };
   };
   const foe = (f: Sun["foes"][number]): FoeView => ({
     id: f.id, k: f.k, x: r2(f.x), y: r2(f.y), z: r2(f.z), h: r3(f.h), s: f.s, f: r3(f.span ? Math.min(1, f.a / f.span) : 0), a: r2(f.a),
     hp: r3(clamp(f.hp / SPECS[f.k].hp, 0, 1)), g: f.g === null ? null : r2(f.g), c: r2(f.atk?.line ?? 9), heavy: !!f.atk?.raw, seen: f.seen, v: f.v === null || g.time - f.vAt > 5 ? null : r2(f.v),
-    sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice), ...signal(f),
+    sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice), ...signal(f), ...(f.ward > 0 ? { ward: r2(f.ward / WARD.time) } : {}), ...(f.rage ? { rage: true } : {}),
   });
   return {
     phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), mission: g.mission, stage: g.stage, st: r3(g.st),
@@ -323,6 +326,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths, hz: Math.round(g.phone.hz), tip: r2(g.phone.tip),
     seat: g.seat, open: g.open, down: r2(g.down), crew: g.open || many ? crewOf(g, now) : [], friends: many && g.phase !== "menu" ? friendsOf(g) : [],
     kit: kitView(g), pools: g.pools.map((p) => ({ id: p.id, x: r2(p.x), y: r2(p.y), z: r2(p.z), f: r3(1 - p.t / POOL.life) })),
+    blasts: g.blasts.filter((b) => b.t > 0 && !b.done).map((b) => ({ id: b.id, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.r), f: r3(Math.min(1, b.t / BLAST.wait)) })),
     mirages: g.mirages.map((m) => ({ id: m.id, x: r2(m.x), y: r2(m.y), z: r2(m.z), h: r2(m.h), f: r3(Math.max(0, 1 - m.t / MIRAGE.life)), seat: m.seat })),
     stones: g.stones.map((s) => ({ id: s.id, k: s.k, x: r2(s.p[0]), y: r2(s.p[1]), z: r2(s.p[2]) })),
     beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit,

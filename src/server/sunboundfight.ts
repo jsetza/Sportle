@@ -11,11 +11,12 @@ import { FIELD, TIES } from "../shared/sunboundfield.ts";
 import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn, stand, slopeAt } from "../shared/sunboundworld.ts";
 import { GUN, isGun } from "../shared/sunboundarms.ts";
 import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
+import { balance, grudge, scaled, tough, warded } from "./sunboundcrowd.ts";
 import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
 import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
 import { MOON } from "../shared/sunboundplaces.ts";
-import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, tough, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const SHEATHED: Q4 = bladeFrom([0.55, -0.8, 0.25], [0.3, 0.2, 1]);
 const LEVEL: Q4 = bladeFrom([-0.96, 0.2, -0.22], [0, 0.35, -0.94]);
@@ -203,7 +204,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     if (g.swing) g.swing.stopped = true;
     g.stop = Math.max(g.stop, 0.05);
     f.poise += 9 * blade.poise;
-    if (s.charged >= 1 || f.poise >= spec.poise) breakFoe(g, f);
+    if (s.charged >= 1 || f.poise >= balance(g, f)) breakFoe(g, f);
     else if (!g.props.hintShield) {
       g.props.hintShield = 1;
       say(g, f.k === "mirror" ? "The mirror takes everything from the front. Shatter it with glass, parry it, or go round." : "The shield takes everything from the front. Parry it, strike with gathered light, or go round.");
@@ -218,7 +219,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
       event(g, "block", at, s.p);
       if (g.swing) g.swing.stopped = true;
       g.stop = Math.max(g.stop, 0.045);
-      if (f.poise >= spec.poise) breakFoe(g, f);
+      if (f.poise >= balance(g, f)) breakFoe(g, f);
       else if (f.k !== "dummy" && f.s !== "wind") f.next = Math.min(f.next, g.time + 0.15);
       return;
     }
@@ -253,10 +254,11 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     }
   }
   g.riposte = -9;
-  const hard = together(g) ? tough(g, f.k) : 1;
+  const hard = together(g) ? tough(g, f.k) / warded(g, f) : 1;
   const dealt = fatal ? Math.max(f.hp, d.damage * k) : d.damage * k;
   f.hp -= fatal ? dealt : dealt / hard;
-  f.poise += (d.stagger * blade.poise) / (boss ? hard : 1);
+  if (boss) grudge(g, f, dealt);
+  f.poise += d.stagger * blade.poise * (f.ward > 0 ? 0.3 : 1);
   if (line !== null) f.lines = [...f.lines, line].slice(-3);
   event(g, "hit", at, reinforced ? 0.15 : clamp(dealt / 46, 0.16, 1), reinforced ? "hard" : weak ? "weak" : open ? "open" : "");
   // The world holds its breath for as long as the blow deserves, and no longer.
@@ -284,7 +286,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     if (!g.foes.some((o) => o !== f && foeAlive(o) && o.seen)) g.stop += 0.1;
     return;
   }
-  if (f.poise >= spec.poise) breakFoe(g, f);
+  if (f.poise >= balance(g, f)) breakFoe(g, f);
   else if (d.stagger > 14 && f.s !== "strike" && !reinforced && f.k !== "guardian" && !boss && !(f.k === "sentinel" && f.s === "wind")) {
     f.s = "stagger";
     f.a = 0;
@@ -399,6 +401,7 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
   const lv = levelOf(g);
   // A shock through the ground passes under anyone who has left it.
   if (a.ring && !g.floor) return "miss";
+  if (together(g)) a = { ...a, damage: a.damage * scaled(g, f.k, "damage") };
   const at: V3 = add(eyeOf(g), add(mul(forward(g.yaw), 0.8), [0, -0.25, 0]));
   const soft = f.k === "partner";
   const good = (kind: "parry" | "clash") => {
@@ -420,7 +423,7 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
     }
     f.poise += SPECS[f.k].poise * (a.heavy ? 0.42 : 0.5);
     f.atk = null;
-    if (f.poise >= SPECS[f.k].poise || soft) breakFoe(g, f, soft ? 1.1 : 2.1);
+    if (f.poise >= balance(g, f) || soft) breakFoe(g, f, soft ? 1.1 : 2.1);
     else {
       f.s = "stagger";
       f.a = 0;
@@ -466,10 +469,13 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
   if (a.heavy) g.stun = Math.max(g.stun, 0.35);
   return "hurt";
 }
+const MERCY = 0.45;
 export function hurt(g: Sun, d: number, from?: { x: number; z: number }) {
   if (g.phase !== "play" || d <= 0) return;
   d *= levelOf(g).hurt;
   if (g.down) return;
+  // Against a crowd scaled up for several, one wound buys a moment: nobody is juggled to the ground.
+  if (d > 4 && together(g) && g.time - g.hurtAt < MERCY) return;
   if (g.mission === "training" || g.mission === "lessons" || (g.sled && together(g))) d = Math.min(d, g.hp - 1);
   g.hp -= d;
   g.hurtAt = g.time;
@@ -557,7 +563,7 @@ function useAbility(g: Sun) {
       f.poise += SPECS[f.k].poise * 0.6 * k + 14;
       f.x += ((f.x - g.x) / (n || 1)) * 2.2 * k;
       f.z += ((f.z - g.z) / (n || 1)) * 2.2 * k;
-      if (f.poise >= SPECS[f.k].poise) breakFoe(g, f);
+      if (f.poise >= balance(g, f)) breakFoe(g, f);
       else if (!BOSSES[f.k] && f.k !== "guardian") {
         f.s = "stagger";
         f.a = 0;

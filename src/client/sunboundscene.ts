@@ -399,6 +399,13 @@ export class SunScene {
       // Guns and gear: all of it is in armed().
     } else if (e.k === "impact") {
       const big = e.t === "crash" ? 5 : e.t === "bolt" ? 2 : 1;
+      if (e.t === "blast")
+        // The ground stands up, and comes down again.
+        for (let i = 0; i < 26; i++) {
+          const h = Math.random() * 6.283,
+            q = Math.random() * 1.9;
+          this.puff({ x: e.x + Math.cos(h) * q, y: e.y, z: e.z + Math.sin(h) * q, vx: Math.cos(h) * 1.6, vy: 5 + Math.random() * 5, vz: Math.sin(h) * 1.6, life: 1.1, s0: 0.25, s1: 1.1, a: 0.6, drag: 0.8, fall: 11 });
+        }
       if (e.t === "ring")
         for (let i = 0; i < 64; i++) {
           // The shock itself: a low wall of sand that runs out as far as the blow reaches.
@@ -782,6 +789,8 @@ export class SunScene {
     if (this.opt.warn > 0)
       for (const f of b.foes)
         if (f.area && f.tell !== undefined && (f.tell === 2 || this.opt.warn > 1) && (f.s === "wind" || f.s === "strike") && Math.hypot(f.x - this.eye[0], f.z - this.eye[2]) < 40) s.reachOf([f.x, f.y, f.z], f.area, f.h, f.wide ?? 3.2, f.s === "strike" ? 1 : f.f, tellLight(this.opt.palette, f.tell, 1.9), (x, z) => ground(x, z, f.y + 0.6));
+    // Marked ground is drawn whatever the settings say: it is the only warning there is.
+    for (const q of b.blasts) if (Math.hypot(q.x - this.eye[0], q.z - this.eye[2]) < 60) s.reachOf([q.x, q.y, q.z], q.r, 0, 3.2, q.f, tellLight(this.opt.palette, 2, 2.2), (x, z) => ground(x, z, q.y + 0.6));
     this.threads = this.threads.filter((q) => this.t - q.t < LASTS[q.k]);
     for (const q of this.threads) {
       if (q.own && this.hands.shown === q.k) q.a = this.muzzle();

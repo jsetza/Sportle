@@ -68,6 +68,7 @@ export function resume(g: Sun, s: string) {
     refill(p);
   }
   g.pools = [];
+  g.blasts = [];
   g.mirages = [];
   g.stones = [];
   g.beam = null;

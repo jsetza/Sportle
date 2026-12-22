@@ -297,6 +297,13 @@ export type Foe = {
   chips: number;
   /** Extra time it needs to find its feet, after swinging at someone who was no longer there. */
   reel: number;
+  /** Against several players (bosses): what each seat has done to it lately, how often each has been its target, when it may next use a blow meant for a crowd, a ward and who has struck it, and whether it has stopped holding back. */
+  grudge: number[];
+  turns: number[];
+  crowdAt: number;
+  ward: number;
+  wardBy: { seat: number; at: number }[];
+  rage: boolean;
   /** Where it was these last few moments (time, x, y, z, over and over), so a shot is judged by what the shooter saw. */
   was: number[];
   /** The seat of the player it has its eye on, and since when. Only matters with friends. */
@@ -477,6 +484,8 @@ export type Sun = {
   mirages: { id: number; x: number; y: number; z: number; h: number; t: number; hits: number; seat: number }[];
   stones: { id: number; k: GearId; eye: V3; yaw: number; pitch: number; t: number; p: V3; h: number; seat: number }[];
   beam: Beam | null;
+  /** Marked ground about to go up. */
+  blasts: { id: number; x: number; y: number; z: number; r: number; t: number; done: boolean }[];
   tokenAt: number;
   level: Level;
   /** Until when a parry's opening lasts (Returning Edge). */
@@ -528,7 +537,7 @@ export function newSun(save: unknown, seed: number): Sun {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, floor: true, fallFrom: 0,
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     guard: false, guardAt: -9, guardLine: null, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
-    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
+    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: readSave(save), seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0,
@@ -564,8 +573,6 @@ export function nearest(g: Sun, x: number, z: number) {
   if (!together(g)) return g;
   return standing(g).reduce<Sun | null>((b, p) => (!b || Math.hypot(p.x - x, p.z - z) < Math.hypot(b.x - x, b.z - z) ? p : b), null) ?? leadOf(g);
 }
-/** Enemies hold out longer against several swords: bosses most of all. */
-export const tough = (g: Sun, k: FoeKind) => 1 + (g.party.length - 1) * (BOSSES[k] ? 0.6 : 0.25);
 /** Things felt by one player only. The rest of the party sees and hears them from where they are. */
 const PERSONAL: ReadonlySet<string> = new Set(["swing", "hit", "block", "parry", "clash", "guard", "hurt", "break", "dodge", "refuse", "evade", "warn", "ability", "step", "ready", "charge", "sheathe", "draw", "tired", "land", "boost", "shot", "fire", "struck", "empty", "load", "swap", "throw", "sip"]);
 export function random(g: Sun) {
@@ -602,7 +609,7 @@ export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> 
   const s = SPECS[k];
   const f: Foe = {
     id: ++g.foeId, k, x, y: ground(x, z, (o.y ?? 1e4)), z, vy: 0, h: 0, s: "patrol", a: 0, span: 0, hp: s.hp, poise: 0, g: null, guardAt: 0, atk: null, done: false,
-    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, chips: 0, reel: 0, was: [], prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
+    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, chips: 0, reel: 0, grudge: [], turns: [], crowdAt: g.time + 6, ward: 0, wardBy: [], rage: false, was: [], prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
   };
   // Word of an example made travels ahead of you.
   if (g.save.picks?.garrison === "fear" && (k === "infantry" || k === "warden" || k === "marksman")) f.poise = s.poise * 0.25;

@@ -14,7 +14,8 @@ import { DISCS, DISC_R, GUNS, JAR, JUGS, TOLL, TOLL_CELLS, TOLL_LAMPS, castWorld
 import { READERS, breakFoe, fell, hurt, targetOf } from "./sunboundfight.ts";
 import { fieldMarks, lookHere } from "./sunboundlight.ts";
 import { sagaCuts } from "./sunboundsaga.ts";
-import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, pressed, random, say, shielded, standing, together, tough, type Foe, type Kit, type Sun } from "./sunboundstate.ts";
+import { balance, tough, warded } from "./sunboundcrowd.ts";
+import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, pressed, random, say, shielded, standing, together, type Foe, type Kit, type Sun } from "./sunboundstate.ts";
 
 const saves = (g: Sun) => g.party.map((p) => p.save);
 export const hasGun = (g: Sun, id: GunId) => g.armed && !bladesOnly(g.mission) && owns(saves(g), GUN[id].from, id, g.props, g.mission);
@@ -429,7 +430,7 @@ export function burst(g: Sun, j: { id: string; x: number; y: number; z: number }
       boss = !!BOSSES[f.k];
     f.seen = true;
     f.notice = 1;
-    f.hp -= (JAR.damage * k * (boss ? 0.4 : 1) * (1 - SPECS[f.k].armour)) / (together(g) ? tough(g, f.k) : 1);
+    f.hp -= (JAR.damage * k * (boss ? 0.4 : 1) * (1 - SPECS[f.k].armour)) / (together(g) ? tough(g, f.k) / warded(g, f) : 1);
     f.poise += 90 * k;
     if (f.s === "under") Object.assign(f, { s: "circle", a: 0 });
     if (f.hp <= 0) {
@@ -439,7 +440,7 @@ export function burst(g: Sun, j: { id: string; x: number; y: number; z: number }
         continue;
       }
     }
-    if (f.poise >= SPECS[f.k].poise) breakFoe(g, f);
+    if (f.poise >= balance(g, f)) breakFoe(g, f);
     else if (!boss && f.k !== "guardian") Object.assign(f, { s: "stagger", a: 0, span: 0.8, atk: null });
   }
   for (const p of standing(g)) {
@@ -576,7 +577,7 @@ export function shootFoe(g: Sun, f: Foe, id: GunId, dist: number, head: boolean,
     if (noon && !boss) breakFoe(g, f, 1.7);
     else {
       f.poise += noon ? 46 : 4;
-      if (f.poise >= spec.poise) breakFoe(g, f);
+      if (f.poise >= balance(g, f)) breakFoe(g, f);
       else if (!noon) hint("hintGlass", "Glass breaks on the shield. Go round it, or open it with a stored noon.");
     }
     return false;
@@ -585,7 +586,7 @@ export function shootFoe(g: Sun, f: Foe, id: GunId, dist: number, head: boolean,
   if (READERS.has(f.k) && !open && f.s !== "strike" && !unaware && (boss || !noon)) {
     event(g, "struck", at, noon ? 0.8 : 0.4, "turned");
     f.poise += def.poise * (boss ? 0.3 : 0.85);
-    if (f.poise >= spec.poise) breakFoe(g, f);
+    if (f.poise >= balance(g, f)) breakFoe(g, f);
     else hint("hintTurned", "Its blade turns the shots aside. Parry it, break its guard, then shoot.");
     return false;
   }
@@ -604,7 +605,7 @@ export function shootFoe(g: Sun, f: Foe, id: GunId, dist: number, head: boolean,
     Object.assign(f, { s: "stagger", a: 0, span: 0.5, poise: 0 });
     return noon;
   }
-  f.hp -= dealt / (together(g) ? tough(g, f.k) : 1);
+  f.hp -= dealt / (together(g) ? tough(g, f.k) / warded(g, f) : 1);
   f.poise += def.poise * (head ? 1.5 : 1) * (hard ? 0.3 : 1);
   if (f.hp <= 0) {
     if (f.phase <= (BOSSES[f.k]?.at.length ?? 0)) {
@@ -616,7 +617,7 @@ export function shootFoe(g: Sun, f: Foe, id: GunId, dist: number, head: boolean,
     return noon;
   }
   const flesh = !boss && f.k !== "guardian" && f.k !== "sentinel";
-  if (f.poise >= spec.poise) breakFoe(g, f);
+  if (f.poise >= balance(g, f)) breakFoe(g, f);
   else if (flesh && f.s !== "strike" && (head || noon || (f.k === "marksman" && f.s === "wind") || f.k === "stalker")) Object.assign(f, { s: "stagger", a: 0, span: noon ? 0.6 : 0.36, atk: null });
   return noon;
 }
@@ -688,7 +689,7 @@ function land(w: Sun, k: GearId, at: V3, h: number, seat: number) {
     f.seen = true;
     f.notice = 1;
     f.poise += SPECS[f.k].poise * (BOSSES[f.k] ? 0.2 : 0.55);
-    if (f.poise >= SPECS[f.k].poise) breakFoe(g, f);
+    if (f.poise >= balance(g, f)) breakFoe(g, f);
     else if (!BOSSES[f.k] && f.k !== "guardian") Object.assign(f, { s: "stagger", a: 0, span: 0.8, atk: null });
   }
 }

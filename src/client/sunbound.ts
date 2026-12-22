@@ -1237,6 +1237,10 @@ function display() {
     if (boss) {
       const bw = Math.min(560, w * 0.46);
       label(BOSS_BAR[boss.k].name, w / 2, 50 * u, 21 * u, 1);
+      if (boss.ward) {
+        label("Warded: strike it together", w / 2, 96 * u, 17 * u, 1, "center", "#bfe6ff");
+        bar(w / 2 - bw / 2, 59 * u, bw, boss.ward, "#8fd0ff", 1, 3);
+      }
       bar(w / 2 - bw / 2, 63 * u, bw, boss.hp, "#e9d3ab", 1, 4);
       bar(w / 2 - bw / 2, 71 * u, bw * boss.sp, 1, "#e2702c", 0.9, 2);
       pen.globalAlpha = 1;

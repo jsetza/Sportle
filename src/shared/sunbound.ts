@@ -449,6 +449,9 @@ export type FoeView = {
   area?: number;
   /** Half the angle that ground spans (radians): PI all round. */
   wide?: number;
+  /** Against several: a ward only two of you together can break (1 fresh, 0 gone), and nothing held back any more. */
+  ward?: number;
+  rage?: boolean;
 };
 /** A question answered with the sword: cut left or right to pick, the same way again to swear it. */
 export type ChoiceView = { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1 };
@@ -562,6 +565,8 @@ export type SunView = {
   /** What you carry besides the sword. */
   kit: KitView;
   pools: PoolView[];
+  /** Marked ground, and how close it is to going up (0..1). */
+  blasts: { id: number; x: number; y: number; z: number; r: number; f: number }[];
   mirages: MirageView[];
   stones: StoneView[];
   beam: BeamView | null;

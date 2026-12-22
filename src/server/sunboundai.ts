@@ -5,6 +5,7 @@
 import { TUNING as C, clamp, crosses, forward, lineGap, tellOf, wrap, yawTo } from "../shared/sunbound.ts";
 import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, pathTo, roundTo, standOf, walled, wayTo, goneFrom, stand, skirt } from "../shared/sunboundworld.ts";
 import { POOL } from "../shared/sunboundarms.ts";
+import { alsoStruck, crowdBlow, crowdPhase, grown, haste, quarry, scaled, scatter, special, stepBlasts, stepBoss } from "./sunboundcrowd.ts";
 import { nearMiss, spread } from "./sunbounddodge.ts";
 import { breakFoe, fell, strikePlayer } from "./sunboundfight.ts";
 import { bare, hitLure, lureOf, mire, solid, stepGear } from "./sunboundguns.ts";
@@ -69,7 +70,7 @@ const stride = (g: Sun, f: Foe) => (g.pools.length ? 1 - (HEAVY.has(f.k) ? 0.5 :
 function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, face = true) {
   const d = Math.hypot(x - f.x, z - f.z);
   if (d < 0.05) return d;
-  speed *= stride(g, f);
+  speed *= stride(g, f) * scaled(g, f.k, "speed");
   const k = Math.min(1, (speed * dt) / d);
   const p = { x: f.x + (x - f.x) * k, z: f.z + (z - f.z) * k };
   // Keep apart from the others.
@@ -118,11 +119,21 @@ function choose(g: Sun, f: Foe): Attack {
   const mine = f.k === "reflection" ? f.lines.at(-1) : undefined,
     same = mine === undefined ? undefined : pool.find((a) => a.line !== null && !a.raw && lineGap(a.line, mine) < 0.4);
   if (same && random(g) < 0.75) return same;
+  // Against several, the ones that cover ground come up more often.
+  const more = scaled(g, f.k, "special") - 1;
+  if (more > 0 && random(g) < more * 0.5) {
+    const big = pool.filter(special);
+    if (big.length) return big[Math.floor(random(g) * big.length)];
+  }
   // A shot is for when you stand off.
   const fit = pool.filter((a) => !a.shot || d > 6);
   return fit[Math.floor(random(g) * fit.length)];
 }
 function wind(g: Sun, f: Foe, a: Attack) {
+  if (together(g) && BOSSES[f.k]) {
+    a = grown(g, f, a);
+    if (!f.mark) f.turns[g.seat] = (f.turns[g.seat] ?? 0) + 1;
+  }
   f.atk = a;
   f.done = false;
   f.g = null;
@@ -170,6 +181,12 @@ function hunted(w: Sun, f: Foe): Sun {
   // Never change its mind halfway through a blow.
   if (now && (f.s === "wind" || f.s === "strike" || f.s === "recover" || f.s === "under" || f.s === "broken" || f.s === "stagger")) return now;
   if (now && f.seen && w.time - f.preyAt < 2.5) return now;
+  if (BOSSES[f.k] && f.seen) {
+    const pick = quarry(w, f);
+    f.preyAt = w.time;
+    f.prey = pick.seat;
+    return pick;
+  }
   const cost = (p: Sun) => gapTo(p, f) + 2.4 * w.foes.filter((o) => o !== f && foeAlive(o) && o.seen && o.prey === p.seat).length - (p === now ? 2 : 0);
   const near = up.reduce((b, p) => (cost(p) < cost(b) ? p : b));
   const pick = f.seen ? near : (up.find((p) => sees(p, f)) ?? up.reduce((b, p) => (gapTo(p, f) < gapTo(b, f) ? p : b)));
@@ -179,6 +196,7 @@ function hunted(w: Sun, f: Foe): Sun {
 }
 export function stepFoes(w: Sun, dt: number) {
   stepGear(w, dt);
+  if (w.blasts.length) stepBlasts(w, dt);
   const alive = w.foes.filter(foeAlive),
     busy = alive.filter((f) => f.seen).length,
     many = together(w);
@@ -194,6 +212,7 @@ export function stepFoes(w: Sun, dt: number) {
     const soft = w.pools.length ? mire(w, f.x, f.z) : 0;
     if (f.s !== "leap" && !(f.s === "strike" && f.atk?.name === "leap")) f.y = soft ? f.y + (ground(f.x, f.z, f.y + 0.6) - soft * POOL.deep * (HEAVY.has(f.k) ? 0.4 : 1) - f.y) * Math.min(1, dt * 5) : stand(f.x, f.z, f.y, 0.6, dt * 14);
     if (f.s === "dead") continue;
+    if (many && BOSSES[f.k]) stepBoss(w, f, dt);
     if (soft > 0.4 && f.s === "under" && f.k === "stalker") {
       // Loose sand won't hold a burrow: up it comes, on its side.
       event(w, "breach", [f.x, f.y, f.z], 0.5, "stalker");
@@ -225,12 +244,12 @@ export function stepFoes(w: Sun, dt: number) {
     // ——— timed states ———
     if (f.s === "stagger" || f.s === "broken" || f.s === "recover") {
       if (f.a >= f.span) {
-        const chain = f.s === "recover" && f.atk?.then && d < 4.2 && random(g) < (f.k === "nahl" && f.phase === 3 ? 0.85 : BOSSES[f.k] ? 0.65 : 0.6) ? spec.attacks.find((a) => a.name === f.atk!.then && (a.phase ?? 1) <= f.phase) : undefined;
+        const chain = f.s === "recover" && f.atk?.then && d < 4.2 && random(g) < (f.k === "nahl" && f.phase === 3 ? 0.85 : BOSSES[f.k] ? Math.min(0.9, 0.65 + (scaled(w, f.k, "special") - 1) * 0.3) : 0.6) ? spec.attacks.find((a) => a.name === f.atk!.then && (a.phase ?? 1) <= f.phase) : undefined;
         if (chain) wind(g, f, chain);
         else {
           f.atk = null;
           state(f, "circle");
-          f.next = g.time + (spec.tempo[0] + random(g) * (spec.tempo[1] - spec.tempo[0])) * tempo;
+          f.next = g.time + ((spec.tempo[0] + random(g) * (spec.tempo[1] - spec.tempo[0])) * tempo) / haste(w, f);
           if (spec.guards) pickGuard(g, f);
           // Hurt soldiers step back and let another come forward.
           if (f.k === "infantry" && f.hp < spec.hp * 0.45 && busy > 1 && random(g) < 0.6) state(f, "retreat", 2.2);
@@ -277,6 +296,14 @@ export function stepFoes(w: Sun, dt: number) {
       if (!f.done && f.a >= a.strike * 0.5) {
         f.done = true;
         const off = Math.abs(wrap(toMe - f.h));
+        if (many && alert) {
+          if (a.name === "scatter") {
+            scatter(w, f);
+            continue;
+          }
+          for (const p of alsoStruck(w, g, f, a)) if (f.s === "strike") strikePlayer(p, f, a);
+          if (f.s !== "strike") continue;
+        }
         const clear = !a.shot || !walled(f.x, f.y + 1.4, f.z, T.x, T.y + 1.2, T.z, goneFrom(g));
         if (a.shot) event(g, "shot", [f.x + dir[0] * 0.9, f.y + 1.42, f.z + dir[2] * 0.9], ally || lure ? 0.4 : 1, ally || lure ? "ally" : clear ? "" : "wall");
         if (a.heavy) event(g, "impact", [f.x + dir[0] * 1.8, f.y + 0.1, f.z + dir[2] * 1.8], a.raw ? 1 : 0.6, a.ring ? "ring" : undefined);
@@ -395,7 +422,10 @@ export function stepFoes(w: Sun, dt: number) {
     const a = back + swing;
     go(g, f, T.x + Math.sin(a) * r, T.z - Math.cos(a) * r, spec.walk * (d > ring + 0.6 ? 1.7 : 1), dt, false);
     if (random(g) < dt * 0.14) f.side = -f.side;
-    if (g.time > f.next && Math.abs(wrap(toMe - f.h)) < 0.7 && (f.mark || (alive.filter((o) => attacking(o) && !o.mark && o.k !== "marksman").length < tokens && g.time - g.tokenAt > (busy > 1 ? 0.65 : 0.2)))) wind(g, f, choose(g, f));
+    // Kept turning by someone at its back, a boss sweeps all round rather than chase them for ever.
+    const facing = Math.abs(wrap(toMe - f.h)) < 0.7,
+      spun = !facing && many && !!BOSSES[f.k] && g.time > f.next + 0.6 && d < 4.4;
+    if (g.time > f.next && (facing || spun) && (f.mark || (alive.filter((o) => attacking(o) && !o.mark && o.k !== "marksman").length < tokens && g.time - g.tokenAt > (busy > 1 ? 0.65 : 0.2)))) wind(g, f, crowdBlow(g, f, spun) ?? choose(g, f));
   }
   // The dead lie a while, then the sand takes them.
   w.foes = w.foes.filter((f) => f.s !== "dead" || f.a < 14 || !!BOSSES[f.k] || f.tag === "keep");
@@ -599,4 +629,5 @@ export function bossPhase(g: Sun, f: Foe) {
   event(g, "roar", midOf(f), 1, f.k);
   say(g, b.say[f.phase - 2]);
   g.props["phase" + f.phase] = 1;
+  if (together(g)) crowdPhase(g, f);
 }
