@@ -1018,6 +1018,7 @@ The server owns a shared start time, progression and timestamp-based hit decisio
 
 Two browser smokes are flaky on GitHub's GPU-less runners. Their code is unchanged, and a re-run of the failed job usually passes:
 - `scripts/jets-smoke.mjs` sometimes waits out its 20-minute limit for the bot-flown duel to finish.
+  A second cause, fixed 2026-12-22: the scripted pilot overshot its target, and with no respawn in that mode it could be shot down before it got a missile lock. It now uses the air brake, and the test stops at once with the reason if the pilot goes down. In a replay on the server code (60 matches per setting) the old steering got the lock in 49 matches with prompt control and 5 with 250 ms steps; the new one in 59 and 60. The game itself did not change.
 - `scripts/fishing-smoke.mjs` sometimes has the second phone's fish spooked before the line can snap.
 
 Both are worth making deterministic later.
