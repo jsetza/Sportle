@@ -196,7 +196,23 @@ Prepare the pulse drum → call the creature with a pulse sequence → sprint to
 ### 9. The Three Banners
 The Sahrakai is transport now: ride it through the thin place in the Throne's wall. At Sael Gate cut down each Throne standard and hold the ground while allies raise yours; lift the ones who fall. Then Marshal Orune. Last, two hundred prisoners: **mercy** or **fear**.
 
-Missions 5, 6, 8 and 10 to 18 are one-line promises until someone writes them properly.
+### The rest, as built
+Places and numbers are in `src/shared/sunboundplaces.ts`, scenes in `src/server/sunboundsaga.ts`. One idea each:
+
+| Mission | Idea | Ends with |
+| --- | --- | --- |
+| 5 Into the Black Storm | Wind that throws whoever is not behind something. The air thickens before it blows | The storm's heart: strike its keepers down, then cut it |
+| 6 Beneath the Sleeping City | Silence. Valves scream when opened; lamps can be cut | The captain's key, and water in the city |
+| 8 The Iron Caravan | Something slow to look after. It rolls only with a friend beside it | The hauler home |
+| 10 The Siege of Veyra | A charge, a gate held by two chains, a yard to hold | Oren Vashkar: the **wells** judge him, or the **blade** does |
+| 11 The First Fleet | A deck in the sky and a clock | The flagship turned around |
+| 12 The Furnace King | Hammers to pass between, then heat no blade can bite: cut a steam pipe while he stands by it | The Choir of Ash falls silent |
+| 13 A Kingdom Beneath Water | A tide that comes and goes. Breath | The sluice opened |
+| 14 The Garden of Forgotten Names | Following, reading, remembering an order | Yourself; then **keep** the names or let them **go** |
+| 15 A Thousand Blades | Five bouts, five rules, one closing ring of fire | Ilsabet Orrin: **spare** or not |
+| 16 The Broken Moon | A quarter of the weight, and gaps to leap | A beacon held while a message goes out |
+| 17 The Golden Descent | The sled again, downhill, under guns | The palace steps |
+| 18 The Last Sovereign | Seals cut along their one line; a ruler who lifts his hand before the noon falls | The throne: **break** or **take**. The worlds: **free** or **bind**. Four endings |
 
 **Choices.** Answered with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you, what the enemy is like and how factions speak of you (`src/shared/sunboundwar.ts`).
 
@@ -224,7 +240,8 @@ Missions 5, 6, 8 and 10 to 18 are one-line promises until someone writes them pr
 | 7 | Conquest: one fortress, allies, a boss duel, territory, planetary map | yes: Sael Gate, three banners, allies, Marshal Orune, a war map of Veyra. Only Veyra can be fought over |
 | 7a | Guns, thrown gear and a flask; keyboard and mouse controls that can all be changed; phone buttons for them; The Field of Mirrors | yes; no real phone tried yet |
 | 7b | Friends: up to four in one world by code or link, all built missions | yes; never tried by real people or on separate computers |
-| 8 | Campaign expansion | missions 3, 4 and 9 built (six of eighteen), and 4b besides |
+| 7c | Dodges with a direction, attack warnings, bosses for a crowd, solid scenery, marks in the sand, poses, cameras, photo mode, replay | yes; feel never judged by a person with a phone |
+| 8 | Campaign expansion | all eighteen missions and 4b, on five worlds, with four endings; no human playthrough yet |
 
 ### Next stages
 
@@ -233,10 +250,9 @@ Each stage should end in something a person can play from start to finish. Stage
 | Stage | What | Done when |
 | --- | --- | --- |
 | 0 | **Real hands.** Phone checklist and three to five fresh players (docs/DEVICE_TESTS.md). Tune cut speed, parry window and smoothing from what is seen. | Each checklist row has a result, and a new player finishes First Lessons without help |
-| 1 | **Finish Act I and II on Veyra.** Into the Black Storm, Beneath the Sleeping City (stealth and exploration), The Iron Caravan (moving defence), The Siege of Veyra (Karn Obol and Governor Vashkar). | All eight regions can be freed |
+| 1 | Done: every mission of the campaign. | |
 | 2 | **Fly.** The Skyrake, and Eclipsed Dawn as a place to stand between missions, with the five-world map. | One mission begins in the air and ends on foot |
-| 3 | **A second world.** Korvath: its own terrain, two foes, one ruler, three missions, a different consequence for conquest. | A second planet can be taken or lost |
-| 4 | **The other three worlds and the four endings.** | The choices already saved decide which ending plays |
+| 3 | **Worlds with room in them.** Korvath, Nahara, Ishara and Aurelion are one or two places each: give them terrain, foes and regions of their own. | A second planet can be taken or lost |
 
 **First playable release:** animated menu, QR pairing, permissions, responsive katana, directional attacks, block and parry, fallback, desert, explorable wreck, temple or outpost, several enemy types, one full mission, one boss, the giant creature, a riding challenge, one vehicle, objectives, win/loss, restart and checkpoints, saves, audio, settings, setup docs.
 
@@ -251,6 +267,11 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/shared/sunboundwar.ts` | Difficulty, skills, blades, choices, factions, regions, worlds |
 | `src/shared/sunboundarms.ts` | Guns, gear, flask: numbers, aiming, throws, what a phone may do with them |
 | `src/shared/sunboundfield.ts` | The Field of Mirrors: where everything stands, and the light's numbers |
+| `src/shared/sunboundplaces.ts` | Places of the later missions: walls, floors, lamps, hammers, tide, wind |
+| `src/server/sunboundsaga.ts` | Scenes of the twelve later missions |
+| `src/server/sunbounddodge.ts` | Which way a dodge goes, what it costs, what a late one is worth |
+| `src/server/sunboundcrowd.ts` | Bosses against more than one player |
+| `src/server/sunboundaura.ts` | Sheathing, quick draw, poses, last cuts |
 | `src/server/sunboundstate.ts` | Game state, enemy tables, events and helpers |
 | `src/server/sunbound.ts` | Rooms' game: input, actions, the step loop, snapshots |
 | `src/server/sunboundparty.ts` | Friends: joining, leaving, falling, lifting, staying together, what each sees of the others |
@@ -272,6 +293,11 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/client/sunboundmesh.ts` | Models |
 | `src/client/sunboundgunmesh.ts`, `sunboundgunview.ts` | Models of guns and gear; how they are held, and the light they leave |
 | `src/client/sunboundfieldmesh.ts`, `sunboundfieldview.ts` | The tower, its eye and the mirrors; the light, its shade and its scars |
+| `src/client/sunboundplacesmesh.ts`, `sunboundplacesview.ts` | The later missions' places; their light, air and moving parts |
+| `src/client/sunboundwarn.ts` | What a wind-up looks like on the screen |
+| `src/client/sunboundmove.ts`, `sunboundwalk.ts` | How dodges and cuts look; how walking feels |
+| `src/client/sunboundsand.ts` | Prints, grooves, ruts, furrows |
+| `src/client/sunboundcine.ts`, `sunboundstudio.ts` | Camera shots; photo mode and replay |
 | `src/client/sunboundpose.ts` | Skeletons, arm and leg poses, creature gaits |
 | `src/client/sunboundaudio.ts` | Sound and music |
 

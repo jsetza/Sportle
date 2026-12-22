@@ -1,5 +1,26 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## SUNBOUND: the whole campaign, and the gameplay overhaul (2026-12-22)
+
+**On the `sunbound` branch, in the open pull request, not merged, not live.** Asked for by the owner: at least ten more missions, and a long list of changes to combat, movement, sand, multiplayer and cameras. **Tested only with synthetic sensors, scripted players and real browser pages on one Mac.** Nobody has played the new missions by hand, no phone has been tried, nobody has heard a sound, and no two computers have shared a world.
+
+**Twelve new missions** (the campaign now has nineteen, and an end): Into the Black Storm, Beneath the Sleeping City, The Iron Caravan, The Siege of Veyra, The First Fleet, The Furnace King, A Kingdom Beneath Water, The Garden of Forgotten Names, A Thousand Blades, The Broken Moon, The Golden Descent, The Last Sovereign. Each has one idea of its own, a place built for it, checkpoints, its own light, air and sounds. New bosses, five more decisions, four endings, two skills, three blades. A scripted player finishes every one alone, and scripted parties of two and four finish them too. Every stage was pictured and looked at.
+
+**The overhaul, finished:**
+- Dodges go where they are pushed (sides, back, forward), cost breath, say so when refused, and reward the last moment. Attacks show which answer they need.
+- Bosses grow with the number of players, share their attention, and have blows meant for a crowd.
+- What is drawn is solid, and nothing invisible is. Riders stand on the creature. Path-finding goes round walls.
+- Footprints, grooves, ruts and furrows in the sand; steps, breath, landings and slopes felt in the view, each with its own comfort setting.
+- Katana follow-through, trails and impact by weight of the blow; quick draw, sheathing, poses, bosses that kneel and are finished along the line of the cut.
+- First person, shoulder, follow and wide cameras, also while riding; watching a friend when down; photo mode; a twenty-second replay with clips.
+
+**Only partly done, or not at all:** cover that breaks (only wards and marked ground); the creature crushing rocks or diving deep; collisions between aircraft; cloth other than cloaks; finishers done by two players together; blur in photo mode is an average of several pictures; clips have no sound.
+
+- **Found and fixed on the way:** the rocks beside the last dive could be walked through; enemies knocked off a height lived on out of reach and stalled a stage; words of a question sat on top of speech.
+- **Tests:** type check and build clean; 630 unit tests pass (199 of them SUNBOUND's). The phone, keyboard and party browser checks pass on this Mac. The other games' browser checks were not run again: none of their code changed. GitHub's own run of this commit had not been seen when this was written.
+- **Frame times:** headless Chrome on this Mac (Apple M5), High, 2560×1440, vsync off, median ms: patrol fight 9.7, duel 7.2, black storm 7.0, siege yard 8.2, foundry 7.1, drowned city 6.0, garden 8.3, arena 7.0, throne 7.1. The slowest 1% of frames in the new places stayed under 10.2. No other computer has been measured.
+- **Next:** real phones and real people (docs/DEVICE_TESTS.md), above all how the new missions feel in the hand.
+
 ## SUNBOUND: guns, new keyboard and mouse controls, The Field of Mirrors (2026-12-22)
 
 **On the `sunbound` branch, in an open pull request, not merged, not live.** Asked for by the owner: friendlier keyboard and mouse, and more of a desert war with guns for the missions. The guns, gear and mission are this game's own designs; nothing is named after or modelled on an existing work. **Tested only with synthetic sensors, scripted players and real browser pages on one Mac.** No real phone has pointed a gun, no person has played the new mission, and nobody has heard its sounds. The test browser never hands the mouse over, so playing with the mouse taken by the game has only been checked against a stand-in.

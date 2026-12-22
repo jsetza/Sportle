@@ -246,6 +246,7 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   "@campsled": (m, s) => m !== "horizon" || s === "mount",
   "@wellsled": (m, s) => m === "horizon" && s === "arrive",
   "@road": (m) => m === "horizon",
+  "@dive": (m) => m === "descent",
   "@drum": (m, _s, p) => m !== "back" || !!p.drum,
   "@war": (m) => m === "banners",
   "@weak": (m, _s, p) => m === "banners" && !p.wall,
@@ -831,6 +832,15 @@ const dive: Course = (() => {
     });
   return { gates, start: { ...a, h: Math.atan2(gates[0].x - a.x, -(gates[0].z - a.z)) }, stones, time: DIVE.time };
 })();
+{
+  // The dive's rocks and lamp posts are solid too, while it is being flown.
+  const boxes = dive.stones.map(([x, z, r], i): Box => ({ ...rock(x, z, -i * 1.9, r), id: "@dive" })),
+    posts = dive.gates.flatMap((g) => [-17, 17].map((o) => ({ x: g.x + Math.cos(g.h) * o, z: g.z + Math.sin(g.h) * o, r: 0.4, y0: -99, y1: 99, id: "@dive" })));
+  BOXES.push(...boxes);
+  POSTS.push(...posts);
+  file(boxes, "boxes", (b) => Math.hypot(b.w, b.d) / 2);
+  file(posts, "posts", (p) => p.r);
+}
 const horizon: Course = { gates: GATES, start: SLED_START, stones: STONES, time: 98 };
 export const courseOf = (mission: string) => (mission === "descent" ? dive : horizon);
 

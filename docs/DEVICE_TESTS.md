@@ -377,6 +377,14 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] The Field of Mirrors with the phone only: put out a lookout with the Long Noon, cross to all three ropes, break the eye. Is it clear what is shade and what is not? Was any burn unfair?
 - [ ] The same mission with a keyboard and mouse, by someone who has not seen it.
 - [ ] A real mouse in Chrome, Safari and Firefox: a click takes it, Esc gives it back and pauses, Resume takes it again, and flicks to all eight sides cut the way the hand went. Then a trackpad.
+- [ ] The twelve later missions with the phone only. Note every place where it wasn't clear what to do, and every death that felt unfair.
+- [ ] Attack warnings: does each player know, without being told, when to guard, parry, step aside or back off? Try the colour-blind palettes.
+- [ ] Dodge to each side with the thumb stick in the middle of a fight. Quick draw: sheathe, wait, cut.
+- [ ] The Broken Moon and The First Fleet: is any fall a surprise? Does walking near an edge make anyone sick?
+- [ ] A Kingdom Beneath Water: is there time to reach high ground? Is the breath bar noticed?
+- [ ] The Golden Descent by leaning the phone.
+- [ ] Walk for five minutes at the default head movement, then with every comfort setting at zero. Which would people keep?
+- [ ] Replay: save a wide and a tall clip in Chrome, Safari and Firefox, and open both on a phone.
 - [ ] Compare the round trip shown on the display with a slow-motion video of hand and screen, on Wi-Fi and cellular.
 - [ ] Shoulder camera against first person: which one do people keep? Does anyone feel sick in either?
 
@@ -390,6 +398,8 @@ Nothing here has been tried with real people, real phones or separate computers.
 - [ ] Lift a fallen friend in the middle of a fight, with the phone.
 - [ ] Close the host's laptop for ten seconds, then a friend's. The world waits for the host, goes on without the friend, and both come back.
 - [ ] Ride the Sahrakai and race the sleds with four. Is steering together clear?
+- [ ] The Iron Caravan and The Broken Moon with two or more: does the hauler wait for the right person, does anyone get left on a shard?
+- [ ] Group victory pose, lifting a friend, and watching a friend while down.
 - [ ] Are fights with two, three and four players about as hard as alone?
 
 ### Watching new players

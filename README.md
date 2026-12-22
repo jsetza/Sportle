@@ -525,7 +525,7 @@ Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing
 
 Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one to four players: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
 
-**What is built.** Seven missions, seven short lessons and a training ground:
+**What is built.** Nineteen missions on five worlds with four endings, seven short lessons and a training ground:
 
 - **Learn the blade**: cuts, guard, parry, dodge and gathered light, about three minutes. Enter skips a lesson.
 - **From the Ashes**: the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai.
@@ -535,10 +535,21 @@ Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A fir
 - **The Field of Mirrors**: a tower that burns whatever it sees. Put out its lookouts from a ridge, cross from shade to shade, turn its own mirrors on it, then break the eye.
 - **The Back of a God**: call, board and ride the Sahrakai.
 - **The Three Banners**: ride it through the Throne's wall, take three banners beside allies, face Marshal Orune.
+- **Into the Black Storm**: move from shelter to shelter between gusts, cut three masts, then the storm's heart.
+- **Beneath the Sleeping City**: dark cisterns, noisy valves, a captain with a key.
+- **The Iron Caravan**: walk a water hauler down a road full of barricades. It rolls only while you are beside it.
+- **The Siege of Veyra**: Karn Obol's gate, its yard, and Governor Vashkar.
+- **The First Fleet**: board the flagship in the air and stop her three engines before she reaches the city.
+- **The Furnace King** (Korvath): under the great hammers, then a king who must be quenched with steam before he can be hurt.
+- **A Kingdom Beneath Water** (Nahara): a city the tide covers and uncovers. Ring its bells; mind your breath.
+- **The Garden of Forgotten Names** (Ishara): follow a lantern, cut five names in the right order, meet yourself.
+- **A Thousand Blades** (Korvath): five bouts, one in a ring of closing fire, the last against your teacher.
+- **The Broken Moon**: light jumps from shard to shard, three relays, a beacon to hold.
+- **The Golden Descent** and **The Last Sovereign** (Aurelion): dive on the palace, cut its seals, end the war, say what comes after.
 
-Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. Three decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later.
+Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. Decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later.
 
-**What is not built.** The Skyrake (the flying craft), the other four worlds, the Solar Wraith and rulers, and twelve of the eighteen campaign missions first planned. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
+**What is not built.** The Skyrake (the flying craft), the Solar Wraith, open travel on the other four worlds (each is one or two missions' worth of place), resources, recruiting and trials. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
 
 ### Set up and play
 
@@ -589,11 +600,16 @@ Shields and mirrors stop glass. Skilled fighters turn shots aside until they are
 | Throw | Hold **Throw** to see where, let go; the gear's name changes it | Hold G, let go; 4 changes it |
 | Drink, refill | **Drink**, **Refill** | H, R |
 | Move, look | Stick, look pad | W A S D, mouse or arrow keys |
-| Dodge or jump, sprint, act | Buttons | Space, Shift, E |
+| Dodge, sprint, act | Buttons; the stick picks the side | Space with a direction (standing still it jumps), Shift, E |
 | Lock on, discipline | **Lock on**, **Focus** | Q, F; T changes it (Fractured Sight, Sunstep, Resonance) |
 | Answer a question | Cut left or right, then the same way again | ← or →, then Enter |
 | Steer the creature or sled | Lean the blade | A and D, W and S |
 | Recentre, sheathe, map, pause | **Recentre**, **Sheathe**, –, **Pause** | R with the sword out, X, M or Tab, Esc |
+| Poses, camera, photo mode | **Poses** on the pause page | Hold B, Y, P |
+
+**What a wind-up tells you.** Every attack shows its answer before it lands, in a colour and a shape of its own, so nothing depends on colour alone: guard it, parry it, step to a side, or get back from it. A dodge at the last moment slows the world and opens the attacker. Sheathe with someone in front of you, wait, and the next cut is a quick draw.
+
+**Pictures.** Photo mode (P) frees the camera; **Replay** on the pause page plays the last twenty seconds from any side at any speed and saves a wide or tall clip without sound. Both are saved by your browser as downloads. Nothing is uploaded.
 
 **Every key can be changed**: Settings, *Keyboard and mouse*, **Change keys**. Two keys, mouse buttons or wheel turns for each action, named as they are printed on your keyboard. The same place has mouse speed, aiming speed, inverted look, sprint and guard by one press instead of holding, the older way of drawing each cut by dragging, mouse input without the system's acceleration, and tips on or off. The whole game can be played without a mouse.
 
