@@ -39,6 +39,9 @@ const SHOTS = {
   tellwhite: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "infantry", atk: "sweep", f: 0.7, d: 2.8 }, stop: 9 }], tellgold: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "sentinel", atk: "hammer", f: 0.75, d: 3 }, stop: 9 }], tellred: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "executioner", atk: "silence", f: 0.8, d: 3.4 }, stop: 9 }], tellviolet: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "duelist", atk: "fall", f: 0.75, d: 2.8 }, stop: 9 }],
   tellring: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "marshal", atk: "quake", f: 0.75, d: 4.6 }, stop: 9 }], tellside: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "guardian", atk: "slam", f: 0.8, d: 3, side: 1.7 }, stop: 9 }],
   ward: ["training", "ring", 1.4, { yaw: 0.2, pitch: -0.08, foe: { k: "marshal", atk: "gate", f: 0.1, d: 5 }, ward: true, blasts: [[0.4, -3.4, 0.9], [-4.5, -6, 0.4], [5, -7, 0.65]], stop: 9 }], blast: ["training", "ring", 0.1, { yaw: 0.2, pitch: -0.05, blasts: [[1, -5, 0.7], [-3, -7, 0.72], [4, -8, 0.71]] }],
+  // Sand: what it looks like, and what is left in it.
+  sand: ["ashes", "cross", 1.5, { at: [52, -160], yaw: 0.4, pitch: -0.5 }], sandfar: ["ashes", "cross", 1.5, { at: [52, -160], yaw: 0.4, pitch: -0.1 }], prints: ["ashes", "cross", 1, { at: [52, -160], yaw: 0.3, pitch: -0.05 }, { walk: 1800, back: { yaw: 0.3 + Math.PI, pitch: -0.45 }, late: 200 }],
+  ruts: ["horizon", "run", 5, undefined, { third: true, late: 100 }], uphill: ["ashes", "cross", 1, { at: [52, -160], yaw: 0.3, pitch: 0 }, { walk: 1200, third: true, late: 10 }],
   goleft: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "infantry", atk: "chop", f: 0.9, d: 2.8 }, stop: 9, dodge: "left" }], goright: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "infantry", atk: "chop", f: 0.9, d: 2.8 }, stop: 9, dodge: "right" }], goback: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "infantry", atk: "sweep", f: 0.9, d: 2.8 }, stop: 9, dodge: "back" }], goroll: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "infantry", atk: "sweep", f: 0.9, d: 2.8 }, stop: 9, dodge: "roll" }], goslide: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "infantry", atk: "sweep", f: 0.9, d: 2.8 }, stop: 9, dodge: "slide" }],
   // Guns and gear. `kit` says what to do with them once there: see hold() below.
   glass: ["training", "ring", 1.5, { yaw: 0.2, pitch: 0.02 }, { arm: 2 }], glassaim: ["training", "ring", 1.5, { yaw: 0.1, pitch: 0.06 }, { arm: 2, guard: true }], glassfire: ["training", "ring", 1.5, { yaw: 0.1, pitch: 0.05 }, { arm: 2, hold: true }], glassload: ["training", "ring", 1.5, { yaw: 0.1, pitch: 0 }, { arm: 2, taps: ["attack", "attack", "reload"], late: 380 }],
@@ -58,7 +61,7 @@ const SHOTS = {
   ring: ["training", "ring", 3], karn: ["ashes", "cross", 2, { at: [700, -1100], yaw: 0.6, pitch: 0.04 }],
 };
 /** In the page: press the game's own keys, as a player would. Buttons are numbers in BUTTONS. */
-const hold = async ({ arm, guard, hold, keep, cut, taps = [] }) => {
+const hold = async ({ arm, guard, hold, keep, cut, walk, third, taps = [] }) => {
   const c = window.sun.controls,
     key = (a) => c.keys.map[a].find(Boolean),
     wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,6 +71,9 @@ const hold = async ({ arm, guard, hold, keep, cut, taps = [] }) => {
   if (guard) c.press(key("guard"));
   if (hold) c.press(key("attack"));
   if (keep) c.press(key(keep));
+  window.sun.scene.opt.third = !!third;
+  if (walk) c.press(key("forward")), await wait(walk);
+  if (walk && !third) c.release();
   if (cut) for (let i = 0; i < 3; i++) c.press(key("attack")), c.lift(key("attack")), await wait(420);
   for (const a of taps) c.press(key(a)), c.lift(key(a)), await wait(130);
 };

@@ -57,6 +57,8 @@ export const TUNING = {
   light: 100,
 } as const;
 
+/** Metres from one footfall to the next: the server's steps and the picture's keep the same time. */
+export const stride = (v: number) => (v > 4.5 ? 1.7 : 1.15);
 export type DodgeKind = "left" | "right" | "back" | "roll" | "slide";
 export const DODGE_KINDS: readonly DodgeKind[] = ["left", "right", "back", "roll", "slide"];
 /** What sort of cut it is, for the eye and the ear: from how you were standing or moving when it began. */

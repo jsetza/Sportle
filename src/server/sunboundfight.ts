@@ -4,8 +4,7 @@
  */
 import {
   DISCIPLINES, DODGE, NEUTRAL, REST, THRUST_POSE, TUNING as C, add, arcPose, bladeFrom, clamp, crosses, damageOf, dirOf, forward, guardLine, lineGap, mul, qaxis, qmul, qrot, rightOf,
-  slerp, smooth, swingStyle, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3,
-} from "../shared/sunbound.ts";
+  slerp, smooth, swingStyle, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3, stride } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
 import { FIELD, TIES } from "../shared/sunboundfield.ts";
 import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn, stand, slopeAt } from "../shared/sunboundworld.ts";
@@ -770,7 +769,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       // Climbing soft sand is slow.
       if (g.floor && wish > 0.1) {
         const rise = height(g.x + (mv[0] / wish) * 0.8, g.z + (mv[1] / wish) * 0.8) - height(g.x, g.z);
-        top *= clamp(1 - rise * 0.55, 0.45, 1.15);
+        top *= clamp(1 - rise * (rise > 0 ? 0.62 : 0.4), 0.45, 1.22);
       }
       const tx = mv[0] * top,
         tz = mv[1] * top,
@@ -822,7 +821,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
     const v = Math.hypot(g.vx, g.vz);
     if (g.floor && !g.dodge) {
       g.stepFoot += v * dt;
-      if (g.stepFoot > (v > 4.5 ? 1.35 : 0.95)) {
+      if (g.stepFoot > stride(v)) {
         g.stepFoot = 0;
         event(g, "step", [g.x, g.y, g.z], v / C.sprint, gr > height(g.x, g.z) + 0.1 ? "stone" : "sand");
       }

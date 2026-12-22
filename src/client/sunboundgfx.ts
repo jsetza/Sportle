@@ -194,14 +194,35 @@ void main(){
   float f1 = smoothstep(0.34,0.05,px*7.6)*(1.0-smoothstep(0.12,0.3,slope)), f2 = smoothstep(0.5,0.1,px*2.3)*(1.0-smoothstep(0.16,0.34,slope));
   float a1 = 0.17*f1*(0.35+0.9*vn(p*0.07+3.0)), a2 = 0.10*f2;
   N = normalize(N + vec3(wd.x,0.0,wd.y)*(cos(r1)+0.35*cos(2.0*r1))*a1 + vec3(0.74,0.0,0.67)*cos(r2)*a2);
+  // Air settles in the troughs: darker and redder there, pale and sorted along the crests.
+  float crest = (0.5+0.5*sin(r1))*f1, dip = (0.5-0.5*sin(r1))*f1;
+  // Pebbles and chips the wind has bared, on the level and thickest where it scours.
+  float peb = 0.0; vec3 pebC = vec3(0.0);
+  if(dist<34.0 && slope<0.16){
+    float scour = smoothstep(0.42,0.75,vn(p*0.075+21.0));
+    for(int k=0;k<2;k++){
+      float cs = k==0 ? 0.62 : 0.19; vec2 g=p/cs+float(k)*17.0, gi=floor(g), gf=fract(g)-0.5; float h=h21(gi+3.0);
+      if(h < (k==0 ? 0.05+0.13*scour : 0.03+0.26*scour)){
+        vec2 o=vec2(h21(gi+11.0),h21(gi+19.0))*0.4-0.2; float r=(0.05+0.11*h21(gi+29.0)*h21(gi+31.0)+(k==0?0.0:0.05)); vec2 q=(gf-o)/r; q.x*=0.75+0.5*h21(gi+5.0); float d=dot(q,q);
+        float fade = (1.0-smoothstep(k==0?20.0:7.0,k==0?34.0:13.0,dist));
+        if(d<1.0){ peb = fade*smoothstep(1.0,0.75,d); N = normalize(mix(N, normalize(vec3(q.x*0.9,sqrt(1.0-d)+0.25,q.y*0.9)), peb)); pebC = mix(vec3(0.10,0.075,0.065),vec3(0.36,0.27,0.21),h21(gi+37.0)); }
+        else if(d<2.6) dip = max(dip, fade*0.9*(2.6-d)/1.6);
+      }
+    }
+  }
   float grain = 0.0;
-  if(dist<16.0){ vec2 gp=floor(mod(p,23.0)*190.0); grain = (h21(gp)-0.5)*(1.0-dist/16.0); N = normalize(N+vec3(grain,0.0,h21(gp+7.0)-0.5)*0.16*(1.0-dist/16.0)); }
+  if(dist<16.0){ vec2 gp=floor(mod(p,23.0)*(190.0/exp2(floor(log2(max(dist*0.55,1.0)))))+h21(gl_FragCoord.xy)*0.7); grain = (h21(gp)-0.5)*(1.0-dist/16.0); N = normalize(N+vec3(grain,0.0,h21(gp+7.0)-0.5)*0.16*(1.0-dist/16.0)); }
   // Colour: burnt orange in the hollows, amber on the backs, pale where the wind sorts it.
   float broad = vn(p*0.0046)*0.6+vn(p*0.019)*0.4;
   vec3 base = mix(vec3(0.42,0.19,0.082), vec3(0.58,0.305,0.142), broad);
   base = mix(base, vec3(0.63,0.385,0.215), smoothstep(0.55,0.9,vn(p*0.031+9.0))*0.5);
   base = mix(base, vec3(0.38,0.155,0.065), smoothstep(0.10,0.24,slope)*0.55);
+  // Long streaks of darker, heavier grains drawn out down the wind.
+  float streak = vn(vec2(dot(p,wd)*0.05, dot(p,vec2(-wd.y,wd.x))*0.7)+vn(p*0.03)*2.0);
+  base = mix(base, base*vec3(0.74,0.66,0.62), smoothstep(0.6,0.85,streak)*0.45*(1.0-smoothstep(0.12,0.3,slope)));
   base *= 0.93+0.14*vn(p*0.9)+0.35*grain;
+  base *= 1.0+0.10*crest-vec3(0.17,0.22,0.24)*dip;
+  base = mix(base, pebC*(0.8+0.4*vn(p*40.0)), peb);
   base = mix(base, vec3(0.34,0.15,0.07), clamp(vMorph*0.12,0.0,0.5)*vn(p*0.8));
   // Salt: old lake beds in the low flats, cracked in plates.
   float low = smoothstep(0.34,0.22,vn(p*0.0011+41.0))*(1.0-smoothstep(0.015,0.05,1.0-normalize(vN).y));

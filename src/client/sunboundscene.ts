@@ -6,7 +6,9 @@
  * everything else is played a moment behind so it moves evenly. Looking around is applied here
  * at once and settled with the server's totals, so the mouse never waits for the network.
  */
-import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qinv, qmul, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3 } from "../shared/sunbound.ts";
+import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qinv, qmul, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3, stride } from "../shared/sunbound.ts";
+import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
+import { Tracks } from "./sunboundsand.ts";
 import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
 import { BANNERS, BANNER_REACH, BOXES, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
@@ -62,8 +64,8 @@ const rnd = (i: number, s = 0) => {
 /** Down on one knee, held up by the sword; `s` seconds since falling. */
 const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, s), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
 /** `shake` and `flash` run from 0 (none) to 1; `widen` lets the view open up in a crowd; `third` puts it behind the shoulder. */
-export type SceneOptions = { fov: number; calm: boolean; shake: number; flash: number; widen: boolean; third: boolean; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
-type Actor = { phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number] };
+export type SceneOptions = { fov: number; calm: boolean; shake: number; flash: number; widen: boolean; third: boolean; /** How much the body's own movement shows. */ move: Comfort; /** Sand in the air and marks left in it, 0.25 to 1. */ sand: number; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
+type Actor = { phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number]; /** Reach of the great blow on its way (minus: all round). */ heavy: number };
 type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; age: number; s0: number; s1: number; r: number; g: number; b: number; a: number; drag: number; fall: number; stretch: number; seed: number };
 
 /** How far the camera keeps from sand and stone: more than its near plane reaches, even in the corners of a wide view. */
@@ -74,7 +76,7 @@ export class SunScene {
   r: Renderer;
   gfx: SunGfx;
   clock = new SnapClock<SunView>(24, 120);
-  opt: SceneOptions = { fov: 60, calm: false, shake: 1, flash: 1, widen: true, third: false, warn: 2, palette: "usual" };
+  opt: SceneOptions = { fov: 60, calm: false, shake: 1, flash: 1, widen: true, third: false, warn: 2, palette: "usual", move: { ...COMFORT }, sand: 1 };
   /** Look totals from the mouse and keys on this page (radians, right and up). */
   look: [number, number] = [0, 0];
   view: SunView | null = null;
@@ -114,7 +116,8 @@ export class SunScene {
   private bq: Q4 = NEUTRAL;
   private bp: V3 = [...REST];
   private trail: { a: V3; b: V3; t: number; hot: number }[] = [];
-  private marks: { x: number; z: number; h: number; t: number; sd: number }[] = [];
+  private tracks = new Tracks();
+  private gait = new Gait();
   private foot = 1;
   private eyeH = 1.66;
   private roll = 0;
@@ -260,7 +263,7 @@ export class SunScene {
     const old = this.view;
     if (old && (old.phase !== v.phase || old.mission !== v.mission)) {
       this.actors.clear();
-      this.marks = [];
+      this.tracks.clear();
       this.trail = [];
       this.threads = [];
       this.field.reset();
@@ -290,7 +293,7 @@ export class SunScene {
     this.puffs.push({ vx: 0, vy: 0, vz: 0, life: 1, age: 0, s0: 0.2, s1: 0.6, r: 0.62, g: 0.42, b: 0.25, a: 0.5, drag: 1, fall: 0, stretch: 0, seed: Math.random(), ...p });
   }
   dust(x: number, y: number, z: number, n: number, size: number, speed: number, a = 0.45, life = 1.4) {
-    if (this.r.quality === "low") n = Math.ceil(n * 0.4);
+    n = Math.ceil(n * (this.r.quality === "low" ? 0.4 : 1) * this.opt.sand);
     for (let i = 0; i < n; i++) {
       const h = Math.random() * 6.283,
         v = speed * (0.3 + Math.random() * 0.7);
@@ -456,15 +459,28 @@ export class SunScene {
       if (e.k === "dodge" && (e.t === "slide" || e.t === "back") && ground(who.x, who.z, who.y + 0.3) < height(who.x, who.z) + 0.06) {
         // Two grooves where the feet went.
         const d = who.dodge;
-        if (d) for (let i = 0; i < 9; i++) for (const s of [-0.12, 0.12]) this.marks.push({ x: who.x + d.x * i * 0.28 - d.z * s, z: who.z + d.z * i * 0.28 + d.x * s, h: Math.atan2(d.x, -d.z), t: this.t + i * 0.03, sd: Math.sign(s) });
+        if (d) for (const s of [-0.12, 0.12]) this.tracks.scar(who.x + d.x * 1.2 - d.z * s, who.z + d.z * 1.2 + d.x * s, Math.atan2(d.x, -d.z), 2.6, 0.07, this.t);
       }
-      if (e.k === "land") this.jolt(e.p * 0.2);
+      if (e.k === "land") {
+        this.jolt(e.p * 0.2);
+        if (!e.w || e.w === v.seat) this.gait.land(e.p);
+        if (e.p > 0.35 && who.y < height(who.x, who.z) + 0.1) {
+          // Both feet at once: a ring of sand goes out and settles.
+          this.tracks.scar(who.x, who.z, 0, 0.32 + e.p * 0.3, 0.2, this.t, true);
+          for (let i = 0; i < 14 * this.opt.sand; i++) {
+            const h = Math.random() * 6.283;
+            this.puff({ x: who.x + Math.cos(h) * 0.3, y, z: who.z + Math.sin(h) * 0.3, vx: Math.cos(h) * 3, vy: 0.9 + Math.random(), vz: Math.sin(h) * 3, life: 0.7, s0: 0.12, s1: 0.7 + e.p, a: 0.35, drag: 3, fall: 3 });
+          }
+        }
+      }
       if (e.k === "step" && e.t === "sand") {
         this.foot = -this.foot;
-        const r = rightOf(who.yaw);
-        this.marks.push({ x: who.x + r[0] * 0.13 * this.foot, z: who.z + r[2] * 0.13 * this.foot, h: who.yaw, t: this.t, sd: this.foot });
-        if (this.marks.length > 90) this.marks.shift();
+        // Facing the way they went, whichever way they were looking.
+        const go = who === v && v.speed > 0.5 ? this.heading : who.yaw;
+        this.tracks.print(who.x, who.z, go, this.foot, this.t);
+        if (e.p > 0.7) this.kickUp(who.x, y, who.z, go, 5);
       }
+      if (e.k === "step" && who === v) this.gait.beat();
     } else if (e.k === "wake" || e.k === "ready" || e.k === "charge") {
       this.bright([1, 0.7, 0.35, e.k === "wake" ? 0.4 : 0.07]);
       if (e.k === "wake") this.jolt(0.25);
@@ -809,7 +825,7 @@ export class SunScene {
   }
   private actor(f: { id: number; x: number; z: number }): Actor {
     let a = this.actors.get(f.id);
-    if (!a) this.actors.set(f.id, (a = { phase: Math.random() * 6, pace: 0, go: [0, -1], x: f.x, z: f.z, q: NEUTRAL, p: [0.17, 1.2, -0.4], cape: [0.1, 0.12], capeV: 0, flash: 0, glint: 0, seen: 0, knock: [0, 0, 0, 0] }));
+    if (!a) this.actors.set(f.id, (a = { phase: Math.random() * 6, pace: 0, go: [0, -1], x: f.x, z: f.z, q: NEUTRAL, p: [0.17, 1.2, -0.4], cape: [0.1, 0.12], capeV: 0, flash: 0, glint: 0, seen: 0, knock: [0, 0, 0, 0], heavy: 0 }));
     return a;
   }
   // ——— one frame ———
@@ -1017,9 +1033,19 @@ export class SunScene {
     this.eyeH += (wantH - this.eyeH) * (1 - Math.exp(-dt / (lying < 1 || sled ? 0.03 : 0.14)));
     const walking = !riding && !sled && !falling;
     const pace = walking ? clamp(v.speed / TUNING.walk, 0, 1.7) : 0;
-    this.bob += dt * (5.4 + 3.4 * Math.min(1, pace)) * (pace > 0.1 ? 1 : 0);
-    const bobY = Math.sin(this.bob * 2) * 0.022 * pace * calm,
-      bobX = Math.sin(this.bob) * 0.016 * pace * calm;
+    // The way they are really going, and what the ground does under it.
+    const goX = b.x - a.x,
+      goZ = b.z - a.z,
+      went = Math.hypot(goX, goZ);
+    if (went > 0.004) this.heading = Math.atan2(goX, -goZ);
+    const wish = this.opt.move,
+      keep = this.opt.calm ? 0.2 : 1;
+    const sandy = walking && y < height(x, z) + 0.1,
+      hf = forward(this.heading);
+    this.gait.step(dt, walking && !v.dodge && v.phase === "play" && !v.down, v.speed, sandy && v.speed > 0.4 ? (height(x + hf[0] * 0.8, z + hf[2] * 0.8) - height(x - hf[0] * 0.4, z - hf[2] * 0.4)) / 1.2 : 0, v.speed * Math.sin(this.heading - yaw), pace > 1.2, { bob: wish.bob * keep, breath: wish.breath * keep, sway: wish.sway * (keep < 1 ? 0.4 : 1), landing: wish.landing * keep, rush: wish.rush * keep, tilt: wish.tilt * keep });
+    this.bob = this.gait.phase;
+    const bobY = this.gait.y,
+      bobX = this.gait.x;
     this.shakeAmt *= Math.exp(-dt * 3.4);
     this.kick = scale3(this.kick, Math.exp(-dt * 9));
     let sh = this.shakeAmt;
@@ -1040,7 +1066,7 @@ export class SunScene {
       lean = calm * this.opt.shake;
     this.near += ((v.evade > 0 ? 1 : 0) - this.near) * (1 - Math.exp(-dt * (v.evade > 0 ? 22 : 5)));
     if (dg) eye[1] -= dg.drop * (this.opt.calm ? 0.45 : 1);
-    const fast = sled ? clamp((sled.sp - 20) / 35, 0, 1) * 0.2 + (sled.boost > 0 ? 0.08 : 0) : pace > 1.25 ? 0.05 : 0;
+    const fast = sled ? clamp((sled.sp - 20) / 35, 0, 1) * 0.2 + (sled.boost > 0 ? 0.08 : 0) : riding ? clamp((v.ride!.sp - 24) / 14, 0, 1) * 0.13 : 0;
     // Several blades close by: the view opens a little, slowly, and closes again after.
     const close = v.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy" && Math.hypot(f.x - x, f.z - z) < 10).length;
     const crowd = this.opt.widen && walking ? clamp((close - 1) * 0.055, 0, 0.17) : 0;
@@ -1048,9 +1074,9 @@ export class SunScene {
     this.fovK += (1 + fast * calm - this.fovK) * (1 - Math.exp(-dt * 5));
     // Far-off giants get a long lens: the finale is watched, not played.
     const lens = v.stage === "swallow" ? 1 - 0.34 * smooth(17.5, 21, v.st) * (1 - smooth(31, 34, v.st)) : 1;
-    const fov = Math.min(105, this.opt.fov * (this.fovK + this.crowd + (dg ? dg.fov * calm : 0) - 0.07 * this.near * calm) * (falling ? 1.08 : 1) * lens * (gun ? lerp(1, GUN[gun].zoom, smooth(0, 1, this.hands.aim)) : 1));
+    const fov = Math.min(105, this.opt.fov * (this.fovK + this.crowd + this.gait.fov + (dg ? dg.fov * calm : 0) - 0.07 * this.near * calm) * (falling ? 1.08 : 1) * lens * (gun ? lerp(1, GUN[gun].zoom, smooth(0, 1, this.hands.aim)) : 1));
     this.fovNow = fov;
-    const view = qmul(viewRotation(yaw + (ct ? ct.yaw * lean : 0), pitch + S(4) * sh * 0.02 + this.kick[1] + this.hands.climb * this.opt.shake * calm + (dg ? dg.pitch * calm : 0) + (ct ? ct.pitch * lean : 0)), rz(this.roll + S(5) * sh * 0.012 - (dg ? dg.roll * calm : 0) - (ct ? ct.roll * lean : 0) + this.near * this.lately * 0.035 * calm));
+    const view = qmul(viewRotation(yaw + (ct ? ct.yaw * lean : 0), pitch + this.gait.pitch + S(4) * sh * 0.02 + this.kick[1] + this.hands.climb * this.opt.shake * calm + (dg ? dg.pitch * calm : 0) + (ct ? ct.pitch * lean : 0)), rz(this.roll + this.gait.roll + S(5) * sh * 0.012 - (dg ? dg.roll * calm : 0) - (ct ? ct.roll * lean : 0) + this.near * this.lately * 0.035 * calm));
     // Behind the shoulder, if that is how they like it: only on foot, never through scenery.
     const third = this.opt.third && walking && lying >= 1 && v.phase === "play" && v.stage !== "swallow" && v.stage !== "blade";
     this.behind += ((third ? 1 : 0) - this.behind) * (1 - Math.exp(-dt * 7));
@@ -1116,13 +1142,15 @@ export class SunScene {
     const held = gun ? gunHold(gun, this.hands.aim, pitch, v.kit.off, this.hands.kick) : null;
     if (walking && (this.r.shadows || shown) && v.phase === "play" && lying >= 1)
       this.person(items, v.seat ? "blade" + v.seat : "ren", x, y, z, yaw, v.down ? kneeling(v.down) : {
-        pace: Math.min(1, pace), phase: this.bob, lean: 0.06, hand: held ? held.hand : { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4],
+        pace: Math.min(1, pace), phase: this.bob, slope: this.lay(x, y, z, yaw), lean: 0.06 + 0.16 * Math.max(0, this.gait.rise) + (pace > 1.2 ? 0.1 : 0), hand: held ? held.hand : { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4],
         stance: v.guard || v.sw || gun ? 0.7 : 0.3, crouch: v.guard ? 0.05 : 0.02, twist: held ? held.twist : v.sw ? 0.3 * v.sw.dx * (v.sw.f - 0.4) : 0, nod: pitch * 0.4, ...(held ? { fore: held.fore } : {}),
         ...(v.dodge ? this.tumble(v.dodge, x, y, z, yaw) : {}),
       }, { ghost: !shown, shadow: this.r.shadows }, this.hands.shown);
     // ——— weather and particles ———
     this.ambient(dt, eye, yaw, wind);
     if (sled && !sled.air) this.wake(v, sled, dt);
+    if (b.sled && !b.sled.air) this.ruts("s", b.x, b.z, b.sled.h, b.sled.drift);
+    if (went > 0.1 && pace > 1.2 && sandy && Math.random() < dt * 9 * this.opt.sand) this.kickUp(x, y, z, this.heading, 1);
     if (falling) this.reentry(v, eye, view, dt);
     this.hurt *= Math.exp(-dt * 1.8);
     this.flash = [this.flash[0], this.flash[1], this.flash[2], this.flash[3] * Math.exp(-dt * 7)];
@@ -1463,6 +1491,15 @@ export class SunScene {
           h = h0 - smooth(0.3, 2.6, lost) * 1.5;
         if (lost < 14) put("lander", qmul(ry(-h), qmul(rx(-0.2), rz(lost ? 0.35 * smooth(0, 1.2, lost) + 0.12 * Math.sin(lost * 9) * Math.exp(-lost) : 0))), this.rel(...p), 1.7, { shadow: false });
         if (lost && lost < 12 && Math.random() < dt * 40) this.puff({ x: p[0], y: p[1] + 1, z: p[2], vy: 2, life: 3.2, s0: 1.6, s1: 6, r: 0.1, g: 0.075, b: 0.06, a: 0.55, drag: 0.6 });
+        // Its engines press down on the desert: sand runs out from under it in a ring.
+        const under = height(p[0], p[2]),
+          low = p[1] - under;
+        if (low < 70 && lost < 6)
+          for (let i = 0, n = dt * 46 * (1 - low / 70) * this.opt.sand; i < n || Math.random() < n - i; i++) {
+            const u = Math.random() * 6.283,
+              q = 4 + Math.random() * 7;
+            this.puff({ x: p[0] + Math.cos(u) * q, y: under + 0.5, z: p[2] + Math.sin(u) * q, vx: Math.cos(u) * 15, vy: 1 + Math.random() * 2, vz: Math.sin(u) * 15, life: 1.5, s0: 1.2, s1: 4.5, a: 0.34, drag: 1.3 });
+          }
         if (!lost) {
           // Its eye: always lit, brighter as it gathers. It is what a stored noon is for.
           const f = norm(sub([x, y + 1.6, z], p)),
@@ -1532,12 +1569,13 @@ export class SunScene {
       items.push({ mesh: this.mesh("sled"), bones: single(q, add(this.rel(x, y, z), qrot(q, [0, 0, -0.42]))) });
       const seat = qrot(q, [0, -0.2, 0.25]);
       this.person(items, style, x + seat[0], y + seat[1] - 0.12, z + seat[2], angleLerp(s0.h, s.h, k), { crouch: 0.46, lean: 0.75, nod: -0.5, side: -s.rol * 0.4, stance: 0.8, cape: [0.8 + 0.15 * Math.sin(this.t * 9), 1.3], hand: { p: [0.3, 0.72, -0.62], q: rx(-1.2) } });
+      if (!s.air) this.ruts("s" + b.seat, x, z, s.h, s.drift);
       if (!s.air && s.sp > 8 && Math.random() < dt * 40) this.dust(x, y - 0.6, z, 2, 1.1, 4, 0.4);
       return;
     }
     const go = dt > 0 && gone < 6 ? clamp(gone / dt / 2.6, 0, 1.2) : 0;
     at.pace += (go - at.pace) * Math.min(1, dt * 8);
-    if (gone < 6) at.phase += gone * 3.3;
+    if (gone < 6) at.phase += gone * (Math.PI / stride(gone / Math.max(dt, 1e-3)));
     if (gone > 0.004) {
       const c = Math.cos(yaw),
         s = Math.sin(yaw);
@@ -1551,6 +1589,7 @@ export class SunScene {
     this.person(items, style, x, y, z, yaw, {
       pace: riding ? 0 : Math.min(1, at.pace), phase: at.phase, go: at.go, cape, lean: riding ? 0.3 : 0.06, crouch: riding ? 0.38 : b.guard ? 0.05 : 0.02, stance: riding ? 0.9 : b.guard || b.sw ? 0.7 : 0.3,
       twist: b.sw ? 0.3 * b.sw.dx * (b.sw.f - 0.4) : 0, nod: lerp(a.pitch, b.pitch, k) * 0.5, hand: gun ? gun.hand : b.drawn ? { p: add([0, 1.56, 0], p), q } : { p: [0.27, 0.93, 0.02], q: qmul(rx(-2.55), rz(-0.1)) }, two: gun ? b.two : b.two && b.drawn && !riding, ...(gun ? { fore: gun.fore, twist: gun.twist, stance: 0.7 } : {}),
+      ...(riding ? {} : { slope: this.lay(x, y, z, yaw) }),
       ...(b.dodge ? this.tumble(b.dodge, x, y, z, yaw) : {}),
     }, {}, b.arm);
   }
@@ -1577,7 +1616,31 @@ export class SunScene {
         bk = -(dx * s - dz * c) / l;
       at.go = [lerp(at.go[0], r, Math.min(1, dt * 8)), lerp(at.go[1], bk, Math.min(1, dt * 8))];
     }
-    at.phase += Math.hypot(dx, dz) * (b.k === "stalker" ? 3.6 : 3.3);
+    at.phase += Math.hypot(dx, dz) * (b.k === "stalker" ? 3.6 : 3.3 / LONG[b.k]);
+    const near = Math.hypot(x - this.eye[0], z - this.eye[2]);
+    if (near < 26 && b.k !== "stalker" && b.s !== "under" && b.s !== "dead" && y < height(x, z) + 0.08) {
+      const big = LONG[b.k];
+      if (this.tracks.walked(b.id, x, z, sp > 0.4 ? Math.atan2(dx, -dz) : h, at.phase, this.t, big) && (sp > 3 || big > 1.3)) this.dust(x, y + 0.05, z, Math.ceil(2 * big * this.opt.sand), 0.25 * big, 0.7 * big, 0.3, 0.8);
+    }
+    // Where a great blow comes down, the sand remembers it.
+    if (b.s === "wind") at.heavy = b.area && ((b.tell ?? 0) > 0 || b.wide === Math.PI) ? (b.wide! > 3 ? -b.area : b.area) : 0;
+    else if (b.s === "strike" && at.heavy && b.f > 0.45) {
+      const m = Math.abs(at.heavy),
+        fw = forward(h),
+        ring = at.heavy < 0;
+      at.heavy = 0;
+      const px = x + (ring ? 0 : fw[0] * m * 0.72),
+        pz = z + (ring ? 0 : fw[2] * m * 0.72);
+      if (near < 40 && ground(px, pz, y + 0.5) < height(px, pz) + 0.05) {
+        if (ring) this.tracks.scar(px, pz, h, m * 0.9, 0.5, this.t, true);
+        else this.tracks.scar(px, pz, h, 1.9 * LONG[b.k], 0.13 * LONG[b.k], this.t);
+        for (let i = 0; i < (ring ? 40 : 16) * this.opt.sand; i++) {
+          const u = ring ? Math.random() * 6.283 : h + (Math.random() - 0.5) * 1.4,
+            q = ring ? m * (0.5 + 0.45 * Math.random()) : Math.random() * 0.7;
+          this.puff({ x: px + Math.sin(u) * q, y: y + 0.08, z: pz - Math.cos(u) * q, vx: Math.sin(u) * 2.4, vy: 2 + Math.random() * 3.4, vz: -Math.cos(u) * 2.4, life: 0.9, s0: 0.14, s1: 0.8, a: 0.5, drag: 1.2, fall: 8 });
+        }
+      }
+    }
     at.flash = Math.max(0, at.flash - dt * 7);
     at.glint = Math.max(0, at.glint - dt * 1.6);
     // A blow knocks the body along its line; a stiff spring brings it back.
@@ -1630,7 +1693,7 @@ export class SunScene {
     const body: Body = {
       ...restBody(), p: this.rel(x, y, z), h, scale: size, crouch: pose.crouch, lean: pose.lean + run * 0.12 - kn[1], twist: pose.twist - kn[0] * 1.3, time: this.t + b.id, hand: b.k === "guardian" ? { p: add(at.p, [0.06, 0, 0]), q: at.q } : { p: at.p, q: at.q },
       side: kn[0] * 0.8, ...(guarded(b) ? { shield: b.s === "broken" || b.s === "stagger" || b.s === "dead" ? 0 : b.s === "patrol" || b.s === "idle" ? 0.45 : thrust ? 1.15 : b.s === "wind" || b.s === "strike" ? 0.55 : 1 } : {}),
-      two: !["duelist", "partner", "guardian", "warden", "castellan", "ally", "mirror", "governor"].includes(b.k), phase: at.phase, pace: at.pace, go: at.go, stance: b.s === "patrol" || b.s === "idle" ? 0 : 1 - at.pace * 0.6, cape: [...at.cape], turn: 0,
+      two: !["duelist", "partner", "guardian", "warden", "castellan", "ally", "mirror", "governor"].includes(b.k), phase: at.phase, pace: at.pace, slope: near < 30 ? this.lay(x, y, z, h) : undefined, go: at.go, stance: b.s === "patrol" || b.s === "idle" ? 0 : 1 - at.pace * 0.6, cape: [...at.cape], turn: 0,
     };
     if (b.k === "guardian" && !b.seen) {
       // Waiting, kneeling, taken for a statue.
@@ -1740,8 +1803,8 @@ export class SunScene {
     this.bq = slerp(this.bq, v.bq, e);
     this.bp = mix3(this.bp, v.bp, e);
     this.trail.length = 0;
-    const pace = clamp(v.speed / TUNING.walk, 0, 1.6) * (this.opt.calm ? 0.4 : 1),
-      sway: V3 = [Math.sin(this.bob) * 0.007 * pace, Math.abs(Math.cos(this.bob)) * -0.008 * pace + Math.sin(this.t * 1.5) * 0.002, riding ? 0.01 * Math.sin(this.t * 2.6) : 0];
+    const
+      sway: V3 = [this.gait.hand[0] * 0.8, this.gait.hand[1] * 0.8, riding ? 0.01 * Math.sin(this.t * 2.6) : 0];
     const { at, q } = this.hands.place(v, hd, sway, this.t),
       world = (p: V3) => qrot(view, p);
     this.tip = add(at, qrot(q, part.muzzle));
@@ -1810,8 +1873,7 @@ export class SunScene {
     const e = 1 - Math.exp(-dt / 0.013);
     this.bq = slerp(this.bq, v.bq, e);
     this.bp = mix3(this.bp, v.bp, e);
-    const pace = clamp(v.speed / TUNING.walk, 0, 1.6),
-      sway: V3 = [Math.sin(this.bob) * 0.006 * pace, Math.abs(Math.cos(this.bob)) * -0.007 * pace + Math.sin(this.t * 1.5) * 0.0025, 0];
+    const sway: V3 = [...this.gait.hand];
     // Going away, or coming back up from the hip.
     const put = 1 - smooth(0, 1, this.hands.up),
       drink = this.hands.sip * 0.35;
@@ -1848,6 +1910,36 @@ export class SunScene {
     const hot = v.sw ? (v.sw.f > 0.03 && v.sw.f < 0.9 ? 0.55 + v.sw.p * 0.45 + (v.sw.c ? 0.7 : 0) : 0) : 0;
     this.trail.push({ a: add(at, qrot(q, [0, 0.62, -0.004])), b: add(at, qrot(q, [0, 1.17, 0.045])), t: this.t, hot });
     while (this.trail.length && this.t - this.trail[0].t > 0.2) this.trail.shift();
+    // The point drawn through the sand throws some of it, and leaves a line.
+    if (v.sw && hot && !outside) {
+      const w = add(this.eye, world(add(at, qrot(q, [0, 1.17, 0.045])))),
+        g = height(w[0], w[2]);
+      if (w[1] < g + 0.1 && w[1] > g - 0.9 && ground(w[0], w[2], w[1] + 0.6) < g + 0.05 && this.t - this.scuffAt > 0.05) {
+        this.scuffAt = this.t;
+        const r = rightOf(this.yaw);
+        this.tracks.scar(w[0], w[2], this.yaw + Math.atan2(v.sw.dx, 0.35), 0.7, 0.045, this.t);
+        for (let i = 0; i < 6 * this.opt.sand; i++) this.puff({ x: w[0], y: g + 0.04, z: w[2], vx: r[0] * v.sw.dx * 3 + (Math.random() - 0.5) * 1.5, vy: 1.4 + Math.random() * 2, vz: r[2] * v.sw.dx * 3 + (Math.random() - 0.5) * 1.5, life: 0.5, s0: 0.05, s1: 0.3, a: 0.5, drag: 1.5, fall: 8 });
+      }
+    }
+  }
+  private scuffAt = -9;
+  private heading = 0;
+  /** The lie of the sand under somebody, in their own frame. Built floors are level. */
+  private lay(x: number, y: number, z: number, h: number): [number, number] | undefined {
+    if (y > height(x, z) + 0.12) return undefined;
+    const f = forward(h),
+      r = rightOf(h),
+      e = 0.35;
+    return [clamp((height(x + r[0] * e, z + r[2] * e) - height(x - r[0] * e, z - r[2] * e)) / (2 * e), -0.9, 0.9), clamp((height(x - f[0] * e, z - f[2] * e) - height(x + f[0] * e, z + f[2] * e)) / (2 * e), -0.9, 0.9)];
+  }
+  /** Sand off the heels of someone running. */
+  private kickUp(x: number, y: number, z: number, h: number, n: number) {
+    const f = forward(h);
+    for (let i = 0; i < n * this.opt.sand; i++) this.puff({ x: x - f[0] * 0.2, y: y + 0.03, z: z - f[2] * 0.2, vx: -f[0] * (1 + Math.random() * 1.6) + (Math.random() - 0.5), vy: 0.9 + Math.random() * 1.5, vz: -f[2] * (1 + Math.random() * 1.6) + (Math.random() - 0.5), life: 0.55, s0: 0.05, s1: 0.42, a: 0.4, drag: 1.4, fall: 6 });
+  }
+  private ruts(id: string, x: number, z: number, h: number, drift: number) {
+    const r = rightOf(h);
+    for (const s of [-1, 1]) this.tracks.rut(id + s, x + r[0] * 1.05 * s, z + r[2] * 1.05 * s, h, this.t, 0.26 + drift * 0.4, 0.75 + drift * 0.25);
   }
   private offP: V3 = [0, 0, 0];
   private offQ: Q4 = QI;
@@ -1877,29 +1969,9 @@ export class SunScene {
     }
     return out.length ? new Float32Array(out) : NONE;
   }
-  /** Footprints: a dark hollow and a lit far edge, pressed into whatever slope is there. */
   private prints(): Float32Array {
-    if (!this.marks.length) return NONE;
     const out: number[] = [];
-    for (const m of this.marks) {
-      const age = this.t - m.t;
-      if (age > 45 || Math.hypot(m.x - this.eye[0], m.z - this.eye[2]) > 40) continue;
-      const a = 0.42 * (1 - age / 45),
-        f = forward(m.h),
-        r = rightOf(m.h);
-      const P = (u: number, w: number): V3 => {
-        const x = m.x + f[0] * w + r[0] * u,
-          z = m.z + f[2] * w + r[2] * u;
-        return this.rel(x, height(x, z) + 0.02, z);
-      };
-      const quad = (u: number, w0: number, w1: number, k: V3, al: number) => {
-        const c = [P(-u, w0), P(u, w0), P(u * 0.8, w1), P(-u * 0.8, w1)];
-        for (const i of [0, 1, 2, 0, 2, 3]) out.push(...c[i], k[0] * al, k[1] * al, k[2] * al, al);
-      };
-      quad(0.055, -0.14, -0.03, [0.09, 0.04, 0.016], a);
-      quad(0.062, 0, 0.14, [0.09, 0.04, 0.016], a);
-      quad(0.05, 0.14, 0.17, [0.85, 0.5, 0.26], a * 0.55);
-    }
+    this.tracks.draw(out, this.eye, this.t);
     return out.length ? new Float32Array(out) : NONE;
   }
   // ——— air full of sand ———

@@ -91,7 +91,10 @@ export type Body = {
   stance: number;
   cape: [number, number];
   time: number;
+  /** The slope underfoot, rise per metre to the right and behind: each foot finds its own height. */
+  slope?: [number, number];
 };
+const LEVEL_FOOT: Q4 = [0, 0, 0, 1];
 export const restBody = (): Body => ({ p: [0, 0, 0], h: 0, scale: 1, tilt: [0, 0, 0, 1], crouch: 0, lean: 0, side: 0, twist: 0, nod: 0, turn: 0, hand: null, two: false, phase: 0, pace: 0, go: [0, -1], stance: 0, cape: [0.1, 0.12], time: 0 });
 export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
   const S = SHAPE,
@@ -99,7 +102,9 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
   const set = (i: number, q: Q4, p: V3) => matrix(out, i, qmul(root, q), add(b.p, mul(qrot(root, p), b.scale)), b.scale);
   const breath = Math.sin(b.time * 1.7) * 0.006,
     bob = Math.abs(Math.sin(b.phase)) * 0.035 * b.pace;
-  const hips: V3 = [0, S.hip - b.crouch - 0.02 + bob + breath * 0.5, b.lean * -0.12 + b.crouch * 0.12];
+  // On a slope the lower foot decides how far the hips can stand up.
+  const low = b.slope ? Math.min(0.16, (Math.abs(b.slope[0]) * S.width + Math.abs(b.slope[1]) * (0.13 * b.stance + 0.2 * b.pace)) * 0.7) : 0;
+  const hips: V3 = [0, S.hip - low - b.crouch - 0.02 + bob + breath * 0.5, b.lean * -0.12 + b.crouch * 0.12];
   const hq = qmul(ry(b.twist * 0.35), qmul(rx(-b.lean * 0.35), rz(b.side * 0.4)));
   set(BONE.hips, hq, hips);
   set(BONE.skirt, qmul(hq, rx(-b.cape[0] * 0.35 + 0.06 * b.pace * Math.sin(b.phase * 2))), hips);
@@ -132,10 +137,11 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
       along = Math.sin(f) * 0.34 * b.pace,
       up = Math.max(0, Math.cos(f)) * 0.15 * b.pace;
     const foot: V3 = [sd * (S.width + 0.03 + b.stance * 0.07) + b.go[0] * along, 0.075 + up, b.go[1] * along + sd * -0.13 * b.stance + 0.02];
+    if (b.slope) foot[1] += clamp(b.slope[0] * foot[0] + b.slope[1] * foot[2], -0.3, 0.3);
     const l = reach(top, foot, S.thigh, S.shin, [sd * 0.18, 0, -1]);
     set(T, l.upper, top);
     set(K, l.lower, l.mid);
-    set(F, qmul(ry(sd * -0.14 - b.stance * (sd > 0 ? 0 : 0.35)), rx(-up * 2.2)), l.end);
+    set(F, qmul(qmul(ry(sd * -0.14 - b.stance * (sd > 0 ? 0 : 0.35)), rx(-up * 2.2)), b.slope ? qmul(rx(-Math.atan(b.slope[1]) * (1 - Math.min(1, up * 6))), rz(Math.atan(b.slope[0]) * (1 - Math.min(1, up * 6)))) : LEVEL_FOOT), l.end);
   }
   // The cloak trails from the shoulders on two joints.
   const top = add(chest, qrot(cq, [0, 0.3, 0.045])),
