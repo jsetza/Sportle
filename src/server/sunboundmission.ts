@@ -1,0 +1,942 @@
+/**
+ * SUNBOUND: what happens, in order. Each stage sets its scene when entered, watches for its end,
+ * and hands over to the next. Riding the Sahrakai and driving the Drift Sled live here too.
+ */
+import { NEUTRAL, TUNING as C, clamp, forward, smooth, wrap, yawTo, type V3 } from "../shared/sunbound.ts";
+import { leanOf } from "../shared/sunboundblade.ts";
+import {
+  ECHOES, GATES, GUNS, OBSTACLES, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STONES, STORM, SUPPLIES, TEMPLE, WRECK, YARD, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
+} from "../shared/sunboundworld.ts";
+import { ECHO_LINES, LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
+import { die, hurt } from "./sunboundfight.ts";
+import { bossPhase } from "./sunboundai.ts";
+import { SPECS, byPhone, event, foeAlive, gapTo, pressed, random, say, showCard, spawn, type Sun } from "./sunboundstate.ts";
+
+const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
+  g.x = x;
+  g.z = z;
+  g.y = ground(x, z, y);
+  g.vx = g.vy = g.vz = 0;
+  g.yaw = yaw;
+  g.pitch = 0;
+  g.floor = true;
+  g.dodge = null;
+};
+const order = (g: Sun) => missionOf(g.mission)!.stages.map((s) => s.id);
+const at = (g: Sun, s: string) => order(g).indexOf(s);
+export function startMission(g: Sun, m: string, s?: string) {
+  const def = missionOf(m);
+  if (!def) throw Error("No such mission");
+  if (!unlocked(g.save, m)) throw Error("Finish the mission before this one first");
+  g.mission = m;
+  g.run = s && g.save.at?.m === m ? g.save.at.t : 0;
+  g.deaths = s && g.save.at?.m === m ? g.save.at.d : 0;
+  g.phase = "play";
+  g.paused = g.lost = false;
+  g.props = {};
+  resume(g, s ? checkpointFor(m, s) : def.stages[0].id);
+}
+/** Begin at a checkpoint: a clean slate, then the stage's own scene. */
+export function resume(g: Sun, s: string) {
+  g.phase = "play";
+  g.paused = false;
+  g.foes = [];
+  g.press = {};
+  g.hp = C.health;
+  g.sta = C.stamina;
+  g.focus = g.stun = g.slow = g.stop = 0;
+  g.cool = [0, 0, 0];
+  g.swing = g.dodge = null;
+  g.cuts = [];
+  g.lock = 0;
+  g.guard = false;
+  g.queue = [];
+  g.sub = "";
+  g.worm = null;
+  g.trail = [];
+  g.ride = g.sled = null;
+  g.drawn = g.armed = true;
+  g.fade = 1;
+  g.bars = 0;
+  g.card = null;
+  g.base = NEUTRAL;
+  g.time += 0.001;
+  const keep = g.props;
+  g.props = {};
+  for (const k of ["hintVector", "used_sight", "used_step", "used_resonance"]) if (keep[k]) g.props[k] = keep[k];
+  enter(g, s, true);
+}
+export function retry(g: Sun) {
+  if (g.phase !== "dead") return;
+  resume(g, checkpointFor(g.mission, g.stage));
+}
+function next(g: Sun) {
+  const list = order(g),
+    i = list.indexOf(g.stage);
+  if (i + 1 < list.length) enter(g, list[i + 1], false);
+  else finish(g);
+}
+export function finish(g: Sun) {
+  g.phase = "done";
+  g.st = 0;
+  const old = g.save.done[g.mission];
+  if (g.mission !== "training") g.save.done[g.mission] = { t: old ? Math.min(old.t, g.run) : g.run, d: old ? Math.min(old.d, g.deaths) : g.deaths };
+  g.save.at = null;
+  g.saves++;
+  g.press = {};
+  event(g, "checkpoint", null, 1, "done");
+}
+function enter(g: Sun, s: string, resumed: boolean) {
+  g.stage = s;
+  g.st = 0;
+  g.line = 0;
+  g.prompt = null;
+  const def = stageOf(g.mission, s)!;
+  g.goal = { t: def.goal, x: g.x, z: g.z };
+  if (def.cp && g.mission !== "training") {
+    g.save.at = { m: g.mission, s, t: Math.round(g.run), d: g.deaths };
+    g.saves++;
+    if (!resumed) event(g, "checkpoint");
+  }
+  SCENES[g.mission + "." + s]?.enter?.(g, resumed);
+}
+type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
+type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
+const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
+const echoes = (g: Sun, ids: string[]): Thing[] =>
+  ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>
+    thing(e.x, e.z, "Read the echo: " + e.name, 2.6, () => {
+      g.props["echo_" + e.id] = 1;
+      if (!g.save.echoes.includes(e.id)) {
+        g.save.echoes.push(e.id);
+        g.saves++;
+      }
+      event(g, "echo", [e.x, height(e.x, e.z) + 1, e.z], 1, e.id);
+      ECHO_LINES[e.id].forEach((s, i) => g.queue.push({ t: g.time + 0.5 + i * 5, s }));
+    }, e.id === "sun" ? TEMPLE.y - siteAt("temple").level + 1 : 0.9),
+  );
+
+// ——— From the Ashes ———
+/** The Pale Heron's fall: a long slant out of the southern sky. */
+export function fallAt(t: number): V3 {
+  const k = clamp(t / 31, 0, 1),
+    e = 1 - (1 - k) ** 1.7;
+  return [1900 * (1 - e), 21 + 6200 * (1 - k) ** 1.55, 9800 * (1 - e) + 6];
+}
+const ashesProps = (g: Sun, s: string) => {
+  const i = at(g, s);
+  if (i > 2) g.props.katana = 1;
+  if (i > 3) for (const o of OBSTACLES) g.props[o.id] = 1;
+  if (i > 4) for (const o of SUPPLIES) g.props[o.id] = 1;
+  if (i > 5) g.props.lander = 1;
+  if (i < 3) g.armed = false;
+};
+const SCENES: Record<string, Scene> = {
+  "ashes.fall": {
+    enter(g) {
+      ashesProps(g, "fall");
+      g.mode = "fall";
+      g.tod = 0.3;
+      g.yaw = 0.18;
+      g.pitch = -0.25;
+      [g.x, g.y, g.z] = fallAt(0);
+    },
+    step(g, dt) {
+      [g.x, g.y, g.z] = fallAt(g.st);
+      const ahead = fallAt(g.st + 0.4);
+      const yaw = yawTo(g.x, g.z, ahead[0], ahead[2]);
+      g.yaw += wrap(yaw - g.yaw) * Math.min(1, dt * 0.6);
+      g.fade = 1 - smooth(0, 2.5, g.st) + smooth(30.4, 31, g.st);
+      g.bars = 0.6;
+      if (g.st > 17.5 && g.st < 25.5 && !g.props.lever) g.prompt = { x: g.x, y: g.y + 1, z: g.z - 1, t: "Pull the ballast lever", act: "interact" };
+      else g.prompt = null;
+      if (g.prompt && pressed(g, "interact")) {
+        g.props.lever = 1;
+        event(g, "lever");
+        say(g, "PALE HERON: Nose rising. That may be enough.");
+      }
+      if (g.st >= 31 && !g.props.crashed) {
+        g.props.crashed = 1;
+        event(g, "impact", null, 1, "crash");
+      }
+      if (g.st > 34) next(g);
+    },
+  },
+  "ashes.wake": {
+    enter(g, resumed) {
+      const soft = g.props.lever || resumed;
+      ashesProps(g, "wake");
+      put(g, -0.4, 8.6, 0.12, WRECK.y);
+      g.y = WRECK.y;
+      g.mode = "still";
+      g.pitch = 0.5;
+      g.fade = 1;
+      g.hp = soft ? 80 : 55;
+      g.tod = 0.33;
+      if (!soft) g.queue.push({ t: g.time + 10, s: "The nose took the ground first. Nothing broken. Nothing that matters." });
+    },
+    step(g, dt) {
+      g.fade = 1 - smooth(1, 4.5, g.st);
+      if (g.st < 5) g.pitch += (0 - g.pitch) * Math.min(1, dt * (g.st > 2.5 ? 1.6 : 0));
+      else g.mode = "walk";
+      g.goal!.x = 0.95;
+      g.goal!.z = 3.4;
+    },
+    things: (g) => (g.st > 5 ? [{ x: 0.95, y: WRECK.y + 1, z: 3.4, t: "Take Mourning Star", r: 2.1, go: () => next(g) }] : []),
+  },
+  "ashes.blade": {
+    enter(g) {
+      ashesProps(g, "blade");
+      put(g, 0.6, 5.1, 0.16, WRECK.y);
+      g.y = WRECK.y;
+      g.mode = "still";
+      g.fade = 0;
+      g.press.recentre = 0;
+    },
+    step(g) {
+      g.bars = 0.5;
+      const phone = byPhone(g);
+      g.prompt = { x: g.x, y: g.y + 1.2, z: g.z - 1, t: phone ? "Hold the phone like the blade, then press RECENTRE" : "Steady your grip", act: "hold" };
+      if (g.props.katana) {
+        if (g.st - g.props.bladeAt > 1.5) next(g);
+        g.prompt = null;
+      } else if (pressed(g, "recentre") || pressed(g, "interact")) {
+        g.props.katana = 1;
+        g.props.bladeAt = g.st;
+        g.base = NEUTRAL;
+        event(g, "wake");
+      }
+    },
+  },
+  "ashes.cut": {
+    enter(g, resumed) {
+      ashesProps(g, "cut");
+      g.armed = g.drawn = true;
+      g.mode = "walk";
+      g.tod = 0.33;
+      if (resumed) {
+        put(g, 0.3, 5, 0, WRECK.y);
+        g.y = WRECK.y;
+      }
+    },
+    step(g) {
+      const o = OBSTACLES.find((q) => !g.props[q.id]);
+      g.goal!.x = 0;
+      g.goal!.z = o ? o.z : -16;
+      g.goal!.n = o ? OBSTACLES.indexOf(o) + " of 3" : "";
+      if (o && Math.abs(g.z - o.z) < 3.4) g.prompt = { x: 0, y: WRECK.y + 1.5, z: o.z, t: o.need === "down" ? "Cut downward" : o.need === "side" ? "Cut sideways" : "Slash the " + o.name.toLowerCase(), act: "slash" };
+      if (g.z < -14.5) next(g);
+    },
+  },
+  "ashes.supplies": {
+    enter(g, resumed) {
+      ashesProps(g, "supplies");
+      g.mode = "walk";
+      g.tod = 0.35;
+      if (resumed) put(g, 0, -17, 0);
+      showCard(g, missionOf("ashes")!.place, 7);
+    },
+    step(g) {
+      const left = SUPPLIES.filter((s) => !g.props[s.id]);
+      const n = left.sort((a, b) => gapTo(g, a) - gapTo(g, b))[0];
+      g.goal!.n = 3 - left.length + " of 3";
+      if (n) Object.assign(g.goal!, { x: n.x, z: n.z });
+      else if (g.st > 1) next(g);
+    },
+    things: (g) => [
+      ...SUPPLIES.filter((s) => !g.props[s.id]).map((s) =>
+        thing(s.x, s.z, s.name, 2.6, () => {
+          g.props[s.id] = 1;
+          event(g, "pickup", [s.x, height(s.x, s.z) + 0.5, s.z], 1, s.name);
+          if (s.id === "salve") g.hp = Math.min(C.health, g.hp + 40);
+          if (s.id === "cell") g.focus = 1;
+        }, 0.5),
+      ),
+      ...echoes(g, ["helm"]),
+    ],
+  },
+  "ashes.patrol": {
+    enter(g, resumed) {
+      ashesProps(g, "patrol");
+      g.mode = "walk";
+      g.tod = 0.38;
+      if (resumed) put(g, 2, -18, 0.4);
+      g.props.lander = 0;
+      event(g, "ship");
+    },
+    step(g) {
+      const LX = 58,
+        LZ = -96;
+      g.props.lander = clamp(g.st / 9, 0, 1);
+      if (g.st > 7.5 && !g.props.wave1) {
+        g.props.wave1 = 1;
+        [[-3, 2], [0, 0], [3, 2.5]].forEach(([dx, dz], i) =>
+          spawn(g, "infantry", LX + dx, LZ + 9 + dz, { h: Math.PI, route: [[30 + dx, -52 + dz], [6 + dx * 1.4, -28 + dz], [-22 + dx, -40], [24 + i * 3, -60]], tag: "p" }),
+        );
+      }
+      const left = g.foes.filter(foeAlive).length;
+      if (g.props.wave1 && !left && !g.props.wave2) {
+        g.props.wave2 = 1;
+        g.props.wave2At = g.st;
+        say(g, "DUELIST: The heir lives. Good. I was promised a lesson.");
+      }
+      if (g.props.wave2 && !g.props.duelist && g.st - g.props.wave2At > 1.8) {
+        g.props.duelist = 1;
+        spawn(g, "duelist", LX - 6, LZ + 14, { h: Math.PI, seen: true, notice: 1, s: "chase" });
+        spawn(g, "infantry", LX - 2, LZ + 12, { h: Math.PI, seen: true, notice: 1, s: "chase" });
+      }
+      const f = g.foes.filter(foeAlive).sort((a, b) => gapTo(g, a) - gapTo(g, b))[0];
+      g.goal!.n = g.props.wave1 ? left + " left" : "";
+      Object.assign(g.goal!, f ? { x: f.x, z: f.z } : { x: LX, z: LZ });
+      if (g.props.duelist && !left && g.st - g.props.wave2At > 3) next(g);
+    },
+    things: (g) => echoes(g, ["helm"]),
+  },
+  "ashes.cross": {
+    enter(g, resumed) {
+      ashesProps(g, "cross");
+      g.mode = "walk";
+      if (resumed) put(g, 14, -60, 0.05);
+      g.hp = Math.max(g.hp, 70);
+      spawn(g, "guardian", 40, -196, { h: Math.PI, s: "idle", tag: "gate" });
+      for (const [k, x, z] of [["infantry", 24, -396], ["infantry", 37, -399], ["sentinel", 30, -404]] as const) spawn(g, k, x, z, { h: Math.PI, route: [[x, z], [x + 4, z - 3]], tag: "t" });
+    },
+    step(g, dt) {
+      g.tod = Math.min(0.6, g.tod + dt * 0.0016);
+      const gate = g.z > -188;
+      Object.assign(g.goal!, gate ? { x: 40, z: -190, n: "Through the gate" } : { x: TEMPLE.x, z: TEMPLE.z + 12, n: "" });
+      if (g.z < -108 && !g.props.stalkers) {
+        g.props.stalkers = 1;
+        event(g, "quake", null, 0.4);
+        say(g, "Fins in the sand. Two of them.");
+        for (const s of [-1, 1]) spawn(g, "stalker", g.x + s * 22, g.z - 20, { s: "under", span: 1.6, seen: true, notice: 1, side: s });
+      }
+      if (g.z < -300 && !g.props.third) {
+        g.props.third = 1;
+        spawn(g, "stalker", g.x - 24, g.z + 6, { s: "under", span: 1.4, seen: true, notice: 1, side: 1 });
+      }
+      if (Math.hypot(g.x - TEMPLE.x, g.z - TEMPLE.z) < 15 && g.y > TEMPLE.y - 0.3 && !g.foes.some((f) => foeAlive(f) && f.seen && gapTo(g, f) < 16)) next(g);
+    },
+    things: (g) => echoes(g, ["helm", "hand"]),
+  },
+  "ashes.boss": {
+    enter(g, resumed) {
+      ashesProps(g, "boss");
+      g.mode = "walk";
+      g.tod = 0.62;
+      if (resumed) put(g, TEMPLE.x, TEMPLE.z + 11, 0, TEMPLE.y);
+      g.hp = C.health;
+      g.foes = g.foes.filter((f) => foeAlive(f) && f.z < TEMPLE.z);
+      spawn(g, "executioner", TEMPLE.x, TEMPLE.z - 11, { h: Math.PI, s: "idle", y: TEMPLE.y, tag: "boss" });
+      showCard(g, ["HARROW VEIL", "EXECUTIONER OF THE MERIDIAN THRONE"], 5);
+      event(g, "roar", [TEMPLE.x, TEMPLE.y + 1.8, TEMPLE.z - 11], 0.5, "executioner");
+    },
+    step(g) {
+      const f = g.foes.find((q) => q.k === "executioner");
+      g.bars = g.st < 5 ? 0.8 : 0;
+      if (!f) return;
+      if (g.st < 5 && f.hp >= SPECS.executioner.hp) f.s = "idle";
+      else if (!f.seen) {
+        f.seen = true;
+        f.notice = 1;
+        f.s = "chase";
+        f.next = g.time + 0.6;
+      }
+      bossPhase(g, f);
+      Object.assign(g.goal!, { x: f.x, z: f.z });
+      if (f.s === "dead" && f.a > 2.6) next(g);
+    },
+  },
+  "ashes.swallow": {
+    enter(g) {
+      g.tod = 0.68;
+      g.mode = "walk";
+      event(g, "quake", null, 0.7);
+    },
+    step(g, dt) {
+      const t = g.st - 1.5;
+      if (t > 0) g.worm = finaleSpine(t);
+      Object.assign(g.goal!, { t: g.st < 22 ? "Stay on the stone" : "", x: 0, z: 0 });
+      if (Math.floor(g.st * 1.4) !== Math.floor((g.st - dt) * 1.4) && g.st < 30) event(g, "quake", null, g.st < 11 ? 0.75 : 0.5);
+      if (t > 21.6 && !g.props.breach) {
+        g.props.breach = 1;
+        event(g, "breach", [2, height(0, 0), 0], 1, "sahrakai");
+        event(g, "roar", [2, height(0, 0) + 30, 0], 1, "sahrakai");
+      }
+      if (t > 22.3 && !g.props.gone) {
+        g.props.gone = 1;
+        event(g, "swallow", [0, height(0, 0), 0], 1);
+      }
+      if (t > 27 && !g.props.dive) {
+        g.props.dive = 1;
+        event(g, "breach", [32, height(32, 92), 92], 1, "sahrakai");
+      }
+      // Off the stone while it is under you.
+      if (g.st > 3 && g.st < 24 && g.floor && g.y < TEMPLE.y - 1.2) {
+        g.props.off = (g.props.off ?? 0) + dt;
+        if (g.props.off > 1.3) die(g, "The sand opened. Stay on the stone.");
+      } else g.props.off = 0;
+      g.bars = smooth(18, 20, g.st);
+      g.fade = smooth(35, 37.5, g.st);
+      if (g.st > 38) next(g);
+    },
+    things: (g) => echoes(g, ["sun"]),
+  },
+  // ——— Training ———
+  "training.ring": {
+    enter(g) {
+      g.mode = "walk";
+      g.tod = 0.56;
+      put(g, YARD.x, YARD.z + 9, 0, YARD.y);
+      showCard(g, missionOf("training")!.place, 4);
+      const d: [number, number, string][] = [[-7, -5, "open"], [-2.6, -8, "turn"], [2.6, -8, "turn"]];
+      for (const [x, z, tag] of d) spawn(g, "dummy", YARD.x + x, YARD.z + z, { h: yawTo(YARD.x + x, YARD.z + z, YARD.x, YARD.z + 4), s: "idle", tag, guardAt: g.time + 2 + random(g) * 3, y: YARD.y });
+      spawn(g, "partner", YARD.x + 8.5, YARD.z - 1, { h: -Math.PI / 2, s: "patrol", y: YARD.y });
+      g.goal = null;
+      say(g, "Left post: anything lands. Middle posts: cut along the bar, not across it.", 9);
+      g.queue.push({ t: g.time + 9.5, s: "The sparring partner on the right only teaches. Raise a guard as the blow falls to parry." });
+    },
+    step(g) {
+      g.fade = Math.max(0, 1 - g.st);
+      if (g.y < YARD.y - 6 || Math.hypot(g.x - YARD.x, g.z - YARD.z) > 40) put(g, YARD.x, YARD.z + 9, 0, YARD.y);
+    },
+  },
+  // ——— The Moving Horizon ———
+  "horizon.mount": {
+    enter(g) {
+      g.mode = "walk";
+      g.tod = 0.47;
+      put(g, SLED_START.x - 9, SLED_START.z + 9, 0.7);
+      showCard(g, missionOf("horizon")!.place, 6);
+      Object.assign(g.goal!, { x: SLED_START.x, z: SLED_START.z });
+    },
+    step(g) {
+      g.fade = Math.max(0, 1 - g.st);
+    },
+    things: (g) => [thing(SLED_START.x, SLED_START.z, "Mount the Drift Sled", 3.4, () => next(g))],
+  },
+  "horizon.run": {
+    enter(g) {
+      g.mode = "sled";
+      g.tod = 0.5;
+      put(g, SLED_START.x, SLED_START.z, SLED_START.h);
+      g.sled = { h: SLED_START.h, pit: 0, rol: 0, sp: 0, gate: 0, of: GATES.length, left: SLED.time, drift: 0, air: false, boost: 0, hull: 1, vx: 0, vz: 0, vy: 0, y: height(SLED_START.x, SLED_START.z) + 1.1, storm: 0 };
+      g.fade = 0;
+    },
+    step: stepSled,
+  },
+  "horizon.arrive": {
+    enter(g) {
+      const w = siteAt("well");
+      g.mode = "walk";
+      g.sled = null;
+      put(g, w.x - 14, w.z - 6, yawTo(w.x - 14, w.z - 6, w.x, w.z));
+      g.fade = 1;
+      Object.assign(g.goal!, { x: w.x, z: w.z });
+    },
+    step(g) {
+      g.fade = Math.max(0, 1 - g.st * 0.8);
+      if (g.props.given && g.st - g.props.given > 6) next(g);
+    },
+    things: (g) => {
+      const w = siteAt("well");
+      return g.props.given
+        ? []
+        : [thing(w.x, w.z, "Give the medicine", 4.2, () => {
+            g.props.given = g.st;
+            event(g, "pickup", [w.x, height(w.x, w.z) + 1, w.z], 1, "Delivered");
+            LINES.arrive_horizon.forEach(([t, s]) => g.queue.push({ t: g.time + t, s }));
+          })];
+    },
+  },
+  // ——— The Back of a God ———
+  "back.prepare": {
+    enter(g) {
+      const d = siteAt("drum");
+      g.mode = "walk";
+      g.tod = 0.55;
+      put(g, d.x + 12, d.z + 13, yawTo(d.x + 12, d.z + 13, d.x, d.z));
+      showCard(g, missionOf("back")!.place, 6);
+      Object.assign(g.goal!, { x: d.x, z: d.z });
+    },
+    step(g) {
+      g.fade = Math.max(0, 1 - g.st);
+    },
+    things: (g) => [thing(siteAt("drum").x, siteAt("drum").z, "Set the pulse drum", 2.8, () => next(g))],
+  },
+  "back.call": {
+    enter(g, resumed) {
+      const d = siteAt("drum");
+      g.props.drum = 1;
+      if (resumed) put(g, d.x + 1.4, d.z + 1.6, yawTo(d.x + 1.4, d.z + 1.6, d.x, d.z));
+      g.mode = "still";
+      g.tod = 0.56;
+      g.fade = 0;
+      g.ride = newRide();
+      event(g, "drum", null, 0.4);
+      Object.assign(g.goal!, { x: d.x, z: d.z });
+    },
+    step: stepDrum,
+  },
+  "back.sprint": {
+    enter(g, resumed) {
+      g.props.drum = 1;
+      g.mode = "walk";
+      const d = siteAt("drum");
+      if (resumed) put(g, d.x + 1.4, d.z + 1.6, -1.6);
+      g.sta = C.stamina;
+      g.ride = null;
+      const p = ridePoint(0);
+      Object.assign(g.goal!, { x: p.x, z: p.z });
+      event(g, "roar", [d.x + 260, height(d.x + 260, d.z), d.z], 0.7, "sahrakai");
+    },
+    step(g, dt) {
+      const limit = 38,
+        p = ridePoint(0);
+      g.goal!.n = Math.max(0, Math.ceil(limit - g.st)) + " s";
+      const s = -30 - (limit - g.st) * 13;
+      const spine: V3[] = [];
+      for (let i = 0; i < 17; i++) {
+        const q = ridePoint(s - i * 14.4, 16);
+        spine.push([q.x, height(q.x, q.z) - 7 + 2.2 * Math.sin(i * 0.8 - g.st * 2), q.z]);
+      }
+      g.worm = spine;
+      if (Math.floor(g.st) !== Math.floor(g.st - dt)) event(g, "quake", spine[0], clamp(1 - Math.hypot(spine[0][0] - g.x, spine[0][2] - g.z) / 420, 0.15, 0.9));
+      if (Math.hypot(g.x - p.x, g.z - p.z) < 4) next(g);
+      else if (g.st > limit) die(g, "It passed the stone without you.");
+    },
+  },
+  "back.board": {
+    enter(g) {
+      const p = ridePoint(0);
+      g.props.drum = 1;
+      put(g, p.x, p.z, p.h);
+      g.mode = "still";
+      g.fade = 0;
+      g.ride = newRide();
+      g.ride.off = 0;
+      g.ride.next = 1.6;
+      g.trail = [];
+    },
+    step: stepBoard,
+  },
+  "back.rocks": { enter: (g, r) => rideFrom(g, r, 470, 0.58), step: (g, dt) => stepRide(g, dt, 1450) },
+  "back.ravine": { enter: (g, r) => rideFrom(g, r, 1440, 0.6), step: (g, dt) => stepRide(g, dt, 1960) },
+  "back.storm": { enter: (g, r) => rideFrom(g, r, 1950, 0.62), step: (g, dt) => stepRide(g, dt, STORM.to + 40) },
+  "back.guns": { enter: (g, r) => rideFrom(g, r, STORM.to + 40, 0.66), step: (g, dt) => stepRide(g, dt, GUNS.to) },
+  "back.crest": { enter: (g, r) => rideFrom(g, r, GUNS.to, 0.7), step: (g, dt) => stepRide(g, dt, RIDE.crest + 30) },
+  "back.arrive": {
+    enter(g) {
+      showCard(g, ["SAEL OMBRA", "THE CITY UNDER THE THRONE", "40,000 SOULS"], 9);
+      LINES.arrive_back.forEach(([t, s]) => g.queue.push({ t: g.time + t, s }));
+    },
+    step(g, dt) {
+      if (g.st < 9) {
+        g.ride!.sp += (6 - g.ride!.sp) * dt;
+        moveRide(g, dt, 0);
+        g.bars = smooth(0, 1.5, g.st);
+        return;
+      }
+      if (g.mode === "ride") {
+        const p = ridePoint(g.ride!.s, g.ride!.off + 13);
+        put(g, p.x, p.z, p.h);
+        g.mode = "walk";
+        g.ride = null;
+        event(g, "land", null, 0.6);
+      }
+      // It sinks away, unhurried.
+      if (g.worm) g.worm = g.worm.map((q) => [q[0], q[1] - dt * 2.4, q[2]] as V3);
+      g.bars = 0.6;
+      g.fade = smooth(17, 19.5, g.st);
+      if (g.st > 20) next(g);
+    },
+  },
+};
+
+// ——— the drum: strike as the ring closes ———
+export const BEAT = { every: 1.5, window: 0.24, need: 4, most: 14 };
+const newRide = (): NonNullable<Sun["ride"]> => ({ s: 0, of: RIDE.length, steer: 0, sp: 18, trust: 0.55, bal: 1, off: 0, lane: 0, bolt: 0, anchors: 0, beat: 0, hits: 0, vOff: 0, vS: 0, next: 1.2, boltAt: 0, boltLane: 0, beats: 0, miss: 0, warn: 0 });
+/** A cut, a stab or the interact button, whichever comes: "strike now". */
+function struck(g: Sun) {
+  if (pressed(g, "interact") || pressed(g, "dodge")) return true;
+  if (g.swing && !g.swing.hit.has("beat")) {
+    g.swing.hit.add("beat");
+    return true;
+  }
+  return false;
+}
+function stepDrum(g: Sun) {
+  const r = g.ride!;
+  r.of = BEAT.need;
+  r.beat = clamp((r.next - g.st) / BEAT.every, 0, 1);
+  g.prompt = { x: g.x, y: g.y + 1, z: g.z, t: "Strike as the ring closes", act: "slash" };
+  g.goal!.n = r.hits + " of " + BEAT.need;
+  if (struck(g)) {
+    const e = Math.abs(g.st - r.next);
+    if (e < BEAT.window) {
+      r.hits++;
+      event(g, "drum", null, 1);
+      event(g, "quake", null, 0.15 + r.hits * 0.12);
+      r.next += BEAT.every;
+    } else {
+      r.hits = Math.max(0, r.hits - 1);
+      event(g, "drum", null, 0.3, "off");
+    }
+  }
+  if (g.st > r.next + BEAT.window) {
+    r.next += BEAT.every;
+    r.beats++;
+    if (r.hits > 0) r.hits--;
+  }
+  if (r.hits >= BEAT.need) next(g);
+  else if (r.beats > BEAT.most) die(g, "Something else heard the drum first.");
+}
+/** Boarding: the plates slide past; two anchors go in as each gap opens. */
+function stepBoard(g: Sun, dt: number) {
+  const r = g.ride!;
+  r.of = 2;
+  const s = clamp(g.st * 11, 0, 60) - 26 + g.st * 1.5;
+  const p = ridePoint(s, 15);
+  g.trail = [];
+  for (let i = 0; i < 90; i++) {
+    const q = ridePoint(s + 26 - i * 3, 15);
+    g.trail.push([q.x, height(q.x, q.z) + 1.5 + 1.2 * Math.sin((s - i * 3) / 17), q.z]);
+  }
+  g.worm = trailSpine(g.trail);
+  g.yaw += wrap(yawTo(g.x, g.z, p.x, p.z) - g.yaw) * Math.min(1, dt * 1.2);
+  if (Math.floor(g.st * 2) !== Math.floor((g.st - dt) * 2)) event(g, "quake", null, 0.55);
+  r.beat = clamp((r.next - g.st) / 1.4, 0, 1);
+  g.prompt = { x: g.x, y: g.y + 1.2, z: g.z, t: r.anchors ? "Second anchor: strike as it closes" : "First anchor: strike as the ring closes", act: "slash" };
+  g.goal!.n = r.anchors + " of 2";
+  if (g.props.up) {
+    g.prompt = null;
+    g.fade = smooth(0, 0.8, g.st - g.props.up);
+    if (g.st - g.props.up > 1) next(g);
+    return;
+  }
+  if (struck(g)) {
+    if (Math.abs(g.st - r.next) < 0.3) {
+      r.anchors++;
+      event(g, "anchor", null, 1);
+      r.next = g.st + 1.9;
+      if (r.anchors >= 2) g.props.up = g.st;
+    } else {
+      event(g, "block", [g.x, g.y + 1.2, g.z], 0.6);
+      r.miss++;
+    }
+  }
+  if (g.st > r.next + 0.32) {
+    r.next += 1.7;
+    r.miss++;
+  }
+  if (r.miss > 4) die(g, "The plates closed. It is gone.");
+}
+
+// ——— riding ———
+function rideFrom(g: Sun, resumed: boolean, s: number, tod: number) {
+  g.mode = "ride";
+  g.props.drum = 1;
+  g.tod = tod;
+  if (!g.ride || resumed || g.ride.s < 1) {
+    g.ride = newRide();
+    g.ride.anchors = 2;
+    g.ride.s = s;
+    g.ride.sp = 22;
+    g.trail = [];
+    g.fade = 1;
+  }
+  g.ride.of = RIDE.length;
+}
+/** How the player leans: right and forward, from the blade or the keys. */
+export function leaning(g: Sun): [number, number] {
+  const k = g.tv.mv;
+  if (Math.hypot(k[0], k[1]) > 0.05) return [k[0], k[1]];
+  if (byPhone(g)) {
+    const m = g.phone.mv;
+    if (Math.hypot(m[0], m[1]) > 0.15) return [m[0], m[1]];
+    if (g.phone.q) return leanOf(g.phone.q);
+  }
+  return [0, 0];
+}
+/** Which way the ground under the creature runs. */
+export function backHeight(s: number, off: number) {
+  const p = ridePoint(s, off);
+  let h = 0;
+  for (const o of [-14, 0, 14, 28]) {
+    const q = ridePoint(s + o, off);
+    h += height(q.x, q.z);
+  }
+  // It swims through a dip rather than following every ripple.
+  return { p, y: Math.max(h / 4, height(p.x, p.z) - 4) + 1.4 + 1.1 * Math.sin(s / 17) };
+}
+export const SADDLE = 27;
+function moveRide(g: Sun, dt: number, steer: number) {
+  const r = g.ride!;
+  r.steer += (steer - r.steer) * (1 - Math.exp(-dt / (0.34 + 0.5 * (1 - r.trust))));
+  // Its own will: it wanders more when it doesn't trust you.
+  const will = (1 - r.trust) * 7 * Math.sin(r.s / 61 + 1.3 * Math.sin(r.s / 143));
+  r.vOff += (r.steer * 25 + will - r.vOff * 1.05) * dt;
+  r.off += r.vOff * dt;
+  if (Math.abs(r.off) > RIDE.half) {
+    r.off = clamp(r.off, -RIDE.half, RIDE.half);
+    r.vOff *= 0.5;
+  }
+  r.s += r.sp * dt;
+  const head = backHeight(r.s + SADDLE, r.off + r.vOff * 0.4);
+  const tip: V3 = [head.p.x, head.y, head.p.z];
+  const last = g.trail[0];
+  if (!last) {
+    g.trail = [];
+    for (let i = 0; i < 90; i++) {
+      const b = backHeight(r.s + SADDLE - i * 3, r.off);
+      g.trail.push([b.p.x, b.y, b.p.z]);
+    }
+  } else if (Math.hypot(tip[0] - last[0], tip[2] - last[2]) > 2.4) {
+    g.trail.unshift(tip);
+    if (g.trail.length > 110) g.trail.pop();
+  }
+  g.worm = trailSpine([tip, ...g.trail]);
+  const b = backHeight(r.s, r.off);
+  g.x = b.p.x;
+  g.z = b.p.z;
+  g.y = b.y + 5.1;
+  const to = ridePoint(r.s + 30, r.off + r.vOff * 1.4);
+  const yaw = yawTo(b.p.x, b.p.z, to.x, to.z);
+  // The body carries the view round; looking about is free on top of it.
+  g.props.rideYaw = g.props.rideYaw === undefined ? yaw : g.props.rideYaw + wrap(yaw - g.props.rideYaw) * Math.min(1, dt * 1.6);
+  if (g.st < 0.1) g.yaw = yaw;
+  g.yaw = wrap(g.yaw + wrap(g.props.rideYaw - g.yaw) * Math.min(1, dt * 1.4));
+  g.pitch += (-0.06 - g.pitch) * Math.min(1, dt * 0.7);
+}
+function stepRide(g: Sun, dt: number, until: number) {
+  const r = g.ride!;
+  g.fade = Math.max(0, g.fade - dt * 1.2);
+  const [sx, sy] = leaning(g);
+  const before = r.steer;
+  const want = 23 + (sy > 0 ? 13 : 9) * sy;
+  r.sp += (want - r.sp) * dt * 0.7;
+  let gust = 0;
+  r.warn = 0;
+  if (r.s > STORM.from && r.s < STORM.to) {
+    // Long gusts; the lean that answers them is shown a moment early.
+    const k = smooth(STORM.from, STORM.from + 120, r.s) * (1 - smooth(STORM.to - 100, STORM.to, r.s));
+    const w = (at: number) => Math.sin(at / 1.9) + 0.5 * Math.sin(at / 0.83);
+    gust = k * clamp(w(g.st) * 1.2, -1, 1);
+    r.warn = k * clamp(w(g.st + 0.7) * 1.2, -1, 1);
+    r.vOff += gust * 17 * dt;
+    const against = -Math.sign(gust) * sx;
+    if (Math.abs(gust) > 0.35) r.bal -= dt * (against > 0.15 ? -0.05 : 0.13) * Math.abs(gust);
+  }
+  moveRide(g, dt, sx);
+  // Trust grows with steady hands and shrinks when hauled about.
+  const jerk = Math.abs(r.steer - before) / dt;
+  r.trust = clamp(r.trust + dt * (jerk > 2.4 ? -0.16 : 0.022), 0, 1);
+  r.bal = clamp(r.bal + dt * (Math.abs(r.vOff) > 19 ? -0.12 : 0.07 + (sy < -0.2 ? 0.08 : 0)), 0, 1);
+  // ——— rocks ———
+  for (const [i, [rs, ro, rr]] of RIDE_ROCKS.entries()) {
+    if (Math.abs(rs - (r.s + SADDLE - 6)) > rr + 9 || Math.abs(ro - r.off) > rr + 6.5 || g.props["rock" + i]) continue;
+    g.props["rock" + i] = g.time;
+    r.bal -= 0.42;
+    r.trust = Math.max(0, r.trust - 0.2);
+    r.vOff += Math.sign(r.off - ro || 1) * 16;
+    r.sp *= 0.65;
+    const p = ridePoint(rs, ro);
+    event(g, "impact", [p.x, g.y, p.z], 1, "rock");
+    hurt(g, 14);
+  }
+  // ——— ravine ———
+  if (g.stage === "ravine" && r.s > RAVINE.s - 4 && r.s < RAVINE.s + 14 && !g.props.over) {
+    if (Math.abs(r.off - RAVINE.gap) <= RAVINE.bridge + 9) {
+      g.props.over = 1;
+      event(g, "gate", null, 1, "The bridge holds");
+    } else die(g, "The ravine took you both. The bridge of sand lies right of the middle.");
+  }
+  r.lane = g.stage === "ravine" && !g.props.over ? RAVINE.gap : 0;
+  // ——— the gunship ———
+  r.bolt = 0;
+  if (r.s > GUNS.from && r.s < GUNS.to - 40) {
+    if (!r.boltAt) {
+      r.boltAt = g.st + (g.props.shots ? 2.2 : 1.6) + random(g) * 0.7;
+      g.props.shots = (g.props.shots ?? 0) + 1;
+    }
+    const left = r.boltAt - g.st;
+    if (left < 1.25 && !g.props.charging) {
+      g.props.charging = 1;
+      r.boltLane = r.off + r.vOff * 0.8;
+      event(g, "bolt", null, 0.4, "charge");
+    }
+    if (left < 1.25) r.bolt = 1 - Math.max(0, left) / 1.25;
+    if (left <= 0) {
+      r.boltAt = 0;
+      g.props.charging = 0;
+      const miss = Math.abs(r.off - r.boltLane) > 13;
+      if (g.guard && !miss) {
+        event(g, "parry", [g.x + forward(g.yaw)[0], g.y + 1.6, g.z + forward(g.yaw)[2]], 1, "bolt");
+        g.stop = 0.08;
+        g.props.turned = (g.props.turned ?? 0) + 1;
+      } else if (miss) event(g, "impact", [g.x + 14, g.y - 4, g.z], 0.7, "bolt");
+      else {
+        event(g, "impact", [g.x, g.y, g.z], 1, "bolt");
+        r.bal -= 0.28;
+        hurt(g, 22);
+      }
+    }
+  }
+  Object.assign(g.goal!, (() => { const p = ridePoint(until, r.lane); return { x: p.x, z: p.z, n: Math.max(0, Math.round(until - r.s)) + " m" }; })());
+  if (r.bal <= 0) die(g, "Shaken loose. The sand is a long way down.");
+  if (g.phase === "play" && r.s >= until) next(g);
+}
+
+// ——— the Drift Sled ———
+export const SLED = { top: 42, slow: 15, accel: 17, turn: 1.45, grip: 3.4, slip: 0.85, hover: 1.15, gate: 17, time: 98 };
+function stepSled(g: Sun, dt: number) {
+  const s = g.sled!;
+  g.fade = Math.max(0, g.fade - dt);
+  const [sx, sy] = leaning(g);
+  const drifting = (g.tv.sprint || g.phone.sprint) && !s.air && s.sp > 12;
+  const jump = pressed(g, "dodge");
+  s.boost = Math.max(0, s.boost - dt);
+  const top = (sy >= -0.1 ? SLED.top - 9 + 9 * Math.max(0, sy) : SLED.slow + (SLED.top - 9 - SLED.slow) * (1 + sy)) + (s.boost > 0 ? 15 : 0);
+  const steer = clamp(sx, -1, 1);
+  s.h = wrap(s.h + steer * SLED.turn * (drifting ? 1.45 : 1) * (s.air ? 0.35 : 1) * dt);
+  const f = forward(s.h);
+  let sp = Math.hypot(s.vx, s.vz);
+  if (!s.air) {
+    const push = sp < top ? SLED.accel * (s.boost > 0 ? 2.2 : 1) : -SLED.accel * 0.8;
+    // Slope helps or hinders.
+    const rise = (height(g.x + f[0] * 3, g.z + f[2] * 3) - height(g.x - f[0] * 3, g.z - f[2] * 3)) / 6;
+    s.vx += f[0] * (push - rise * 9) * dt;
+    s.vz += f[2] * (push - rise * 9) * dt;
+    sp = Math.hypot(s.vx, s.vz);
+    // Grip pulls travel onto the nose; drifting lets it slide.
+    const k = 1 - Math.exp(-dt * (drifting ? SLED.slip : SLED.grip));
+    s.vx += (f[0] * sp - s.vx) * k;
+    s.vz += (f[2] * sp - s.vz) * k;
+    const slide = Math.abs(wrap(Math.atan2(s.vx, -s.vz) - s.h));
+    if (drifting && slide > 0.12) s.drift = Math.min(1, s.drift + dt * (0.45 + slide));
+    else if (!drifting && s.drift > 0) {
+      if (s.drift > 0.45) {
+        s.boost = 0.7 + s.drift * 1.1;
+        event(g, "boost", null, s.drift);
+      }
+      s.drift = 0;
+    }
+  }
+  g.x += s.vx * dt;
+  g.z += s.vz * dt;
+  const floor = height(g.x, g.z) + SLED.hover;
+  if (jump && !s.air) {
+    s.vy = Math.max(s.vy, 0) + 7.5;
+    s.y += 0.3;
+    s.air = true;
+    event(g, "whoosh", null, 0.8);
+  }
+  if (s.air) {
+    s.vy -= 19 * dt;
+    s.y += s.vy * dt;
+    if (s.y <= floor) {
+      if (s.vy < -24) {
+        s.hull -= clamp((-s.vy - 24) * 0.01, 0, 0.12);
+        event(g, "impact", null, 0.5, "land");
+      } else event(g, "land", null, 0.5);
+      s.y = floor;
+      s.vy = 0;
+      s.air = false;
+    }
+  } else {
+    const climb = (floor - s.y) / dt;
+    // The dune drops away faster than the sled can fall: airborne.
+    if (climb < s.vy - 7 && climb < 1 && sp > 20) {
+      s.air = true;
+      s.vy = clamp(s.vy * 0.7, 0.5, 8);
+    } else {
+      s.vy += (clamp(climb, -40, 40) - s.vy) * Math.min(1, dt * 14);
+      s.y += (floor - s.y) * Math.min(1, dt * 22);
+    }
+  }
+  for (const [x, z, r] of STONES) {
+    const d = Math.hypot(g.x - x, g.z - z);
+    if (d > r + 1.3 || s.y > height(x, z) + r * 2.6) continue;
+    const nx = (g.x - x) / (d || 1),
+      nz = (g.z - z) / (d || 1),
+      into = -(s.vx * nx + s.vz * nz);
+    g.x = x + nx * (r + 1.35);
+    g.z = z + nz * (r + 1.35);
+    if (into > 4) {
+      s.hull -= clamp(into / 95, 0.05, 0.42);
+      event(g, "impact", [g.x, s.y, g.z], clamp(into / 30, 0.3, 1), "rock");
+      hurt(g, into * 0.25);
+    }
+    s.vx = (s.vx + nx * Math.max(0, into) * 1.45) * 0.72;
+    s.vz = (s.vz + nz * Math.max(0, into) * 1.45) * 0.72;
+  }
+  s.sp = Math.hypot(s.vx, s.vz);
+  s.rol += (steer * (drifting ? 0.52 : 0.34) - s.rol) * Math.min(1, dt * 6);
+  s.pit += (clamp(s.air ? s.vy * 0.02 : (height(g.x + f[0] * 2, g.z + f[2] * 2) - height(g.x - f[0] * 2, g.z - f[2] * 2)) / 4, -0.5, 0.5) - s.pit) * Math.min(1, dt * 7);
+  g.y = s.y;
+  // The view follows the nose, a touch toward where the sled is really going.
+  const way = sp > 6 ? Math.atan2(s.vx, -s.vz) : s.h;
+  g.yaw = wrap(g.yaw + wrap(s.h + clamp(wrap(way - s.h), -0.4, 0.4) * 0.35 - g.yaw) * Math.min(1, dt * 5));
+  g.pitch += (s.pit * 0.35 - 0.05 - g.pitch) * Math.min(1, dt * 3);
+  // ——— lamps ———
+  const n = GATES[s.gate];
+  const dx = g.x - n.x,
+    dz = g.z - n.z,
+    nf = forward(n.h),
+    past = dx * nf[0] + dz * nf[2],
+    side = Math.abs(dx * -nf[2] + dz * nf[0]);
+  if (past > 0 && Math.hypot(dx, dz) < 90) {
+    const good = side < SLED.gate;
+    s.gate++;
+    if (good) {
+      s.left += 0.6;
+      event(g, "gate", [n.x, height(n.x, n.z) + 4, n.z], 1, "");
+    } else {
+      s.left -= 3;
+      event(g, "gate", null, 0.2, "Missed the lamps: −3 s");
+    }
+  }
+  s.left -= dt;
+  s.storm = clamp(1 - s.left / SLED.time, 0, 1);
+  if (s.gate >= GATES.length) {
+    g.props.left = Math.round(s.left);
+    return next(g);
+  }
+  Object.assign(g.goal!, { x: GATES[s.gate].x, z: GATES[s.gate].z, n: s.gate + " of " + GATES.length });
+  if (Math.hypot(dx, dz) > 700) die(g, "Lost in the open sand. Follow the lamps.");
+  else if (s.left <= 0) die(g, "The storm took the road.");
+  else if (s.hull <= 0) die(g, "The sled is scrap.");
+}
+
+export function stepMission(g: Sun, dt: number) {
+  const scene = SCENES[g.mission + "." + g.stage];
+  if (!scene) return;
+  if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
+  if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
+  // Spoken lines.
+  const lines = LINES[g.stage] ?? [];
+  while (g.line < lines.length && g.st >= lines[g.line][0]) say(g, lines[g.line++][1]);
+  if (g.queue.length > 1) g.queue.sort((a, b) => a.t - b.t);
+  if (g.queue.length && g.time >= g.queue[0].t) say(g, g.queue.shift()!.s);
+  if (g.sub && g.time > g.subUntil) g.sub = "";
+  if (g.card && g.time > g.cardUntil) g.card = null;
+  // Things in reach.
+  g.prompt = null;
+  const list = g.mode === "walk" ? (scene.things?.(g) ?? []) : [];
+  let best: Thing | null = null;
+  for (const t of list) {
+    const d = Math.hypot(t.x - g.x, t.z - g.z);
+    if (d < t.r && (!best || d < Math.hypot(best.x - g.x, best.z - g.z))) best = t;
+  }
+  if (best) {
+    g.prompt = { x: best.x, y: best.y, z: best.z, t: best.t, act: best.act ?? "interact" };
+    // One-handed play takes what it walks up to.
+    if (pressed(g, "interact") || (g.cinema && Math.hypot(best.x - g.x, best.z - g.z) < 1.6 && g.st > 1)) {
+      const stage = g.stage;
+      best.go();
+      if (g.stage !== stage) return;
+      g.prompt = null;
+    }
+  }
+  scene.step?.(g, dt);
+}

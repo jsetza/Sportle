@@ -1,5 +1,6 @@
 import {newHockey,addHockey,rejoin} from "./hockey.ts";
 import {newRowing,addPaddler,rejoin as rejoinPaddler} from "./rowing.ts";
+import { newSun, phoneJoins } from "./sunbound.ts";
 import { attach, pads, pulse } from "./pulse.ts";
 import { add, lake } from "./fishing.ts";
 import type { Lake } from "../shared/fishing.ts";
@@ -94,6 +95,8 @@ export type Room = {
   hockey?: ReturnType<typeof newHockey>;
   /** Set for a Sportle River Rowing room (then `state` is an idle pickleball placeholder). */
   rowing?: ReturnType<typeof newRowing>;
+  /** Set for a SUNBOUND room (then `state` is an idle pickleball placeholder). */
+  sun?: ReturnType<typeof newSun>;
   /** Set for a Sportle Poker room (then `state` is an idle pickleball placeholder). */
   poker?: Poker;
   /** Set for a Sportle Sky Glide room (then `state` is an idle pickleball placeholder). */
@@ -1057,4 +1060,26 @@ export function joinRowing(r:Room,name:string,display:string,credential?:string,
   const key=token()
   r.sessions.set(key,{role:"controller",playerId:p.id,displayId:display,expires:Date.now()+86400000,lastSeq:-1,lastInput:0})
   return {credential:key,player:p,seq:-1,strokeId:-1}
+}
+
+export function createSunRoom(a: Record<string, unknown>) {
+  const r = createRoom("practice", "easy");
+  r.sun = newSun(a.save, Math.floor(Math.random() * 4294967296));
+  return r;
+}
+/**
+ * SUNBOUND has one katana. A phone with this room's saved credential takes it back; a phone that
+ * pairs afresh replaces the old one (the player changed phones), whose session then ends.
+ */
+export function joinSun(r: Room, display: string, hand: unknown, credential?: string) {
+  const g = r.sun!;
+  if (credential) {
+    const session = r.sessions.get(credential);
+    if (!session || session.role !== "controller" || session.expires < Date.now()) throw Error("Pairing expired. Scan a fresh code.");
+    return { credential, ...phoneJoins(g, hand) };
+  }
+  for (const [k, s] of r.sessions) if (s.role === "controller") r.sessions.delete(k);
+  const key = token();
+  r.sessions.set(key, { role: "controller", playerId: "ren", displayId: display || "host", expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  return { credential: key, ...phoneJoins(g, hand) };
 }

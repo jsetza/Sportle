@@ -1,0 +1,227 @@
+/**
+ * SUNBOUND — The Shattered Dominion, on the server: one player per room, two ways to play at the
+ * same time (a phone katana and the display's keyboard and mouse). Input is checked here, the
+ * world steps at 120 Hz, and the display and the phone each get their own snapshot.
+ */
+import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type SunPhone, type SunView } from "../shared/sunbound.ts";
+import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
+import { stepFoes } from "./sunboundai.ts";
+import { startSwing, stepPlayer } from "./sunboundfight.ts";
+import { retry, startMission, stepMission } from "./sunboundmission.ts";
+import { SPECS, byPhone, newControl, newSun, type Control, type Sun } from "./sunboundstate.ts";
+export { newSun, type Sun };
+
+/** A phone took the katana (again). Presses it made before the drop are not replayed. */
+export function phoneJoins(g: Sun, hand: unknown) {
+  const old = g.phone;
+  g.phone = { ...newControl(), seq: old.seq, last: old.last, slash: old.slash, seen: Date.now() };
+  g.hand = hand === "left" ? -1 : 1;
+  g.phoneSeen = true;
+
+  return { seq: old.seq, slash: old.slash };
+}
+export function phoneLeaves(g: Sun) {
+  g.phone.seen = 0;
+  g.phone.mv = [0, 0];
+}
+/** The display's page (re)opened: forget its old counters. */
+export function displayJoins(g: Sun) {
+  g.tv = { ...newControl(), seq: g.tv.seq, last: g.tv.last, slash: g.tv.slash, seen: Date.now() };
+  return { seq: g.tv.seq, slash: g.tv.slash };
+}
+export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown>, now = Date.now()) {
+  const c: Control = g[from];
+  const i = parseInput(a);
+  if (!i || i.seq <= c.seq || i.t <= c.last || i.t > now + C.future || now - i.t > C.stale) return false;
+  if (now - c.window >= 1000) {
+    c.window = now;
+    c.count = 0;
+  }
+  if (++c.count > C.rate) return false;
+  c.seq = i.seq;
+  c.last = i.t;
+  c.seen = now;
+  if (from === "phone") {
+    c.ready = i.ready;
+    if (i.q) c.q = i.q;
+    if (i.off) c.off = i.off;
+    if (g.lost && i.ready) {
+      g.lost = false;
+      g.paused = false;
+    }
+  }
+  c.mv = i.mv;
+  c.sprint = i.sprint;
+  c.guard = i.guard;
+  c.still = i.still;
+  // Looking is sent as running totals; apply what is new. The view on the display already turned.
+  if (c.look && g.phase === "play" && !g.paused) {
+    const dx = clamp(i.look[0] - c.look[0], -1.6, 1.6),
+      dy = clamp(i.look[1] - c.look[1], -1.2, 1.2);
+    g.yaw = wrap(g.yaw + dx);
+    g.pitch = clamp(g.pitch + dy, -1.25, 1.2);
+  }
+  c.look = i.look;
+  c.ack = i.look;
+  const live = g.phase === "play" && !g.paused;
+  if (c.btn)
+    BUTTONS.forEach((b, k) => {
+      const n = clamp(i.btn[k] - c.btn![k], 0, 3);
+      if (!n) return;
+      if (g.phase === "dead" && (b === "interact" || b === "dodge") && g.st > 1.2) retry(g);
+      else if (live) g.press[b] = Math.min(3, (g.press[b] ?? 0) + n);
+      if (from === "tv" && b !== "recentre" && b !== "interact") touchKeys(g);
+    });
+  c.btn = i.btn;
+  if (i.pick && live) g.pick = i.pick;
+  if (from === "tv" && i.guard) touchKeys(g);
+  if (i.slash && i.slash.id > c.slash) {
+    c.slash = i.slash.id;
+    if (live) {
+      if (from === "tv") touchKeys(g);
+      startSwing(g, i.slash, now);
+    }
+  }
+  return true;
+}
+/** The keyboard or mouse took the sword; the phone gets it back a moment after they stop. */
+function touchKeys(g: Sun) {
+  g.lastKeys = g.time;
+}
+export function sunAct(g: Sun, a: Record<string, unknown>) {
+  const act = String(a.do ?? "");
+  if (act === "start") {
+    if (a.save !== undefined) g.save = readSave(a.save);
+    startMission(g, String(a.mission ?? "ashes"));
+  } else if (act === "continue") {
+    if (a.save !== undefined) g.save = readSave(a.save);
+    if (!g.save.at) throw Error("No checkpoint saved yet");
+    startMission(g, g.save.at.m, g.save.at.s);
+  } else if (act === "retry") {
+    if (g.phase === "dead") retry(g);
+  } else if (act === "restart") {
+    if (!g.mission) throw Error("Nothing to restart");
+    startMission(g, g.mission);
+  } else if (act === "menu") {
+    g.phase = "menu";
+    g.paused = false;
+    g.lost = false;
+    g.foes = [];
+    g.worm = null;
+    g.ride = g.sled = null;
+    g.sub = "";
+    g.card = null;
+    g.queue = [];
+  } else if (act === "skip") {
+    // Only scenes with nothing to do can be skipped.
+    if (g.phase === "play" && g.stage === "fall" && g.st < 30) g.st = 30;
+  } else if (act === "pause" || act === "resume") {
+    if (g.phase === "play") {
+      g.paused = act === "pause";
+      g.lost = false;
+    }
+  } else if (act === "options") {
+    if (typeof a.cinema === "boolean") g.cinema = a.cinema;
+    if (a.hand === "left" || a.hand === "right") g.hand = a.hand === "left" ? -1 : 1;
+    if (typeof a.upright === "boolean") g.props.upright = a.upright ? 1 : 0;
+    if (typeof a.all === "boolean") {
+      if (a.all) g.save.all = true;
+      else delete g.save.all;
+      g.saves++;
+    }
+  } else if (act === "test" && process.env.SPORTLE_TEST === "1") testAid(g, a);
+  else throw Error("Unknown action");
+}
+/** Tests and screenshots only (SPORTLE_TEST=1): jump to a stage, or set a few numbers. */
+function testAid(g: Sun, a: Record<string, unknown>) {
+  if (typeof a.mission === "string") {
+    g.save.all = true;
+    startMission(g, a.mission);
+    if (typeof a.stage === "string" && stageOf(a.mission, a.stage)) {
+      g.save.at = { m: a.mission, s: a.stage, t: 0, d: 0 };
+      startMission(g, a.mission, a.stage);
+    }
+  }
+  if (Array.isArray(a.at)) {
+    g.x = Number(a.at[0]);
+    g.z = Number(a.at[1]);
+    g.y = 1e3;
+    g.floor = false;
+    g.vy = -1;
+    g.y = a.at[2] === undefined ? g.y : Number(a.at[2]);
+  }
+  if (typeof a.yaw === "number") g.yaw = a.yaw;
+  if (typeof a.pitch === "number") g.pitch = a.pitch;
+  if (typeof a.st === "number") g.st = a.st;
+  if (typeof a.hp === "number") g.hp = a.hp;
+  if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
+}
+export function stepSun(g: Sun, now = Date.now()) {
+  // A katana that drops out mid-fight pauses the world until it comes back or someone resumes.
+  if (g.phoneSeen && g.phone.seen && g.phase === "play" && !g.paused && now - g.phone.seen > C.timeout) {
+    const keys = now - g.tv.seen < C.timeout && g.time - g.lastKeys < 8;
+    g.phone.seen = 0;
+    g.phone.ready = false;
+    if (!keys) {
+      g.paused = g.lost = true;
+      return;
+    }
+  }
+  if (g.paused || g.phase === "menu" || g.phase === "done") return;
+  let dt: number = C.dt;
+  g.time += dt;
+  g.st += dt;
+  if (g.phase === "dead") {
+    g.bars = Math.min(1, g.bars + dt);
+    stepFoes(g, dt * 0.35);
+    return;
+  }
+  g.run += dt;
+  // Hit-stop: a heartbeat where steel meets steel.
+  if (g.stop > 0) {
+    g.stop -= dt;
+    dt *= 0.06;
+  }
+  stepPlayer(g, dt * (g.slow > 0 ? 0.8 : 1), now);
+  stepFoes(g, dt * (g.slow > 0 ? 0.32 : 1));
+  if (g.phase === "play") stepMission(g, C.dt);
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100,
+  r3 = (v: number) => Math.round(v * 1000) / 1000,
+  r4 = (v: number) => Math.round(v * 10000) / 10000;
+function round<T extends object>(o: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) out[k] = typeof v === "number" ? r3(v) : v;
+  return out as T;
+}
+export function sunView(g: Sun, now = Date.now()): SunView {
+  const phone = !g.phoneSeen ? "none" : now - g.phone.seen > C.timeout ? "away" : g.phone.ready ? "ready" : "setup";
+  const s = g.swing;
+  const ride = g.ride;
+  return {
+    phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), mission: g.mission, stage: g.stage, st: r3(g.st),
+    x: r3(g.x), y: r3(g.y), z: r3(g.z), yaw: r4(g.yaw), pitch: r4(g.pitch), ack: g.tv.ack,
+    bq: g.bq.map(r4) as SunView["bq"], bp: g.bp.map(r3) as SunView["bp"], speed: r2(Math.hypot(g.vx, g.vz)),
+    hp: r2(Math.max(0, g.hp)), sta: r2(g.sta), focus: r2(g.focus), guard: g.guard, drawn: g.drawn,
+    sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1 } : null,
+    lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
+    foes: g.foes.map((f) => ({
+      id: f.id, k: f.k, x: r2(f.x), y: r2(f.y), z: r2(f.z), h: r3(f.h), s: f.s, f: r3(f.span ? Math.min(1, f.a / f.span) : 0), a: r2(f.a),
+      hp: r3(clamp(f.hp / SPECS[f.k].hp, 0, 1)), g: f.g === null ? null : r2(f.g), c: r2(f.atk?.line ?? 9), heavy: !!f.atk?.raw, seen: f.seen, v: f.v === null || g.time - f.vAt > 5 ? null : r2(f.v),
+      sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase,
+    })),
+    props: g.props, goal: g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
+    worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
+    ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
+    sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
+    cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths,
+  };
+}
+export function sunPhone(g: Sun): SunPhone {
+  const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
+  return {
+    phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
+    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, handSet: g.hand,
+  };
+}
