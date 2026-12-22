@@ -99,6 +99,7 @@ export function phonePage() {
   };
 
   // ——— joining ———
+  let mine = "";
   const params = new URLSearchParams(location.search);
   $<HTMLInputElement>("pRoom").value = (params.get("room") || "").toUpperCase();
   async function sync() {
@@ -114,13 +115,17 @@ export function phonePage() {
     net.offset = off;
   }
   click("pConnect", async () => {
-    net.room = $<HTMLInputElement>("pRoom").value.trim().toUpperCase();
-    if (!net.room) return fail("Enter the code shown on the display.");
+    // "ABC123" is the host's sword; "ABC123-2" belongs to the friend in second place.
+    const code = $<HTMLInputElement>("pRoom").value.trim().toUpperCase(),
+      [, base, seat] = /^([A-Z0-9]+)(?:-(\d))?$/.exec(code) ?? [];
+    if (!base) return fail("Enter the code shown on the display.");
+    net.room = base;
+    mine = "sunbound-phone-" + code;
     text("pConnect", "Connecting…");
     try {
       await sync();
       const hand = prefs.hand === -1 ? "left" : "right";
-      const key = "sunbound-phone-" + net.room,
+      const key = mine,
         pair = new URLSearchParams(location.hash.slice(1)).get("pair") || undefined,
         old = keep(key) || undefined;
       let r;
@@ -128,7 +133,7 @@ export function phonePage() {
         if (!old) throw Error();
         r = await net.api("join", { credential: old, hand });
       } catch {
-        r = await net.api("join", { pair, hand });
+        r = await net.api("join", { pair, hand, seat });
       }
       net.credential = r.credential;
       keep(key, r.credential);
@@ -147,7 +152,7 @@ export function phonePage() {
     link();
   };
   net.onGone = () => {
-    keep("sunbound-phone-" + net.room, "");
+    keep(mine, "");
     net.credential = "";
     show("pJoin");
     fail("That game has ended. Scan the new code on the display.");
@@ -484,7 +489,8 @@ export function phonePage() {
     s = a;
     $("pHp").style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`;
     $("pSta").style.transform = `scaleX(${clamp(a.sta / 100, 0, 1)})`;
-    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.choice ? "← " + a.choice[0] + "   |   " + a.choice[1] + " →" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
+    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.down ? "Down. A friend can lift you" : a.choice ? "← " + a.choice[0] + "   |   " + a.choice[1] + " →" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
+    text("pPauseTitle", a.seat && !a.paused ? "Settings" : "Paused");
     const act = document.querySelector<HTMLElement>('[data-b="interact"]')!,
       word = a.phase === "dead" ? "Rise" : a.prompt && a.prompt.length < 26 ? a.prompt : "Act";
     if (act.textContent !== word) act.textContent = word;

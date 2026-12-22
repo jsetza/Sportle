@@ -1,17 +1,19 @@
 /**
- * SUNBOUND — The Shattered Dominion, on the server: one player per room, two ways to play at the
- * same time (a phone katana and the display's keyboard and mouse). Input is checked here, the
+ * SUNBOUND — The Shattered Dominion, on the server: one player per room, or up to four friends in
+ * one world (sunboundparty.ts). Each has two ways to play at the same time (a phone katana and
+ * their display's keyboard and mouse). Input is checked here, the
  * world steps at 120 Hz, and the display and the phone each get their own snapshot.
  */
 import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type FoeView, type SunPhone, type SunView } from "../shared/sunbound.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
-import { ground } from "../shared/sunboundworld.ts";
+import { GATES, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
-import { SPECS, byPhone, newControl, newSun, type Control, type Sun } from "./sunboundstate.ts";
-export { newSun, type Sun };
+import { crewOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover } from "./sunboundparty.ts";
+import { SPECS, byPhone, leadOf, newControl, newSun, together, type Control, type Sun } from "./sunboundstate.ts";
+export { joinParty, leaveParty, leadOf, newSun, type Sun };
 
 /** A phone took the katana (again). Presses it made before the drop are not replayed. */
 export function phoneJoins(g: Sun, hand: unknown) {
@@ -116,7 +118,11 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     g.choice = null;
     g.hush = false;
     g.worm = null;
-    g.ride = g.sled = null;
+    g.ride = null;
+    for (const p of g.party) {
+      p.sled = p.prompt = null;
+      p.down = 0;
+    }
     g.sub = "";
     g.card = null;
     g.queue = [];
@@ -129,9 +135,16 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
       g.paused = act === "pause";
       g.lost = false;
     }
+  } else if (act === "party") {
+    // Friends may join by the room's code only while this is on.
+    g.open = a.open === true;
+    g.viewed = Date.now();
+    if (typeof a.name === "string") g.name = cleanName(a.name) || g.name;
+  } else if (act === "regroup") {
+    if (g.phase === "play" && g.seat && !g.down && g.mode === "walk") gather(g, g);
   } else if (act === "options") {
     if (typeof a.cinema === "boolean") g.cinema = a.cinema;
-    if (isLevel(a.level)) g.level = a.level;
+    if (isLevel(a.level) && !g.seat) g.level = a.level;
     if (a.hand === "left" || a.hand === "right") g.hand = a.hand === "left" ? -1 : 1;
     if (typeof a.upright === "boolean") g.props.upright = a.upright ? 1 : 0;
     if (typeof a.all === "boolean") {
@@ -166,9 +179,20 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   if (a.props && typeof a.props === "object") Object.assign(g.props, a.props);
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }
+/** What a friend's own screen may ask for: their settings, and a way back to the others. */
+export const FRIEND_ACTS: readonly string[] = ["options", "retry", "regroup"];
 export function stepSun(g: Sun, now = Date.now()) {
+  const many = together(g);
+  if (many) minded(g, now);
   // A katana that drops out mid-fight pauses the world until it comes back or someone resumes.
-  if (g.phoneSeen && g.phone.seen && g.phase === "play" && !g.paused && now - g.phone.seen > C.timeout) {
+  // With friends the world goes on: that player falls back to their keys until it returns.
+  if (many) {
+    for (const p of g.party)
+      if (p.phone.seen && now - p.phone.seen > C.timeout) {
+        p.phone.seen = 0;
+        p.phone.ready = false;
+      }
+  } else if (g.phoneSeen && g.phone.seen && g.phase === "play" && !g.paused && now - g.phone.seen > C.timeout) {
     const keys = now - g.tv.seen < C.timeout && g.time - g.lastKeys < 8;
     g.phone.seen = 0;
     g.phone.ready = false;
@@ -187,6 +211,21 @@ export function stepSun(g: Sun, now = Date.now()) {
     return;
   }
   g.run += dt;
+  if (many) {
+    // Hit-stop is felt by the one who struck; it can't hold the world still for the others.
+    for (const p of g.party) {
+      let own = dt;
+      if (p.stop > 0) {
+        p.stop -= dt;
+        own *= 0.06;
+      }
+      stepPlayer(p, own * (p.slow > 0 ? 0.8 : 1), now);
+    }
+    stepFoes(g, dt * (g.party.some((p) => p.slow > 0) ? 0.32 : 1));
+    if (g.phase === "play") stepMission(g, C.dt);
+    recover(g);
+    return;
+  }
   // Hit-stop: a heartbeat where steel meets steel.
   if (g.stop > 0) {
     g.stop -= dt;
@@ -206,7 +245,11 @@ function round<T extends object>(o: T): T {
   return out as T;
 }
 export function sunView(g: Sun, now = Date.now()): SunView {
-  const phone = !g.phoneSeen ? "none" : now - g.phone.seen > C.timeout ? "away" : g.phone.ready ? "ready" : "setup";
+  g.viewed = now;
+  const phone = phoneState(g, now),
+    many = together(g);
+  // A friend's sled has its own next pair of lamps.
+  const gate = g.seat && g.sled && g.goal ? GATES[Math.min(g.sled.gate, GATES.length - 1)] : null;
   const s = g.swing;
   const ride = g.ride;
   const foe = (f: Sun["foes"][number]): FoeView => ({
@@ -223,17 +266,18 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1 } : null,
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
     foes: g.foes.map(foe), allies: g.allies.map(foe), choice: g.choice ? { id: g.choice.id, q: g.choice.q, a: g.choice.a, an: g.choice.an, b: g.choice.b, bn: g.choice.bn, on: g.choice.on } : null, level: g.level, blade: g.save.blade ?? "star", lag: Math.round(g.phone.lag),
-    props: g.props, goal: g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
+    props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + GATES.length } : g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
     worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
     cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths, hz: Math.round(g.phone.hz), tip: r2(g.phone.tip),
+    seat: g.seat, open: g.open, down: r2(g.down), crew: g.open || many ? crewOf(g, now) : [], friends: many && g.phase !== "menu" ? friendsOf(g) : [],
   };
 }
 export function sunPhone(g: Sun): SunPhone {
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
-    phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
-    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice ? [g.choice.a, g.choice.b] : null, handSet: g.hand,
+    seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
+    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand,
   };
 }

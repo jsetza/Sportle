@@ -9,7 +9,7 @@ import type { ChoiceId } from "../shared/sunboundwar.ts";
 import { bossPhase } from "./sunboundai.ts";
 import { die } from "./sunboundfight.ts";
 import { at, echoes, next, put, rideFrom, stepRide, thing, type Scene } from "./sunboundmission.ts";
-import { SPECS, byPhone, event, foeAlive, gapTo, say, showCard, spawn, type Foe, type Sun } from "./sunboundstate.ts";
+import { SPECS, byPhone, event, foeAlive, gapTo, nearest, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
 // ——— lessons ———
 /** What to do, for a phone and for keys. */
@@ -55,7 +55,7 @@ function lesson(id: string, set: (g: Sun) => void, count: (g: Sun, fresh: Sun["e
       g.goal!.n = n + " of " + LESSON_NEED[id];
       // Say it again for anyone who missed it.
       if (g.st > 16 && !g.sub && !g.props.over && Math.floor(g.st / 16) !== Math.floor((g.st - dt) / 16)) say(g, TEACH[id][byPhone(g) ? 0 : 1], 9);
-      if (g.y < YARD.y - 6 || Math.hypot(g.x - YARD.x, g.z - YARD.z) > 30) put(g, YARD.x, YARD.z + 10, 0, YARD.y);
+      for (const p of g.party) if (p.y < YARD.y - 6 || Math.hypot(p.x - YARD.x, p.z - YARD.z) > 30) put(p, YARD.x, YARD.z + 10, 0, YARD.y);
       if (n >= LESSON_NEED[id] && !g.props.over) {
         g.props.over = g.st;
         event(g, "lesson");
@@ -76,8 +76,11 @@ export function ask(g: Sun, c: Ask) {
   if (g.choice?.sworn) {
     const k = g.choice.on < 0 ? 0 : 1;
     (g.save.picks ??= {})[c.id] = c.values[k];
-    // A claim that earned a skill point can't leave one behind when it is taken back.
-    g.saves++;
+    // A friend who has never faced this one remembers it the way it went today.
+    for (const p of g.party) {
+      (p.save.picks ??= {})[c.id] ??= c.values[k];
+      p.saves++;
+    }
     g.choice = null;
     g.props.sworn = g.st;
     g.props.answer = k;
@@ -136,7 +139,7 @@ function garrison(g: Sun, stage: string) {
     post("castellan", -10, -20, [[-13, -20.5], [3, -20.5]], { tag: "keep", y: TOLL.y + 9 });
   }
 }
-const inside = (g: Sun) => Math.abs(g.x - TOLL.x) < 31 && Math.abs(g.z - TOLL.z) < 27;
+const inside = (g: Sun) => standing(g).some((p) => Math.abs(p.x - TOLL.x) < 31 && Math.abs(p.z - TOLL.z) < 27);
 /** Someone has shouted long enough for the barracks to hear. */
 function watchAlarm(g: Sun, dt: number) {
   if (g.props.alarm) return;
@@ -169,7 +172,8 @@ const sx = (x: number) => SAEL.x + x,
 /** Who came: it depends on what was promised, and to whom. */
 export function muster(g: Sun) {
   const p = g.save.picks ?? {};
-  return 3 + (p.oath === "return" ? 1 : 0) + (p.oath === "claim" ? -1 : 0) + (p.water === "thalari" ? 1 : 0) + (p.garrison === "mercy" ? 1 : 0);
+  // Every friend you bring is one fewer the Thalari need to send.
+  return Math.max(2, 4 - g.party.length + (p.oath === "return" ? 1 : 0) + (p.oath === "claim" ? -1 : 0) + (p.water === "thalari" ? 1 : 0) + (p.garrison === "mercy" ? 1 : 0));
 }
 type Wave = [FoeKind, number, number][];
 const WAVES: { hold: number; guard: Wave; more: [number, Wave][] }[] = [
@@ -218,7 +222,8 @@ function bannerScene(i: number): Scene {
     },
     step(g, dt) {
       Object.assign(g.goal!, { x: b.x, z: b.z });
-      const d = Math.hypot(g.x - b.x, g.z - b.z);
+      const n = nearest(g, b.x, b.z),
+        d = Math.hypot(n.x - b.x, n.z - b.z);
       const up = g.allies.filter((a) => a.s !== "dead" && a.s !== "broken");
       if (!up.length) return die(g, "No one is left to hold the banner.");
       if (g.props.standard) {
@@ -276,12 +281,13 @@ export const MORE: Record<string, Scene> = {
     const i = Math.min(1, g.props.n ?? 0),
       [x, z] = LIGHTS[i];
     Object.assign(g.goal!, { x: YARD.x + x, z: YARD.z + z });
-    return (g.props.n ?? 0) + (g.st > 1.2 && Math.hypot(g.x - YARD.x - x, g.z - YARD.z - z) < 1.7 ? 1 : 0);
+    return (g.props.n ?? 0) + (g.st > 1.2 && standing(g).some((p) => Math.hypot(p.x - YARD.x - x, p.z - YARD.z - z) < 1.7) ? 1 : 0);
   }),
   "lessons.across": lesson("across", (g) => post(g, "open"), (g, e) => {
     if (hits(e).length) {
-      if (/left$/.test(g.lastDir)) g.props.left = 1;
-      if (/right$/.test(g.lastDir)) g.props.right = 1;
+      const by = g.party.find((p) => p.seat === hits(e)[0].w) ?? g;
+      if (/left$/.test(by.lastDir)) g.props.left = 1;
+      if (/right$/.test(by.lastDir)) g.props.right = 1;
     }
     return (g.props.left ?? 0) + (g.props.right ?? 0);
   }),
@@ -339,7 +345,8 @@ export const MORE: Record<string, Scene> = {
       Object.assign(g.goal!, { x: THAL.x, z: THAL.z + 6 });
     },
     step(g) {
-      if (Math.hypot(g.x - THAL.x, g.z - THAL.z) < 10 && g.y > THAL.y - 0.4) next(g);
+      const n = nearest(g, THAL.x, THAL.z);
+      if (Math.hypot(n.x - THAL.x, n.z - THAL.z) < 10 && n.y > THAL.y - 0.4) next(g);
     },
   },
   "master.nahl": {
@@ -488,7 +495,7 @@ export const MORE: Record<string, Scene> = {
       if (g.props.leaving) {
         g.fade = smooth(0, 1.6, g.st - g.props.leaving);
         if (g.st - g.props.leaving > 2) next(g);
-      } else if (Math.hypot(g.x - x, g.z - z) < 14) {
+      } else if (standing(g).some((p) => Math.hypot(p.x - x, p.z - z) < 14)) {
         g.props.leaving = g.st;
         say(g, "Three free. One dead. One name.", 5);
       }

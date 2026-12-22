@@ -1107,3 +1107,11 @@ Owner report: the side view felt awkward, there was delay, and tilt control was 
   - The puck trail no longer balloons near the camera or breaks into spikes on repeated positions.
 - **Frame time** in first person against a bot (headless Chrome, M5, 1280×760 ×2): High 2.3 ms (about 480 fps), Low 1.2 ms.
 - **Not measured:** real phones (iPhone Safari's and Android Chrome's motion axes and noise), real stroke feel and drift over a full game, and end-to-end delay over the public tunnel.
+
+## SUNBOUND with friends, and its own address (2026-12-22, in progress)
+
+- Up to four players share one world, joined by the host's six-character code or an invite link. The host leads (`party[0]`); a friend is a second body whose world fields read the host's (`newFriend` in src/server/sunboundstate.ts, rules in src/server/sunboundparty.ts). Each friend has their own screen, phone katana (code `ABC123-2`), comfort settings and save.
+- Fallen friends are lifted with Act; the attempt ends only when all are down. Only the host pauses the world, and it waits if the host's screen closes.
+- `SUNBOUND_ORIGIN=https://…` gives the game its own address on the same server. Not set anywhere yet: no DNS record, tunnel route or live change has been made.
+- Checked: 80 SUNBOUND unit tests, including all six missions finished by two or four scripted players; `scripts/sunbound-party-smoke.mjs` (two browser pages and one simulated phone on one Mac) passed once, taking 2 min 35 s in software rendering.
+- Not done: rerunning the solo SUNBOUND browser smoke, `npm run check` and the other games' suites after this change (src/server/index.ts and rooms.ts are shared); pictures of friends in the sled, ride and fallen poses; frame times with four players; README, DEVICE_TESTS, CLAUDE.md and SUNBOUND.md updates. Never tried with real phones, two real computers or real people.

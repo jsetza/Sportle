@@ -32,10 +32,12 @@
         <nav id="mainMenu" aria-label="Main menu">
           <button id="continue" hidden>Continue campaign<small id="continueAt"></small></button>
           <button id="start">Start campaign</button>
+          <button id="friends">Play with friends<small id="friendState">Up to four, by code</small></button>
           <button id="connect">Connect controller<small id="katanaState">No katana paired</small></button>
           <button id="lessons">Learn the blade<small id="lessonState">About three minutes</small></button>
           <button id="training">Training grounds</button>
           <button id="settings">Settings</button>
+          <a id="moved" hidden>SUNBOUND has its own address<small id="movedTo"></small></a>
           <a id="leave" href="/unlimited">Leave to Sportle</a>
         </nav>
         <p id="menuHint">Arrow keys and Enter, or click</p>
@@ -60,6 +62,33 @@
           <h3>The five worlds</h3>
           <ul id="worlds"></ul>
         </div>
+      </section>
+
+      <section id="party" class="screen side" hidden>
+        <h2 id="partyTitle">Play with friends</h2>
+        <div id="partyDoor">
+          <p class="fine">Up to four swords in one world, each on their own computer. One of you hosts and picks the missions. Everyone keeps the missions they finish.</p>
+          <label>Your name<input id="partyName" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Blade" /></label>
+          <h3>Host</h3>
+          <button id="partyHost" class="line">Get a code for your friends</button>
+          <h3>Join a friend</h3>
+          <label>Their code<input id="partyCode" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC123" /></label>
+          <button id="partyJoin" class="line">Join</button>
+        </div>
+        <div id="partyRoom" hidden>
+          <div id="partyInvite">
+            <p>Friends open <b id="partyUrl"></b>, choose Play with friends and enter</p>
+            <strong id="partyShown"></strong>
+            <button id="partyCopy" class="line">Copy invite link</button>
+          </div>
+          <ul id="crew" aria-label="In this party"></ul>
+          <p id="partyStatus" role="status"></p>
+          <button id="partyGo" class="line">Choose a mission</button>
+          <button id="partyPair" class="line">Connect your katana</button>
+          <button id="partyClose" class="line">Close to new friends</button>
+        </div>
+        <button id="partyLeave" class="back" hidden>Leave the party</button>
+        <button id="partyBack" class="back" data-back>Back</button>
       </section>
 
       <section id="pairing" class="screen side" hidden>
@@ -112,11 +141,14 @@
         <p id="pauseText"></p>
         <nav>
           <button id="resume">Resume</button>
+          <button id="pauseFriends">Friends</button>
+          <button id="regroup" hidden>Return to the others</button>
           <button id="pausePair">Connect controller</button>
           <button id="pauseSettings">Settings</button>
           <button id="restart">Restart mission</button>
           <button id="skipLesson" hidden>Skip this lesson</button>
           <button id="quit">Main menu</button>
+          <button id="pauseLeave" hidden>Leave the party</button>
         </nav>
         <dl id="keyList"></dl>
       </section>
@@ -157,7 +189,7 @@
         <svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="3" /><path d="M50 30V84M44 40L50 30L56 40" fill="none" stroke="currentColor" stroke-width="2.500" /></svg>
         <h1>Mourning Star</h1>
         <p>Enter the code shown on the display.</p>
-        <input id="pRoom" maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="Room code" placeholder="CODE" />
+        <input id="pRoom" maxlength="8" autocapitalize="characters" autocomplete="off" aria-label="Room code" placeholder="CODE" />
         <button id="pConnect" class="go">Connect</button>
       </section>
       <section id="pSafety" hidden>
@@ -214,7 +246,7 @@
         <p id="pRead" role="status"></p>
       </section>
       <section id="pPause" hidden>
-        <h1>Paused</h1>
+        <h1 id="pPauseTitle">Paused</h1>
         <button id="pResume" class="go">Resume</button>
         <button id="pRedo" class="plain">Match the blade again</button>
         <p id="pStats" role="status"></p>

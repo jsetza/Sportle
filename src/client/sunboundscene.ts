@@ -6,7 +6,7 @@
  * everything else is played a moment behind so it moves evenly. Looking around is applied here
  * at once and settled with the server's totals, so the mouse never waits for the network.
  */
-import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qinv, qmul, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type Q4, type SunEvent, type SunView, type V3 } from "../shared/sunbound.ts";
+import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qinv, qmul, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3 } from "../shared/sunbound.ts";
 import { BANNERS, BANNER_REACH, BOXES, ECHOES, GATES, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt } from "../shared/sunboundworld.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock } from "./snapclock.ts";
@@ -279,14 +279,22 @@ export class SunScene {
   private glow(x: number, y: number, z: number, size: number, c: V3, life = 0.16) {
     this.puff({ x, y, z, life, s0: size, s1: size * 1.5, r: c[0], g: c[1], b: c[2], a: -1, drag: 0 });
   }
+  /** Whether the event being shown happened to this player, or to a friend in front of them. */
+  private mine = true;
   private bright(c: [number, number, number, number]) {
+    if (!this.mine) return;
     if (c[3] * this.opt.flash >= this.flash[3]) this.flash = [c[0], c[1], c[2], c[3] * this.opt.flash];
   }
   private jolt(k: number, from?: V3) {
+    if (!this.mine) return;
     this.shakeAmt = Math.min(1.6, this.shakeAmt + k * this.opt.shake * (this.opt.calm ? 0.25 : 1));
     if (from) this.kick = add(this.kick, scale3(from, k * this.opt.shake * (this.opt.calm ? 0.2 : 1)));
   }
   private happen(e: SunEvent, v: SunView) {
+    this.mine = e.w === undefined || e.w === v.seat;
+    // Whose cut, step or wound it was.
+    const who = this.mine ? v : v.friends.find((f) => f.seat === e.w);
+    if (!who) return;
     const at: V3 = [e.x, e.y, e.z],
       GOLD: V3 = [9, 5, 1.8],
       WHITE: V3 = [10, 8, 5];
@@ -303,14 +311,14 @@ export class SunScene {
           s = Math.sin(foe.h);
         a.flash = 0.35 + 0.65 * e.p;
         // It is thrown the way the blade was going, as seen by the one who swung it.
-        const r = rightOf(v.yaw),
-          f = forward(v.yaw),
-          sx = v.sw?.dx ?? 0,
+        const r = rightOf(who.yaw),
+          f = forward(who.yaw),
+          sx = who.sw?.dx ?? 0,
           k = e.t === "hard" ? 0.5 : 1.5 + 5 * e.p;
         const wx = r[0] * sx + f[0] * 0.6,
           wz = r[2] * sx + f[2] * 0.6;
         a.knock[2] += (wx * c + wz * s) * k;
-        a.knock[3] += -(wx * s - wz * c) * k + (v.sw ? -v.sw.dy * 0.8 * e.p : 0);
+        a.knock[3] += -(wx * s - wz * c) * k + (who.sw ? -who.sw.dy * 0.8 * e.p : 0);
       }
       if (e.t === "hard") this.sparks(...at, 10, 4, GOLD);
       else {
@@ -334,7 +342,8 @@ export class SunScene {
       this.sparks(...at, 26, 6, [8, 3, 1]);
       this.jolt(0.35);
     } else if (e.k === "hurt") {
-      this.hurt = Math.min(1, this.hurt + 0.35 + e.p * 0.6);
+      if (this.mine) this.hurt = Math.min(1, this.hurt + 0.35 + e.p * 0.6);
+      else this.dust(who.x, who.y + 1.2, who.z, 4, 0.3, 1.4, 0.35, 0.6);
       this.jolt(0.35 + e.p * 0.5, [0, -0.02, 0.05]);
     } else if (e.k === "impact") {
       const big = e.t === "crash" ? 5 : e.t === "bolt" ? 2 : 1;
@@ -362,7 +371,7 @@ export class SunScene {
     } else if (e.k === "shot") {
       // A bolt: a bright thread for an instant, from the lens to whatever stopped it.
       const back = e.t === "back" && foe,
-        to: V3 = back ? [foe.x, foe.y + 1.3, foe.z] : e.t === "ally" || e.t === "wall" ? add(at, scale3(forward(foe?.h ?? 0), 9)) : [v.x, v.y + 1.35, v.z];
+        to: V3 = back ? [foe.x, foe.y + 1.3, foe.z] : e.t === "ally" || e.t === "wall" ? add(at, scale3(forward(foe?.h ?? 0), 9)) : [who.x, who.y + 1.35, who.z];
       const n = Math.min(46, Math.ceil(Math.hypot(...sub(to, at)) * 3));
       for (let i = 0; i <= n; i++) {
         const q = mix3(at, to, i / n);
@@ -386,13 +395,13 @@ export class SunScene {
       if (e.t === "cut2") this.bright([1, 0.8, 0.5, 0.5]);
     } else if (e.k === "down" && foe) this.dust(e.x, foe.y + 0.1, e.z, 10, 0.7, 1.4, 0.4);
     else if (e.k === "land" || e.k === "step" || e.k === "dodge") {
-      const y = v.y + 0.05;
-      if (v.mission !== "horizon" || v.stage !== "run") this.dust(v.x, y, v.z, e.k === "land" ? 4 + e.p * 12 : e.k === "dodge" ? 8 : e.t === "sand" ? 2 : 0, e.k === "step" ? 0.22 : 0.5, e.k === "step" ? 0.5 + e.p : 1.7, 0.32, 0.9);
+      const y = who.y + 0.05;
+      if (v.mission !== "horizon" || v.stage !== "run") this.dust(who.x, y, who.z, e.k === "land" ? 4 + e.p * 12 : e.k === "dodge" ? 8 : e.t === "sand" ? 2 : 0, e.k === "step" ? 0.22 : 0.5, e.k === "step" ? 0.5 + e.p : 1.7, 0.32, 0.9);
       if (e.k === "land") this.jolt(e.p * 0.2);
       if (e.k === "step" && e.t === "sand") {
         this.foot = -this.foot;
-        const r = rightOf(v.yaw);
-        this.marks.push({ x: v.x + r[0] * 0.13 * this.foot, z: v.z + r[2] * 0.13 * this.foot, h: v.yaw, t: this.t, sd: this.foot });
+        const r = rightOf(who.yaw);
+        this.marks.push({ x: who.x + r[0] * 0.13 * this.foot, z: who.z + r[2] * 0.13 * this.foot, h: who.yaw, t: this.t, sd: this.foot });
         if (this.marks.length > 90) this.marks.shift();
       }
     } else if (e.k === "wake" || e.k === "ready" || e.k === "charge") {
@@ -402,12 +411,12 @@ export class SunScene {
       if (e.t === "resonance") {
         for (let i = 0; i < 70; i++) {
           const h = (i / 70) * 6.283;
-          this.puff({ x: v.x + Math.cos(h), y: v.y + 0.4 + Math.random() * 0.9, z: v.z + Math.sin(h), vx: Math.cos(h) * 17, vy: 0.8, vz: Math.sin(h) * 17, life: 0.8, s0: 0.4, s1: 1.7, a: 0.5, drag: 3.4 });
+          this.puff({ x: who.x + Math.cos(h), y: who.y + 0.4 + Math.random() * 0.9, z: who.z + Math.sin(h), vx: Math.cos(h) * 17, vy: 0.8, vz: Math.sin(h) * 17, life: 0.8, s0: 0.4, s1: 1.7, a: 0.5, drag: 3.4 });
         }
         this.jolt(0.7);
         this.bright([1, 0.8, 0.5, 0.22]);
       } else if (e.t === "step") {
-        this.dust(v.x, v.y + 0.5, v.z, 22, 0.8, 3, 0.4);
+        this.dust(who.x, who.y + 0.5, who.z, 22, 0.8, 3, 0.4);
         this.bright([1, 0.75, 0.4, 0.2]);
       } else this.bright([1, 0.85, 0.6, 0.18]);
     } else if (e.k === "gate") {
@@ -423,7 +432,7 @@ export class SunScene {
     } else if (e.k === "whoosh" && foe && (e.t === "raw" || e.t === "heavy")) this.actor(foe).glint = e.t === "raw" ? 2 : 1;
     else if (e.k === "bolt") this.glow(e.x, e.y, e.z, 1, [8, 2, 0.8], 0.4);
   }
-  private actor(f: FoeView): Actor {
+  private actor(f: { id: number; x: number; z: number }): Actor {
     let a = this.actors.get(f.id);
     if (!a) this.actors.set(f.id, (a = { phase: Math.random() * 6, pace: 0, go: [0, -1], x: f.x, z: f.z, q: NEUTRAL, p: [0.17, 1.2, -0.4], cape: [0.1, 0.12], capeV: 0, flash: 0, glint: 0, seen: 0, knock: [0, 0, 0, 0] }));
     return a;
@@ -704,11 +713,12 @@ export class SunScene {
     this.people(items, v, dt);
     for (const f of b.foes) this.foe(items, a.foes.find((o) => o.id === f.id) ?? f, f, k, v, dt);
     for (const f of b.allies) this.foe(items, a.allies.find((o) => o.id === f.id) ?? f, f, k, v, dt);
-    for (const id of this.actors.keys()) if (!b.foes.some((f) => f.id === id) && !b.allies.some((f) => f.id === id)) this.actors.delete(id);
+    for (const f of b.friends) if (!falling && !f.away) this.friend(items, a.friends.find((o) => o.seat === f.seat) ?? f, f, k, riding, dt);
+    for (const id of this.actors.keys()) if (id > 0 && !b.foes.some((f) => f.id === id) && !b.allies.some((f) => f.id === id)) this.actors.delete(id);
     const bumps = this.worm(items, a, b, k, riding, dt);
     this.stalkerBumps(b, bumps);
     this.katana(items, v, view, dt, riding, falling);
-    if (walking && (this.r.shadows || shown) && v.phase === "play" && lying >= 1) this.person(items, "ren", x, y, z, yaw, { pace: Math.min(1, pace), phase: this.bob, lean: 0.06, hand: { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4], stance: v.guard || v.sw ? 0.7 : 0.3, crouch: v.guard ? 0.05 : 0.02, twist: v.sw ? 0.3 * v.sw.dx * (v.sw.f - 0.4) : 0, nod: pitch * 0.4 }, { ghost: !shown, shadow: this.r.shadows });
+    if (walking && (this.r.shadows || shown) && v.phase === "play" && lying >= 1) this.person(items, v.seat ? "blade" + v.seat : "ren", x, y, z, yaw, { pace: Math.min(1, pace), phase: this.bob, lean: 0.06, hand: { p: add([0, 1.56, 0], this.bp), q: this.bq }, two: !v.cinema, cape: [0.15 + pace * 0.25, 0.3 + pace * 0.4], stance: v.guard || v.sw ? 0.7 : 0.3, crouch: v.guard ? 0.05 : 0.02, twist: v.sw ? 0.3 * v.sw.dx * (v.sw.f - 0.4) : 0, nod: pitch * 0.4 }, { ghost: !shown, shadow: this.r.shadows });
     // ——— weather and particles ———
     this.ambient(dt, eye, yaw, wind);
     if (sled && !sled.air) this.wake(v, sled, dt);
@@ -1069,6 +1079,48 @@ export class SunScene {
         pz = d.z - 3.2;
       this.person(items, "nahl", px, height(px, pz), pz, Math.atan2(v.x - px, -(v.z - pz)), { stance: 0.4 });
     }
+  }
+  /** A friend: the same body and the very blade pose their phone or keys are giving the server. */
+  private friend(items: Item[], a: FriendView, b: FriendView, k: number, riding: boolean, dt: number) {
+    if (Math.hypot(a.x - b.x, a.z - b.z) > 12) k = 1;
+    const x = lerp(a.x, b.x, k),
+      y = lerp(a.y, b.y, k),
+      z = lerp(a.z, b.z, k),
+      yaw = angleLerp(a.yaw, b.yaw, k),
+      style = b.seat ? "blade" + b.seat : "ren";
+    const at = this.actor({ id: -1 - b.seat, x, z });
+    const dx = x - at.x,
+      dz = z - at.z,
+      gone = Math.hypot(dx, dz);
+    at.x = x;
+    at.z = z;
+    if (b.sled) {
+      const s = b.sled,
+        s0 = a.sled ?? s,
+        q = qmul(ry(-angleLerp(s0.h, s.h, k)), qmul(rx(lerp(s0.pit, s.pit, k)), rz(-lerp(s0.rol, s.rol, k))));
+      items.push({ mesh: this.mesh("sled"), bones: single(q, add(this.rel(x, y, z), qrot(q, [0, 0, -0.42]))) });
+      const seat = qrot(q, [0, -0.2, 0.25]);
+      this.person(items, style, x + seat[0], y + seat[1] - 0.12, z + seat[2], angleLerp(s0.h, s.h, k), { crouch: 0.46, lean: 0.75, nod: -0.5, side: -s.rol * 0.4, stance: 0.8, cape: [0.8 + 0.15 * Math.sin(this.t * 9), 1.3], hand: { p: [0.3, 0.72, -0.62], q: rx(-1.2) } });
+      if (!s.air && s.sp > 8 && Math.random() < dt * 40) this.dust(x, y - 0.6, z, 2, 1.1, 4, 0.4);
+      return;
+    }
+    const go = dt > 0 && gone < 6 ? clamp(gone / dt / 2.6, 0, 1.2) : 0;
+    at.pace += (go - at.pace) * Math.min(1, dt * 8);
+    if (gone < 6) at.phase += gone * 3.3;
+    if (gone > 0.004) {
+      const c = Math.cos(yaw),
+        s = Math.sin(yaw);
+      at.go = [lerp(at.go[0], (dx * c + dz * s) / gone, Math.min(1, dt * 8)), lerp(at.go[1], -(dx * s - dz * c) / gone, Math.min(1, dt * 8))];
+    }
+    const cape: [number, number] = riding ? [0.7 + 0.2 * Math.sin(this.t * 3 + x), 1.1 + 0.3 * Math.sin(this.t * 3.7 + z)] : [0.15 + at.pace * 0.25, 0.3 + at.pace * 0.4];
+    // Down on one knee, held up by the sword.
+    if (b.down) return this.person(items, style, x, y, z, yaw, { crouch: 0.42 * smooth(0, 0.5, b.down), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
+    const q = slerp(a.bq, b.bq, k),
+      p = mix3(a.bp, b.bp, k);
+    this.person(items, style, x, y, z, yaw, {
+      pace: riding ? 0 : Math.min(1, at.pace), phase: at.phase, go: at.go, cape, lean: riding ? 0.3 : 0.06, crouch: riding ? 0.38 : b.guard ? 0.05 : 0.02, stance: riding ? 0.9 : b.guard || b.sw ? 0.7 : 0.3,
+      twist: b.sw ? 0.3 * b.sw.dx * (b.sw.f - 0.4) : 0, nod: lerp(a.pitch, b.pitch, k) * 0.5, hand: b.drawn ? { p: add([0, 1.56, 0], p), q } : { p: [0.27, 0.93, 0.02], q: qmul(rx(-2.55), rz(-0.1)) }, two: b.two && b.drawn && !riding,
+    });
   }
   private foe(items: Item[], a: FoeView, b: FoeView, k: number, v: SunView, dt: number) {
     const at = this.actor(b),

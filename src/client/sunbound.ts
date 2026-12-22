@@ -34,6 +34,8 @@ export const store = {
     }
   },
 };
+/** A colour for each place in the party. Names always go with them. */
+const SEAT = ["#f7dfae", "#8fdccb", "#ffab9a", "#c3bdf5"];
 let errorTimer = 0;
 export function fail(e: unknown) {
   text("error", e instanceof Error ? e.message : String(e));
@@ -41,7 +43,7 @@ export function fail(e: unknown) {
   errorTimer = window.setTimeout(() => text("error", ""), 6000);
 }
 
-if (location.pathname.startsWith("/sunbound/phone")) phonePage();
+if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
 type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean };
@@ -64,7 +66,23 @@ function display() {
   const net = new Connection();
   let v: SunView | null = null;
   let screen = "title";
-  let origin = "";
+  let origin = "",
+    place = "/sunbound";
+  /** A friend has their own menu open while the others play on. */
+  let aside = false;
+  const guest = () => !!v && v.seat > 0;
+  /** Moving to another address brings the campaign along, once, unless there is already one here. */
+  const carried = /^#save=([\w%.-]+)$/.exec(location.hash);
+  if (carried) {
+    try {
+      const here = readSave(store.get("sunbound-save")),
+        there = readSave(decodeURIComponent(carried[1]));
+      if (!here.at && Object.keys(here.done).length < Object.keys(there.done).length + (there.at ? 1 : 0)) store.set("sunbound-save", JSON.stringify(there));
+    } catch {
+      /* not a save: start fresh */
+    }
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   let save: Save = readSave(store.get("sunbound-save"));
   let savedMark = "";
 
@@ -116,7 +134,7 @@ function display() {
   applyOptions();
 
   // ——— screens ———
-  const SCREENS = ["title", "missions", "pairing", "options", "pauseScreen", "mapScreen", "deadScreen", "doneScreen"];
+  const SCREENS = ["title", "missions", "party", "pairing", "options", "pauseScreen", "mapScreen", "deadScreen", "doneScreen"];
   let back = "title";
   function show(s: string) {
     if (s === screen && s && !$(s).hidden) return;
@@ -128,8 +146,12 @@ function display() {
     else (document.activeElement as HTMLElement | null)?.blur();
     scene.calib = s === "pairing";
   }
-  const home = () => (v && v.phase !== "menu" ? (v.phase === "dead" ? "deadScreen" : v.phase === "done" ? "doneScreen" : v.paused ? "pauseScreen" : "") : "title");
-  document.querySelectorAll<HTMLElement>("[data-back]").forEach((b) => (b.onclick = () => show(back === "pauseScreen" || back === "title" ? back : home())));
+  const home = () => (v && v.phase !== "menu" ? (v.phase === "dead" ? "deadScreen" : v.phase === "done" ? "doneScreen" : v.paused || aside ? "pauseScreen" : "") : guest() ? "party" : "title");
+  const goBack = () => {
+    // The world may have moved on under a menu.
+    show(guest() || back === "party" ? home() : back === "pauseScreen" || back === "title" ? back : home());
+  };
+  document.querySelectorAll<HTMLElement>("[data-back]").forEach((b) => (b.onclick = goBack));
   const open = (s: string) => {
     back = screen;
     show(s);
@@ -168,10 +190,11 @@ function display() {
     }
     net.offset = off;
   }
-  function attach(r: { code: string; credential?: string; publicOrigin?: string; state?: SunView; serverTime?: number }) {
+  function attach(r: { code: string; credential?: string; publicOrigin?: string; home?: string; state?: SunView; serverTime?: number }) {
     net.room = r.code;
     if (r.credential) net.credential = r.credential;
     origin = r.publicOrigin || "";
+    place = r.home ?? "/sunbound";
     try {
       sessionStorage.setItem("sunbound-host", JSON.stringify({ room: net.room, credential: net.credential }));
     } catch {
@@ -214,8 +237,8 @@ function display() {
       seq = d.seq;
       slashId = d.slash;
       const s = await net.api("state");
-      if (s.state.phase === "play" && !s.state.paused) await net.api("pause", {});
-      attach({ code: old.room, publicOrigin: d.publicOrigin, state: s.state, serverTime: s.serverTime });
+      if (s.state.phase === "play" && !s.state.paused && !s.state.seat) await net.api("pause", {});
+      attach({ code: old.room, publicOrigin: d.publicOrigin, home: d.home, state: s.state, serverTime: s.serverTime });
       if (s.state.phase !== "menu") for (const _ of scene.warm(s.state.mission)) void _;
     } catch {
       net.room = net.credential = "";
@@ -223,6 +246,8 @@ function display() {
     }
   }
   net.onGone = () => {
+    const was = guest();
+    aside = false;
     net.room = net.credential = "";
     sessionStorage.removeItem("sunbound-host");
     v = null;
@@ -230,7 +255,7 @@ function display() {
     scene.view = null;
     title();
     show("title");
-    fail("The game server restarted. Your progress is saved here: choose Continue.");
+    fail(was ? "That party is over for you: it ended, or the host removed you. The missions you finished are kept." : "The game server restarted. Your progress is saved here: choose Continue.");
   };
   let link = "";
   net.onStatus = (s) => (link = s);
@@ -238,9 +263,11 @@ function display() {
 
   function showQR(token: string) {
     $("qr").hidden = !origin;
-    if (origin) drawQR($<HTMLCanvasElement>("qr"), origin + "/sunbound/phone?room=" + net.room + "#pair=" + token);
-    text("pairUrl", (origin || location.origin).replace(/^https?:\/\//, "") + "/sunbound/phone");
-    text("pairCode", net.room);
+    // A friend's phone goes to the friend's own sword: the code carries their place in the party.
+    const code = net.room + (guest() ? "-" + (v!.seat + 1) : "");
+    if (origin) drawQR($<HTMLCanvasElement>("qr"), origin + place + "/phone?room=" + code + "#pair=" + token);
+    text("pairUrl", (origin || location.origin).replace(/^https?:\/\//, "") + place + "/phone");
+    text("pairCode", code);
     text("pairNote", origin ? "The phone and this display can be on different networks." : "This server has no public HTTPS address, so phones can’t share motion with it. Keyboard and mouse play everything.");
   }
   async function pair() {
@@ -255,6 +282,121 @@ function display() {
     text("pairStatus", { none: "Waiting for a phone…", away: "The phone dropped out. Open its page again.", setup: "Phone connected. Follow the steps on it and match this blade.", ready: "Mourning Star is in your hand. Move it." }[p]);
     text("katanaState", { none: "No katana paired", away: "Katana away", setup: "Katana being set up", ready: "Katana ready" }[p]);
   }
+
+  // ——— friends ———
+  const nameBox = $<HTMLInputElement>("partyName"),
+    codeBox = $<HTMLInputElement>("partyCode");
+  nameBox.value = store.get("sunbound-name") || "";
+  nameBox.oninput = () => store.set("sunbound-name", nameBox.value);
+  codeBox.onkeydown = (e) => {
+    if (e.key === "Enter") $("partyJoin").click();
+  };
+  const PHONES = { none: "No katana", away: "Katana away", setup: "Setting up a katana", ready: "Katana ready" };
+  let crewKey = "";
+  function partyState() {
+    const s = v,
+      many = !!s && s.crew.length > 1,
+      inside = !!s && (s.open || many),
+      mine = guest();
+    text("friendState", many ? s!.crew.length + " swords, code " + net.room : s?.open ? "Open, code " + net.room : "Up to four, by code");
+    $("partyDoor").hidden = inside;
+    $("partyRoom").hidden = !inside;
+    $("partyInvite").hidden = !s?.open;
+    $("partyLeave").hidden = !mine;
+    $("partyBack").hidden = mine && s!.phase === "menu";
+    $("partyGo").hidden = mine || s?.phase !== "menu";
+    $("partyClose").hidden = mine;
+    text("partyClose", s?.open ? "Close to new friends" : "Open to friends again");
+    text("partyTitle", !inside ? "Play with friends" : mine ? s!.crew[0].n + "’s party" : "Your party");
+    if (!inside || !s) return;
+    text("partyShown", net.room);
+    text("partyUrl", (origin || location.origin).replace(/^https?:\/\//, "") + place);
+    text("partyStatus", mine ? (s.phase === "menu" ? "Waiting for " + s.crew[0].n + " to choose a mission." : "") : many ? "" : "Waiting for a friend. You can start without them: they can join partway through.");
+    const key = JSON.stringify([s.crew, s.seat]);
+    if (key === crewKey) return;
+    crewKey = key;
+    $("crew").textContent = "";
+    for (const c of s.crew) {
+      const li = document.createElement("li"),
+        n = document.createElement("b"),
+        p = document.createElement("span");
+      n.textContent = c.n + (c.seat === s.seat ? " (you)" : c.seat ? "" : " (host)");
+      n.style.color = SEAT[c.seat];
+      p.textContent = c.away ? "Screen closed" : PHONES[c.phone];
+      li.append(n, p);
+      if (!mine && c.seat) {
+        const b = document.createElement("button");
+        b.textContent = "Remove";
+        b.setAttribute("aria-label", "Remove " + c.n);
+        b.onclick = () => net.api("sunbound/act", { do: "remove", seat: c.seat }).catch(fail);
+        li.append(b);
+      }
+      $("crew").append(li);
+    }
+  }
+  const party = () => {
+    partyState();
+    open("party");
+  };
+  click("friends", party);
+  click("pauseFriends", party);
+  click("partyHost", async () => {
+    await room();
+    await net.api("sunbound/act", { do: "party", open: true, name: nameBox.value });
+  });
+  click("partyClose", () => net.api("sunbound/act", { do: "party", open: !v?.open }));
+  click("partyGo", () => $("start").click());
+  click("partyPair", pair);
+  click("partyCopy", async () => {
+    const url = (origin || location.origin) + (place || "/") + "?join=" + net.room;
+    try {
+      await navigator.clipboard.writeText(url);
+      text("partyStatus", "Copied. Send it to your friends.");
+    } catch {
+      text("partyStatus", url);
+    }
+  });
+  const remember = (code: string, credential: string) => sessionStorage.setItem("sunbound-host", JSON.stringify({ room: code, credential }));
+  click("partyJoin", async () => {
+    const code = codeBox.value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) {
+      codeBox.focus();
+      return fail("Enter the six letters and numbers from your friend’s screen.");
+    }
+    if (code === net.room) return fail("That is this game’s own code. Give it to a friend.");
+    text("partyJoin", "Joining…");
+    try {
+      const r = await fetch("/api/join?room=" + code, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "display", name: nameBox.value, save }) });
+      const a = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(r.status === 404 ? "No game has that code. Check it with your friend." : a.error || "Couldn’t join. Try again.");
+      if (new URLSearchParams(location.search).has("join")) history.replaceState(null, "", location.pathname);
+      if (net.credential) {
+        // This page was already hosting a room of its own: start clean in the new one.
+        remember(a.code, a.credential);
+        return location.reload();
+      }
+      await sync();
+      seq = slashId = 0;
+      attach(a);
+      showQR(a.pair);
+      await sendOptions();
+      partyState();
+    } finally {
+      text("partyJoin", "Join");
+    }
+  });
+  const leave = async () => {
+    net.stop();
+    await net.api("sunbound/act", { do: "leave" }).catch(() => {});
+    sessionStorage.removeItem("sunbound-host");
+    location.reload();
+  };
+  click("partyLeave", leave);
+  click("pauseLeave", leave);
+  click("regroup", async () => {
+    await net.api("sunbound/act", { do: "regroup" });
+    await resume();
+  });
 
   // ——— starting ———
   async function begin(act: Record<string, unknown>, mission: string) {
@@ -326,21 +468,37 @@ function display() {
     return n ? start(n.id) : toMenu();
   });
   async function resume() {
+    aside = false;
+    if (guest()) {
+      show(home());
+      if (!screen && v?.phone !== "ready") lockMouse();
+      return;
+    }
     await net.api("resume", {});
     show("");
     if (v?.phone !== "ready") lockMouse();
   }
   async function pause() {
+    if (guest() && v?.phase === "play") {
+      // The others play on: this is only this player's own menu.
+      aside = true;
+      release();
+      send(true);
+      return got(v, Date.now() + net.offset, true);
+    }
     if (v?.phase === "play" && !v.paused) await net.api("pause", {}).catch(fail);
   }
 
   // ——— snapshots ———
   let goalAt = 0,
     goalKey = "";
-  function got(s: SunView, at: number) {
+  function got(s: SunView, at: number, again = false) {
     const was = v;
     v = s;
-    scene.push(s, at);
+    if (!again) scene.push(s, at);
+    if (s.seat && s.phase !== "menu" && was?.mission !== s.mission) void warmUp(s.mission);
+    if (s.phase !== "play") aside = false;
+    if (was?.seat !== s.seat || was?.open !== s.open || was?.phase !== s.phase || JSON.stringify(was?.crew) !== JSON.stringify(s.crew)) partyState();
     const mark = s.save.split("|", 1)[0];
     if (s.phase !== "menu" && mark !== savedMark) {
       savedMark = mark;
@@ -355,12 +513,22 @@ function display() {
     }
     // Which screen the state asks for, unless the player has something else open on top.
     const want = home();
-    if (["pairing", "options", "missions"].includes(screen) && (s.phase === "menu" || s.paused)) return;
+    if (["pairing", "options", "missions", "party"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
     if (screen === "mapScreen" && !want) return;
     if (want === "pauseScreen") {
       text("pauseTitle", s.lost ? "The katana slipped away" : "Paused");
       text("pauseText", s.lost ? "The phone stopped answering. Wake it and it takes the blade back, or resume with the keyboard and mouse." : (missionOf(s.mission)?.name ?? "") + ". " + (s.goal?.t ?? ""));
-      $("skipLesson").hidden = s.mission !== "lessons";
+      const boss = s.crew[0]?.n ?? "";
+      if (s.seat) {
+        text("pauseTitle", s.paused ? (s.crew[0]?.away ? "Waiting for " + boss : boss + " paused the game") : "Your menu");
+        text("pauseText", s.paused ? (s.crew[0]?.away ? "Their screen has closed or lost its connection. The game goes on when it is back." : "Only the host can resume it.") : "The others are still playing.");
+      }
+      $("resume").hidden = !!s.seat && s.paused;
+      text("resume", s.seat ? "Back to the game" : "Resume");
+      $("skipLesson").hidden = s.mission !== "lessons" || !!s.seat;
+      $("restart").hidden = $("quit").hidden = !!s.seat;
+      $("pauseLeave").hidden = !s.seat;
+      $("regroup").hidden = !s.seat || s.paused;
     } else if (want === "deadScreen") text("deadLine", s.sub || "The sand is patient.");
     else if (want === "doneScreen") {
       const m = missionOf(s.mission)!,
@@ -373,7 +541,12 @@ function display() {
       text("nextMission", s.mission === "lessons" ? "Begin the campaign" : "Continue");
       text("doneSpoils", spoils(save, s.mission).join(" "));
       if (s.mission === "lessons") text("doneLine", "Seven lessons. The rest is judgement: watch the weapon, not the face.");
-      $("doneMap").hidden = s.mission === "lessons";
+      $("doneMap").hidden = s.mission === "lessons" || !!s.seat;
+      if (s.seat) {
+        $("nextMission").hidden = true;
+        text("doneSpoils", (spoils(save, s.mission).join(" ") + " Waiting for " + s.crew[0].n + " to choose what comes next.").trim());
+      }
+      $("doneMenu").hidden = !!s.seat;
     }
     if (want === "title" && screen !== "" && screen !== "title" && !["pauseScreen", "deadScreen", "doneScreen", "mapScreen"].includes(screen)) return;
     show(want);
@@ -434,7 +607,7 @@ function display() {
     if (screen && screen !== "mapScreen") {
       if (e.code === "Escape") {
         if (screen === "pauseScreen") resume().catch(fail);
-        else if (["pairing", "options", "missions"].includes(screen)) show(back === "pauseScreen" || back === "title" ? back : home());
+        else if (["pairing", "options", "missions", "party"].includes(screen)) goBack();
         return;
       }
       if (screen === "deadScreen" && (e.code === "KeyE" || e.code === "Space")) {
@@ -718,7 +891,7 @@ function display() {
         e.querySelector("b")!.textContent = a;
         e.querySelector("span")!.textContent = b;
       }
-      text("choiceHint", ch.on ? "Cut the same way again to swear it. Cut the other way to change your mind." : "Answer with the blade: cut left, or cut right.");
+      text("choiceHint", s!.seat ? s!.crew[0].n + " answers for the party." : ch.on ? "Cut the same way again to swear it. Cut the other way to change your mind." : "Answer with the blade: cut left, or cut right.");
     }
     const card = s && !busyNow ? s.card : null;
     if (card ? $("card").dataset.s !== card.join() : !$("card").hidden) {
@@ -770,6 +943,44 @@ function display() {
       pen.moveTo(w / 2 - drag.x * 0.5, h / 2 - drag.y * 0.5);
       pen.lineTo(w / 2 + drag.x * 1.2, h / 2 + drag.y * 1.2);
       pen.stroke();
+    }
+    // ——— friends: a name over each head, an arrow to the ones out of sight, and who needs help ———
+    s.friends.forEach((f, i) => {
+      const c = SEAT[f.seat];
+      if (!opt.hud) {
+        const y = 40 * u + i * 34 * u + (s.sled ? 76 * u : 0);
+        label(f.n, 42 * u, y, 16 * u, f.away ? 0.6 : 1, "left", c);
+        if (f.away || f.down) label(f.away ? "away" : "down", 42 * u + 132 * u, y, 14 * u, 1, "left", f.down ? "#ff9a78" : "#d8c2a2");
+        bar(42 * u, y + 8 * u, 120 * u, f.hp / 100, f.hp < 35 ? "#e24a32" : c, 0.95, 3 * u);
+      }
+      if (f.away || s.stage === "fall") return;
+      const d = Math.hypot(f.x - s.x, f.z - s.z),
+        p = scene.project(f.x, f.y + (f.down ? 1.3 : 2.2), f.z);
+      if (p && p.x > 0.02 && p.x < 0.98 && p.y > 0 && p.y < 1) {
+        if (opt.hud && !f.down) return;
+        const x = p.x * w,
+          y = p.y * h;
+        label(f.n, x, y, clamp(20 - d * 0.12, 13, 18) * u, d > 60 ? 0.75 : 1, "center", c);
+        if (f.down) label("Down. Lift them up", x, y + 19 * u, 15 * u, 1, "center", "#ffb59c");
+        else if (d > 25) label(Math.round(d) + " m", x, y + 17 * u, 13 * u, 0.85, "center", c);
+      } else if (f.down || d > 12) {
+        const a = Math.atan2(f.x - s.x, -(f.z - s.z)) - scene.yaw,
+          sd = Math.sin(a) < 0 ? -1 : 1,
+          ex = sd < 0 ? 24 * u : w - 24 * u,
+          ey = h * (0.36 + i * 0.05);
+        pen.globalAlpha = 0.95;
+        pen.fillStyle = c;
+        pen.beginPath();
+        pen.moveTo(ex + sd * 9 * u, ey);
+        pen.lineTo(ex - sd * 4 * u, ey - 8 * u);
+        pen.lineTo(ex - sd * 4 * u, ey + 8 * u);
+        pen.fill();
+        label(f.n + (f.down ? " is down" : ""), ex - sd * 14 * u, ey + 5 * u, 14 * u, 1, sd < 0 ? "left" : "right", c);
+      }
+    });
+    if (s.down) {
+      label("You are down", w / 2, h * 0.44, 34 * u, 1);
+      label("A friend can lift you, or you rise when the fighting stops", w / 2, h * 0.44 + 30 * u, 17 * u, 1, "center", "#ffcf9c");
     }
     if (opt.hud) return;
     // ——— body: shown only while it matters ———
@@ -976,7 +1187,29 @@ function display() {
       ].join("\n"));
     }
   }
+  async function warmUp(mission: string) {
+    let n = 0;
+    for (const _ of scene.warm(mission)) if (++n % 6 === 0) await new Promise((r) => setTimeout(r, 0));
+  }
   show("title");
   requestAnimationFrame(frame);
-  void reattach();
+  void reattach().then(() => {
+    // An invite link: straight to the door, with the code already in.
+    const code = new URLSearchParams(location.search).get("join");
+    if (!code || net.credential) return;
+    codeBox.value = code.toUpperCase().slice(0, 6);
+    party();
+    (nameBox.value ? $("partyJoin") : nameBox).focus();
+  });
+  // SUNBOUND may have an address of its own. This one keeps working; the campaign can move.
+  void net.api("config").then((c: { sunbound?: string }) => {
+    if (!c.sunbound || c.sunbound === location.origin) return;
+    const a = $("moved") as HTMLAnchorElement;
+    a.hidden = false;
+    text("movedTo", c.sunbound.replace(/^https?:\/\//, ""));
+    a.href = c.sunbound;
+    a.onclick = () => {
+      a.href = c.sunbound + "/" + (Object.keys(save.done).length || save.at ? "#save=" + encodeURIComponent(JSON.stringify(save)) : "");
+    };
+  }, () => {});
 }

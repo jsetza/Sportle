@@ -207,6 +207,9 @@ export type Foe = {
   tag: string;
   /** The ally this one is fighting, or 0 for the player. Allies: the foe they are after. */
   mark: number;
+  /** The seat of the player it has its eye on, and since when. Only matters with friends. */
+  prey: number;
+  preyAt: number;
   fromX: number;
   fromZ: number;
 };
@@ -246,6 +249,18 @@ export const newControl = (): Control => ({
 });
 export type Mode = "walk" | "fall" | "ride" | "sled" | "still";
 export type Sun = {
+  /** Everyone playing, the leader first. Alone, it holds just the one. */
+  party: Sun[];
+  /** Whether a friend with the code may join. */
+  open: boolean;
+  seat: number;
+  id: string;
+  name: string;
+  /** Seconds since this one fell while others still stood; 0 is up. */
+  down: number;
+  /** When this one's screen last took a picture, and whether it has stopped. */
+  viewed: number;
+  away: boolean;
   phase: "menu" | "play" | "dead" | "done";
   paused: boolean;
   lost: boolean;
@@ -338,7 +353,8 @@ export type Sun = {
   saves: number;
 };
 export function newSun(save: unknown, seed: number): Sun {
-  return {
+  const g: Sun = {
+    party: [], open: false, seat: 0, id: "ren", name: "Ren", down: 0, viewed: 0, away: false,
     phase: "menu", paused: false, lost: false, time: 0, mission: "", stage: "", st: 0, mode: "still", run: 0, deaths: 0,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, floor: true, fallFrom: 0,
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
@@ -348,7 +364,41 @@ export function newSun(save: unknown, seed: number): Sun {
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: readSave(save), seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0,
   };
+  g.party.push(g);
+  return g;
 }
+/**
+ * What belongs to one player. Everything else (enemies, the mission, the weather) is the world's,
+ * and a friend's object reads and writes the leader's copy of it. So every rule written for one
+ * player works on any of them, and playing alone is exactly what it was.
+ */
+const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
+  "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
+  "drawn", "swing", "swingAt", "cuts", "dodge", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "stepFoot", "buzz", "saves",
+]);
+export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {
+  const g = newSun(save, 0);
+  for (const k of Object.keys(g) as (keyof Sun)[])
+    if (!OWN.has(k)) Object.defineProperty(g, k, { enumerable: true, get: () => lead[k], set: (v) => void ((lead as Record<string, unknown>)[k] = v) });
+  g.id = id;
+  g.name = name;
+  g.seat = [1, 2, 3].find((n) => !lead.party.some((p) => p.seat === n)) ?? 3;
+  lead.party.push(g);
+  return g;
+}
+export const leadOf = (g: Sun) => g.party[0];
+export const together = (g: Sun) => g.party.length > 1;
+/** Up, and at their screen. */
+export const standing = (g: Sun) => g.party.filter((p) => !p.down && !p.away);
+/** The one closest to a place, of those still up; the leader when nobody is. */
+export function nearest(g: Sun, x: number, z: number) {
+  if (!together(g)) return g;
+  return standing(g).reduce<Sun | null>((b, p) => (!b || Math.hypot(p.x - x, p.z - z) < Math.hypot(b.x - x, b.z - z) ? p : b), null) ?? leadOf(g);
+}
+/** Enemies hold out longer against several swords: bosses most of all. */
+export const tough = (g: Sun, k: FoeKind) => 1 + (g.party.length - 1) * (BOSSES[k] ? 0.6 : 0.25);
+/** Things felt by one player only. The rest of the party sees and hears them from where they are. */
+const PERSONAL: ReadonlySet<string> = new Set(["swing", "hit", "block", "parry", "clash", "guard", "hurt", "break", "dodge", "ability", "step", "ready", "charge", "sheathe", "draw", "tired", "land", "boost", "shot"]);
 export function random(g: Sun) {
   g.seed = (Math.imul(g.seed, 1664525) + 1013904223) >>> 0;
   return g.seed / 4294967296;
@@ -356,10 +406,11 @@ export function random(g: Sun) {
 export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?: string) {
   const [x, y, z] = at ?? [g.x, g.y + 1.2, g.z];
   const r = (v: number) => Math.round(v * 100) / 100;
-  g.events.push({ id: ++g.eventId, k, x: r(x), y: r(y), z: r(z), p: r(p), ...(t ? { t } : {}), at: r(g.time) });
+  const mine = together(g) && (PERSONAL.has(k) || (!!g.sled && k !== "quake"));
+  g.events.push({ id: ++g.eventId, k, x: r(x), y: r(y), z: r(z), p: r(p), ...(t ? { t } : {}), at: r(g.time), ...(mine ? { w: g.seat } : {}) });
   // Enough history for a slow poll or a late packet, no more.
-  while (g.events.length > 24 || (g.events.length && g.events[0].at < g.time - 1)) g.events.shift();
-  if (k === "hit" || k === "parry" || k === "clash" || k === "guard" || k === "hurt" || k === "break" || k === "impact" || k === "cut" || k === "anchor" || k === "drum" || k === "gate" || k === "draw" || k === "alarm" || k === "banner" || k === "swear" || k === "lesson") g.buzz = { id: g.eventId, k };
+  while (g.events.length > 24 * Math.min(2, g.party.length) || (g.events.length && g.events[0].at < g.time - 1)) g.events.shift();
+  if (k === "hit" || k === "parry" || k === "clash" || k === "guard" || k === "hurt" || k === "break" || k === "impact" || k === "cut" || k === "anchor" || k === "drum" || k === "gate" || k === "draw" || k === "alarm" || k === "banner" || k === "swear" || k === "lesson") for (const p of mine ? [g] : g.party) p.buzz = { id: g.eventId, k };
 }
 export function say(g: Sun, s: string, hold = 0) {
   g.sub = s;
@@ -380,7 +431,7 @@ export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> 
   const s = SPECS[k];
   const f: Foe = {
     id: ++g.foeId, k, x, y: ground(x, z, (o.y ?? 1e4)), z, vy: 0, h: 0, s: "patrol", a: 0, span: 0, hp: s.hp, poise: 0, g: null, guardAt: 0, atk: null, done: false,
-    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, fromX: x, fromZ: z, ...o,
+    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
   };
   // Word of an example made travels ahead of you.
   if (g.save.picks?.garrison === "fear" && (k === "infantry" || k === "warden" || k === "marksman")) f.poise = s.poise * 0.25;

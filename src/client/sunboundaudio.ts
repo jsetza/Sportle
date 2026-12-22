@@ -223,7 +223,10 @@ export class SunAudio {
   event(e: SunEvent, v: SunView) {
     if (!this.ctx || this.ctx.state !== "running") return;
     const at: V3 = [e.x, e.y, e.z],
-      self = this.place(null).to;
+      // A friend's own sounds come from where the friend is, and some only they would hear.
+      theirs = e.w !== undefined && e.w !== v.seat,
+      self = this.place(theirs ? at : null, e.k === "step" || e.k === "land" ? 4 : 9).to;
+    if (theirs && ["ready", "charge", "tired", "sheathe"].includes(e.k)) return;
     const p = clamp(e.p, 0, 1.5);
     const here = (reach?: number) => this.place(at, reach).to;
     switch (e.k) {
@@ -316,7 +319,6 @@ export class SunAudio {
       case "lever": this.burst(self, { f: 500, q: 1.4, t: 0.12, g: 0.6 }); this.steel(self, 150, 0.35, 0.7, 4); break;
       case "fail": this.drum(self, 36, 1); this.tone(self, { f: ROOT, f1: ROOT * 0.75, t: 3.5, g: 0.3, rise: 0.1 }); break;
     }
-    void v;
   }
   private rumble(g: number, t: number) {
     const c = this.ctx!,

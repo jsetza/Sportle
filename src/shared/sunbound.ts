@@ -400,6 +400,18 @@ export type SunEvent = {
   t?: string;
   /** Game time it happened. */
   at: number;
+  /** Whose body it happened to (their seat). Only sent when friends are playing together. */
+  w?: number;
+};
+/** Most swords in one party, the host included. */
+export const PARTY_MAX = 4;
+/** Someone in the party, as the lobby lists them. */
+export type CrewView = { seat: number; n: string; phone: "none" | "away" | "setup" | "ready"; away: boolean };
+/** A friend's body and blade, as everyone else sees it. */
+export type FriendView = {
+  seat: number; n: string; x: number; y: number; z: number; yaw: number; pitch: number; bq: Q4; bp: V3; speed: number; hp: number; guard: boolean; drawn: boolean; two: boolean;
+  /** Seconds since they fell, 0 while standing. */
+  down: number; away: boolean; blade: string; sw: SunView["sw"]; sled: SledView | null;
 };
 export type Prompt = { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | "" } | null;
 export type SunView = {
@@ -463,10 +475,20 @@ export type SunView = {
   choice: ChoiceView | null;
   level: string;
   blade: string;
+  /** Playing together: which body is yours (0 leads), who is here, and what they are doing. */
+  seat: number;
+  open: boolean;
+  crew: CrewView[];
+  friends: FriendView[];
+  /** Seconds since you fell with friends still standing, 0 while up. */
+  down: number;
 };
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };
 export type SunPhone = {
+  /** 0 leads the party; only they can pause the world. */
+  seat: number;
+  down: boolean;
   phase: SunView["phase"];
   paused: boolean;
   mission: string;

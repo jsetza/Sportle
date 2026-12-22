@@ -702,7 +702,11 @@ function weapon(b: Builder, s: Style) {
   }
 }
 const THRONE = { plate: SKIN.ivory, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: SKIN.crimson };
-export const STYLES: Record<"infantry" | "duelist" | "sentinel" | "guardian" | "executioner" | "partner" | "ren" | "nahl" | "folk" | "folk2" | "warden" | "marksman" | "nahlduel" | "castellan" | "marshal" | "marshal2" | "ally" | "ally2", Style> = {
+export const STYLES: Record<"infantry" | "duelist" | "sentinel" | "guardian" | "executioner" | "partner" | "ren" | "nahl" | "folk" | "folk2" | "warden" | "marksman" | "nahlduel" | "castellan" | "marshal" | "marshal2" | "ally" | "ally2" | "blade1" | "blade2" | "blade3", Style> = {
+  // Friends: fellow blades of the Hollow Sun. Told apart by silhouette first, then by cloth.
+  blade1: { plate: { ...SKIN.obsidian, c: [0.2, 0.2, 0.2] }, trim: { ...SKIN.sea, glow: 0.3 }, under: SKIN.charcoal, cloth: { ...SKIN.umber, c: [0.12, 0.3, 0.29] }, bulk: 0.96, helm: "hood", coat: 0.72, cape: 1.1, shoulders: 0.9, weapon: "katana" },
+  blade2: { plate: SKIN.leather, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: { ...SKIN.crimson, c: [0.5, 0.13, 0.1] }, bulk: 1.04, helm: "mask", coat: 0.7, cape: 1.25, shoulders: 1.15, weapon: "katana" },
+  blade3: { plate: tint(SKIN.ivory, 0.8), trim: SKIN.iron, under: SKIN.linen, cloth: { ...SKIN.linen, c: [0.5, 0.47, 0.62] }, bulk: 0.98, helm: "veil", coat: 0.8, cape: 1.15, shoulders: 0.95, weapon: "katana" },
   warden: { ...THRONE, plate: tint(SKIN.ivory, 0.9), bulk: 1.12, helm: "visor", coat: 0.5, cape: 0, shoulders: 1.2, weapon: "sabre", shield: 1 },
   marksman: { ...THRONE, plate: tint(SKIN.ivory, 0.7), trim: SKIN.iron, bulk: 0.92, helm: "visor", coat: 0.6, cape: 0.7, shoulders: 0.6, weapon: "caster" },
   nahlduel: { plate: SKIN.leather, trim: { ...SKIN.sea, glow: 0.5 }, under: SKIN.linen, cloth: { ...SKIN.umber, c: [0.5, 0.31, 0.17] }, bulk: 0.96, helm: "hood", coat: 0.78, cape: 1.05, shoulders: 0.8, weapon: "fang" },

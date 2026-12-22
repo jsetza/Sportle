@@ -8,7 +8,7 @@ import {
 } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
 import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, collide, ground, height } from "../shared/sunboundworld.ts";
-import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, levelOf, midOf, phoneLive, pressed, say, skilled, sword, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, skilled, standing, sword, together, tough, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const SHEATHED: Q4 = bladeFrom([0.55, -0.8, 0.25], [0.3, 0.2, 1]);
 const LEVEL: Q4 = bladeFrom([-0.96, 0.2, -0.22], [0, 0.35, -0.94]);
@@ -36,10 +36,11 @@ export function targetOf(g: Sun, reach: number, cone = 0.55): Foe | null {
   return best;
 }
 export function startSwing(g: Sun, s: Slash, now = Date.now()) {
-  if (g.phase !== "play" || g.paused || !g.armed || g.mode === "fall" || (g.mode === "still" && !g.ride) || g.stun > 0) return false;
+  if (g.phase !== "play" || g.paused || !g.armed || g.mode === "fall" || (g.mode === "still" && !g.ride) || g.stun > 0 || g.down) return false;
   // A brisk wind-up can look like a soft cut the other way. The real cut, clearly harder and
   // reversed, takes its place as long as nothing was struck.
-  if (g.choice && !g.choice.sworn && s.k === "slash" && Math.abs(s.dx) > 0.5 && g.st > 1.5 && g.time - g.swingAt > 0.4) {
+  // The leader's sword answers for the party.
+  if (g.choice && !g.seat && !g.choice.sworn && s.k === "slash" && Math.abs(s.dx) > 0.5 && g.st > 1.5 && g.time - g.swingAt > 0.4) {
     // An answer: the first cut picks, the same cut again swears it.
     const side = s.dx < 0 ? -1 : 1;
     if (g.choice.on === side) {
@@ -155,6 +156,11 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   f.seen = true;
   f.notice = 1;
   f.mark = 0;
+  // It turns on whoever hurts it, often enough that friends can draw it off each other.
+  if (together(g) && f.prey !== g.seat && f.s !== "wind" && f.s !== "strike" && random(g) < 0.35) {
+    f.prey = g.seat;
+    f.preyAt = g.time;
+  }
   // Anyone who knows a sword reads a flurry: swing without a pause and the blade is turned aside
   // and answered. Openings, gathered light and cuts with a breath between them are never punished.
   let run = 1;
@@ -220,9 +226,10 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   let k = blade.damage * unseen;
   if (g.time < g.riposte && skilled(g, "riposte")) k *= 1.5;
   g.riposte = -9;
+  const hard = together(g) ? tough(g, f.k) : 1;
   const dealt = fatal ? Math.max(f.hp, d.damage * k) : d.damage * k;
-  f.hp -= dealt;
-  f.poise += d.stagger * blade.poise;
+  f.hp -= fatal ? dealt : dealt / hard;
+  f.poise += (d.stagger * blade.poise) / (boss ? hard : 1);
   if (line !== null) f.lines = [...f.lines, line].slice(-3);
   event(g, "hit", at, reinforced ? 0.15 : clamp(dealt / 46, 0.16, 1), reinforced ? "hard" : weak ? "weak" : open ? "open" : "");
   // The world holds its breath for as long as the blow deserves, and no longer.
@@ -246,7 +253,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     if (unseen > 1) g.props.silent = (g.props.silent ?? 0) + 1;
     g.stop += C.hitstopKill;
     fell(g, f);
-    // The last one standing falls a little slower than the rest.
+    // The last one left falls a little slower than the rest.
     if (!g.foes.some((o) => o !== f && foeAlive(o) && o.seen)) g.stop += 0.1;
     return;
   }
@@ -431,15 +438,40 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
 export function hurt(g: Sun, d: number, from?: { x: number; z: number }) {
   if (g.phase !== "play" || d <= 0) return;
   d *= levelOf(g).hurt;
-  if (g.mission === "training" || g.mission === "lessons") d = Math.min(d, g.hp - 1);
+  if (g.down) return;
+  if (g.mission === "training" || g.mission === "lessons" || (g.sled && together(g))) d = Math.min(d, g.hp - 1);
   g.hp -= d;
   g.hurtAt = g.time;
   g.focus = 0;
   event(g, "hurt", from ? [from.x, g.y + 1.4, from.z] : null, clamp(d / 30, 0.2, 1));
-  if (g.hp <= 0) die(g, "");
+  if (g.hp > 0) return;
+  g.hp = 0;
+  if (g.mode !== "walk" || !standing(g).some((p) => p !== g)) return die(g, "");
+  // Friends are still up: down, not dead. Any of them can lift you.
+  g.down = 0.001;
+  g.swing = g.dodge = null;
+  g.guard = false;
+  g.lock = g.focus = 0;
+  g.press = {};
+  event(g, "down", [g.x, g.y + 1, g.z], 1, "friend");
+  say(g, g.name + " is down. Stand over them and lift them up.", 4);
 }
+/** Back on their feet, by a friend's hand or when the fighting is over. */
+export function rise(g: Sun, hp: number) {
+  g.down = 0;
+  g.hp = Math.max(g.hp, hp);
+  g.sta = C.stamina;
+  g.stun = 0.2;
+  g.press = {};
+}
+/** The attempt is over, for everyone. */
 export function die(g: Sun, why: string) {
   if (g.phase !== "play") return;
+  g = leadOf(g);
+  for (const p of g.party) {
+    p.swing = null;
+    p.press = {};
+  }
   g.hp = 0;
   g.phase = "dead";
   g.deaths++;
@@ -540,6 +572,15 @@ function keysLine(g: Sun) {
   return f ? wrap(f.atk!.line! + Math.PI / 2) : 0;
 }
 export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
+  if (g.down || g.away) {
+    if (g.down) g.down += dt;
+    g.swing = null;
+    g.guard = false;
+    g.vx = g.vz = 0;
+    if (g.mode === "walk") g.y += (ground(g.x, g.z, g.y) - g.y) * Math.min(1, dt * 14);
+    poseBlade(g, dt, now);
+    return;
+  }
   const fighting = g.foes.some((f) => foeAlive(f) && f.seen && f.k !== "dummy" && f.k !== "partner" && gapTo(g, f) < 22);
   const walk = g.mode === "walk";
   // ——— stamina, focus, cooldowns ———

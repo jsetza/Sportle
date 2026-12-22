@@ -5,7 +5,7 @@
 import { TUNING as C, clamp, crosses, forward, lineGap, wrap, yawTo } from "../shared/sunbound.ts";
 import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, collide, ground, height, walled, wayTo } from "../shared/sunboundworld.ts";
 import { breakFoe, fell, strikePlayer } from "./sunboundfight.ts";
-import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, skilled, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, skilled, standing, together, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const state = (f: Foe, s: Foe["s"], span = 0) => {
   f.s = s;
@@ -124,12 +124,32 @@ function alarm(g: Sun, f: Foe) {
       if (o.s === "patrol" || o.s === "idle") state(o, "alert", 6);
     }
 }
-export function stepFoes(g: Sun, dt: number) {
-  const alive = g.foes.filter(foeAlive),
-    busy = alive.filter((f) => f.seen).length;
-  const tokens = (busy >= 4 ? 2 : 1) + (busy > 1 ? levelOf(g).tokens : 0),
-    tempo = levelOf(g).tempo;
-  for (const f of g.foes) {
+/** Whose blood it is after: the one it can see, then whoever is close and not already crowded. */
+function hunted(w: Sun, f: Foe): Sun {
+  const up = standing(w);
+  // A lesson is for the one taking it.
+  if (w.mission === "lessons") return w;
+  if (up.length < 2) return up[0] ?? w;
+  const now = up.find((p) => p.seat === f.prey);
+  // Never change its mind halfway through a blow.
+  if (now && (f.s === "wind" || f.s === "strike" || f.s === "recover" || f.s === "under" || f.s === "broken" || f.s === "stagger")) return now;
+  if (now && f.seen && w.time - f.preyAt < 2.5) return now;
+  const cost = (p: Sun) => gapTo(p, f) + 2.4 * w.foes.filter((o) => o !== f && foeAlive(o) && o.seen && o.prey === p.seat).length - (p === now ? 2 : 0);
+  const near = up.reduce((b, p) => (cost(p) < cost(b) ? p : b));
+  const pick = f.seen ? near : (up.find((p) => sees(p, f)) ?? up.reduce((b, p) => (gapTo(p, f) < gapTo(b, f) ? p : b)));
+  if (pick !== now || f.seen) f.preyAt = w.time;
+  f.prey = pick.seat;
+  return pick;
+}
+export function stepFoes(w: Sun, dt: number) {
+  const alive = w.foes.filter(foeAlive),
+    busy = alive.filter((f) => f.seen).length,
+    many = together(w);
+  // Each extra sword draws one more attacker, so friends never leave you waiting your turn.
+  const tokens = (busy >= 4 ? 2 : 1) + (busy > 1 ? levelOf(w).tokens : 0) + (many && busy > 1 ? standing(w).length - 1 : 0),
+    tempo = levelOf(w).tempo;
+  for (const f of w.foes) {
+    const g = many ? hunted(w, f) : w;
     const spec = SPECS[f.k];
     f.a += dt;
     if (f.s !== "dead" && f.k !== "dummy") f.poise = Math.max(0, f.poise - spec.poise * 0.06 * dt);
@@ -316,8 +336,8 @@ export function stepFoes(g: Sun, dt: number) {
     if (g.time > f.next && Math.abs(wrap(toMe - f.h)) < 0.7 && (f.mark || (alive.filter((o) => attacking(o) && !o.mark && o.k !== "marksman").length < tokens && g.time - g.tokenAt > (busy > 1 ? 0.65 : 0.2)))) wind(g, f, choose(g, f));
   }
   // The dead lie a while, then the sand takes them.
-  g.foes = g.foes.filter((f) => f.s !== "dead" || f.a < 14 || !!BOSSES[f.k] || f.tag === "keep");
-  if (g.allies.length) stepAllies(g, dt);
+  w.foes = w.foes.filter((f) => f.s !== "dead" || f.a < 14 || !!BOSSES[f.k] || f.tag === "keep");
+  if (w.allies.length) stepAllies(w, dt);
 }
 /** A foe's blow meets an ally. They hold their own for a while; a downed one can be lifted. */
 function hitAlly(g: Sun, f: Foe, o: Foe, a: Attack) {
@@ -513,7 +533,7 @@ export function bossPhase(g: Sun, f: Foe) {
   f.v = null;
   state(f, "stagger", 2.2);
   f.atk = null;
-  g.slow = 0;
+  for (const p of g.party) p.slow = 0;
   event(g, "roar", midOf(f), 1, f.k);
   say(g, b.say[f.phase - 2]);
   g.props["phase" + f.phase] = 1;

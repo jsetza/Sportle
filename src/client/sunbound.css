@@ -368,6 +368,79 @@
   font-size: 19px;
   min-height: 1.5em;
 }
+/* Friends */
+.sunbound input[type="text"] {
+  background: #17100c;
+  border: 1px solid #7b5c36;
+  padding: 9px 12px;
+  border-radius: 0;
+  min-width: 0;
+  width: 100%;
+}
+.sunbound input::placeholder {
+  color: #b59f82;
+}
+#partyCode {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.line {
+  background: none;
+  border: 1px solid #a27a45;
+  padding: 10px 24px;
+  margin: 8px 12px 8px 0;
+  cursor: pointer;
+}
+.line:hover {
+  background: #d7a55a22;
+}
+#partyShown {
+  display: block;
+  font-weight: 300;
+  font-size: 58px;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+}
+#partyUrl {
+  color: #f4d6a6;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+#crew {
+  list-style: none;
+  margin: 22px 0 6px;
+  padding: 0;
+  max-width: 560px;
+}
+#crew li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  min-height: 48px;
+  border-top: 1px solid #a27a4555;
+}
+#crew b {
+  font-weight: 500;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+#crew span {
+  font-size: 15px;
+  color: #d8c2a2;
+}
+#crew button {
+  background: none;
+  border: 0;
+  color: #f0b48f;
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 15px;
+}
+#partyStatus {
+  color: #f4d6a6;
+  min-height: 1.5em;
+}
 #keyList {
   display: grid;
   grid-template-columns: auto auto auto auto;
