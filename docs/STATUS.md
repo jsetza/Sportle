@@ -2,7 +2,7 @@
 
 ## SUNBOUND — The Shattered Dominion: the sixteenth game (2026-12-21)
 
-**Tested only with synthetic sensors, keyboard and a scripted player.** Nobody has held a real phone as the katana, played a mission by hand, or listened to the sound. On branch `sunbound`; not merged, pushed or deployed.
+**Tested only with synthetic sensors, keyboard and a scripted player.** Nobody has held a real phone as the katana, played a mission by hand, or listened to the sound. Merged to `main` and live on play.sportle.online since 2026-12-22, where a simulated phone paired and cut in the training ground.
 
 Built from docs/prompts/SUNBOUND.md (the owner's brief, the design and the milestone table).
 
@@ -33,7 +33,7 @@ Built from docs/prompts/SUNBOUND.md (the owner's brief, the design and the miles
 
 ## Sportle River Rowing: the fifteenth game (2026-12-19)
 
-**Tested only with synthetic sensors**: unit tests, server simulations and headless Chrome pages that fire made-up orientation and gyroscope events. Not tried on a real phone or a TV yet. Committed locally on `main`, not pushed or deployed.
+**Tested only with synthetic sensors**: unit tests, server simulations and headless Chrome pages that fire made-up orientation and gyroscope events. Not tried on a real phone or a TV yet. Merged to `main` and live on play.sportle.online since 2026-12-22.
 
 - Built from `docs/prompts/SPORTLE_ROWING.md` (owner request: a river rowing game played with the phone as the paddle). Original rivers, boats, characters, art and sounds; generated music only.
 - Pages `/rowing` (TV) and `/rowing/phone`; hub card **River Rowing** after Air Hockey (original SVG, a live preview of the next river on each pick, in the tour order).
