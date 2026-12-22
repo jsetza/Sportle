@@ -13,7 +13,7 @@
 - **Found by testing and fixed:** swinging without pause beat Nahl Sefane every time; the Dray checkpoint stood in lamplight and was spotted within four seconds of standing still; the lookout watched the only ramp nearly all the time; an unseen cut from behind left Dray alive although the goal promised one cut.
 - **Tests:** `npm run check` 493 of 493. SUNBOUND has 62 of those: a scripted player finishes all six missions and the lessons, and another reaches and fells Dray without the alarm. Both halves of the browser smoke pass, now with the link status, a choice sworn by phone cuts, the war map, comfort settings and lessons.
 - **Frame times**, same method and Mac as below (p50 / p95 / p99 ms): tollhouse at night 8.1 / 8.7 / 9.0 High and 1.6 / 3.1 / 3.2 Low; banner battle 8.2 / 8.6 / 8.7 High, 4.5 / 4.8 / 4.9 Medium, 1.6 / 2.8 / 3.0 Low; ride to the line 7.1 / 8.8 / 9.6 High. The older scenes are no slower than before.
-OTHER_SUITES
+- **Other games:** nine of the ten other browser suites passed in one batch. Bowling/Kart timed out loading a page while the Mac was overloaded (load average 30) and passed when run alone.
 - **Next:** the stages in docs/prompts/SUNBOUND.md, starting with real phones and new players (docs/DEVICE_TESTS.md).
 
 ## SUNBOUND — The Shattered Dominion: the sixteenth game (2026-12-21)

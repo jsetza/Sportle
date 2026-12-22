@@ -813,8 +813,8 @@
 }
 #pButtons {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 9px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 7px;
 }
 #pButtons button,
 #pTouchCuts button {
@@ -827,6 +827,9 @@
 }
 #pButtons button {
   grid-column: span 2;
+  min-width: 0;
+  padding: 4px 0;
+  font-size: clamp(12px, 3.5vw, 15px);
 }
 #pButtons .big {
   grid-column: span 5;

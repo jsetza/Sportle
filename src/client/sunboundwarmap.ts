@@ -114,7 +114,7 @@ export function warMap(save: Save, start: (id: string) => void, changed: () => v
     box.append(b);
   }
   const held = freed(save);
-  $("warLine").textContent = held ? `${held} of ${REGIONS.length} regions of Veyra are free.` : "The Throne holds every part of Veyra.";
+  $("warLine").textContent = held ? `${held} of ${REGIONS.length} regions of Veyra ${held === 1 ? "is" : "are"} free.` : "The Throne holds every part of Veyra.";
   const worlds = $("worlds");
   worlds.textContent = "";
   for (const w of WORLDS) {
