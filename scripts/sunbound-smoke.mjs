@@ -59,13 +59,24 @@ try {
   const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: head(), body: JSON.stringify(o) }).then((r) => r.json());
   const dummy = async () => (await state()).foes.find((f) => f.k === "dummy");
   const face = async () => { const d = await dummy(); await act({ do: "test", at: [d.x, d.z + 1.7], yaw: 0, pitch: 0 }); };
-  // Hits by event id: they stay in the snapshots for a few seconds, however slowly a page draws.
+  // The server keeps an event for about a second, and a slow page can take longer than that to come
+  // to rest after a cut. So what any look at the game has shown is remembered here, by event id.
   let seen = 0;
-  const mark = async () => (seen = Math.max(seen, ...(await state()).events.map((e) => e.id)));
-  const landed = (ms = 2500) => until("a hit", async () => (await state()).events.some((e) => e.k === "hit" && e.id > seen), ms).catch(() => false);
+  const heard = new Map();
+  const news = async () => {
+    for (const e of (await state()).events) heard.set(e.id, e);
+    return [...heard.values()].filter((e) => e.id > seen);
+  };
+  const mark = async () => {
+    await news();
+    seen = Math.max(seen, ...heard.keys());
+  };
+  const landed = (ms = 2500) => until("a hit", () => happened("hit"), ms).catch(() => false);
+  /** Which way each cut since the last mark was read. */
+  const cuts = async () => (await news()).filter((e) => ["swing", "draw"].includes(e.k)).map((e) => e.t);
   const settled = () => until("dummy settles", async () => (await dummy()).s !== "stagger", 4000);
   const kit = async () => (await state()).kit;
-  const happened = async (k) => (await state()).events.some((e) => e.k === k && e.id > seen);
+  const happened = async (k) => (await news()).some((e) => e.k === k);
   if (part !== "keys") {
   await tv.goto(base + "/unlimited");
   await tv.locator("#hubIntro").waitFor();
@@ -126,7 +137,8 @@ try {
       await settled();
     }
     assert.ok(struck, "a " + dir + " cut lands");
-    assert.ok((await state()).events.some((e) => e.id > seen && ["swing", "draw"].includes(e.k) && e.t === dir), "read as " + dir);
+    const read = await cuts();
+    assert.ok(read.includes(dir), "a " + dir + " cut was read as " + (read.join(", ") || "nothing"));
   }
   assert.equal((await state()).input, "phone");
   // How the katana is linked is always in sight on the display, and on the phone.
@@ -235,6 +247,8 @@ try {
   }
   if (part !== "phone") {
   // ——— Keyboard and mouse, no phone, in a room of its own ———
+  seen = 0;
+  heard.clear();
   await tv.goto(base + "/sunbound");
   await tv.evaluate(() => { sessionStorage.clear(); localStorage.removeItem("sunbound-save"); });
   await tv.reload();
@@ -307,7 +321,7 @@ try {
     await tv.mouse.move(500, 240, { steps: 3 });
     await tv.mouse.down();
     await tv.mouse.up();
-    flicked = await until("a cut to the left", async () => (await state()).events.some((e) => e.id > seen && ["swing", "draw"].includes(e.k) && e.t === "left"), 1500).catch(() => false);
+    flicked = await until("a cut to the left", async () => (await cuts()).includes("left"), 1500).catch(() => false);
   }
   assert.ok(flicked, "a flick aims the cut");
   await tv.mouse.down({ button: "right" });

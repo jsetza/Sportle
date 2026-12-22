@@ -9,7 +9,8 @@ export function install() {
     );
   window.fight = (snap) => {
     let phase = 0,
-      last = "";
+      last = "",
+      strikeAt = 0;
     const run = () => {
       const stage = document.getElementById("state").textContent;
       const msg = document.getElementById("call").textContent;
@@ -21,9 +22,13 @@ export function install() {
           line: document.getElementById("meters").textContent,
         });
         last = stage + msg;
-        if (stage === "BITE") {
-          window.sample(240);
-        }
+        // A person needs about a quarter of a second to answer a bite. Striking in the very
+        // instant the word appears looks early whenever a slow page's clock runs a little behind.
+        strikeAt = stage === "BITE" ? performance.now() + 250 : 0;
+      }
+      if (strikeAt && performance.now() >= strikeAt) {
+        strikeAt = 0;
+        window.sample(240);
       }
       if (stage === "FIGHT") {
         const wind = snap || document.getElementById("stress").value < 0.55;
