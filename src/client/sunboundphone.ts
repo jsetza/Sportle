@@ -95,6 +95,7 @@ export function phonePage() {
   const FEEL: Record<string, [number | number[], number, number]> = {
     hit: [18, 320, 0.05], block: [[12, 20, 12], 900, 0.05], guard: [35, 620, 0.09], parry: [[8, 18, 70], 1240, 0.2], clash: [[8, 18, 70], 1240, 0.2], hurt: [[70, 30, 90], 110, 0.25],
     break: [[20, 30, 120], 180, 0.3], impact: [60, 90, 0.2], cut: [[14, 20, 40], 520, 0.15], anchor: [[30, 40, 60], 240, 0.2], drum: [80, 80, 0.2], gate: [14, 880, 0.06], draw: [[10, 30, 20], 1500, 0.12],
+    alarm: [[90, 60, 90], 300, 0.25], banner: [[20, 40, 90], 200, 0.2], swear: [[30, 40, 120], 1100, 0.2], lesson: [[14, 30, 14], 990, 0.12],
   };
 
   // ——— joining ———
@@ -288,6 +289,7 @@ export function phonePage() {
   let seq = 0,
     lastT = 0,
     busy = 0,
+    lag = 0,
     sentAt = 0;
   const btn = BUTTONS.map(() => 0);
   const look: [number, number] = [0, 0];
@@ -306,12 +308,18 @@ export function phonePage() {
     lastT = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
     sentAt = t;
     busy++;
+    // How long a message takes to get there and back: shown here and on the display.
+    const went = performance.now();
     const l = Math.hypot(...reader.q);
     void net
       .api("sunbound/input", {
         seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard, still: fresh && reader.still, ready: armed && panel === "pPlay",
-        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
+        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.round(lag), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
         ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
+      })
+      .then(() => {
+        const ms = performance.now() - went;
+        lag = lag ? lag + (ms - lag) * 0.12 : ms;
       })
       .catch(() => {})
       .finally(() => busy--);
@@ -466,8 +474,9 @@ export function phonePage() {
   function link() {
     const e = $("pLink");
     const stale = armed && reader.calibrated && performance.now() - readAt > 1500;
-    e.className = linked && !stale ? "" : "off";
-    text("pLink", !linked ? "Reconnecting" : stale ? "No motion readings" : "Connected");
+    e.className = linked && !stale ? (lag > 140 ? "slow" : "") : "off";
+    text("pLink", !linked ? "Reconnecting" : stale ? "No motion readings" : lag > 140 ? "Slow link " + Math.round(lag) + " ms" : lag ? "Linked " + Math.round(lag) + " ms" : "Connected");
+    text("pStats", linked && reader.calibrated ? `Round trip ${Math.round(lag)} ms. ${Math.round(reader.hz)} motion readings a second.` : linked ? "Linked. No blade matched yet." : "Not linked.");
   }
   setInterval(link, 700);
   function got(a: SunPhone) {
@@ -475,7 +484,7 @@ export function phonePage() {
     s = a;
     $("pHp").style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`;
     $("pSta").style.transform = `scaleX(${clamp(a.sta / 100, 0, 1)})`;
-    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
+    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.choice ? "← " + a.choice[0] + "   |   " + a.choice[1] + " →" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
     const act = document.querySelector<HTMLElement>('[data-b="interact"]')!,
       word = a.phase === "dead" ? "Rise" : a.prompt && a.prompt.length < 26 ? a.prompt : "Act";
     if (act.textContent !== word) act.textContent = word;

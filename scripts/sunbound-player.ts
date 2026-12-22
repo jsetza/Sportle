@@ -4,7 +4,7 @@
  * can be finished, and lost, by input alone.
  */
 import { BUTTONS, lineGap, wrap, yawTo, crosses, type V3 } from "../src/shared/sunbound.ts";
-import { GATES, GUNS, OBSTACLES, RAVINE, RIDE_ROCKS, STONES, TEMPLE } from "../src/shared/sunboundworld.ts";
+import { BANNERS, GATES, GUNS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, STONES, TEMPLE, TOLL, TOLL_CELLS, wayTo } from "../src/shared/sunboundworld.ts";
 import { sunInput, stepSun, type Sun } from "../src/server/sunbound.ts";
 import { SPECS } from "../src/server/sunboundstate.ts";
 
@@ -63,10 +63,10 @@ export class Player {
   /** Fight whatever has noticed us. Returns false when nothing has. */
   fight() {
     const g = this.g;
-    const foes = g.foes.filter((f) => f.s !== "dead" && f.k !== "dummy" && f.k !== "partner" && (f.seen || Math.hypot(f.x - g.x, f.z - g.z) < 9) && f.s !== "idle");
+    const foes = g.foes.filter((f) => f.s !== "dead" && f.k !== "dummy" && (f.k !== "partner" || g.mission === "lessons") && !g.props.yield && (f.seen || Math.hypot(f.x - g.x, f.z - g.z) < 9) && f.s !== "idle");
     if (!foes.length) return false;
     foes.sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z));
-    const threat = foes.find((f) => (f.s === "wind" || f.s === "strike") && !f.done && Math.hypot(f.x - g.x, f.z - g.z) < f.atk!.reach + (f.atk!.lunge ?? 0) + 0.6);
+    const threat = foes.find((f) => (f.s === "wind" || f.s === "strike") && !f.done && !f.mark && Math.hypot(f.x - g.x, f.z - g.z) < f.atk!.reach + (f.atk!.lunge ?? 0) + 0.6);
     this.guard = false;
     const f = threat ?? foes[0];
     const d = Math.hypot(f.x - g.x, f.z - g.z);
@@ -90,6 +90,11 @@ export class Player {
         this.guard = true;
       }
       return true;
+    }
+    if (g.mission === "shadow" && d > 3) {
+      // Round the walls, not into them.
+      const [x, z] = wayTo(g.x, g.y, g.z, f.x, f.y, f.z);
+      if (x !== f.x) return this.walkTo(x, z, 0.6), true;
     }
     if (d > 2.5) this.mv = [0, 1];
     else if (d < 1.4) this.mv = [0, -1];
@@ -141,9 +146,69 @@ export class Player {
       }
       return;
     }
+    if (g.choice) {
+      // Left, and left again.
+      if (g.st > 1.7 && g.time - this.last > 0.9) {
+        this.last = g.time;
+        this.cut(this.answer, 0);
+      }
+      return;
+    }
+    if (g.mission === "lessons") return this.learn();
+    if (g.stage === "stones") {
+      const s = SLABS.find((q) => !g.props[q.id]);
+      if (s) {
+        if (this.walkTo(s.x, s.z, 2.1)) this.chop(Math.cos(s.line), Math.sin(s.line));
+        return;
+      }
+    }
+    const down = g.allies.find((a) => a.s === "broken");
+    if (down && !g.foes.some((f) => f.s === "wind" && !f.mark && Math.hypot(f.x - g.x, f.z - g.z) < 5)) return void this.walkTo(down.x, down.z, 1.5);
     if (this.fight()) return;
+    if (g.stage === "cells") {
+      const c = TOLL_CELLS.filter((q) => !g.props[q.id])[0];
+      const [x, z] = wayTo(g.x, g.y, g.z, c.x - 2.4, g.y, c.z);
+      if (x === c.x - 2.4 && Math.hypot(x - g.x, z - g.z) < 0.6) {
+        this.faceTo(c.x, c.z);
+        if (Math.abs(wrap(g.yaw - Math.PI / 2)) < 0.3) this.chop(0, -1);
+      } else this.walkTo(x, z, 0.4);
+      return;
+    }
+    if (g.mission === "banners" && g.props.standard) {
+      const b = BANNERS[g.props.standard - 1];
+      if (this.walkTo(b.x, b.z, 1.8)) this.chop(1, 0);
+      return;
+    }
+    if (g.mission === "shadow" && g.goal) {
+      // The last two errands are up on the terrace.
+      const up = g.stage === "ledger" || g.stage === "mark";
+      const [x, z] = wayTo(g.x, g.y, g.z, g.goal.x, up ? TOLL.y + TOLL.terrace : TOLL.y, g.goal.z);
+      return void this.walkTo(x, z, 0.8);
+    }
     if (g.stage === "swallow") return void this.walkTo(TEMPLE.x, TEMPLE.z, 3);
     if (g.goal) this.walkTo(g.goal.x, g.goal.z, 1.2);
+  }
+  /** Which way it answers the game's questions: -1 left, 1 right. */
+  answer = -1;
+  private chop(dx: number, dy: number) {
+    if (this.g.time - this.last < 0.7) return;
+    this.last = this.g.time;
+    this.cut(dx, dy);
+  }
+  learn() {
+    const g = this.g,
+      f = g.foes[0];
+    this.still = false;
+    if (g.stage === "walk") return void (g.goal && this.walkTo(g.goal.x, g.goal.z, 0.8));
+    if (["guard", "parry", "dodge"].includes(g.stage)) {
+      if (!this.fight() && f) this.walkTo(f.x, f.z, 2.2);
+      return;
+    }
+    if (!f || !this.walkTo(f.x, f.z, 2.2)) return;
+    if (g.stage === "across") this.chop(g.props.left ? 1 : -1, 0);
+    else if (g.stage === "along") this.chop(Math.cos(f.g ?? 0), Math.sin(f.g ?? 0));
+    else if (g.focus >= 1) this.chop(1, 0);
+    else this.still = true;
   }
   steer() {
     const g = this.g,
@@ -154,13 +219,14 @@ export class Player {
     let best = Infinity;
     for (let off = -90; off <= 90; off += 6) {
       let c = Math.abs(off - r.off) * 0.25 + Math.abs(off) * 0.02;
-      for (const [s, o, rr] of RIDE_ROCKS) if (s > ahead - 25 && s < ahead + 260) c += Math.max(0, rr + 16 - Math.abs(o - off)) * 6 * (1 - (s - ahead) / 400);
+      for (const [s, o, rr] of g.mission === "banners" ? PYLONS : RIDE_ROCKS) if (s > ahead - 25 && s < ahead + 260) c += Math.max(0, rr + 16 - Math.abs(o - off)) * 6 * (1 - (s - ahead) / 400);
       if (c < best) {
         best = c;
         want = off;
       }
     }
     if (r.s > 1400 && r.s < RAVINE.s + 30) want = RAVINE.gap;
+    if (g.mission === "banners" && r.s > 3440) want = LINE.gap;
     const e = want - (r.off + r.vOff * 0.9);
     this.mv = [Math.max(-1, Math.min(1, e / 22)), 0];
     if (r.warn > 0.25) this.mv[0] = -0.6;

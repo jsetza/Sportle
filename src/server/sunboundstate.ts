@@ -1,6 +1,7 @@
 /** SUNBOUND on the server: the game's state and the small helpers every part of it uses. */
 import { NEUTRAL, REST, TUNING as C, clamp, forward, type FoeKind, type FoeState, type Q4, type RideView, type SledView, type Slash, type SunEvent, type V3 } from "../shared/sunbound.ts";
-import { readSave, type Save } from "../shared/sunboundstory.ts";
+import { BOSS_BAR, readSave, type Save } from "../shared/sunboundstory.ts";
+import { LEVELS, bladeOf, has, type Level, type SkillId } from "../shared/sunboundwar.ts";
 import { ground } from "../shared/sunboundworld.ts";
 
 export type Attack = {
@@ -21,6 +22,14 @@ export type Attack = {
   then?: string;
   /** Draw back once without striking, to pull out an early guard. */
   feint?: boolean;
+  /** Runs out along the ground this far, all round: be off the floor, or dodging. */
+  ring?: number;
+  /** A shot from range; a timed guard sends it back. */
+  shot?: boolean;
+  /** Bosses: the first and last phase that uses it, and how often it is picked. */
+  phase?: number;
+  until?: number;
+  weight?: number;
 };
 export type Spec = {
   hp: number;
@@ -85,22 +94,82 @@ export const SPECS: Record<FoeKind, Spec> = {
     hp: 600, armour: 0.12, poise: 150, r: 0.44, h: 2.12, walk: 1.5, run: 3.7, ring: 3.3, sight: 60, guards: true, tempo: [0.9, 1.9],
     attacks: [
       { name: "verdict", line: V, wind: 0.95, strike: 0.2, rest: 1.05, damage: 30, reach: 3.2, heavy: true, lunge: 1.1 },
-      { name: "sentence", line: H, wind: 0.8, strike: 0.24, rest: 0.55, damage: 23, reach: 3.2, lunge: 0.7, then: "appeal" },
+      { name: "sentence", line: H, wind: 0.8, strike: 0.24, rest: 0.55, damage: 23, reach: 3.2, lunge: 0.7, then: "appeal", weight: 2 },
       { name: "appeal", line: B, wind: 0.42, strike: 0.2, rest: 0.95, damage: 21, reach: 3.1, lunge: 0.7 },
       { name: "stab", line: null, wind: 0.62, strike: 0.18, rest: 0.9, damage: 22, reach: 3.5, lunge: 1.9 },
-      { name: "silence", line: H, wind: 1.35, strike: 0.26, rest: 1.35, damage: 42, reach: 3.7, raw: true, heavy: true, lunge: 1.4 },
+      { name: "silence", line: H, wind: 1.35, strike: 0.26, rest: 1.35, damage: 42, reach: 3.7, raw: true, heavy: true, lunge: 1.4, phase: 2 },
+    ],
+  },
+  // A tower shield: nothing gets through from the front until it is opened.
+  warden: {
+    hp: 90, armour: 0.12, poise: 90, r: 0.42, h: 1.86, walk: 1.2, run: 2.6, ring: 2.9, sight: 32, guards: false, tempo: [1.5, 2.6],
+    attacks: [
+      { name: "shove", line: null, wind: 0.78, strike: 0.22, rest: 1.05, damage: 13, reach: 2.7, lunge: 1.4 },
+      { name: "chop", line: V, wind: 0.95, strike: 0.22, rest: 1.15, damage: 19, reach: 2.5, lunge: 0.5 },
+    ],
+  },
+  // Keeps its distance. The line of its shot can be seen, and turned.
+  marksman: {
+    hp: 40, armour: 0, poise: 30, r: 0.33, h: 1.76, walk: 1.4, run: 3.2, ring: 13, sight: 42, guards: false, tempo: [2.2, 3.8],
+    attacks: [{ name: "bolt", line: null, wind: 1.35, strike: 0.16, rest: 1.1, damage: 16, reach: 30, shot: true }],
+  },
+  nahl: {
+    hp: 820, armour: 0.06, poise: 120, r: 0.33, h: 1.78, walk: 2, run: 4.6, ring: 3.1, sight: 60, guards: true, tempo: [0.95, 1.9],
+    attacks: [
+      { name: "wind", line: H, wind: 0.7, strike: 0.2, rest: 0.7, damage: 15, reach: 2.8, lunge: 0.7, then: "rain" },
+      { name: "rain", line: V, wind: 0.46, strike: 0.18, rest: 0.95, damage: 17, reach: 2.8, lunge: 0.6, then: "tide" },
+      { name: "tide", line: A, wind: 0.4, strike: 0.18, rest: 1.1, damage: 17, reach: 2.8, lunge: 0.8 },
+      { name: "fall", line: V, wind: 0.78, strike: 0.18, rest: 0.9, damage: 20, reach: 2.8, lunge: 0.9, feint: true },
+      { name: "sting", line: null, wind: 0.6, strike: 0.16, rest: 0.95, damage: 18, reach: 3.2, lunge: 1.6 },
+      { name: "sun", line: H, wind: 1.3, strike: 0.24, rest: 1.35, damage: 34, reach: 3.5, raw: true, heavy: true, lunge: 1.2, phase: 3 },
+    ],
+  },
+  castellan: {
+    hp: 170, armour: 0.05, poise: 80, r: 0.33, h: 1.8, walk: 1.05, run: 3.6, ring: 3.1, sight: 30, guards: true, tempo: [1.2, 2.3],
+    attacks: [
+      { name: "cut", line: B, wind: 0.6, strike: 0.18, rest: 0.45, damage: 16, reach: 2.6, lunge: 0.7, then: "back" },
+      { name: "back", line: H, wind: 0.42, strike: 0.18, rest: 0.8, damage: 15, reach: 2.6, lunge: 0.5 },
+      { name: "stab", line: null, wind: 0.58, strike: 0.16, rest: 0.9, damage: 18, reach: 3, lunge: 1.3 },
+    ],
+  },
+  marshal: {
+    hp: 980, armour: 0.14, poise: 160, r: 0.48, h: 2.2, walk: 1.4, run: 3.3, ring: 3.3, sight: 60, guards: true, tempo: [1.1, 2.1],
+    attacks: [
+      { name: "gate", line: null, wind: 0.8, strike: 0.22, rest: 1.05, damage: 20, reach: 3, lunge: 1.9, heavy: true, until: 1 },
+      { name: "keep", line: V, wind: 0.95, strike: 0.22, rest: 1.15, damage: 26, reach: 3, lunge: 0.7, heavy: true, until: 1 },
+      { name: "reap", line: H, wind: 0.82, strike: 0.24, rest: 0.6, damage: 22, reach: 3.4, lunge: 0.7, phase: 2, then: "sow", weight: 2 },
+      { name: "sow", line: B, wind: 0.46, strike: 0.2, rest: 0.95, damage: 21, reach: 3.3, lunge: 0.8, phase: 2, then: "toll" },
+      { name: "toll", line: V, wind: 0.5, strike: 0.2, rest: 1.2, damage: 24, reach: 3.2, lunge: 0.7, heavy: true, phase: 3 },
+      { name: "lance", line: null, wind: 0.66, strike: 0.18, rest: 1, damage: 22, reach: 3.8, lunge: 2.2, phase: 2 },
+      { name: "quake", line: V, wind: 1.3, strike: 0.22, rest: 1.5, damage: 30, reach: 5.4, raw: true, heavy: true, ring: 5.4, phase: 2 },
+    ],
+  },
+  ally: {
+    hp: 90, armour: 0.05, poise: 60, r: 0.33, h: 1.78, walk: 1.7, run: 4.1, ring: 2.3, sight: 60, guards: false, tempo: [1.5, 2.9],
+    attacks: [
+      { name: "chop", line: V, wind: 0.6, strike: 0.2, rest: 0.6, damage: 9, reach: 2.6, lunge: 0.4 },
+      { name: "sweep", line: H, wind: 0.6, strike: 0.2, rest: 0.6, damage: 9, reach: 2.6, lunge: 0.4 },
+      { name: "stab", line: null, wind: 0.55, strike: 0.18, rest: 0.6, damage: 10, reach: 2.8, lunge: 0.6 },
     ],
   },
   dummy: { hp: 1e9, armour: 0, poise: 1e9, r: 0.36, h: 1.8, walk: 0, run: 0, ring: 3, sight: 0, guards: true, tempo: [9, 9], attacks: [] },
   partner: {
     hp: 1e9, armour: 0, poise: 60, r: 0.33, h: 1.8, walk: 1.3, run: 2.4, ring: 2.5, sight: 12, guards: false, tempo: [1.5, 2.3],
     attacks: [
-      { name: "sweep", line: H, wind: 1, strike: 0.22, rest: 0.8, damage: 0, reach: 2.7, lunge: 0.4 },
-      { name: "chop", line: V, wind: 1, strike: 0.22, rest: 0.8, damage: 0, reach: 2.7, lunge: 0.4 },
-      { name: "slant", line: A, wind: 0.95, strike: 0.22, rest: 0.8, damage: 0, reach: 2.7, lunge: 0.4 },
-      { name: "stab", line: null, wind: 0.9, strike: 0.2, rest: 0.8, damage: 0, reach: 2.9, lunge: 0.6 },
+      { name: "sweep", line: H, wind: 1, strike: 0.22, rest: 0.8, damage: 0, reach: 2.7, lunge: 0.4, until: 1 },
+      { name: "chop", line: V, wind: 1, strike: 0.22, rest: 0.8, damage: 0, reach: 2.7, lunge: 0.4, until: 1 },
+      { name: "slant", line: A, wind: 0.95, strike: 0.22, rest: 0.8, damage: 0, reach: 2.7, lunge: 0.4, until: 1 },
+      { name: "stab", line: null, wind: 0.9, strike: 0.2, rest: 0.8, damage: 0, reach: 2.9, lunge: 0.6, until: 1 },
+      // The lesson about dodging.
+      { name: "press", line: H, wind: 1.35, strike: 0.24, rest: 1, damage: 0, reach: 3, lunge: 0.6, raw: true, phase: 2 },
     ],
   },
+};
+/** Bosses change at these shares of their health. Words are theirs; the last entry never ends one. */
+export const BOSSES: Partial<Record<FoeKind, { at: number[]; say: string[] }>> = {
+  executioner: { at: BOSS_BAR.executioner.at, say: ["HARROW VEIL: Then I will write it again. Slower."] },
+  nahl: { at: BOSS_BAR.nahl.at, say: ["NAHL SEFANE: Good. Now fight me where I live.", "NAHL SEFANE: Once more. Everything, this time."] },
+  marshal: { at: BOSS_BAR.marshal.at, say: ["MARSHAL ORUNE: Take the shield, then. It was slowing me down.", "MARSHAL ORUNE: To me! Whoever still stands!"] },
 };
 export type Foe = {
   id: number;
@@ -136,6 +205,8 @@ export type Foe = {
   /** Lines the player has cut it with lately (duelists learn). */
   lines: number[];
   tag: string;
+  /** The ally this one is fighting, or 0 for the player. Allies: the foe they are after. */
+  mark: number;
   fromX: number;
   fromZ: number;
 };
@@ -168,9 +239,10 @@ export type Control = {
   ready: boolean;
   hz: number;
   tip: number;
+  lag: number;
 };
 export const newControl = (): Control => ({
-  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, q: null, off: [0, 0, 0], ready: false, hz: 0, tip: 0,
+  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, q: null, off: [0, 0, 0], ready: false, hz: 0, tip: 0, lag: 0,
 });
 export type Mode = "walk" | "fall" | "ride" | "sled" | "still";
 export type Sun = {
@@ -220,7 +292,16 @@ export type Sun = {
   ab: number;
   cool: number[];
   foes: Foe[];
+  allies: Foe[];
   tokenAt: number;
+  level: Level;
+  /** Until when a parry's opening lasts (Returning Edge). */
+  riposte: number;
+  /** Night work: enemies see less, walking with the sword sheathed is quiet. */
+  hush: boolean;
+  /** Bosses stay inside this circle. */
+  arena: { x: number; z: number; r: number } | null;
+  choice: { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1; sworn: boolean } | null;
   props: Record<string, number>;
   goal: { t: string; x: number; z: number; n?: string } | null;
   prompt: { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | "" } | null;
@@ -262,7 +343,7 @@ export function newSun(save: unknown, seed: number): Sun {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, floor: true, fallFrom: 0,
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     guard: false, guardAt: -9, guardLine: null, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, stun: 0,
-    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], tokenAt: 0, props: {}, goal: null, prompt: null,
+    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: readSave(save), seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0,
@@ -278,7 +359,7 @@ export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?:
   g.events.push({ id: ++g.eventId, k, x: r(x), y: r(y), z: r(z), p: r(p), ...(t ? { t } : {}), at: r(g.time) });
   // Enough history for a slow poll or a late packet, no more.
   while (g.events.length > 24 || (g.events.length && g.events[0].at < g.time - 1)) g.events.shift();
-  if (k === "hit" || k === "parry" || k === "clash" || k === "guard" || k === "hurt" || k === "break" || k === "impact" || k === "cut" || k === "anchor" || k === "drum" || k === "gate" || k === "draw") g.buzz = { id: g.eventId, k };
+  if (k === "hit" || k === "parry" || k === "clash" || k === "guard" || k === "hurt" || k === "break" || k === "impact" || k === "cut" || k === "anchor" || k === "drum" || k === "gate" || k === "draw" || k === "alarm" || k === "banner" || k === "swear" || k === "lesson") g.buzz = { id: g.eventId, k };
 }
 export function say(g: Sun, s: string, hold = 0) {
   g.sub = s;
@@ -292,14 +373,19 @@ export const eyeOf = (g: Sun): V3 => [g.x, g.y + C.eye, g.z];
 export const midOf = (f: Foe): V3 => [f.x, f.y + SPECS[f.k].h * 0.62, f.z];
 export const gapTo = (g: Sun, f: { x: number; z: number }) => Math.hypot(f.x - g.x, f.z - g.z);
 export const foeAlive = (f: Foe) => f.s !== "dead";
+export const levelOf = (g: Sun) => LEVELS[g.level];
+export const skilled = (g: Sun, id: SkillId) => has(g.save, id);
+export const sword = (g: Sun) => bladeOf(g.save.blade);
 export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> = {}): Foe {
   const s = SPECS[k];
   const f: Foe = {
     id: ++g.foeId, k, x, y: ground(x, z, (o.y ?? 1e4)), z, vy: 0, h: 0, s: "patrol", a: 0, span: 0, hp: s.hp, poise: 0, g: null, guardAt: 0, atk: null, done: false,
-    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", fromX: x, fromZ: z, ...o,
+    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, fromX: x, fromZ: z, ...o,
   };
+  // Word of an example made travels ahead of you.
+  if (g.save.picks?.garrison === "fear" && (k === "infantry" || k === "warden" || k === "marksman")) f.poise = s.poise * 0.25;
   f.y = ground(x, z, o.y ?? 1e4);
-  g.foes.push(f);
+  (k === "ally" ? g.allies : g.foes).push(f);
   return f;
 }
 /** Take a press if there is one. */

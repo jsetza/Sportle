@@ -125,6 +125,9 @@ try {
     assert.ok((await state()).events.some((e) => e.id > seen && ["swing", "draw"].includes(e.k) && e.t === dir), "read as " + dir);
   }
   assert.equal((await state()).input, "phone");
+  // How the katana is linked is always in sight on the display, and on the phone.
+  await tv.waitForFunction(() => /Katana (linked|slow)\s+\d+ ms\s+\d+ readings/.test(document.querySelector("#linkChip").textContent));
+  assert.match(await phone.locator("#pLink").innerText(), /\d+ ms/);
   // A blade held across the body is a guard; at rest it is not.
   await aim(phone, { right: 72, up: 0 });
   await until("held blade guards", async () => (await state()).guard, 4000);
@@ -170,6 +173,15 @@ try {
     await swing;
   }
   assert.ok(again, "a cut lands after reconnecting");
+  // A choice answered with the blade: one cut picks, the same cut again swears it.
+  await act({ do: "test", mission: "master", stage: "oath" });
+  await tv.waitForSelector("#choice:visible");
+  await until("a cut picks", async () => { await cut(phone, "left"); await sleep(slow(250)); const s = await state(); return s.choice?.on === -1 || !s.choice; }, 9000);
+  await shot(tv, "choice");
+  await until("the same cut swears", async () => { if (!(await state()).choice) return true; await cut(phone, "left"); await sleep(slow(250)); return false; }, 9000);
+  await until("the answer is saved", async () => /"oath":"return"/.test((await state()).save));
+  await act({ do: "test", mission: "training", stage: "ring" });
+  await until("back in the ring", async () => (await state()).stage === "ring");
   // Pause from the phone, resume from the phone.
   await phone.click("#pMenu");
   await until("phone pauses", async () => (await state()).paused);
@@ -194,11 +206,37 @@ try {
   await tv.evaluate(() => { sessionStorage.clear(); localStorage.removeItem("sunbound-save"); });
   await tv.reload();
   await tv.waitForSelector("#training:visible");
+  // The war map: points earned are spent, unearned blades stay shut, and it is all kept.
+  await tv.evaluate(() => localStorage.setItem("sunbound-save", JSON.stringify({ v: 1, done: { ashes: { t: 400, d: 0 } }, at: null, echoes: [] })));
+  await tv.reload();
+  await tv.click("#start");
+  await tv.waitForSelector("#missions:visible");
+  assert.ok(await tv.locator('[data-mission="horizon"]').isEnabled());
+  assert.ok(await tv.locator('[data-mission="banners"]').isDisabled());
+  assert.ok(await tv.locator('[data-blade="dusk"]').isDisabled());
+  await tv.click('[data-skill="riposte"]');
+  assert.equal(await tv.locator('[data-skill="riposte"]').getAttribute("aria-pressed"), "true");
+  assert.ok(await tv.locator('[data-skill="breath"]').isDisabled(), "one point, one skill");
+  assert.match(await tv.locator("#warMap").getAttribute("aria-label"), /Southern Sand Ocean: free/);
+  await shot(tv, "warmap");
+  await tv.reload();
+  await tv.waitForSelector("#title:visible");
+  assert.deepEqual(await tv.evaluate(() => JSON.parse(localStorage.getItem("sunbound-save")).skills), ["riposte"]);
+  await tv.evaluate(() => localStorage.removeItem("sunbound-save"));
+  await tv.reload();
+  await tv.waitForSelector("#training:visible");
+  // Comfort and difficulty.
+  await tv.click("#settings");
+  await tv.selectOption("#optLevel", "story");
+  await tv.selectOption("#optFlash", "0");
+  await tv.fill("#optShake", "0");
+  await tv.click("#options [data-back]");
   const opened = tv.waitForResponse((r) => r.url().endsWith("/api/create"));
   await tv.click("#training");
   ({ code, credential } = await (await opened).json());
   await until("training begins", async () => (await state()).stage === "ring");
   await tv.waitForSelector("#title", { state: "hidden" });
+  assert.equal((await state()).level, "story", "difficulty reaches the server");
   const k0 = await state();
   await tv.keyboard.down("KeyS");
   await until("S walks back", async () => { const s = await state(); return Math.hypot(s.x - k0.x, s.z - k0.z) > 0.8; }, 6000);
@@ -244,6 +282,17 @@ try {
   await tv.check("#optDiag");
   await shot(tv, "settings");
   await tv.click("#options [data-back]");
+  await tv.click("#quit");
+  await tv.waitForSelector("#title:visible");
+
+  // ——— Lessons: they open, and any of them can be passed over ———
+  await tv.click("#lessons");
+  await until("the first lesson", async () => (await state()).stage === "walk", 20000);
+  await tv.waitForSelector("#title", { state: "hidden" });
+  await until("Enter passes it over", async () => { await tv.keyboard.press("Enter"); await sleep(slow(250)); return (await state()).stage !== "walk"; }, 9000);
+  await tv.keyboard.press("Escape");
+  await tv.waitForSelector("#pauseScreen:visible");
+  assert.ok(await tv.locator("#skipLesson").isVisible());
   await tv.click("#quit");
   await tv.waitForSelector("#title:visible");
 

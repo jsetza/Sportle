@@ -75,7 +75,8 @@ export const GUNS = { from: 3120, to: 3850 };
 export type Site = { id: string; x: number; z: number; r: number; fall: number; level: number };
 const site = (id: string, x: number, z: number, r: number, fall: number, lift = 0): Site => ({ id, x, z, r, fall, level: Math.round((wild(x, z) + lift) * 100) / 100 });
 const crest = ridePoint(RIDE.crest),
-  cityAt = ridePoint(5250);
+  cityAt = ridePoint(5250),
+  saelAt = ridePoint(3760, 195);
 export const SITES: Site[] = [
   site("wreck", 0, 0, 26, 46, -5),
   site("engine", -44, 30, 8, 14, 0),
@@ -87,8 +88,12 @@ export const SITES: Site[] = [
   site("camp", 900, 520, 22, 50, 0),
   site("well", 3290, 1370, 34, 60, -4),
   site("drum", -1000, -1200, 20, 60, 2),
+  site("thal", -2100, 760, 26, 70, 3),
+  site("toll", 2350, -620, 52, 80, 2),
   { id: "crest", x: crest.x, z: crest.z, r: 40, fall: 330, level: 62 },
   { id: "city", x: cityAt.x, z: cityAt.z, r: 520, fall: 620, level: -6 },
+  // After the crest, so its long slope doesn't tilt the battlefield.
+  { id: "sael", x: Math.round(saelAt.x), z: Math.round(saelAt.z), r: 62, fall: 60, level: 6 },
 ];
 export const siteAt = (id: string) => SITES.find((s) => s.id === id)!;
 /** Long cuts in the ground: the furrow the ship ploughed, and the ravine either side of its bridge. */
@@ -172,6 +177,42 @@ export type Floor = { x: number; z: number; w: number; d: number; yaw: number; y
 export const WRECK = { y: siteAt("wreck").level + 0.55, half: 2.5, front: -13, back: 10.5 };
 export const TEMPLE = { x: 30, z: -430, y: siteAt("temple").level + 2.4, w: 46, d: 38, stairs: 9, arena: 15 };
 export const YARD = { x: -900, z: 600, y: siteAt("yard").level + 0.35, r: 15 };
+/** The Thalari ring: the same platform the player remembers training on, out among the old stones. */
+export const THAL = { x: -2100, z: 760, y: siteAt("thal").level + 0.35, r: 15 };
+/** Oath stones on the way to it, and the line each wants cut (radians on screen). */
+export const SLABS: { id: string; x: number; z: number; h: number; line: number }[] = [
+  { id: "slab0", x: -2046, z: 902, h: 0, line: 0 },
+  { id: "slab1", x: -2166, z: 862, h: 0, line: Math.PI / 2 },
+  { id: "slab2", x: -2092, z: 806, h: 0, line: Math.PI / 4 },
+];
+/** Dray's Toll: a walled tollhouse. Everything is [x, z, width, depth, height] from its centre. */
+export const TOLL = { x: 2350, z: -620, y: siteAt("toll").level, terrace: 2.4 };
+export const TOLL_WALLS: [number, number, number, number, number][] = [
+  [-18, 28, 28, 1.6, 5], [18, 28, 28, 1.6, 5], [-32, 0, 1.6, 57.6, 5], [0, -28, 65.6, 1.6, 5], [32, -13, 1.6, 30, 5], [32, 18.8, 1.6, 20, 5],
+  // Barracks, the corner tower, cell dividers.
+  [-21, 4, 13, 20, 4.6], [-26, -22, 10, 10, 15], [26, -22, 11, 0.9, 3.4], [26, -15, 11, 0.9, 3.4], [26, -8, 11, 0.9, 3.4], [26, -1, 11, 0.9, 3.4],
+];
+/** Crates and carts to stay behind. */
+export const TOLL_COVER: [number, number, number, number, number][] = [[9, 15, 3.4, 2.2, 1.9], [-7, 17, 2.4, 3, 1.9], [13, 3, 2.4, 3.4, 1.9], [-9, 1, 3.2, 2.4, 1.9], [3, -5, 3.6, 2, 1.9], [22, 12, 3, 3, 2.1]];
+export const TOLL_LAMPS: [number, number][] = [[6, 22], [-11, 11], [14, -6], [-14, -11]];
+export const LAMP_REACH = 9;
+/** Chained doors of the three cells. */
+export const TOLL_CELLS = [0, 1, 2].map((i) => ({ id: "cell" + i, x: TOLL.x + 20.4, z: TOLL.z - 18.5 + i * 7 }));
+export const TERRACE = { x: TOLL.x - 5, z: TOLL.z - 20.5, w: 24, d: 13 };
+/** Sael Gate: the Throne's line before the city, and its three banners. */
+export const SAEL = { x: siteAt("sael").x, z: siteAt("sael").z, y: siteAt("sael").level, arena: 17 };
+export const BANNERS = [
+  { id: "ban0", x: SAEL.x + 30, z: SAEL.z + 22 },
+  { id: "ban1", x: SAEL.x + 6, z: SAEL.z - 30 },
+  { id: "ban2", x: SAEL.x - 26, z: SAEL.z + 6 },
+] as const;
+export const BANNER_REACH = 8;
+export const SAEL_WALLS: [number, number, number, number, number][] = [
+  [-52, 26, 5, 38, 13], [-52, -26, 5, 38, 13], [38, 10, 1.4, 9, 1.5], [22, 32, 10, 1.4, 1.5], [16, -20, 1.4, 9, 1.5], [-3, -36, 9, 1.4, 1.5], [-14, 14, 8, 1.4, 1.5], [-20, -8, 1.4, 8, 1.5], [46, -14, 9, 1.4, 1.5],
+];
+/** On the way there: harpoon pylons to steer round, and the thin part of the wall. */
+export const PYLONS: [number, number, number][] = [[3130, 24, 9], [3240, -30, 9], [3330, 44, 9], [3350, -6, 9], [3450, 14, 9], [3470, -52, 9]];
+export const LINE = { from: 3010, s: 3600, gap: -34, half: 17 };
 /** The three things to cut through, in order, and the angle of the strongest strut in each. */
 export const OBSTACLES = [
   { id: "cut0", z: 1.2, name: "Hanging cables", need: "any" },
@@ -194,6 +235,11 @@ export const BOXES: Box[] = [
   { x: -44, z: 30, w: 9, d: 15, yaw: 0.5, y0: -99, y1: 99 },
   { x: 38, z: -28, w: 22, d: 4, yaw: -0.35, y0: -99, y1: 99 },
   { x: -30, z: -47, w: 5, d: 9, yaw: 0.9, y0: -99, y1: 99 },
+  ...TOLL_WALLS.map(([x, z, w, d, h]) => ({ x: TOLL.x + x, z: TOLL.z + z, w, d, yaw: 0, y0: TOLL.y - 4, y1: TOLL.y + h })),
+  ...TOLL_COVER.map(([x, z, w, d, h]) => ({ x: TOLL.x + x, z: TOLL.z + z, w, d, yaw: 0, y0: TOLL.y - 1, y1: TOLL.y + h })),
+  ...TOLL_CELLS.map((c) => ({ id: c.id, x: c.x, z: c.z, w: 0.5, d: 6.2, yaw: 0, y0: TOLL.y - 1, y1: TOLL.y + 3.4 })),
+  { ...TERRACE, yaw: 0, y0: TOLL.y - 2, y1: TOLL.y + TOLL.terrace - 0.1 },
+  ...SAEL_WALLS.map(([x, z, w, d, h]) => ({ x: SAEL.x + x, z: SAEL.z + z, w, d, yaw: 0, y0: SAEL.y - 4, y1: SAEL.y + h })),
   // Temple: back wall and the broken sun's base.
   { x: TEMPLE.x, z: TEMPLE.z - 17.6, w: 34, d: 2.4, yaw: 0, y0: ty - 3, y1: ty + 9 },
 ];
@@ -203,6 +249,9 @@ export const POSTS: Post[] = [
   { x: 53, z: -190, r: 4.6, y0: -99, y1: 99 },
   { x: -88, z: -292, r: 13, y0: -99, y1: 99 },
   { x: -66, z: -276, r: 4.5, y0: -99, y1: 99 },
+  ...SLABS.map((s) => ({ x: s.x, z: s.z, r: 0.95, y0: -99, y1: 99 })),
+  ...TOLL_LAMPS.map(([x, z]) => ({ x: TOLL.x + x, z: TOLL.z + z, r: 0.3, y0: TOLL.y - 1, y1: TOLL.y + 4 })),
+  ...BANNERS.map((b) => ({ x: b.x, z: b.z, r: 0.5, y0: SAEL.y - 1, y1: SAEL.y + 9 })),
 ];
 export const FLOORS: Floor[] = [
   { x: 0, z: -1.2, w: 5.6, d: 24.4, yaw: 0, ya: wy, yb: wy },
@@ -210,6 +259,9 @@ export const FLOORS: Floor[] = [
   { x: TEMPLE.x, z: TEMPLE.z, w: TEMPLE.w, d: TEMPLE.d, yaw: 0, ya: ty, yb: ty },
   { x: TEMPLE.x, z: TEMPLE.z + TEMPLE.d / 2 + TEMPLE.stairs / 2, w: 15, d: TEMPLE.stairs, yaw: 0, ya: ty, yb: ty - 2.5 },
   { x: YARD.x, z: YARD.z, w: 27, d: 27, yaw: 0, ya: YARD.y, yb: YARD.y },
+  { x: THAL.x, z: THAL.z, w: 27, d: 27, yaw: 0, ya: THAL.y, yb: THAL.y },
+  { ...TERRACE, yaw: 0, ya: TOLL.y + TOLL.terrace, yb: TOLL.y + TOLL.terrace },
+  { x: TERRACE.x, z: TERRACE.z + TERRACE.d / 2 + 2.5, w: 6, d: 5, yaw: 0, ya: TOLL.y + TOLL.terrace, yb: TOLL.y },
 ];
 const local = (b: { x: number; z: number; yaw: number }, x: number, z: number): [number, number] => {
   const c = Math.cos(b.yaw),
@@ -228,6 +280,79 @@ export function ground(x: number, z: number, y: number) {
     if (top > g && top <= y + 0.75) g = top;
   }
   return g;
+}
+/** Does a wall stand between two points? Only boxes: dunes are checked by height. */
+export function walled(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, gone: (id: string) => boolean) {
+  const mx = (x0 + x1) / 2,
+    mz = (z0 + z1) / 2,
+    reach = Math.hypot(x1 - x0, z1 - z0) / 2;
+  for (const b of BOXES) {
+    if (Math.hypot(b.x - mx, b.z - mz) > reach + Math.hypot(b.w, b.d) / 2 || (b.id && gone(b.id))) continue;
+    // Clip the line against the box in its own frame.
+    const [ax, az] = local(b, x0, z0),
+      [bx, bz] = local(b, x1, z1);
+    let lo = 0,
+      hi = 1;
+    for (const [p, d, min, max] of [[ax, bx - ax, -b.w / 2, b.w / 2], [az, bz - az, -b.d / 2, b.d / 2], [y0, y1 - y0, b.y0, b.y1]]) {
+      if (Math.abs(d) < 1e-6) {
+        if (p < min || p > max) hi = -1;
+        continue;
+      }
+      const u = (min - p) / d,
+        v = (max - p) / d;
+      lo = Math.max(lo, Math.min(u, v));
+      hi = Math.min(hi, Math.max(u, v));
+    }
+    if (lo < hi) return true;
+  }
+  return false;
+}
+/** Places to walk between inside the tollhouse, from its centre; the ramp is the only way up. */
+const PATHS: [number, number][] = [[0, 32], [0, 23], [36, 5.5], [28, 5.5], [17.5, 7], [17.5, -4], [17.5, -18], [8, -10], [-5, -8.3], [-5, -17], [-12, 17], [-11.5, -8], [4, 16], [38, 34], [38, -33], [-38, 34], [-38, -33]];
+const TERRACE_NODE = 9;
+const kept = () => false;
+const nodeY = (i: number) => TOLL.y + 0.7 + (i === TERRACE_NODE ? TOLL.terrace : 0);
+const open = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => !walled(ax, ay, az, bx, by, bz, kept);
+/** Which nodes see each other, worked out once. */
+let links: number[][] | null = null;
+const linksOf = () =>
+  (links ??= PATHS.map(([x, z], i) =>
+    PATHS.flatMap(([u, w], j) => {
+      if (i === j) return [];
+      if (i === TERRACE_NODE || j === TERRACE_NODE) return i + j === TERRACE_NODE + 8 ? [j] : [];
+      return open(TOLL.x + x, nodeY(i), TOLL.z + z, TOLL.x + u, nodeY(j), TOLL.z + w) ? [j] : [];
+    }),
+  ));
+/** The next place to walk to, to get from one spot to another round the tollhouse walls. */
+export function wayTo(x: number, y: number, z: number, tx: number, ty: number, tz: number): [number, number] {
+  // Seeing the terrace from the yard isn't a way onto it.
+  const high = (v: number) => v > TOLL.y + 1.2,
+    ramp = Math.abs(x - TOLL.x - PATHS[8][0]) < 2 && z - TOLL.z < PATHS[8][1] + 1.3 && z - TOLL.z > PATHS[TERRACE_NODE][1];
+  if (Math.abs(x - TOLL.x) > 60 || Math.abs(z - TOLL.z) > 60 || ((high(y) || !high(ty)) && open(x, y + 0.7, z, tx, ty + 0.7, tz))) return [tx, tz];
+  const net = linksOf(),
+    cost = PATHS.map(([u, w], i) => (high(ty) === (i === TERRACE_NODE) && open(tx, ty + 0.7, tz, TOLL.x + u, nodeY(i), TOLL.z + w) ? Math.hypot(tx - TOLL.x - u, tz - TOLL.z - w) : Infinity));
+  // A handful of nodes: relax until nothing changes.
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 0; i < PATHS.length; i++)
+      for (const j of net[i]) {
+        const c = cost[j] + Math.hypot(PATHS[i][0] - PATHS[j][0], PATHS[i][1] - PATHS[j][1]);
+        if (c < cost[i] - 1e-6) {
+          cost[i] = c;
+          again = true;
+        }
+      }
+  }
+  let best = Infinity,
+    to: [number, number] = [tx, tz];
+  for (let i = 0; i < PATHS.length; i++) {
+    const [u, w] = [TOLL.x + PATHS[i][0], TOLL.z + PATHS[i][1]],
+      d = Math.hypot(u - x, w - z);
+    if (d < 1.1 || d + cost[i] >= best || (i === TERRACE_NODE ? !high(y) && !ramp : !open(x, y + 0.7, z, u, nodeY(i), w))) continue;
+    best = d + cost[i];
+    to = [u, w];
+  }
+  return to;
 }
 /** Push a standing body out of walls, posts and rocks. `gone` lists cleared obstacles. */
 export function collide(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean) {
@@ -268,6 +393,8 @@ export const ECHOES = [
   { id: "helm", x: -9, z: -21, name: "Courier's helmet" },
   { id: "hand", x: -70, z: -268, name: "Stone hand" },
   { id: "sun", x: 30, z: -444.5, name: "The broken sun" },
+  { id: "slab", x: -2160, z: 880, name: "Worn carving" },
+  { id: "tally", x: 2350 - 13, z: -620 + 6, name: "Water tally" },
 ] as const;
 /** Beacons of The Moving Horizon, from the caravan camp to the well. */
 export const GATES: { x: number; z: number; h: number }[] = (() => {

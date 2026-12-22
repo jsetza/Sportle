@@ -64,6 +64,8 @@ export type Frame = {
   storm: [number, number, number, number];
   /** Bumps moving under the sand: x, z (camera-relative), height, radius. */
   bumps: Float32Array;
+  /** Up to six lamps: camera-relative place and strength. */
+  lamps?: Float32Array;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
   grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; blade: [number, number, number, number]; flash: [number, number, number, number] };
@@ -72,6 +74,12 @@ export type Frame = {
 const SKY = `
 uniform vec3 uSunA, uColA, uSunB, uColB, uZenith, uHorizon, uAmbSky, uAmbGround;
 uniform float uHaze, uStars, uClock, uWind; uniform vec4 uStorm;
+uniform vec4 uLamp[6]; uniform int uLamps;
+// Lamps: small warm lights with no shadows, for night yards.
+vec3 lamps(vec3 rel, vec3 n){ vec3 c = vec3(0.0);
+  for(int i=0;i<uLamps;i++){ vec3 l = uLamp[i].xyz-rel; float d = length(l);
+    c += vec3(1.0,0.52,0.2)*uLamp[i].w*(max(dot(n,l/d),0.0)*0.85+0.15)*smoothstep(15.0,2.0,d)/(1.0+d*d*0.06); }
+  return c; }
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), g=fract(p); g=g*g*(3.0-2.0*g);
   return mix(mix(h21(i),h21(i+vec2(1,0)),g.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),g.x),g.y); }
@@ -211,6 +219,7 @@ void main(){
   float back = pow(1.0-max(dot(N,V),0.0),3.0);
   vec3 lit = uColA*(la*0.92+0.05)*sa + uColB*(lb*0.92+0.05)*sb;
   lit += mix(uAmbGround,uAmbSky,N.y*0.5+0.5);
+  if(uLamps>0) lit += lamps(vRel,N);
   vec3 c = base*lit;
   c += base*back*0.55*(uColA*sa*pow(max(dot(-V,uSunA),0.0),4.0)+uColB*sb*pow(max(dot(-V,uSunB),0.0),4.0));
   // Glints: single grains catching a sun.
@@ -312,6 +321,7 @@ ${gone ? "  float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.
   vec3 env = R.y>0.0 ? air(normalize(vec3(R.x,R.y+rough*0.25,R.z))) : mix(uHorizon,uAmbGround*0.9,min(1.0,-R.y*3.0+rough*0.5));
   float amb = 0.62+0.38*N.y;
   vec3 c = base*(1.0-metal)*(uColA*la*sa+uColB*lb*sb+mix(uAmbGround,uAmbSky,N.y*0.5+0.5));
+  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N);
   c += F*env*mix(0.95,0.32,rough)*amb;
   c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)));
   c += vC*emit*uGlow;
@@ -611,6 +621,9 @@ export class SunGfx {
     gl.uniform1f(r.u(p, "uClock"), this.clock);
     gl.uniform1f(r.u(p, "uWind"), f.wind);
     gl.uniform4fv(r.u(p, "uStorm"), f.storm);
+    const n = Math.min(6, (f.lamps?.length ?? 0) / 4);
+    gl.uniform1i(r.u(p, "uLamps"), n);
+    if (n) gl.uniform4fv(r.u(p, "uLamp[0]"), f.lamps!);
     gl.uniform1f(r.u(p, "uDirect"), ctx.direct ? 1 : 0);
     gl.uniform1f(r.u(p, "uExpo"), l.exposure);
   }

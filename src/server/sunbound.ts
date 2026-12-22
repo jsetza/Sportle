@@ -3,12 +3,13 @@
  * same time (a phone katana and the display's keyboard and mouse). Input is checked here, the
  * world steps at 120 Hz, and the display and the phone each get their own snapshot.
  */
-import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type SunPhone, type SunView } from "../shared/sunbound.ts";
+import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type FoeView, type SunPhone, type SunView } from "../shared/sunbound.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
+import { isLevel } from "../shared/sunboundwar.ts";
 import { ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
-import { resume, retry, startMission, stepMission } from "./sunboundmission.ts";
+import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
 import { SPECS, byPhone, newControl, newSun, type Control, type Sun } from "./sunboundstate.ts";
 export { newSun, type Sun };
 
@@ -46,6 +47,7 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
     c.ready = i.ready;
     c.hz = i.hz;
     c.tip = i.tip;
+    c.lag = i.lag;
     if (i.q) c.q = i.q;
     if (i.off) c.off = i.off;
     if (g.lost && i.ready) {
@@ -110,6 +112,9 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     g.paused = false;
     g.lost = false;
     g.foes = [];
+    g.allies = [];
+    g.choice = null;
+    g.hush = false;
     g.worm = null;
     g.ride = g.sled = null;
     g.sub = "";
@@ -118,6 +123,7 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
   } else if (act === "skip") {
     // Only scenes with nothing to do can be skipped.
     if (g.phase === "play" && g.stage === "fall" && g.st < 30) g.st = 30;
+    else if (g.phase === "play" && g.mission === "lessons") next(g);
   } else if (act === "pause" || act === "resume") {
     if (g.phase === "play") {
       g.paused = act === "pause";
@@ -125,6 +131,7 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     }
   } else if (act === "options") {
     if (typeof a.cinema === "boolean") g.cinema = a.cinema;
+    if (isLevel(a.level)) g.level = a.level;
     if (a.hand === "left" || a.hand === "right") g.hand = a.hand === "left" ? -1 : 1;
     if (typeof a.upright === "boolean") g.props.upright = a.upright ? 1 : 0;
     if (typeof a.all === "boolean") {
@@ -156,6 +163,7 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   if (typeof a.pitch === "number") g.pitch = a.pitch;
   if (typeof a.st === "number") g.st = a.st;
   if (typeof a.hp === "number") g.hp = a.hp;
+  if (a.props && typeof a.props === "object") Object.assign(g.props, a.props);
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }
 export function stepSun(g: Sun, now = Date.now()) {
@@ -201,6 +209,11 @@ export function sunView(g: Sun, now = Date.now()): SunView {
   const phone = !g.phoneSeen ? "none" : now - g.phone.seen > C.timeout ? "away" : g.phone.ready ? "ready" : "setup";
   const s = g.swing;
   const ride = g.ride;
+  const foe = (f: Sun["foes"][number]): FoeView => ({
+    id: f.id, k: f.k, x: r2(f.x), y: r2(f.y), z: r2(f.z), h: r3(f.h), s: f.s, f: r3(f.span ? Math.min(1, f.a / f.span) : 0), a: r2(f.a),
+    hp: r3(clamp(f.hp / SPECS[f.k].hp, 0, 1)), g: f.g === null ? null : r2(f.g), c: r2(f.atk?.line ?? 9), heavy: !!f.atk?.raw, seen: f.seen, v: f.v === null || g.time - f.vAt > 5 ? null : r2(f.v),
+    sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice),
+  });
   return {
     phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), mission: g.mission, stage: g.stage, st: r3(g.st),
     x: r3(g.x), y: r3(g.y), z: r3(g.z), yaw: r4(g.yaw), pitch: r4(g.pitch), ack: g.tv.ack,
@@ -209,11 +222,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     hp: r2(Math.max(0, g.hp)), sta: r2(g.sta), focus: r2(g.focus), guard: g.guard, drawn: g.drawn,
     sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1 } : null,
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
-    foes: g.foes.map((f) => ({
-      id: f.id, k: f.k, x: r2(f.x), y: r2(f.y), z: r2(f.z), h: r3(f.h), s: f.s, f: r3(f.span ? Math.min(1, f.a / f.span) : 0), a: r2(f.a),
-      hp: r3(clamp(f.hp / SPECS[f.k].hp, 0, 1)), g: f.g === null ? null : r2(f.g), c: r2(f.atk?.line ?? 9), heavy: !!f.atk?.raw, seen: f.seen, v: f.v === null || g.time - f.vAt > 5 ? null : r2(f.v),
-      sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase,
-    })),
+    foes: g.foes.map(foe), allies: g.allies.map(foe), choice: g.choice ? { id: g.choice.id, q: g.choice.q, a: g.choice.a, an: g.choice.an, b: g.choice.b, bn: g.choice.bn, on: g.choice.on } : null, level: g.level, blade: g.save.blade ?? "star", lag: Math.round(g.phone.lag),
     props: g.props, goal: g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
     worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
@@ -225,6 +234,6 @@ export function sunPhone(g: Sun): SunPhone {
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
     phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
-    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, handSet: g.hand,
+    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice ? [g.choice.a, g.choice.b] : null, handSet: g.hand,
   };
 }

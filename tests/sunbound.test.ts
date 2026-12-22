@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import {
   BUTTONS, NEUTRAL, TUNING as C, arcPose, bladeFrom, crosses, damageOf, dirOf, guardLine, parseInput, qangle, qbasis, qrot, segmentGap, slerp, sweepBlade, type V3,
 } from "../src/shared/sunbound.ts";
-import { HEIGHT_GLSL, SITES, TEMPLE, WRECK, collide, finaleSpine, ground, height, ridePoint, trailSpine } from "../src/shared/sunboundworld.ts";
+import { HEIGHT_GLSL, SITES, TEMPLE, TOLL, WRECK, collide, finaleSpine, ground, height, ridePoint, trailSpine, walled, wayTo } from "../src/shared/sunboundworld.ts";
 import { CAMPAIGN, LINES, MISSIONS, checkpointFor, emptySave, readSave, stageOf, unlocked } from "../src/shared/sunboundstory.ts";
+import { REGIONS, freed, holderOf, marksLeft, standing } from "../src/shared/sunboundwar.ts";
 import { displayJoins, newSun, phoneJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView, type Sun } from "../src/server/sunbound.ts";
 import { SPECS, spawn, type Foe } from "../src/server/sunboundstate.ts";
 import { startSwing, strikePlayer } from "../src/server/sunboundfight.ts";
@@ -383,9 +384,9 @@ test("missions: words, checkpoints and unlocking hang together", () => {
   assert.equal(checkpointFor("ashes", "swallow"), "boss");
   assert.ok(Object.values(LINES).flat().every(([, s]) => s.length < 110));
   const s = emptySave();
-  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), [true, false, false]);
+  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), CAMPAIGN.map((_, i) => i === 0));
   s.done.ashes = { t: 1, d: 0 };
-  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), [true, true, false]);
+  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), CAMPAIGN.map((_, i) => i < 2));
   const g = newSun(null, 1);
   assert.throws(() => sunAct(g, { do: "start", mission: "back" }), /before this one/);
   assert.throws(() => sunAct(g, { do: "continue" }), /No checkpoint/);
@@ -412,7 +413,7 @@ function playThrough(mission: string, seconds: number, seed = 5) {
   });
   return { g, p, seen };
 }
-for (const [m, s] of [["ashes", 420], ["horizon", 160], ["back", 320]] as const)
+for (const [m, s] of [["ashes", 420], ["horizon", 160], ["master", 240], ["shadow", 260], ["back", 320], ["banners", 400]] as const)
   test(`${m}: every stage can be played through to the end by input alone`, () => {
     const { g, seen } = playThrough(m, s);
     assert.equal(g.phase, "done", `${g.stage} ${g.sub}`);
@@ -421,6 +422,137 @@ for (const [m, s] of [["ashes", 420], ["horizon", 160], ["back", 320]] as const)
     assert.ok(save.done[m].t > 30);
     assert.equal(save.at, null);
   });
+test("the first lessons can be finished, and any of them skipped", () => {
+  const { g, seen } = playThrough("lessons", 160);
+  assert.equal(g.phase, "done", g.stage + " " + g.sub);
+  assert.deepEqual(seen, MISSIONS.find((q) => q.id === "lessons")!.stages.map((q) => q.id));
+  assert.equal(g.save.taught, true);
+  const h = newSun(null, 2);
+  sunAct(h, { do: "start", mission: "lessons" });
+  const p = new Player(h);
+  p.run(1);
+  const first = h.stage;
+  sunAct(h, { do: "skip" });
+  p.run(0.2);
+  assert.notEqual(h.stage, first);
+});
+test("skills, blades and picks in a save are limited to what was earned", () => {
+  const cheat = { v: 1, done: { ashes: { t: 1, d: 0 } }, at: null, echoes: [], skills: ["riposte", "riposte", "breath", "sandstep", "nope"], blade: "breaker", picks: { oath: "steal", water: "caravan", other: "x" } };
+  const s = readSave(cheat);
+  assert.deepEqual(s.skills, ["riposte"], "one mission, one skill");
+  assert.equal(s.blade, undefined, "a blade that was never won");
+  assert.deepEqual(s.picks, { water: "caravan" });
+  const more = readSave({ ...cheat, done: { ...cheat.done, banners: { t: 1, d: 0 } }, picks: { oath: "claim" } });
+  assert.deepEqual(more.skills, ["riposte", "breath", "sandstep"]);
+  assert.equal(more.blade, "breaker");
+  assert.equal(marksLeft(more), 0);
+  assert.equal(holderOf(emptySave(), REGIONS[0]), "throne");
+  assert.equal(freed(more), 2);
+  assert.equal(standing(more).thalari, -1);
+});
+test("difficulty changes what a blow costs, never whether it can be stopped", () => {
+  const loss = (level: string) => {
+    const { g } = arena(4);
+    sunAct(g, { do: "options", level });
+    strikePlayer(g, put(g, "infantry", 1.6), SPECS.infantry.attacks[0]);
+    return 100 - g.hp;
+  };
+  const [a, b, c] = ["story", "warrior", "master"].map(loss);
+  assert.ok(a > 0 && a < b && b < c, [a, b, c].join(" "));
+  const { g } = arena(5);
+  sunAct(g, { do: "options", level: "story" });
+  sunAct(g, { do: "options", level: "godlike" });
+  assert.equal(g.level, "story", "an unknown level is ignored");
+});
+test("an unseen cut from behind is worth three, and one fells the castellan", () => {
+  const behind = (seen: boolean) => {
+    const { g, p } = arena(6);
+    const f = put(g, "castellan", 1.6, { h: g.yaw, seen, notice: seen ? 1 : 0, s: seen ? "circle" : "patrol", route: [] });
+    const was = f.hp;
+    p.cut(-1, 0, 0.9);
+    p.run(0.5);
+    return { lost: was - f.hp, dead: f.s === "dead" };
+  };
+  const quiet = behind(false),
+    loud = behind(true);
+  assert.ok(quiet.dead, "one cut: " + quiet.lost);
+  assert.ok(loud.lost > 0 && !loud.dead, "but not once he has seen you: " + loud.lost);
+});
+test("the castellan can be reached and felled without raising the alarm", () => {
+  const g = newSun({ ...all(), at: { m: "shadow", s: "mark", t: 0, d: 0 } }, 3);
+  sunAct(g, { do: "continue" });
+  const p = new Player(g),
+    of = (k: string) => g.foes.find((f) => f.k === k && f.s !== "dead");
+  // The checkpoint is a safe place to stand and think.
+  p.run(20);
+  assert.equal(Math.max(...g.foes.map((f) => f.notice)), 0);
+  let step = 0,
+    cutAt = -9;
+  const go = (x: number, y: number, z: number, near: number) => {
+    const [a, b] = wayTo(g.x, g.y, g.z, x, y, z);
+    p.walkTo(a, b, 0.3);
+    p.sprint = false;
+    if (Math.hypot(g.x - x, g.z - z) > near) return false;
+    p.mv = [0, 0];
+    return true;
+  };
+  const strike = (f: Foe) => {
+    const d = Math.hypot(f.x - g.x, f.z - g.z);
+    if (d > 2.2 || Math.abs(f.y - g.y) > 0.6) return void go(f.x, f.y, f.z, 1.3);
+    p.faceTo(f.x, f.z);
+    p.mv = d > 1.5 ? [0, 1] : [0, 0];
+    if (d < 1.9 && g.time - cutAt > 1) p.cut(-1, 0, 0.9), (cutAt = g.time);
+  };
+  p.run(160, () => {
+    const guard = of("infantry"),
+      eye = of("marksman"),
+      dray = of("castellan");
+    p.mv = [0, 0];
+    if (!dray) return;
+    // The patrol first, from behind, as it turns at the gate.
+    if (step === 0 && guard && guard.z - TOLL.z > 17 && Math.sin(guard.h) < -0.4) step = 1;
+    else if (step === 1) guard ? strike(guard) : (step = 2);
+    else if (step === 2 && g.time - cutAt > 1.2) p.press("sheathe"), (step = 3);
+    else if (step === 3 && go(TOLL.x - 1.5, TOLL.y, TOLL.z + 1, 0.8)) step = 4;
+    // Then wait until the lookout and the castellan both have their backs to the ramp.
+    else if (step === 4 && Math.sin(dray.h) < -0.5 && dray.x - TOLL.x < 3 && dray.x - TOLL.x > -3 && Math.sin(eye!.h) < -0.35) step = 5;
+    else if (step === 5) strike(dray);
+  }, () => g.stage !== "mark" || g.phase !== "play" || !!g.props.alarm);
+  assert.equal(g.props.alarm ?? 0, 0, "nobody blew the horn");
+  assert.equal(g.stage, "ledger");
+  assert.equal(g.props.silent, 2);
+});
+test("walls hide you, and paths go round them", () => {
+  assert.ok(walled(TOLL.x + 50, TOLL.y + 1.6, TOLL.z - 15, TOLL.x + 10, TOLL.y + 1.6, TOLL.z - 15, () => false), "the east wall stands between");
+  assert.ok(!walled(TOLL.x + 40, TOLL.y + 1.6, TOLL.z + 5.5, TOLL.x + 26, TOLL.y + 1.6, TOLL.z + 5.5, () => false), "the gap in it does not");
+});
+test("a choice is cut twice: once to pick, once to swear", () => {
+  const g = newSun(all(), 7);
+  g.save.at = { m: "master", s: "oath", t: 0, d: 0 };
+  sunAct(g, { do: "continue" });
+  const p = new Player(g);
+  p.run(1.8);
+  assert.ok(g.choice);
+  p.cut(1, 0);
+  p.run(1);
+  assert.equal(sunView(g).choice?.on, 1);
+  p.cut(-1, 0);
+  p.run(1);
+  assert.equal(sunView(g).choice?.on, -1, "changing your mind costs nothing");
+  assert.equal(g.save.picks?.oath, undefined);
+  p.cut(-1, 0);
+  p.run(1);
+  assert.equal(g.save.picks?.oath, "return");
+  p.run(12, undefined, () => g.phase === "done");
+  assert.equal(g.phase, "done");
+});
+test("the phone says how long its messages take, and nonsense is refused quietly", () => {
+  const base = { seq: 1, t: 1, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0) };
+  assert.equal(parseInput({ ...base, lag: 48 })!.lag, 48);
+  assert.equal(parseInput({ ...base, lag: -4 })!.lag, 0);
+  assert.equal(parseInput({ ...base, lag: "x" })!.lag, 0);
+  assert.equal(parseInput(base)!.lag, 0);
+});
 test("death returns to the last checkpoint with the world as it was", () => {
   const g = newSun(all(), 3);
   sunAct(g, { do: "start", mission: "ashes" });

@@ -9,6 +9,14 @@ type Ear = { x: number; y: number; z: number; yaw: number };
 /** Hirajoshi-like steps in semitones: open, unresolved. */
 const SCALE = [0, 2, 3, 7, 8, 12, 14, 15];
 const ROOT = 73.42;
+/** Short lines that belong to someone: semitones above the root, null for a rest. */
+const THEMES: Record<string, { voice: "bow" | "horn" | "flute"; every: number; notes: (number | null)[] } | undefined> = {
+  executioner: { voice: "bow", every: 8, notes: [0, 1, 0, -4, 0, 1, 3, 1] },
+  nahl: { voice: "flute", every: 4, notes: [12, null, 14, 15, null, 14, 8, 7, null, 7, 8, 3, 2, null, null, null] },
+  marshal: { voice: "horn", every: 8, notes: [0, 7, 0, 8, 7, 3, 2, 0] },
+  castellan: { voice: "bow", every: 4, notes: [0, null, 3, null, 2, null, -1, null] },
+  war: { voice: "horn", every: 8, notes: [0, null, null, null, 3, 2, 0, null, 7, null, null, null, 8, 7, 3, null] },
+};
 export class SunAudio {
   ctx: AudioContext | null = null;
   sfx = 0.9;
@@ -227,12 +235,24 @@ export class SunAudio {
         break;
       }
       case "hit": {
+        if (e.t === "far" || e.t === "ally") { this.burst(here(9), { f: 1300, f1: 400, q: 0.8, t: 0.1, g: 0.25 }); break; }
         const to = here();
+        // A light cut only hisses; a heavy one lands in three layers, the last of them low.
+        if (e.t !== "hard" && p > 0.5) { this.tone(to, { f: 92, f1: 30, t: 0.34, g: 0.55 + p * 0.4, at: 0.012 }); this.burst(to, { f: 620, f1: 120, q: 0.5, t: 0.24, g: 0.3 + p * 0.45, at: 0.01 }); this.burst(this.hall, { f: 900, f1: 200, q: 0.5, t: 0.2, g: p * 0.3 }); }
         if (e.t === "hard") this.steel(to, 260, 0.6, 0.5, 5);
-        else { this.burst(to, { f: 1500, f1: 260, q: 0.7, t: 0.13, g: 0.7 }); this.tone(to, { f: 150, f1: 48, t: 0.2, g: 0.75 }); this.burst(to, { f: 3600, q: 2, t: 0.06, g: 0.3 }); if (e.t === "weak" || e.t === "open") this.steel(to, 700, 0.18, 0.4, 3); }
+        else { this.burst(to, { f: 1500, f1: 260, q: 0.7, t: 0.13, g: 0.35 + p * 0.45 }); this.tone(to, { f: 150, f1: 48, t: 0.2, g: 0.3 + p * 0.55 }); this.burst(to, { f: 3600, q: 2, t: 0.06, g: 0.3 }); if (e.t === "weak" || e.t === "open") this.steel(to, 700, 0.18, 0.4, 3); }
         break;
       }
-      case "block": this.steel(here(), 430, 0.55, 0.45); break;
+      case "block":
+        if (e.t === "far") this.steel(here(8), 520, 0.2, 0.3, 4);
+        else if (e.t === "shield") { this.steel(here(), 150, 0.6, 0.7, 5); this.tone(here(), { f: 88, f1: 52, t: 0.3, g: 0.7 }); }
+        else this.steel(here(), 430, 0.55, 0.45);
+        break;
+      case "shot": { const to = here(24); this.burst(to, { f: 3400, f1: 240, q: 0.7, t: 0.32, g: e.t === "ally" ? 0.3 : 0.8 }); this.tone(to, { f: 520, f1: 60, t: 0.28, g: 0.4, type: "sawtooth" }); if (e.t === "back") this.steel(self, 760, 0.7, 1.2, 6); break; }
+      case "alarm": for (const k of [0, 1, 2]) this.horn(e.t === "far" ? here(60) : self, ROOT * (k === 2 ? 2 : 1.5), 0.75, k * 0.62, e.t === "far" ? 0.16 : 0.3); break;
+      case "banner": if (e.t === "up") { this.drum(self, 40, 1.1); this.horn(self, ROOT * 1.5, 0.5, 0.1, 0.25); this.horn(self, ROOT * 2, 1.8, 0.62, 0.3); this.horn(self, ROOT * 3, 1.8, 0.62, 0.16); } else { this.drum(self, 38, 1); this.burst(here(), { f: 500, f1: 120, q: 0.6, t: 0.9, g: 0.6, at: 0.5 }); } break;
+      case "swear": this.steel(self, 220, 0.8, 3.4, 7); this.drum(self, 41, 1.1); this.tone(self, { f: ROOT, t: 3.2, g: 0.3, rise: 0.1 }); break;
+      case "lesson": this.tone(self, { f: ROOT * 6, t: 0.7, g: 0.1 }); this.tone(self, { f: ROOT * 8, t: 0.9, g: 0.08, at: 0.12 }); this.drum(self, 55, 0.45); break;
       case "guard": this.steel(here(), 360, 0.55 + p * 0.25, 0.5); break;
       case "parry":
       case "clash": this.steel(here(20), 610, 1, 1.9, 7); this.tone(self, { f: 1830, t: 1.6, g: 0.07 }); this.drum(self, 52, 0.7); break;
@@ -279,7 +299,7 @@ export class SunAudio {
       case "roar": {
         if (e.t === "sahrakai") this.voice(here(240), 1);
         else if (e.t === "stalker") { const to = here(12); for (let i = 0; i < 9; i++) this.burst(to, { f: 1300 + i * 60, q: 7, t: 0.04, g: 0.35, at: i * 0.045 }); }
-        else if (e.t === "executioner") { this.drum(self, 41, 1); this.steel(here(), 180, 0.4, 2.4, 5); }
+        else if (e.t === "executioner" || e.t === "nahl" || e.t === "marshal") { this.drum(self, e.t === "nahl" ? 58 : 41, 1); this.steel(here(), e.t === "nahl" ? 340 : 180, 0.4, 2.4, 5); if (e.t === "marshal") this.horn(here(30), ROOT, 1.6, 0, 0.35); }
         else if (e.t === "guardian") { this.burst(here(), { f: 300, f1: 90, q: 1.5, t: 1, g: 0.6, rise: 0.2 }); }
         else this.burst(here(), { f: 900, f1: 700, q: 6, t: 0.16, g: 0.16 });
         break;
@@ -310,6 +330,57 @@ export class SunAudio {
     for (const [f, f1, t] of [[52, 31, 4.4], [79, 44, 3.8], [118, 57, 3.2], [31, 24, 5]]) this.tone(to, { f, f1, t, g: g * 0.42, type: "sawtooth", rise: 0.5 });
     this.burst(to, { f: 420, f1: 110, q: 3, t: 4, g: g * 0.8, rise: 0.7 });
     this.burst(to, { f: 1100, f1: 300, q: 5, t: 2.6, g: g * 0.25, rise: 0.9 });
+  }
+  /** A war horn: brass opening as it swells. */
+  private horn(to: AudioNode, f: number, t: number, at: number, g: number) {
+    const c = this.ctx!,
+      t0 = c.currentTime + at,
+      lp = c.createBiquadFilter(),
+      a = c.createGain();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(f * 1.5, t0);
+    lp.frequency.linearRampToValueAtTime(f * 7, t0 + t * 0.35);
+    lp.frequency.linearRampToValueAtTime(f * 2.5, t0 + t);
+    a.gain.setValueAtTime(0.0001, t0);
+    a.gain.linearRampToValueAtTime(g, t0 + Math.min(0.12, t * 0.25));
+    a.gain.setTargetAtTime(0.0001, t0 + t * 0.75, t * 0.1);
+    for (const k of [1, 1.006, 0.5]) {
+      const o = c.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(f * k * 0.97, t0);
+      o.frequency.exponentialRampToValueAtTime(f * k, t0 + 0.09);
+      o.connect(lp);
+      o.start(t0);
+      o.stop(t0 + t + 0.3);
+    }
+    lp.connect(a);
+    a.connect(to);
+    a.connect(this.hall);
+  }
+  /** A bowed line under a duel: two strings leaning on each other. */
+  private bow(semi: number, t: number, at: number, g: number) {
+    const c = this.ctx!,
+      t0 = c.currentTime + at,
+      f = ROOT * 2 ** (semi / 12),
+      lp = c.createBiquadFilter(),
+      a = c.createGain();
+    lp.type = "bandpass";
+    lp.frequency.value = f * 3;
+    lp.Q.value = 0.5;
+    a.gain.setValueAtTime(0.0001, t0);
+    a.gain.linearRampToValueAtTime(g, t0 + t * 0.3);
+    a.gain.linearRampToValueAtTime(0.0001, t0 + t);
+    for (const k of [1, 1.004, 2.002]) {
+      const o = c.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.value = f * k;
+      o.connect(lp);
+      o.start(t0);
+      o.stop(t0 + t + 0.05);
+    }
+    lp.connect(a);
+    a.connect(this.score);
+    a.connect(this.hall);
   }
   private flute(semi: number, t: number, at: number, g: number) {
     const c = this.ctx!,
@@ -349,10 +420,14 @@ export class SunAudio {
       quiet = !!v && (v.paused || v.phase === "dead");
     const foes = v && !quiet ? v.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") : [];
     const near = foes.filter((f) => Math.hypot(f.x - ear.x, f.z - ear.z) < 26).length,
-      boss = foes.some((f) => f.k === "executioner");
+      lead = foes.find((f) => THEMES[f.k]),
+      boss = !!lead && lead.k !== "castellan",
+      theme = lead ? THEMES[lead.k]! : v?.mission === "banners" ? THEMES.war! : null,
+      hushed = v?.mission === "shadow" && !foes.length && !quiet && !menu;
     let want = near ? clamp(0.45 + near * 0.13, 0, 0.8) : 0;
-    if (boss) want = foes.some((f) => f.phase === 2) ? 1 : 0.8;
+    if (boss) want = lead!.phase >= 2 ? 1 : 0.8;
     if (v?.sled) want = 0.55 + 0.3 * clamp(1 - v.sled.left / 40, 0, 1);
+    if (v?.mission === "banners" && !boss && v.phase === "play") want = v.stage === "garrison" ? 0 : Math.max(want, v.stage === "saddle" ? 0.6 : 0.5);
     if (v?.ride && v.mission === "back" && v.ride.s > 1) want = v.stage === "guns" || v.stage === "storm" ? 0.8 : v.stage === "crest" || v.stage === "arrive" ? 0.3 : 0.55;
     if (v?.stage === "sprint") want = 0.7;
     if (v?.mission === "training" || menu || quiet) want = 0;
@@ -375,6 +450,21 @@ export class SunAudio {
       const at = this.beatAt - t,
         s = this.step++ % 16,
         h = this.heat;
+      // Creeping about: a pulse, and nothing else.
+      if (hushed && h < 0.18) {
+        if (s === 0) this.drum(this.score, 38, 0.2, at, 0.1);
+        if (s === 2) this.drum(this.score, 36, 0.12, at, 0.1);
+        if (s === 8 && this.step % 64 > 40) this.bow([0, 1, 3, 1][(this.step >> 6) % 4], 3, at, 0.05);
+      }
+      // Whoever you are fighting has a line of their own, plainer when the drums are quiet.
+      if (theme && h > 0.4 && s % theme.every === 0) {
+        const n = theme.notes[Math.floor((this.step - 1) / theme.every) % theme.notes.length];
+        if (n !== null) {
+          if (theme.voice === "horn") this.horn(this.score, ROOT * 2 ** (n / 12), beat * theme.every * 0.95, at, 0.1 + 0.08 * h);
+          else if (theme.voice === "flute") this.flute(n + 12, beat * theme.every * 1.1, at, 0.09);
+          else this.bow(n, beat * theme.every * 1.05, at, 0.16 + 0.12 * h);
+        }
+      }
       if (h > 0.18) {
         if (s === 0 || (s === 10 && h > 0.4)) this.drum(this.score, 43, 0.42 + h * 0.4, at);
         if (h > 0.45 && (s === 6 || s === 3)) this.drum(this.score, 64, 0.2 + h * 0.2, at);

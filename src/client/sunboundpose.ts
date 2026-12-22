@@ -80,6 +80,8 @@ export type Body = {
   /** Right-hand grip in the body's own frame (feet at the origin, facing -z), or null to hang. */
   hand: { p: V3; q: Q4 } | null;
   two: boolean;
+  /** A shield on the left arm: 1 held up in front, 0 dropped; undefined when there is none. */
+  shield?: number;
   /** Walk cycle: phase (radians), 0..1 speed, and the way it moves (right, back). */
   phase: number;
   pace: number;
@@ -116,11 +118,11 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
   set(BONE.armR, ra.upper, R);
   set(BONE.foreR, ra.lower, ra.mid);
   set(BONE.weapon, gripQ, ra.end);
-  const lt = b.two && b.hand ? add(ra.end, qrot(gripQ, [0, -0.13, 0])) : hang(-1);
+  const lt: V3 = b.shield !== undefined ? add(hips, qrot(cq, [lerp(-0.42, -0.1, b.shield), lerp(-0.16, 0.24, b.shield), lerp(-0.08, -0.44, b.shield)])) : b.two && b.hand ? add(ra.end, qrot(gripQ, [0, -0.13, 0])) : hang(-1);
   const la = reach(L, lt, S.arm, S.fore, [-0.55, -0.75, 0.3]);
   set(BONE.armL, la.upper, L);
   set(BONE.foreL, la.lower, la.mid);
-  set(BONE.handL, b.two && b.hand ? gripQ : la.lower, la.end);
+  set(BONE.handL, b.shield !== undefined ? qmul(cq, qmul(rz((1 - b.shield) * 0.5), rx(b.lean * 0.8))) : b.two && b.hand ? gripQ : la.lower, la.end);
   // Legs: each foot has a place on the ground and lifts on its own half of the stride.
   for (const [sd, T, K, F] of [[1, BONE.legR, BONE.shinR, BONE.footR], [-1, BONE.legL, BONE.shinL, BONE.footL]] as const) {
     const top = add(hips, qrot(hq, [sd * S.width, -0.03, 0]));
@@ -142,7 +144,7 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
 }
 
 // ——— enemies ———
-export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1 };
+export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1, warden: 1.07, marksman: 1, nahl: 1, castellan: 1.03, marshal: 1.22, ally: 1 };
 /** The line of an attack on the player's screen, as the way the foe itself swings. */
 export function foeCut(line: number): [number, number] {
   let x = -Math.cos(line),
@@ -163,17 +165,30 @@ const IDLE: Record<string, Q4> = {
   guardian: bladeFrom([0, -1, -0.1], [0, 0, -1]),
   executioner: bladeFrom([0.28, -0.86, -0.42], [0, -0.5, -0.86]),
   partner: bladeFrom([-0.1, 0.8, -0.6], [0, -0.6, -0.8]),
+  warden: bladeFrom([0.3, 0.8, 0.3], [0, 0, -1]),
+  marksman: bladeFrom([-0.35, -0.55, -0.75], [0, -0.8, 0.6]),
+  nahl: bladeFrom([0.3, -0.75, 0.5], [0, -0.5, -0.8]),
+  castellan: bladeFrom([0.35, -0.72, -0.6], [0, -0.7, -0.7]),
+  marshal: bladeFrom([0.08, 0.97, 0.2], [0, 0, -1]),
+  ally: bladeFrom([0.2, -0.7, -0.6], [0, -0.7, -0.7]),
 };
+const LEVEL: Q4 = bladeFrom([0, 0.02, -1], [0, -1, 0]);
 const READY: Q4 = bladeFrom([-0.12, 0.74, -0.66], [0, -0.66, -0.75]);
 /** Hand and weapon for a foe in a state, `f` through it. */
 export function foeHand(k: FoeKind, s: FoeState, f: number, line: number, guard: number | null, thrust: boolean): { p: V3; q: Q4; twist: number; lean: number; crouch: number } {
-  const calm = { ...hold(IDLE[k] ?? READY, k === "duelist" || k === "executioner" ? [0.16, -0.42, 0.16] : [0.1, -0.1, 0.05]), twist: 0, lean: 0, crouch: 0 };
+  const calm = { ...hold(IDLE[k] ?? READY, k === "duelist" || k === "executioner" || k === "castellan" || k === "ally" || k === "nahl" ? [0.16, -0.42, 0.16] : [0.1, -0.1, 0.05]), twist: 0, lean: 0, crouch: 0 };
   if (s === "patrol" || s === "idle") return calm;
   if (s === "alert") return { ...hold(slerp(calm.q, READY, 0.5), [0.08, -0.06, 0]), twist: 0, lean: 0.06, crouch: 0.03 };
   if (s === "dead") return { ...hold(IDLE.duelist, [0.18, -0.5, 0.1]), twist: 0.2, lean: 0.3, crouch: 0.1 };
   if (s === "stagger" || s === "broken") {
     const b = s === "broken" ? 1 : Math.sin(Math.min(1, f * 2.2) * Math.PI * 0.5) * (1 - f * 0.7);
     return { ...hold(slerp(READY, bladeFrom([0.7, -0.35, 0.3], [0, -1, 0]), b), [0.16 * b, -0.24 * b, 0.12 * b]), twist: -0.35 * b, lean: s === "broken" ? 0.42 : -0.3 * b, crouch: s === "broken" ? 0.26 : 0.08 * b };
+  }
+  if (k === "marksman") {
+    // Shouldered, and lined up on you long before it goes off.
+    const up = s === "wind" ? smooth(0, 0.35, f) : s === "strike" ? 1 : s === "recover" ? 1 - smooth(0.2, 0.9, f) : 0.35,
+      kick = s === "strike" ? Math.sin(Math.min(1, f * 1.4) * Math.PI) : 0;
+    return { ...hold(slerp(IDLE.marksman, LEVEL, up), [0.02, lerp(-0.2, 0.02, up), lerp(0.05, -0.02, up) + kick * 0.12]), twist: -0.4 * up, lean: 0.06 - kick * 0.12, crouch: 0.12 * up };
   }
   if (s === "wind" || s === "strike" || s === "recover") {
     if (thrust) {

@@ -7,8 +7,8 @@ import {
   slerp, smooth, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3,
 } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
-import { OBSTACLES, collide, ground, height } from "../shared/sunboundworld.ts";
-import { SPECS, byPhone, event, eyeOf, foeAlive, gapTo, midOf, phoneLive, pressed, say, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, collide, ground, height } from "../shared/sunboundworld.ts";
+import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, levelOf, midOf, phoneLive, pressed, say, skilled, sword, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const SHEATHED: Q4 = bladeFrom([0.55, -0.8, 0.25], [0.3, 0.2, 1]);
 const LEVEL: Q4 = bladeFrom([-0.96, 0.2, -0.22], [0, 0.35, -0.94]);
@@ -39,10 +39,21 @@ export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   if (g.phase !== "play" || g.paused || !g.armed || g.mode === "fall" || (g.mode === "still" && !g.ride) || g.stun > 0) return false;
   // A brisk wind-up can look like a soft cut the other way. The real cut, clearly harder and
   // reversed, takes its place as long as nothing was struck.
+  if (g.choice && !g.choice.sworn && s.k === "slash" && Math.abs(s.dx) > 0.5 && g.st > 1.5 && g.time - g.swingAt > 0.4) {
+    // An answer: the first cut picks, the same cut again swears it.
+    const side = s.dx < 0 ? -1 : 1;
+    if (g.choice.on === side) {
+      g.choice.sworn = true;
+      event(g, "swear");
+    } else {
+      g.choice.on = side;
+      event(g, "ready");
+    }
+  }
   const old = g.swing,
     windup = !!old && !old.hit.size && !old.stopped && old.k === "slash" && s.k === "slash" && old.p < 0.35 && s.p > old.p + 0.12 && old.dx * s.dx + old.dy * s.dy < -0.3;
   if (windup) g.cuts.pop();
-  else if (g.time - g.swingAt < C.gap || (old && old.t < old.dur * 0.5)) return false;
+  else if (g.time - g.swingAt < C.gap * sword(g).gap || (old && old.t < old.dur * 0.5)) return false;
   const quick = !g.drawn;
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
   let repeat = 0;
@@ -51,7 +62,7 @@ export function startSwing(g: Sun, s: Slash, now = Date.now()) {
     if (g.time - c.t > 2.4 || (c.line === null) !== (line === null) || (line !== null && lineGap(c.line!, line) > 0.45)) break;
     repeat++;
   }
-  const cost = C.swingCost * (0.75 + 0.6 * s.p);
+  const cost = C.swingCost * (0.75 + 0.6 * s.p) * sword(g).cost;
   const tired = g.sta < cost;
   g.sta = Math.max(0, g.sta - cost);
   g.staAt = g.time;
@@ -127,17 +138,41 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   const spec = SPECS[f.k];
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
   const open = f.s === "broken" || f.s === "stagger" || f.s === "recover";
-  if (f.s === "patrol" || f.s === "alert" || f.s === "idle") {
-    // Struck unseen.
-    if (f.k !== "dummy" && f.k !== "partner") s = { ...s, charged: Math.max(s.charged, 1) };
+  const blade = sword(g),
+    boss = !!BOSSES[f.k];
+  // How squarely it faces the player: 1 looking at you, -1 looking away.
+  const front = (forward(f.h)[0] * (g.x - f.x) + forward(f.h)[2] * (g.z - f.z)) / (gapTo(g, f) || 1);
+  let unseen = 1,
+    fatal = false;
+  if ((f.s === "patrol" || f.s === "alert" || f.s === "idle") && f.k !== "dummy" && f.k !== "partner") {
+    // Struck unseen; from behind, one good cut is usually enough.
+    if (!f.seen && !boss) unseen = (front < 0.35 ? 3 : 1.4) * blade.unseen;
+    // From behind, a real cut ends it for anyone made of flesh. A twitch of the wrist doesn't.
+    fatal = !f.seen && front < 0.35 && s.p >= 0.35 && ["infantry", "duelist", "marksman", "warden", "castellan"].includes(f.k);
+    s = { ...s, charged: Math.max(s.charged, 1) };
   }
   f.seen = true;
   f.notice = 1;
+  f.mark = 0;
+  // A tower shield covers everything ahead of it. A gathered cut throws it wide.
+  const shield = f.k === "warden" || (f.k === "marshal" && f.phase === 1);
+  if (shield && !open && f.s !== "strike" && front > 0.25 && unseen === 1) {
+    event(g, "block", at, 0.8, "shield");
+    if (g.swing) g.swing.stopped = true;
+    g.stop = Math.max(g.stop, 0.05);
+    f.poise += 9 * blade.poise;
+    if (s.charged >= 1 || f.poise >= spec.poise) breakFoe(g, f);
+    else if (!g.props.hintShield) {
+      g.props.hintShield = 1;
+      say(g, "The shield takes everything from the front. Parry it, strike with gathered light, or go round.");
+    }
+    return;
+  }
   // Its guard: a blade across the cut stops it; a stab is stopped by an upright guard.
   if (f.g !== null && !open && f.s !== "strike" && s.charged < 1) {
     const stopped = line === null ? lineGap(f.g, Math.PI / 2) < 0.5 : crosses(f.g, line);
     if (stopped) {
-      f.poise += damageOf({ power: s.p, kind: s.k, charged: 0, quick: s.quick, repeat: s.repeat, tired: s.tired }, { armour: 0, open: false, weak: false, reinforced: false }).stagger * GAIN.blockedPoise;
+      f.poise += damageOf({ power: s.p, kind: s.k, charged: 0, quick: s.quick, repeat: s.repeat, tired: s.tired }, { armour: 0, open: false, weak: false, reinforced: false }).stagger * GAIN.blockedPoise * blade.poise;
       event(g, "block", at, s.p);
       if (g.swing) g.swing.stopped = true;
       g.stop = Math.max(g.stop, 0.045);
@@ -148,7 +183,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   }
   // Vector Armor hardens on the line it was last hit; thrusts count as their own line.
   let reinforced = false;
-  const vector = f.k === "sentinel" || (f.k === "executioner" && f.phase === 2);
+  const vector = f.k === "sentinel" || (f.k === "executioner" && f.phase === 2) || (f.k === "marshal" && f.phase === 3);
   if (vector && !open) {
     const mine = line === null ? 9 : ((line % Math.PI) + Math.PI) % Math.PI;
     reinforced = f.v !== null && g.time - f.vAt < 5 && (f.v === 9 || mine === 9 ? f.v === mine : lineGap(f.v, mine) < 0.5);
@@ -162,11 +197,16 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     g.props.hintVector = 1;
     say(g, "Its armour hardened there. Cut along a different line.");
   }
-  f.hp -= d.damage;
-  f.poise += d.stagger;
+  let k = blade.damage * unseen;
+  if (g.time < g.riposte && skilled(g, "riposte")) k *= 1.5;
+  g.riposte = -9;
+  const dealt = fatal ? Math.max(f.hp, d.damage * k) : d.damage * k;
+  f.hp -= dealt;
+  f.poise += d.stagger * blade.poise;
   if (line !== null) f.lines = [...f.lines, line].slice(-3);
-  event(g, "hit", at, reinforced ? 0.15 : clamp(d.damage / 40, 0.25, 1), reinforced ? "hard" : weak ? "weak" : open ? "open" : "");
-  g.stop = Math.max(g.stop, C.hitstop * (reinforced ? 0.5 : 0.6 + 0.6 * s.p));
+  event(g, "hit", at, reinforced ? 0.15 : clamp(dealt / 46, 0.16, 1), reinforced ? "hard" : weak ? "weak" : open ? "open" : "");
+  // The world holds its breath for as long as the blow deserves, and no longer.
+  g.stop = Math.max(g.stop, C.hitstop + C.hitstopHard * clamp(dealt / 46, 0, 1) * (reinforced ? 0.2 : 1));
   if (f.k === "dummy" || f.k === "partner") {
     f.hp = spec.hp;
     if (f.k === "dummy") {
@@ -178,19 +218,20 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     return;
   }
   if (f.hp <= 0) {
-    if (f.k === "executioner" && f.phase === 1) {
+    // A boss can't be skipped past a phase it hasn't fought yet.
+    if (f.phase <= (BOSSES[f.k]?.at.length ?? 0)) {
       f.hp = 1;
       return;
     }
-    f.hp = 0;
-    f.s = "dead";
-    f.a = 0;
-    event(g, "down", midOf(f), 1, f.k);
-    if (g.lock === f.id) g.lock = 0;
+    if (unseen > 1) g.props.silent = (g.props.silent ?? 0) + 1;
+    g.stop += C.hitstopKill;
+    fell(g, f);
+    // The last one standing falls a little slower than the rest.
+    if (!g.foes.some((o) => o !== f && foeAlive(o) && o.seen)) g.stop += 0.1;
     return;
   }
   if (f.poise >= spec.poise) breakFoe(g, f);
-  else if (d.stagger > 14 && f.s !== "strike" && !reinforced && f.k !== "guardian" && f.k !== "executioner" && !(f.k === "sentinel" && f.s === "wind")) {
+  else if (d.stagger > 14 && f.s !== "strike" && !reinforced && f.k !== "guardian" && !boss && !(f.k === "sentinel" && f.s === "wind")) {
     f.s = "stagger";
     f.a = 0;
     f.span = 0.34;
@@ -200,10 +241,26 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     f.z += ((f.z - g.z) / n) * 0.18;
   }
 }
+/** Someone goes down for good. */
+export function fell(g: Sun, f: Foe) {
+  f.hp = 0;
+  f.a = 0;
+  f.atk = null;
+  f.g = null;
+  event(g, "down", midOf(f), 1, f.k);
+  if (g.lock === f.id) g.lock = 0;
+  if (f.k === "nahl") {
+    // She yields; nobody dies in the ring.
+    f.hp = 1;
+    f.s = "broken";
+    f.span = 1e6;
+    g.props.yield = 1;
+  } else f.s = "dead";
+}
 export function breakFoe(g: Sun, f: Foe, span = 1.9) {
   f.s = "broken";
   f.a = 0;
-  f.span = f.k === "executioner" ? span * 0.85 : span;
+  f.span = BOSSES[f.k] ? span * 0.85 : span;
   f.poise = 0;
   f.g = null;
   f.atk = null;
@@ -213,7 +270,7 @@ export function breakFoe(g: Sun, f: Foe, span = 1.9) {
 function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
   const s = g.swing!;
   const k = s.t / s.dur;
-  if (s.stopped || k < 0.14 || k > 0.9) return;
+  if (s.stopped || k < 0.14 || k > 0.9 || g.choice) return;
   for (const f of g.foes) {
     if (!foeAlive(f) || f.s === "under" || s.hit.has(f.id)) continue;
     const spec = SPECS[f.k];
@@ -223,6 +280,24 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
     s.hit.add(f.id);
     strikeFoe(g, f, s, c.at, c.t);
     if (s.stopped) return;
+  }
+  for (const o of cuttable(g)) {
+    if (g.props[o.id] || s.hit.has(o.id) || Math.hypot(o.x - g.x, o.z - g.z) > 4) continue;
+    const oz = clamp(g.z, o.z - o.half, o.z + o.half);
+    const c = sweepBlade(before[0], before[1], after[0], after[1], [o.x, o.y + 0.4, oz], [o.x, o.y + 2.1, oz], o.r);
+    if (!c) continue;
+    s.hit.add(o.id);
+    const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
+    if (line !== null && (o.line === null || lineGap(line, o.line) < 0.5)) {
+      g.props[o.id] = 1;
+      event(g, "cut", c.at, 1, o.id);
+      g.stop = 0.06;
+    } else {
+      s.stopped = true;
+      event(g, "block", c.at, 0.7);
+      say(g, "The stone does not answer. Cut along the line carved in it.");
+    }
+    return;
   }
   // The wreck's obstructions.
   if (g.stage === "cut")
@@ -245,9 +320,27 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
       return;
     }
 }
+type Cuttable = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null };
+/** Things a stage lets the sword change. */
+function cuttable(g: Sun): Cuttable[] {
+  if (g.mission === "master" && g.stage === "stones") return SLABS.map((s) => ({ id: s.id, x: s.x, y: height(s.x, s.z), z: s.z, half: 0, r: 0.95, line: s.line }));
+  if (g.mission === "shadow")
+    return [
+      ...TOLL_LAMPS.map(([x, z], i) => ({ id: "lamp" + i, x: TOLL.x + x, y: TOLL.y, z: TOLL.z + z, half: 0, r: 0.45, line: null })),
+      ...(g.stage === "cells" ? TOLL_CELLS.map((c) => ({ id: c.id, x: c.x, y: TOLL.y, z: c.z, half: 2.6, r: 0.8, line: null })) : []),
+    ];
+  if (g.mission === "banners" && g.goal && g.props.standard) return [{ id: "standard" + g.props.standard, x: g.goal.x, y: g.y, z: g.goal.z, half: 0, r: 0.7, line: null }];
+  return [];
+}
 /** A foe's blow reaches the player: clash, parry, block, or hurt. Returns what happened. */
 export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "block" | "hurt" {
-  if (g.dodge && g.dodge.t < g.dodge.safe) return "miss";
+  if (g.dodge && g.dodge.t < g.dodge.safe) {
+    g.props.dodged = (g.props.dodged ?? 0) + 1;
+    return "miss";
+  }
+  const lv = levelOf(g);
+  // A shock through the ground passes under anyone who has left it.
+  if (a.ring && !g.floor) return "miss";
   const at: V3 = add(eyeOf(g), add(mul(forward(g.yaw), 0.8), [0, -0.25, 0]));
   const soft = f.k === "partner";
   const good = (kind: "parry" | "clash") => {
@@ -255,6 +348,18 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
     g.stop = Math.max(g.stop, 0.12);
     g.sta = Math.min(C.stamina, g.sta + 14);
     g.focus = Math.min(1, g.focus + 0.5);
+    g.riposte = g.time + 1.8;
+    if (skilled(g, "mending")) g.hp = Math.min(C.health, g.hp + 6);
+    if (a.shot) {
+      // Sent back down its own line.
+      f.hp -= 60;
+      event(g, "shot", at, 1, "back");
+      if (f.hp <= 0) {
+        fell(g, f);
+        g.props.parries = (g.props.parries ?? 0) + 1;
+        return "parry" as const;
+      }
+    }
     f.poise += SPECS[f.k].poise * (a.heavy ? 0.34 : 0.5);
     f.atk = null;
     if (f.poise >= SPECS[f.k].poise || soft) breakFoe(g, f, soft ? 1.1 : 2.1);
@@ -269,13 +374,13 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
   const faced = forward(g.yaw)[0] * (f.x - g.x) + forward(g.yaw)[2] * (f.z - g.z) > 0;
   if (!a.raw && faced && g.stun <= 0) {
     const s = g.swing;
-    if (s && s.t < C.clash + 0.1 && !s.stopped && (a.line === null || s.k === "slash") && (a.line === null || crosses(Math.atan2(s.dy, s.dx), a.line))) {
+    if (s && !a.shot && s.t < C.clash * lv.parry + 0.1 && !s.stopped && (a.line === null || s.k === "slash") && (a.line === null || crosses(Math.atan2(s.dy, s.dx), a.line))) {
       s.stopped = true;
       return good("clash");
     }
     if (g.guard) {
       const covered = a.line === null || g.guardLine === null || crosses(g.guardLine, a.line);
-      if (covered && g.time - g.guardAt <= C.parry * (g.slow > 0 ? 1.5 : 1)) return good("parry");
+      if (covered && g.time - g.guardAt <= C.parry * lv.parry * (g.slow > 0 ? 1.5 : 1)) return good("parry");
       const cost = (a.heavy ? 36 : 15) * (covered ? 1 : 1.5);
       g.sta -= cost;
       g.staAt = g.time;
@@ -288,6 +393,7 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
         return "hurt";
       }
       event(g, "guard", at, a.heavy ? 1 : 0.6);
+      if (covered) g.props.blocks = (g.props.blocks ?? 0) + 1;
       if (!covered && !soft) hurt(g, a.damage * 0.45, f);
       g.vx += Math.sin(f.h) * (a.heavy ? 3 : 1.6);
       g.vz -= Math.cos(f.h) * (a.heavy ? 3 : 1.6);
@@ -304,7 +410,8 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
 }
 export function hurt(g: Sun, d: number, from?: { x: number; z: number }) {
   if (g.phase !== "play" || d <= 0) return;
-  if (g.mission === "training") d = Math.min(d, g.hp - 1);
+  d *= levelOf(g).hurt;
+  if (g.mission === "training" || g.mission === "lessons") d = Math.min(d, g.hp - 1);
   g.hp -= d;
   g.hurtAt = g.time;
   g.focus = 0;
@@ -366,7 +473,7 @@ function useAbility(g: Sun) {
       f.x += ((f.x - g.x) / (n || 1)) * 2.2 * k;
       f.z += ((f.z - g.z) / (n || 1)) * 2.2 * k;
       if (f.poise >= SPECS[f.k].poise) breakFoe(g, f);
-      else if (f.k !== "executioner" && f.k !== "guardian") {
+      else if (!BOSSES[f.k] && f.k !== "guardian") {
         f.s = "stagger";
         f.a = 0;
         f.span = 0.9;
@@ -394,7 +501,7 @@ function cinemaWish(g: Sun): { mv: [number, number]; run: boolean } {
     const k = clamp((d - 2.05) / 0.8, -1, 1);
     return { mv: Math.abs(k) < 0.15 ? [0, 0] : [n[0] * k, n[1] * k], run: d > 5 };
   }
-  if (g.goal && g.stage !== "ring" && g.stage !== "boss") {
+  if (g.goal && !["ring", "boss", "nahl", "marshal", "oath", "garrison"].includes(g.stage) && g.mission !== "lessons") {
     const d = Math.hypot(g.goal.x - g.x, g.goal.z - g.z);
     if (d > 1.1) {
       turnToward(g, g.goal.x, g.goal.z, 1.5);
@@ -407,6 +514,11 @@ export function turnToward(g: Sun, x: number, z: number, rate: number) {
   const e = wrap(yawTo(g.x, g.z, x, z) - g.yaw);
   g.yaw = wrap(g.yaw + clamp(e * 5, -rate, rate) * C.dt);
 }
+/** Keys can't tilt a blade, so their guard turns to meet the blow; the timing is still yours. */
+function keysLine(g: Sun) {
+  const f = g.foes.filter((o) => (o.s === "wind" || o.s === "strike") && !o.mark && !o.done && o.atk?.line !== null && gapTo(g, o) < 5.5).sort((a, b) => b.a / (b.span || 1) - a.a / (a.span || 1))[0];
+  return f ? wrap(f.atk!.line! + Math.PI / 2) : 0;
+}
 export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   const fighting = g.foes.some((f) => foeAlive(f) && f.seen && f.k !== "dummy" && f.k !== "partner" && gapTo(g, f) < 22);
   const walk = g.mode === "walk";
@@ -414,7 +526,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   for (let i = 0; i < 3; i++) g.cool[i] = Math.max(0, g.cool[i] - dt);
   g.slow = Math.max(0, g.slow - dt);
   g.stun = Math.max(0, g.stun - dt);
-  if (g.time - g.staAt > C.staminaDelay) g.sta = Math.min(C.stamina, g.sta + C.staminaRegen * (g.guard ? 0.45 : 1) * dt);
+  if (g.time - g.staAt > C.staminaDelay) g.sta = Math.min(C.stamina, g.sta + C.staminaRegen * (skilled(g, "breath") ? 1.25 : 1) * (g.guard ? 0.45 : 1) * dt);
   if (!fighting && g.time - g.hurtAt > 6 && walk) g.hp = Math.min(C.health, g.hp + 5 * dt);
   const phone = byPhone(g, now);
   const src = phone ? g.phone : g.tv;
@@ -424,12 +536,12 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   if (free) guard = src.guard || (phone && !!g.phone.q && guarding(g.phone.q, 0) && g.time - g.swingAt > 0.45);
   if (guard && !g.guard) g.guardAt = g.time;
   g.guard = guard;
-  g.guardLine = guard ? (phone && g.phone.q ? guardLine(g.phone.q) : g.props.upright ? Math.PI / 2 : 0) : null;
+  g.guardLine = guard ? (phone && g.phone.q ? guardLine(g.phone.q) : g.props.upright ? Math.PI / 2 : keysLine(g)) : null;
   // ——— focus: hold steady, out of guard ———
   const steady = free && !guard && src.still && g.sta > 5;
   if (steady) {
     const was = g.focus;
-    g.focus = Math.min(1, g.focus + dt / C.focusTime);
+    g.focus = Math.min(1, g.focus + dt / (C.focusTime * (skilled(g, "stillness") ? 0.67 : 1)));
     if (was < 1 && g.focus >= 1) event(g, "ready");
   } else if (!g.swing) g.focus = Math.max(0, g.focus - dt * 0.35);
   // ——— buttons ———
@@ -478,8 +590,8 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       if (wish > 0.25 || fighting || g.lock) {
         if (g.sta >= C.dodgeCost * 0.5) {
           const b: [number, number] = wish > 0.25 ? [mv[0] / wish, mv[1] / wish] : [-forward(g.yaw)[0], -forward(g.yaw)[2]];
-          g.dodge = { t: 0, x: b[0], z: b[1], safe: C.dodgeSafe, dur: C.dodgeTime, speed: C.dodgeSpeed };
-          g.sta = Math.max(0, g.sta - C.dodgeCost);
+          g.dodge = { t: 0, x: b[0], z: b[1], safe: C.dodgeSafe + (skilled(g, "sandstep") ? 0.06 : 0), dur: C.dodgeTime, speed: C.dodgeSpeed };
+          g.sta = Math.max(0, g.sta - C.dodgeCost * (skilled(g, "sandstep") ? 0.7 : 1));
           g.staAt = g.time;
           g.swing = null;
           event(g, "dodge");
@@ -503,7 +615,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
         g.sta = Math.max(0, g.sta - C.sprintCost * dt);
         g.staAt = Math.max(g.staAt, g.time - C.staminaDelay + 0.2);
       }
-      let top = (sprint ? C.sprint : C.walk) * (guard ? 0.55 : g.stun > 0 ? 0.25 : g.swing ? 0.7 : 1);
+      let top = (sprint ? C.sprint : g.hush && !g.drawn ? 2.3 : C.walk) * (guard ? 0.55 : g.stun > 0 ? 0.25 : g.swing ? 0.7 : 1);
       // Climbing soft sand is slow.
       if (g.floor && wish > 0.1) {
         const rise = height(g.x + (mv[0] / wish) * 0.8, g.z + (mv[1] / wish) * 0.8) - height(g.x, g.z);

@@ -51,7 +51,10 @@ export const TUNING = {
   parry: 0.26,
   /** Cutting into an enemy's swing this long around its contact is a clash (also a parry). */
   clash: 0.2,
-  hitstop: 0.07,
+  /** Hit-stop: a light touch, and how much a hard blow and a killing blow add (s). */
+  hitstop: 0.032,
+  hitstopHard: 0.075,
+  hitstopKill: 0.05,
   focusTime: 1.1,
   /** Share of the way the drawn blade is pulled toward a clean arc during a slash. */
   arcAssist: 0.62,
@@ -296,7 +299,8 @@ export type SunInput = {
   slash?: Slash;
   pick: number;
   ready: boolean;
-  /** Phone readings for the optional diagnostics: sensor rate (Hz) and tip speed (rad/s). */
+  /** Phone readings for the link display and diagnostics: sensor rate (Hz), tip speed (rad/s), round trip (ms). */
+  lag: number;
   hz: number;
   tip: number;
 };
@@ -306,7 +310,7 @@ const list = (v: unknown, n: number, lo: number, hi: number): v is number[] =>
 /** A checked copy of an input packet, or null when anything in it is malformed. */
 export function parseInput(a: Record<string, unknown>): SunInput | null {
   if (!Number.isSafeInteger(a.seq) || (a.seq as number) < 0 || !num(a.t, 0, 1e15)) return null;
-  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, pick: 0, ready: a.ready === true, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
+  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, pick: 0, ready: a.ready === true, lag: num(a.lag, 0, 60000) ? (a.lag as number) : 0, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
   if (a.q !== undefined) {
     if (!list(a.q, 4, -1.01, 1.01)) return null;
     const l = Math.hypot(...a.q);
@@ -352,7 +356,7 @@ export const DISCIPLINES = [
 ] as const;
 
 // ——— snapshots ———
-export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "dummy", "partner"] as const;
+export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "warden", "marksman", "nahl", "castellan", "marshal", "ally", "dummy", "partner"] as const;
 export type FoeKind = (typeof FOES)[number];
 export type FoeState =
   | "patrol" | "alert" | "chase" | "circle" | "wind" | "strike" | "recover" | "stagger" | "broken" | "retreat" | "under" | "leap" | "dead" | "idle";
@@ -379,12 +383,16 @@ export type FoeView = {
   v: number | null;
   sp: number;
   phase: number;
+  /** How much it has noticed you, 0..1, before it knows. */
+  n: number;
 };
+/** A question answered with the sword: cut left or right to pick, the same way again to swear it. */
+export type ChoiceView = { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1 };
 export type SunEvent = {
   id: number;
   k:
     | "swing" | "hit" | "block" | "parry" | "clash" | "guard" | "hurt" | "break" | "down" | "dodge" | "ability" | "pickup" | "cut" | "step" | "say"
-    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land";
+    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "alarm" | "banner" | "swear" | "lesson" | "shot";
   x: number;
   y: number;
   z: number;
@@ -449,6 +457,12 @@ export type SunView = {
   /** Phone sensor rate and blade tip speed, for diagnostics. */
   hz: number;
   tip: number;
+  /** Round trip the phone last measured (ms), 0 when unknown. */
+  lag: number;
+  allies: FoeView[];
+  choice: ChoiceView | null;
+  level: string;
+  blade: string;
 };
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };
@@ -470,5 +484,6 @@ export type SunPhone = {
   cinema: boolean;
   mode: "blade" | "ride" | "sled";
   sub: string;
+  choice: [string, string] | null;
   handSet: 1 | -1;
 };

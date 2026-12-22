@@ -5,14 +5,15 @@
 import { NEUTRAL, TUNING as C, clamp, forward, smooth, wrap, yawTo, type V3 } from "../shared/sunbound.ts";
 import { leanOf } from "../shared/sunboundblade.ts";
 import {
-  ECHOES, GATES, GUNS, OBSTACLES, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STONES, STORM, SUPPLIES, TEMPLE, WRECK, YARD, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
+  ECHOES, GATES, GUNS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STONES, STORM, SUPPLIES, TEMPLE, WRECK, YARD, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
 } from "../shared/sunboundworld.ts";
 import { ECHO_LINES, LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt } from "./sunboundfight.ts";
 import { bossPhase } from "./sunboundai.ts";
+import { MORE } from "./sunboundscenes.ts";
 import { SPECS, byPhone, event, foeAlive, gapTo, pressed, random, say, showCard, spawn, type Sun } from "./sunboundstate.ts";
 
-const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
+export const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
   g.x = x;
   g.z = z;
   g.y = ground(x, z, y);
@@ -23,7 +24,7 @@ const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
   g.dodge = null;
 };
 const order = (g: Sun) => missionOf(g.mission)!.stages.map((s) => s.id);
-const at = (g: Sun, s: string) => order(g).indexOf(s);
+export const at = (g: Sun, s: string) => order(g).indexOf(s);
 export function startMission(g: Sun, m: string, s?: string) {
   const def = missionOf(m);
   if (!def) throw Error("No such mission");
@@ -41,6 +42,11 @@ export function resume(g: Sun, s: string) {
   g.phase = "play";
   g.paused = false;
   g.foes = [];
+  g.allies = [];
+  g.choice = null;
+  g.arena = null;
+  g.hush = false;
+  g.riposte = -9;
   g.press = {};
   g.hp = C.health;
   g.sta = C.stamina;
@@ -63,14 +69,14 @@ export function resume(g: Sun, s: string) {
   g.time += 0.001;
   const keep = g.props;
   g.props = {};
-  for (const k of ["hintVector", "used_sight", "used_step", "used_resonance"]) if (keep[k]) g.props[k] = keep[k];
+  for (const k of ["hintShield", "hintLift", "hintVector", "used_sight", "used_step", "used_resonance"]) if (keep[k]) g.props[k] = keep[k];
   enter(g, s, true);
 }
 export function retry(g: Sun) {
   if (g.phase !== "dead") return;
   resume(g, checkpointFor(g.mission, g.stage));
 }
-function next(g: Sun) {
+export function next(g: Sun) {
   const list = order(g),
     i = list.indexOf(g.stage);
   if (i + 1 < list.length) enter(g, list[i + 1], false);
@@ -80,8 +86,9 @@ export function finish(g: Sun) {
   g.phase = "done";
   g.st = 0;
   const old = g.save.done[g.mission];
-  if (g.mission !== "training") g.save.done[g.mission] = { t: old ? Math.min(old.t, g.run) : g.run, d: old ? Math.min(old.d, g.deaths) : g.deaths };
-  g.save.at = null;
+  if (g.mission === "lessons") g.save.taught = true;
+  else if (g.mission !== "training") g.save.done[g.mission] = { t: old ? Math.min(old.t, g.run) : g.run, d: old ? Math.min(old.d, g.deaths) : g.deaths };
+  if (g.mission !== "lessons") g.save.at = null;
   g.saves++;
   g.press = {};
   event(g, "checkpoint", null, 1, "done");
@@ -93,17 +100,19 @@ function enter(g: Sun, s: string, resumed: boolean) {
   g.prompt = null;
   const def = stageOf(g.mission, s)!;
   g.goal = { t: def.goal, x: g.x, z: g.z };
-  if (def.cp && g.mission !== "training") {
+  if (def.cp && g.mission !== "training" && g.mission !== "lessons") {
     g.save.at = { m: g.mission, s, t: Math.round(g.run), d: g.deaths };
     g.saves++;
     if (!resumed) event(g, "checkpoint");
   }
-  SCENES[g.mission + "." + s]?.enter?.(g, resumed);
+  sceneOf(g)?.enter?.(g, resumed);
 }
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
-type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
-const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
-const echoes = (g: Sun, ids: string[]): Thing[] =>
+export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
+/** Missions live in two files; which one makes no difference to play. */
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage];
+export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
+export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>
     thing(e.x, e.z, "Read the echo: " + e.name, 2.6, () => {
       g.props["echo_" + e.id] = 1;
@@ -642,7 +651,7 @@ function stepBoard(g: Sun, dt: number) {
 }
 
 // ——— riding ———
-function rideFrom(g: Sun, resumed: boolean, s: number, tod: number) {
+export function rideFrom(g: Sun, resumed: boolean, s: number, tod: number) {
   g.mode = "ride";
   g.props.drum = 1;
   g.tod = tod;
@@ -717,7 +726,7 @@ function moveRide(g: Sun, dt: number, steer: number) {
   g.yaw = wrap(g.yaw + wrap(g.props.rideYaw - g.yaw) * Math.min(1, dt * 1.4));
   g.pitch += (-0.06 - g.pitch) * Math.min(1, dt * 0.7);
 }
-function stepRide(g: Sun, dt: number, until: number) {
+export function stepRide(g: Sun, dt: number, until: number) {
   const r = g.ride!;
   g.fade = Math.max(0, g.fade - dt * 1.2);
   const [sx, sy] = leaning(g);
@@ -742,7 +751,7 @@ function stepRide(g: Sun, dt: number, until: number) {
   r.trust = clamp(r.trust + dt * (jerk > 2.4 ? -0.16 : 0.022), 0, 1);
   r.bal = clamp(r.bal + dt * (Math.abs(r.vOff) > 19 ? -0.12 : 0.07 + (sy < -0.2 ? 0.08 : 0)), 0, 1);
   // ——— rocks ———
-  for (const [i, [rs, ro, rr]] of RIDE_ROCKS.entries()) {
+  for (const [i, [rs, ro, rr]] of (g.mission === "banners" ? PYLONS : RIDE_ROCKS).entries()) {
     if (Math.abs(rs - (r.s + SADDLE - 6)) > rr + 9 || Math.abs(ro - r.off) > rr + 6.5 || g.props["rock" + i]) continue;
     g.props["rock" + i] = g.time;
     r.bal -= 0.42;
@@ -918,10 +927,10 @@ function stepSled(g: Sun, dt: number) {
 }
 
 export function stepMission(g: Sun, dt: number) {
-  const scene = SCENES[g.mission + "." + g.stage];
+  const scene = sceneOf(g);
   if (!scene) return;
-  if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
-  if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
+  if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && !g.props.leaving && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
+  if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring", "circle", "oath", "garrison", "first"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
   // Spoken lines.
   const lines = LINES[g.stage] ?? [];
   while (g.line < lines.length && g.st >= lines[g.line][0]) say(g, lines[g.line++][1]);
