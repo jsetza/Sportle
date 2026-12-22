@@ -149,14 +149,14 @@ Missions 5, 6 and 8 to 18 are one-line promises until someone writes them proper
 
 | # | Milestone | Built |
 | --- | --- | --- |
-| 1 | Motion katana: display, phone, pairing, permissions, live blade, arms, swings, guard, recentre, fallback, training ground | in progress |
-| 2 | Cinematic desert: dunes, two suns, sky, blown sand, ruins, crashed ship, fortress, audio, exploration | – |
-| 3 | Combat and the complete From the Ashes | – |
-| 4 | Sahrakai: animation, burrowing, sand displacement, warnings, pursuit, encounter | – |
-| 5 | The Back of a God | – |
-| 6 | Drift Sled and Skyrake, with a timed mission | – |
-| 7 | Conquest: one fortress, allies, a boss duel, territory, planetary map | – |
-| 8 | Campaign expansion | – |
+| 1 | Motion katana: display, phone, pairing, permissions, live blade, arms, swings, guard, recentre, fallback, training ground | yes; no real phone tried yet |
+| 2 | Cinematic desert: dunes, two suns, sky, blown sand, ruins, crashed ship, fortress, audio, exploration | yes |
+| 3 | Combat and the complete From the Ashes | yes; Solar Wraith and rulers not built |
+| 4 | Sahrakai: animation, burrowing, sand displacement, warnings, pursuit, encounter | yes |
+| 5 | The Back of a God | yes |
+| 6 | Drift Sled and Skyrake, with a timed mission | Drift Sled and its timed mission yes; Skyrake not built |
+| 7 | Conquest: one fortress, allies, a boss duel, territory, planetary map | not built |
+| 8 | Campaign expansion | not built |
 
 **First playable release:** animated menu, QR pairing, permissions, responsive katana, directional attacks, block and parry, fallback, desert, explorable wreck, temple or outpost, several enemy types, one full mission, one boss, the giant creature, a riding challenge, one vehicle, objectives, win/loss, restart and checkpoints, saves, audio, settings, setup docs.
 
@@ -168,7 +168,9 @@ Missions 5, 6 and 8 to 18 are one-line promises until someone writes them proper
 | `src/shared/sunboundblade.ts` | BladeReader: phone orientation → blade; swings, thrust, guard, focus |
 | `src/shared/sunboundworld.ts` | Veyra's height function, landmarks, colliders |
 | `src/shared/sunboundstory.ts` | Missions, stages, objectives, captions, saves |
-| `src/server/sunbound.ts` | Rooms' game: input, player, blade sweep, damage, abilities |
+| `src/server/sunboundstate.ts` | Game state, enemy tables, events and helpers |
+| `src/server/sunbound.ts` | Rooms' game: input, actions, the step loop, snapshots |
+| `src/server/sunboundfight.ts` | The player: swings, blade sweep, damage, guard, abilities, movement |
 | `src/server/sunboundai.ts` | Enemies |
 | `src/server/sunboundmission.ts` | Mission scripts, checkpoints, the Sahrakai, riding, the sled |
 | `src/client/sunbound.ts` | Display page: menu, pairing, HUD, keyboard and mouse |
@@ -176,6 +178,7 @@ Missions 5, 6 and 8 to 18 are one-line promises until someone writes them proper
 | `src/client/sunboundscene.ts` | Interpolation, cameras, what to draw |
 | `src/client/sunboundgfx.ts` | Shaders and passes (only the scene imports it) |
 | `src/client/sunboundmesh.ts` | Models |
+| `src/client/sunboundpose.ts` | Skeletons, arm and leg poses, creature gaits |
 | `src/client/sunboundaudio.ts` | Sound and music |
 
 ## 11. Verification

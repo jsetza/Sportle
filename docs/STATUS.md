@@ -1,5 +1,36 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## SUNBOUND — The Shattered Dominion: the sixteenth game (2026-12-21)
+
+**Tested only with synthetic sensors, keyboard and a scripted player.** Nobody has held a real phone as the katana, played a mission by hand, or listened to the sound. On branch `sunbound`; not merged, pushed or deployed.
+
+Built from docs/prompts/SUNBOUND.md (the owner's brief, the design and the milestone table).
+
+- **Playable:** milestones 1–5 and the Drift Sled half of 6: motion katana and training ground; the desert; combat and the whole of From the Ashes; the Sahrakai; The Back of a God; The Moving Horizon.
+- **Not built:** Skyrake, conquest, Solar Wraith, rulers, fifteen further missions.
+- Pages `/sunbound` and `/sunbound/phone`; hub card after River Rowing with a live backdrop, in the tour.
+- Server (120 Hz, 60 Hz snapshots to this display): input checks and rate limit, swept blade against bodies, directional guards, parry, focus, three disciplines, six enemy kinds and a two-phase boss, checkpoints, saves validated piece by piece, pause when the katana drops out.
+- Rendering is its own set of passes through renderer.ts hooks: terrain rings whose heights come from the same function as the server's, two suns with four shadow maps, depth-only first pass, haze, blown sand, dynamic resolution on Automatic.
+- Tests: tests/sunbound.test.ts (34, including a scripted player finishing every built mission) and tests/sunbound-blade.test.ts (16). scripts/sunbound-smoke.mjs (`npm run test:sunbound`, in `test:browser` and the CI matrix) in two halves, phone and keys.
+- Found by the smoke and fixed: a brisk wind-up counted as a cut the wrong way; the phone's Resume could be ignored if tapped quickly.
+- Frame times (scripts/dev/sunbound-frames.mjs, headless Chrome, Apple M5 through ANGLE Metal, 1280×720 page at 2×, vsync off, a keyboard player attacking throughout the fights), median / 95th / 99th percentile frame interval in ms:
+
+  | Scene | Quality | p50 | p95 | p99 |
+  | --- | --- | --- | --- | --- |
+  | Patrol fight (3 enemies) | High, 2560×1440 | 8.80 | 10.00 | 10.40 |
+  | Temple fight (7 enemies) | High, 2560×1440 | 7.50 | 8.00 | 9.00 |
+  | Temple fight (7 enemies) | Medium, 1600×904 | 4.00 | 4.30 | 4.50 |
+  | Temple fight (7 enemies) | Low, 1280×720 | 1.60 | 2.70 | 3.00 |
+  | Duel | High, 2560×1440 | 7.40 | 8.00 | 8.80 |
+  | Drift sled | High, 2560×1440 | 6.90 | 8.30 | 9.30 |
+  | Creature in the storm | High, 2560×1440 | 7.40 | 8.60 | 8.90 |
+  | City | High, 2560×1440 | 8.70 | 9.90 | 10.90 |
+
+  Only this Mac was measured. Slower computers and TV browsers are unknown.
+- The ten other browser suites pass with this change. Two page loads timed out when three suites ran at once (load average 27); run alone they pass.
+- For whoever deploys: the live service serves `dist/` in the main checkout, so `npm run build` or `npm run check` there changes the live site at once. This work was built in a separate worktree for that reason.
+- Terrain drawn by the graphics card against the server's height function: at most 0.2 mm apart at 1,600 points.
+
 ## Sportle River Rowing: the fifteenth game (2026-12-19)
 
 **Tested only with synthetic sensors**: unit tests, server simulations and headless Chrome pages that fire made-up orientation and gyroscope events. Not tried on a real phone or a TV yet. Committed locally on `main`, not pushed or deployed.

@@ -2,7 +2,7 @@
 
 _(Formerly “visual”.)_
 
-An experimental browser-based hub of fourteen 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
+An experimental browser-based hub of sixteen 3D phone-controlled games. A TV or laptop renders the game; phones scan a QR code and become the controller by sending orientation and swing intent. No phone app and no runtime packages are required. The start screen offers:
 
 - **Pickleball**: your phone is the paddle. Practice, solo bots, online singles, co-op doubles and four-human doubles.
 - **Bowling**: your phone is the ball ([details](#sportle-bowling)).
@@ -21,9 +21,12 @@ An experimental browser-based hub of fourteen 3D phone-controlled games. A TV or
 
 - **Air Hockey** is played in first person; slide your phone like a mallet, or use touch, pointing or tilt ([details](#sportle-air-hockey)).
 
+- **River Rowing**: your phone is the paddle ([details](#sportle-river-rowing)).
+- **Sunbound**: your phone is the katana ([details](#sunbound--the-shattered-dominion)). A first-person story campaign on a desert world with two suns, for one player.
+
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
-**Status:** Working prototype. TypeScript, the build and 406 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
+**Status:** Working prototype. TypeScript, the build and 481 automated tests pass, including a real-HTTP/SSE four-phone, two-household doubles scenario. Headless-Chrome smoke tests (`npm run test:browser`) drive each game with a synthetic phone. `npm run tunnel` provides a no-account public HTTPS URL for phone testing. **No physical iPhone/Android testing or permanent public deployment has been completed.** Do not interpret browser sensor simulation as device validation.
 
 **Play:** [play.sportle.online](https://play.sportle.online). It runs from the owner's computer, so it is only up while that computer is on. Open it on a TV or laptop and scan the QR with your phone.
 
@@ -517,3 +520,54 @@ Choose **River Rowing** after Air Hockey in Unlimited, or visit `/rowing`. Paddl
 Bots and the autopilot use the same stroke model as players. Speeds and the river current are simplified arcade values, not measured real-world paddling.
 
 Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing`. The browser check drives real pages with synthetic sensors (scripts/rowing-phone.mjs, tests only). `node scripts/dev/rowing-shots.mjs [folder]` takes screenshots; `node scripts/dev/rowing-frames.mjs` measures frame times on the local GPU.
+
+## SUNBOUND — The Shattered Dominion
+
+Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one player: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
+
+**What is built.** Three missions and a training ground: **From the Ashes** (the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai), **The Moving Horizon** (a timed run on the Drift Sled), **The Back of a God** (call, board and ride the Sahrakai to the city) and **The Hollow Ring** (practice). Missions open in order; **Open every built mission** in the mission list skips that.
+
+**What is not built.** The Skyrake (the flying craft), conquest (fortresses, allies, the planetary map), the Solar Wraith and rulers, and the other fifteen campaign missions. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
+
+### Set up and play
+
+1. Keyboard and mouse need nothing else: `npm ci`, `npm run dev`, open `http://localhost:3000/sunbound`, press **Start campaign**. It needs WebGL 2.
+2. A phone shares its motion only with a trusted HTTPS page. Use `npm run tunnel` for a temporary address or follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Open that address on the display, not localhost.
+3. **Connect controller** shows a QR code, a six-character room code and the address to type. The phone and display can be on different networks.
+4. On the phone: read the safety notice, tap **Allow motion** (iPhone asks once per page; on Android allow Motion sensors for the site), hold the phone upright like a hilt with the screen toward you and its top tipped toward the display, match the blade on screen, tap **Hold still, then tap**, then make three test cuts.
+5. Progress is kept in the display's browser: checkpoints, finished missions, best times. **Continue campaign** also works after a refresh or a server restart. Clearing site data clears it.
+
+### Controls
+
+| | Phone | Keyboard and mouse |
+| --- | --- | --- |
+| Cut | A compact wrist cut in any of eight directions | Left drag that way, or J L I K (U O N , for diagonals) |
+| Thrust | A short push along the blade | C or middle button |
+| Guard, parry | Hold the blade level across the body or upright; just before a blow it parries | Hold right button or G |
+| Gather focus | Hold the blade steady | Hold V |
+| Move, look | Stick, look pad | W A S D, mouse or arrow keys |
+| Dodge, sprint, act | Buttons | Space, Shift, E |
+| Lock on, discipline | **Lock on**, **Focus** | Q, F (1–3 choose: Fractured Sight, Sunstep, Resonance) |
+| Steer the creature or sled | Lean the blade | A and D, W and S |
+| Recentre, sheathe, map, pause | **Recentre**, –, –, **Pause** | R, X, M or Tab, Esc |
+
+**Play style** (Settings, or the phone's pause page): *Full motion adventure* gives the thumbs movement and looking; *Cinematic combat* walks and faces the enemy for you, so one hand is enough. It never attacks or guards for you. Moving the katana never turns the camera. Without motion the phone still works: it shows cut and guard buttons.
+
+The phone's pause page has blade sensitivity, smoothing, dead zone, the speed needed for a cut and a thrust, look speed, sword hand, vibration and sounds. The display has graphics quality, field of view, mouse speed, reduced camera motion, subtitles, sound levels, a hidden HUD and optional diagnostics (frame time, latency, sensor rate, tip speed).
+
+### How it reads the phone
+
+Orientation becomes a quaternion, and the blade is the phone's long axis. A cut is read from the speed of the blade's **tip** and the angle it covers, so rolling the wrist, small shakes and an ordinary wind-up do not attack. Harder cuts hit harder within limits; repeating one line does less. Acceleration is used only for a thrust and a small hand offset that springs back. The phone does not know where it is in the room and the game does not claim it does. The server checks every packet and decides every hit at 120 Hz.
+
+### Trouble
+
+- **No QR code:** the server has no public HTTPS address (step 2).
+- **Motion was refused on iPhone:** close the tab and open the page again. **On Android:** site settings, Motion sensors, Allow.
+- **The blade points the wrong way:** hold the neutral pose and press **Recentre**, or **Match the blade again** on the phone's pause page.
+- **The katana slipped away:** the phone slept or lost its connection. The game waits. Wake the phone, or press Resume and use the keyboard.
+- **Slow:** Settings, Graphics. *Automatic* also lowers the resolution by itself when frames run long.
+- **iPhone does not vibrate:** Safari has no vibration; the screen flashes and clicks instead.
+
+### Tests
+
+`node --test tests/sunbound.test.ts tests/sunbound-blade.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).

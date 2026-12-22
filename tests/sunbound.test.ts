@@ -520,3 +520,17 @@ test("a brisk wind-up gives way to the harder cut that follows, but a hard cut d
     assert.equal(g.lastDir, taken ? "left" : "right");
   }
 });
+test("every built mission can be finished from its first stage to its last", () => {
+  for (const m of CAMPAIGN) {
+    const g = newSun(all(), 1);
+    sunAct(g, { do: "start", mission: m.id });
+    const p = new Player(g);
+    for (let i = 0; i < 2400 && g.phase !== "done"; i++) {
+      p.run(0.25, () => p.play());
+      assert.ok(g.deaths < 6, m.id + " is stuck at " + g.stage);
+      if (g.phase === "dead") p.run(1.5), p.press("interact"), p.run(0.1);
+    }
+    assert.equal(g.phase, "done", m.id + " stopped at " + g.stage);
+    assert.ok(g.save.done[m.id], "and it is saved as finished");
+  }
+});
