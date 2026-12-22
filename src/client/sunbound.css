@@ -456,6 +456,44 @@
   margin: 0 14px 0 0;
   color: #d8c2a2;
 }
+#pauseKeys,
+#mapClose {
+  margin-top: 22px;
+}
+/* Changing keys */
+#keysSaid {
+  color: #f4d6a6;
+  min-height: 1.5em;
+  margin: 10px 0 0;
+}
+#keysTable {
+  display: grid;
+  grid-template-columns: minmax(150px, 280px) repeat(2, minmax(110px, 170px));
+  gap: 4px 10px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+#keysTable h3 {
+  grid-column: 1 / -1;
+  margin: 20px 0 4px;
+}
+#keysTable button {
+  background: #17100c;
+  border: 1px solid #7b5c36;
+  padding: 7px 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+#keysTable button:hover {
+  border-color: var(--gold);
+}
+#keysTable button.none {
+  color: #b59f82;
+}
+#keysTable button.listening {
+  background: var(--gold);
+  color: #1a100a;
+}
 .low {
   top: auto;
   padding: 0 24px 15vh;
@@ -549,6 +587,11 @@
   right: clamp(20px, 7vw, 120px);
   text-align: right;
 }
+#choiceA,
+#choiceB {
+  pointer-events: auto;
+  cursor: pointer;
+}
 #choice i {
   font-style: normal;
   font-size: 30px;
@@ -600,7 +643,7 @@
 #subtitle {
   position: absolute;
   left: 50%;
-  bottom: 8.5vh;
+  bottom: calc(8.5vh - var(--pad));
   transform: translateX(-50%);
   margin: 0;
   max-width: min(74ch, 80vw);
@@ -611,9 +654,49 @@
     0 0 3px #000,
     0 1px 10px #000c;
 }
+/* Sand at noon is nearly white: a soft shade behind the words, too faint to see on anything dark. */
+#subtitle,
+#tip,
+#freeMouse {
+  --pad: 0.9em;
+  padding: var(--pad) 3.4em;
+  background: radial-gradient(closest-side, #1a0a0485, #1a0a0460 45%, #1a0a0424 75%, #1a0a0400);
+}
 #subtitle b {
   font-weight: 600;
   color: #f0bd74;
+}
+.sunbound kbd {
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.86em;
+  color: #ffdca6;
+  border: 1.5px solid #d7a55a;
+  border-radius: 5px;
+  padding: 0.02em 0.42em 0.06em;
+  background: #1a0d08c9;
+  white-space: nowrap;
+}
+#tip,
+#freeMouse {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(62ch, 84vw);
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(16px, 1.25vw, 21px);
+  color: #ffe7c2;
+  text-shadow:
+    0 0 3px #000,
+    0 1px 10px #000c;
+}
+#tip {
+  bottom: calc(18vh - var(--pad));
+}
+#freeMouse {
+  top: 27%;
 }
 #diag {
   position: absolute;
@@ -734,6 +817,8 @@
 #phone .go:active,
 #pButtons button:active,
 #pButtons button.on,
+#pGun button:active,
+#pGun button.on,
 #pTouchCuts button:active,
 #pTouchCuts button.on {
   background: #d7a55a;
@@ -847,6 +932,34 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+#pRight {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 0;
+}
+#pGun {
+  margin-top: 9px;
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 9px;
+}
+#pGun button {
+  min-height: 92px;
+  min-width: 0;
+  background: #1a120d;
+  border: 1px solid #8a6739;
+  padding: 4px;
+  font-size: 18px;
+  touch-action: none;
+}
+#pFire {
+  border-width: 2px;
+  border-color: var(--gold);
+}
+#pFire.dry {
+  border-color: #6d5230;
+  color: #a8906e;
+}
 #pStick,
 #pLook {
   position: relative;
@@ -884,10 +997,14 @@
 .lefty #pStick {
   order: 2;
 }
-#pButtons {
+#pButtons,
+#pButtons div {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 7px;
+}
+#pButtons div {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 #pButtons button,
 #pTouchCuts button {
@@ -899,15 +1016,24 @@
   touch-action: none;
 }
 #pButtons button {
-  grid-column: span 2;
   min-width: 0;
   padding: 4px 0;
   font-size: clamp(12px, 3.5vw, 15px);
 }
-#pButtons .big {
-  grid-column: span 5;
-  min-height: 84px;
+#pButtons .big button {
+  min-height: 80px;
   font-size: 20px;
+}
+#pButtons div:last-child button {
+  min-height: 48px;
+}
+/* It shows what Throw will throw, and changes it. */
+#pButtons [data-b="gear"]::before {
+  content: "Throws";
+  display: block;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #c9a877;
 }
 #pButtons button.wait {
   opacity: 0.5;
@@ -929,6 +1055,8 @@
 }
 .cinema #pField {
   grid-template-columns: 1fr;
+  grid-template-rows: 1fr auto;
+  row-gap: 0;
 }
 #pPause label {
   display: grid;
@@ -954,6 +1082,31 @@
     opacity: 0.55;
   }
 }
+@media (max-height: 540px) and (orientation: portrait) {
+  #phone #pPlay {
+    gap: 7px;
+    padding: 8px 12px;
+  }
+  #pField {
+    min-height: 120px;
+  }
+  #pGun button {
+    min-height: 66px;
+  }
+  #pButtons .big button {
+    min-height: 60px;
+  }
+  #pButtons button,
+  #pTouchCuts button {
+    min-height: 48px;
+  }
+  #pButtons div:last-child button {
+    min-height: 46px;
+  }
+  #phone #pRead {
+    display: none;
+  }
+}
 @media (max-height: 420px) and (orientation: landscape) {
   #phone #pPlay {
     display: grid;
@@ -964,19 +1117,33 @@
     grid-column: 1 / -1;
   }
   #pButtons {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-content: start;
   }
+  #pButtons div {
+    display: contents;
+  }
   #pButtons button,
-  #pButtons .big {
-    grid-column: auto;
-    min-height: 56px;
+  #pButtons .big button,
+  #pButtons div:last-child button {
+    min-height: 48px;
+    font-size: 14px;
+  }
+  #pGun button {
+    min-height: 64px;
   }
   #pRead {
     display: none;
   }
 }
 @media (max-width: 700px) {
+  #keysTable {
+    grid-template-columns: 1fr 1fr;
+  }
+  #keysTable span {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+  }
   .wordmark svg {
     width: 86vw;
   }

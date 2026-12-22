@@ -122,10 +122,18 @@
           <label>Camera<select id="optView"><option value="first">Your own eyes</option><option value="shoulder">Behind the shoulder</option></select></label>
           <label>Graphics<select id="optQuality"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
           <label>Field of view<input id="optFov" type="range" min="48" max="80" step="1" /></label>
-          <label>Mouse speed<input id="optMouse" type="range" min="0.3" max="2.5" step="0.05" /></label>
-          <label class="check"><input id="optInvert" type="checkbox" /> Invert vertical look</label>
           <label class="check"><input id="optHud" type="checkbox" /> Hide the on-screen display</label>
           <label class="check"><input id="optSubs" type="checkbox" /> Subtitles</label>
+          <h3>Keyboard and mouse</h3>
+          <button id="optKeys" class="line">Change keys</button>
+          <label>Mouse speed<input id="optMouse" type="range" min="0.3" max="2.5" step="0.05" /></label>
+          <label>Mouse speed while aiming<input id="optAim" type="range" min="0.3" max="2.5" step="0.05" /></label>
+          <label class="check"><input id="optInvert" type="checkbox" /> Invert vertical look</label>
+          <label class="check"><input id="optSprint" type="checkbox" /> Sprint: press once instead of holding</label>
+          <label class="check"><input id="optGuard" type="checkbox" /> Guard and aim: press once instead of holding</label>
+          <label class="check"><input id="optDraw" type="checkbox" /> Draw each cut by holding the button and dragging</label>
+          <label class="check"><input id="optRaw" type="checkbox" /> Read the mouse directly, without the system’s acceleration</label>
+          <label class="check"><input id="optTips" type="checkbox" /> Tips while you play</label>
           <h3>Sound</h3>
           <label>Effects<input id="optSfx" type="range" min="0" max="1" step="0.05" /></label>
           <label>Music and wind<input id="optMusic" type="range" min="0" max="1" step="0.05" /></label>
@@ -134,6 +142,15 @@
           <p class="fine">Blade sensitivity, smoothing, dead zone and vibration are set on the phone.</p>
         </div>
         <button class="back" data-back>Done</button>
+      </section>
+
+      <section id="keysScreen" class="screen side" hidden>
+        <h2>Change keys</h2>
+        <p class="fine">Choose a slot, then press the key, mouse button or wheel you want there. Escape leaves it as it was. Delete empties it.</p>
+        <p id="keysSaid" role="status"></p>
+        <div id="keysTable"></div>
+        <button id="keysReset" class="line">Put every key back</button>
+        <button id="keysBack" class="back">Done</button>
       </section>
 
       <section id="pauseScreen" class="screen side" hidden>
@@ -151,11 +168,12 @@
           <button id="pauseLeave" hidden>Leave the party</button>
         </nav>
         <dl id="keyList"></dl>
+        <button id="pauseKeys" class="line">Change keys</button>
       </section>
 
       <section id="mapScreen" class="screen" hidden>
         <canvas id="map" width="900" height="900"></canvas>
-        <div id="mapText"><h2 id="mapMission"></h2><p id="mapLine"></p><ol id="mapStages"></ol><p class="fine">M or Tab to close</p></div>
+        <div id="mapText"><h2 id="mapMission"></h2><p id="mapLine"></p><ol id="mapStages"></ol><button id="mapClose" class="line">Close</button></div>
       </section>
 
       <section id="deadScreen" class="screen low" hidden>
@@ -178,6 +196,8 @@
         <p id="choiceHint"></p>
       </div>
       <div id="card" hidden aria-live="polite"></div>
+      <p id="tip" hidden aria-live="polite"></p>
+      <p id="freeMouse" hidden>Click to take the mouse</p>
       <p id="subtitle" hidden aria-live="polite"></p>
       <pre id="diag" hidden></pre>
       <p id="loading" hidden></p>
@@ -231,16 +251,13 @@
         <div id="pBars" aria-hidden="true"><i id="pHp"></i><i id="pSta"></i></div>
         <div id="pField">
           <div id="pStick"><b></b></div>
-          <div id="pLook"><svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="1.500" /><path d="M50 30V84" fill="none" stroke="currentColor" stroke-width="1.200" /></svg></div>
+          <div id="pRight"><div id="pLook"><svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="1.500" /><path d="M50 30V84" fill="none" stroke="currentColor" stroke-width="1.200" /></svg></div>
+          <div id="pGun" hidden><button id="pAim" aria-pressed="false">Aim</button><button id="pFire">Fire</button></div></div>
         </div>
         <div id="pButtons">
-          <button data-b="dodge" class="big">Dodge</button>
-          <button data-b="interact" class="big">Act</button>
-          <button data-b="ability">Focus</button>
-          <button data-b="lock">Lock on</button>
-          <button id="pSprint">Sprint</button>
-          <button data-b="recentre">Recentre</button>
-          <button data-b="sheathe">Sheathe</button>
+          <div class="big"><button data-b="dodge">Dodge</button><button data-b="interact">Act</button></div>
+          <div><button data-b="arm" hidden>Weapon</button><button id="pThrow" hidden>Throw</button><button data-b="drink" hidden>Drink</button><button data-b="ability">Focus</button><button data-b="lock">Lock on</button></div>
+          <div><button id="pSprint">Sprint</button><button data-b="recentre">Recentre</button><button data-b="sheathe">Sheathe</button><button data-b="reload" hidden>Refill</button><button data-b="gear" hidden>Sinkstone</button></div>
         </div>
         <div id="pTouchCuts" hidden><button data-cut="left" aria-label="Cut left">←</button><button data-cut="down" aria-label="Cut down">↓</button><button data-cut="right" aria-label="Cut right">→</button><button data-cut="thrust">Thrust</button><button id="pGuard">Guard</button></div>
         <p id="pRead" role="status"></p>

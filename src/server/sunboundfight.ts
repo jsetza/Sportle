@@ -7,8 +7,12 @@ import {
   slerp, smooth, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3,
 } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
-import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, collide, ground, height } from "../shared/sunboundworld.ts";
-import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, skilled, standing, sword, together, tough, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { FIELD, TIES } from "../shared/sunboundfield.ts";
+import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn } from "../shared/sunboundworld.ts";
+import { GUN, isGun } from "../shared/sunboundarms.ts";
+import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
+import { fieldWish, lookHere } from "./sunboundlight.ts";
+import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, tough, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const SHEATHED: Q4 = bladeFrom([0.55, -0.8, 0.25], [0.3, 0.2, 1]);
 const LEVEL: Q4 = bladeFrom([-0.96, 0.2, -0.22], [0, 0.35, -0.94]);
@@ -37,25 +41,35 @@ export function targetOf(g: Sun, reach: number, cone = 0.55): Foe | null {
 }
 export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   if (g.phase !== "play" || g.paused || !g.armed || g.mode === "fall" || (g.mode === "still" && !g.ride) || g.stun > 0 || g.down) return false;
-  // A brisk wind-up can look like a soft cut the other way. The real cut, clearly harder and
-  // reversed, takes its place as long as nothing was struck.
   // The leader's sword answers for the party.
-  if (g.choice && !g.seat && !g.choice.sworn && s.k === "slash" && Math.abs(s.dx) > 0.5 && g.st > 1.5 && g.time - g.swingAt > 0.4) {
-    // An answer: the first cut picks, the same cut again swears it.
-    const side = s.dx < 0 ? -1 : 1;
-    if (g.choice.on === side) {
-      g.choice.sworn = true;
+  const ask = g.choice;
+  if (ask && !g.seat && !ask.sworn && s.k === "slash" && Math.abs(s.dx) > 0.5 && g.st > 1.5) {
+    // An answer: the first cut picks, the same cut again swears it. Hurried cuts pick, however fast
+    // they come, but only one with a breath before it swears.
+    const side = s.dx < 0 ? -1 : 1,
+      since = g.time - ask.at;
+    if (ask.on !== side) {
+      // From a phone, straight after a pick, only a clearly harder cut changes it: that was the
+      // wind-up, or the hand coming back. A key means what it says.
+      if (since > 0.4 || s.p > ask.p + 0.12 || !byPhone(g, now)) {
+        Object.assign(ask, { on: side, at: g.time, p: s.p });
+        event(g, "ready");
+      }
+    } else if (since > 0.4 && g.time - g.swingAt > 0.4) {
+      ask.sworn = true;
       event(g, "swear");
-    } else {
-      g.choice.on = side;
-      event(g, "ready");
     }
   }
+  // A brisk wind-up can look like a soft cut the other way. The real cut, clearly harder and
+  // reversed, takes its place as long as nothing was struck.
   const old = g.swing,
     windup = !!old && !old.hit.size && !old.stopped && old.k === "slash" && s.k === "slash" && old.p < 0.35 && s.p > old.p + 0.12 && old.dx * s.dx + old.dy * s.dy < -0.3;
   if (windup) g.cuts.pop();
   else if (g.time - g.swingAt < C.gap * sword(g).gap || (old && old.t < old.dur * 0.5)) return false;
-  const quick = !g.drawn;
+  // A cut always answers. Drawing from the sheath is quick; dropping a gun for the sword is not.
+  const quick = !g.drawn && g.kit.arm === "blade";
+  toBlade(g);
+  g.kit.drink = 0;
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
   let repeat = 0;
   for (let i = g.cuts.length - 1; i >= 0; i--) {
@@ -135,7 +149,7 @@ function poseBlade(g: Sun, dt: number, now: number) {
 }
 export const GAIN = { blockedPoise: 0.4 };
 /** A blow lands on a foe. Decides guard, armour, damage, stagger and death. */
-const READERS: ReadonlySet<string> = new Set(["duelist", "castellan", "executioner", "nahl", "marshal"]);
+export const READERS: ReadonlySet<string> = new Set(["duelist", "castellan", "executioner", "nahl", "marshal"]);
 export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number; k: "slash" | "thrust"; charged: number; quick: boolean; tired: boolean; repeat: number }, at: V3, high = 0.6) {
   const spec = SPECS[f.k];
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
@@ -181,8 +195,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     return;
   }
   // A tower shield covers everything ahead of it. A gathered cut throws it wide.
-  const shield = f.k === "warden" || (f.k === "marshal" && f.phase === 1);
-  if (shield && !open && f.s !== "strike" && front > 0.25 && unseen === 1) {
+  if (shielded(f) && !open && f.s !== "strike" && front > 0.25 && unseen === 1) {
     event(g, "block", at, 0.8, "shield");
     if (g.swing) g.swing.stopped = true;
     g.stop = Math.max(g.stop, 0.05);
@@ -190,7 +203,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     if (s.charged >= 1 || f.poise >= spec.poise) breakFoe(g, f);
     else if (!g.props.hintShield) {
       g.props.hintShield = 1;
-      say(g, "The shield takes everything from the front. Parry it, strike with gathered light, or go round.");
+      say(g, f.k === "mirror" ? "The mirror takes everything from the front. Shatter it with glass, parry it, or go round." : "The shield takes everything from the front. Parry it, strike with gathered light, or go round.");
     }
     return;
   }
@@ -319,6 +332,7 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
       g.props[o.id] = 1;
       event(g, "cut", c.at, 1, o.id);
       g.stop = 0.06;
+      o.go?.();
     } else {
       s.stopped = true;
       event(g, "block", c.at, 0.7);
@@ -347,15 +361,18 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
       return;
     }
 }
-type Cuttable = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null };
-/** Things a stage lets the sword change. */
-function cuttable(g: Sun): Cuttable[] {
+type Cuttable = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void };
+/** Things the sword can change: jars of light, and whatever the stage adds. */
+const cuttable = (g: Sun): Cuttable[] => [...jarsIn(g.mission, g.props).map((j) => ({ ...j, half: 0, r: 0.4, line: null, go: () => burst(g, j) })), ...staged(g)];
+function staged(g: Sun): Cuttable[] {
   if (g.mission === "master" && g.stage === "stones") return SLABS.map((s) => ({ id: s.id, x: s.x, y: height(s.x, s.z), z: s.z, half: 0, r: 0.95, line: s.line }));
   if (g.mission === "shadow")
     return [
       ...TOLL_LAMPS.map(([x, z], i) => ({ id: "lamp" + i, x: TOLL.x + x, y: TOLL.y, z: TOLL.z + z, half: 0, r: 0.45, line: null })),
       ...(g.stage === "cells" ? TOLL_CELLS.map((c) => ({ id: c.id, x: c.x, y: TOLL.y, z: c.z, half: 2.6, r: 0.8, line: null })) : []),
     ];
+  // The ropes that hold the great mirrors.
+  if (g.mission === "mirrors" && g.stage === "glare") return TIES.map((t) => ({ id: t.id, x: FIELD.x + t.x, y: height(FIELD.x + t.x, FIELD.z + t.z), z: FIELD.z + t.z, half: 0, r: 0.6, line: null }));
   if (g.mission === "banners" && g.goal && g.props.standard) return [{ id: "standard" + g.props.standard, x: g.goal.x, y: g.y, z: g.goal.z, half: 0, r: 0.7, line: null }];
   return [];
 }
@@ -443,6 +460,8 @@ export function hurt(g: Sun, d: number, from?: { x: number; z: number }) {
   g.hp -= d;
   g.hurtAt = g.time;
   g.focus = 0;
+  // Struck while drinking, the rest of it goes on the sand.
+  g.kit.drink = 0;
   event(g, "hurt", from ? [from.x, g.y + 1.4, from.z] : null, clamp(d / 30, 0.2, 1));
   if (g.hp > 0) return;
   g.hp = 0;
@@ -543,17 +562,24 @@ export function moveWish(g: Sun): [number, number] {
 }
 /** Cinematic mode: the game walks and turns; the player only fights. */
 function cinemaWish(g: Sun): { mv: [number, number]; run: boolean } {
-  const f = targetOf(g, 16, -1.1);
+  const gun = isGun(g.kit.arm) ? g.kit.arm : null,
+    f = targetOf(g, gun ? 60 : 16, -1.1);
+  if (g.mission === "mirrors") {
+    const w = fieldWish(g, gun, !!f?.seen);
+    if (w) return w;
+  }
   if (f && f.seen) {
     const d = gapTo(g, f) || 1,
       n: [number, number] = [(f.x - g.x) / d, (f.z - g.z) / d];
     turnToward(g, f.x, f.z, 3.4);
     // Give ground to a heavy blow that can't be blocked; otherwise hold sword distance.
     if (f.s === "wind" && f.atk?.raw && f.a > f.span * 0.55) return { mv: [-n[0], -n[1]], run: true };
-    const k = clamp((d - 2.05) / 0.8, -1, 1);
-    return { mv: Math.abs(k) < 0.15 ? [0, 0] : [n[0] * k, n[1] * k], run: d > 5 };
+    // With a gun in hand, stand off and let it work.
+    const far = gun ? (gun === "noon" ? 18 : 8) : 2.05,
+      k = clamp((d - far) / (gun ? 3 : 0.8), -1, 1);
+    return { mv: Math.abs(k) < (gun ? 0.5 : 0.15) ? [0, 0] : [n[0] * k, n[1] * k], run: d > (gun ? far + 14 : 5) };
   }
-  if (g.goal && !["ring", "boss", "nahl", "marshal", "oath", "garrison"].includes(g.stage) && g.mission !== "lessons") {
+  if (g.goal && !["ring", "boss", "nahl", "marshal", "oath", "garrison", "eye"].includes(g.stage) && g.mission !== "lessons") {
     const d = Math.hypot(g.goal.x - g.x, g.goal.z - g.z);
     if (d > 1.1) {
       turnToward(g, g.goal.x, g.goal.z, 1.5);
@@ -581,6 +607,8 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
     poseBlade(g, dt, now);
     return;
   }
+  stepKit(g, dt, now);
+  const gun = isGun(g.kit.arm) ? g.kit.arm : null;
   const fighting = g.foes.some((f) => foeAlive(f) && f.seen && f.k !== "dummy" && f.k !== "partner" && gapTo(g, f) < 22);
   const walk = g.mode === "walk";
   // ——— stamina, focus, cooldowns ———
@@ -592,7 +620,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   const phone = byPhone(g, now);
   const src = phone ? g.phone : g.tv;
   // ——— guard ———
-  const free = g.armed && g.drawn && !g.swing && g.stun <= 0 && !g.dodge && (walk || g.mode === "ride");
+  const free = g.armed && g.drawn && !gun && !g.kit.drink && !g.swing && g.stun <= 0 && !g.dodge && (walk || g.mode === "ride");
   let guard = false;
   if (free) guard = src.guard || (phone && !!g.phone.q && guarding(g.phone.q, 0) && g.time - g.swingAt > 0.45);
   if (guard && !g.guard) g.guardAt = g.time;
@@ -607,6 +635,8 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   } else if (!g.swing) g.focus = Math.max(0, g.focus - dt * 0.35);
   // ——— buttons ———
   if (pressed(g, "sheathe") && g.armed && !g.swing) {
+    // With a gun out: put it away, and leave the sword where it is.
+    if (gun) toBlade(g);
     g.drawn = !g.drawn;
     event(g, "sheathe", null, g.drawn ? 1 : 0);
   }
@@ -619,13 +649,13 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   if (pressed(g, "lock")) {
     if (g.lock) {
       // Next foe round to the right, else let go.
-      const list = g.foes.filter((f) => foeAlive(f) && f.id !== g.lock && gapTo(g, f) < 18 && f.s !== "under");
+      const list = g.foes.filter((f) => foeAlive(f) && f.id !== g.lock && gapTo(g, f) < (gun ? 60 : 18) && f.s !== "under");
       const n = list.sort((a, b) => wrap(yawTo(g.x, g.z, a.x, a.z) - g.yaw) - wrap(yawTo(g.x, g.z, b.x, b.z) - g.yaw)).find((f) => wrap(yawTo(g.x, g.z, f.x, f.z) - g.yaw) > 0.05);
       g.lock = n ? n.id : 0;
-    } else g.lock = targetOf(g, 20, 0.2)?.id ?? 0;
+    } else g.lock = ((gun && sighted(g)) || targetOf(g, 20, 0.2))?.id ?? 0;
   }
   const locked = g.lock ? g.foes.find((f) => f.id === g.lock) : undefined;
-  if (g.lock && (!locked || !foeAlive(locked) || gapTo(g, locked) > 26)) g.lock = 0;
+  if (g.lock && (!locked || !foeAlive(locked) || gapTo(g, locked) > (gun ? 90 : 26))) g.lock = 0;
   // ——— movement ———
   if (walk) {
     let mv = moveWish(g),
@@ -638,12 +668,14 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
     if (locked && !g.cinema) {
       turnToward(g, locked.x, locked.z, 5);
       const d = gapTo(g, locked);
-      g.pitch += clamp(Math.atan2(midOf(locked)[1] - g.y - C.eye + 0.1, d) - g.pitch, -1, 1) * Math.min(1, dt * 4);
+      g.pitch += clamp(Math.atan2(midOf(locked)[1] - g.y - C.eye + (gun ? 0 : 0.1), d) - g.pitch, -1, 1) * Math.min(1, dt * (gun ? 9 : 4));
     } else if (g.cinema || phone) {
       // Phones have no fine pitch control: ease the view back to level.
-      const f = targetOf(g, 6);
-      const want = f ? clamp(Math.atan2(midOf(f)[1] - g.y - C.eye + 0.15, gapTo(g, f)), -0.5, 0.25) : 0;
-      if (f || g.cinema) g.pitch += (want - g.pitch) * Math.min(1, dt * 2);
+      const e = lookHere(g),
+        eye = e && (g.cinema || (forward(g.yaw)[0] * (e[0] - g.x) + forward(g.yaw)[2] * (e[2] - g.z)) / (Math.hypot(e[0] - g.x, e[2] - g.z) || 1) > 0.8) ? e : null;
+      const f = eye ? null : gun ? (g.cinema ? targetOf(g, 60, 0.2) : sighted(g, 0.93)) : targetOf(g, 6);
+      const want = eye ? clamp(Math.atan2(eye[1] - g.y - C.eye, Math.hypot(eye[0] - g.x, eye[2] - g.z)), -0.5, gun ? 1 : 0.35) : f ? clamp(Math.atan2(midOf(f)[1] - g.y - C.eye + (gun ? 0 : 0.15), gapTo(g, f)), -0.5, gun ? 0.5 : 0.25) : 0;
+      if (f || eye || g.cinema) g.pitch += (want - g.pitch) * Math.min(1, dt * (gun && g.cinema ? 8 : 2));
     }
     const wish = Math.hypot(mv[0], mv[1]);
     const jump = pressed(g, "dodge");
@@ -671,12 +703,15 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       g.vz = g.dodge.z * v;
       if (k >= 1) g.dodge = null;
     } else {
-      sprint &&= g.sta > 1 && wish > 0.3 && !guard;
+      sprint &&= g.sta > 1 && wish > 0.3 && !guard && !g.kit.drink && !(gun && (src.guard || g.kit.aim > 0.3));
       if (sprint) {
         g.sta = Math.max(0, g.sta - C.sprintCost * dt);
         g.staAt = Math.max(g.staAt, g.time - C.staminaDelay + 0.2);
       }
-      let top = (sprint ? C.sprint : g.hush && !g.drawn ? 2.3 : C.walk) * (guard ? 0.55 : g.stun > 0 ? 0.25 : g.swing ? 0.7 : 1);
+      let top = (sprint ? C.sprint : g.hush && !g.drawn && !gun ? 2.3 : C.walk) * (guard ? 0.55 : g.stun > 0 ? 0.25 : g.swing ? 0.7 : 1);
+      if (gun) top *= 1 - (1 - GUN[gun].walk) * g.kit.aim;
+      if (g.kit.drink) top *= 0.55;
+      if (g.pools.length) top *= 1 - 0.55 * mire(g, g.x, g.z);
       // Climbing soft sand is slow.
       if (g.floor && wish > 0.1) {
         const rise = height(g.x + (mv[0] / wish) * 0.8, g.z + (mv[1] / wish) * 0.8) - height(g.x, g.z);
@@ -704,7 +739,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
         p.z = f.z + (dz / (d || 1)) * m;
       }
     }
-    collide(p, g.y, C.radius, (id) => !!g.props[id]);
+    solid(g, p, g.y, C.radius);
     g.x = p.x;
     g.z = p.z;
     const gr = ground(g.x, g.z, g.y);

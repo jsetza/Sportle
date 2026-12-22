@@ -7,6 +7,7 @@
  * View space is GL's: x right, y up, -z forward. The blade is modelled along +y with its edge
  * toward -z, so a "blade quaternion" is the blade's rotation in view space.
  */
+import type { ArmId, GearId, GunId, KitView, MirageView, PoolView, StoneView } from "./sunboundarms.ts";
 export const TITLE = "SUNBOUND";
 export const SUBTITLE = "The Shattered Dominion";
 export type V3 = [number, number, number];
@@ -283,8 +284,10 @@ export function sweepBlade(a0: V3, b0: V3, a1: V3, b1: V3, c0: V3, c1: V3, radiu
 // ——— input ———
 export type Slash = { id: number; dx: number; dy: number; p: number; k: "slash" | "thrust" };
 /** Buttons are sent as running counts, so a lost or repeated packet never loses or doubles a press. */
-export const BUTTONS = ["dodge", "interact", "ability", "lock", "recentre", "sheathe", "select"] as const;
+export const BUTTONS = ["dodge", "interact", "ability", "lock", "recentre", "sheathe", "select", "fire", "reload", "throw", "gear", "drink", "arm"] as const;
 export type Button = (typeof BUTTONS)[number];
+/** Pages from before the guns send only the first seven. The rest count as never pressed. */
+const FEWEST = 7;
 export type SunInput = {
   seq: number;
   t: number;
@@ -296,8 +299,16 @@ export type SunInput = {
   sprint: boolean;
   guard: boolean;
   still: boolean;
+  /** Trigger held down. */
+  hold: boolean;
+  /** Ready to throw: the button is down and not let go yet. */
+  lob: boolean;
   slash?: Slash;
   pick: number;
+  /** Weapon asked for by its own key: 0 none, then the places in ARMS. */
+  arm: number;
+  /** Game time of the picture the player was looking at, 0 when unknown. */
+  view: number;
   ready: boolean;
   /** Phone readings for the link display and diagnostics: sensor rate (Hz), tip speed (rad/s), round trip (ms). */
   lag: number;
@@ -310,7 +321,7 @@ const list = (v: unknown, n: number, lo: number, hi: number): v is number[] =>
 /** A checked copy of an input packet, or null when anything in it is malformed. */
 export function parseInput(a: Record<string, unknown>): SunInput | null {
   if (!Number.isSafeInteger(a.seq) || (a.seq as number) < 0 || !num(a.t, 0, 1e15)) return null;
-  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, pick: 0, ready: a.ready === true, lag: num(a.lag, 0, 60000) ? (a.lag as number) : 0, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
+  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, hold: a.hold === true, lob: a.lob === true, pick: 0, arm: 0, view: num(a.view, 0, 1e9) ? (a.view as number) : 0, ready: a.ready === true, lag: num(a.lag, 0, 60000) ? (a.lag as number) : 0, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
   if (a.q !== undefined) {
     if (!list(a.q, 4, -1.01, 1.01)) return null;
     const l = Math.hypot(...a.q);
@@ -331,12 +342,17 @@ export function parseInput(a: Record<string, unknown>): SunInput | null {
     out.look = [a.look[0], a.look[1]];
   }
   if (a.btn !== undefined) {
-    if (!list(a.btn, BUTTONS.length, 0, 1e9) || !a.btn.every(Number.isInteger)) return null;
-    out.btn = [...a.btn];
+    const n = Array.isArray(a.btn) ? a.btn.length : 0;
+    if (n < FEWEST || n > BUTTONS.length || !list(a.btn, n, 0, 1e9) || !a.btn.every(Number.isInteger)) return null;
+    out.btn = BUTTONS.map((_, i) => (a.btn as number[])[i] ?? 0);
   }
   if (a.pick !== undefined) {
     if (!num(a.pick, 0, 5) || !Number.isInteger(a.pick)) return null;
     out.pick = a.pick as number;
+  }
+  if (a.arm !== undefined) {
+    if (!num(a.arm, 0, 3) || !Number.isInteger(a.arm)) return null;
+    out.arm = a.arm as number;
   }
   if (a.slash !== undefined && a.slash !== null) {
     const s = a.slash as Record<string, unknown>;
@@ -356,7 +372,7 @@ export const DISCIPLINES = [
 ] as const;
 
 // ——— snapshots ———
-export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "warden", "marksman", "nahl", "castellan", "marshal", "ally", "dummy", "partner"] as const;
+export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "warden", "mirror", "marksman", "nahl", "castellan", "marshal", "ally", "dummy", "partner"] as const;
 export type FoeKind = (typeof FOES)[number];
 export type FoeState =
   | "patrol" | "alert" | "chase" | "circle" | "wind" | "strike" | "recover" | "stagger" | "broken" | "retreat" | "under" | "leap" | "dead" | "idle";
@@ -392,7 +408,8 @@ export type SunEvent = {
   id: number;
   k:
     | "swing" | "hit" | "block" | "parry" | "clash" | "guard" | "hurt" | "break" | "down" | "dodge" | "ability" | "pickup" | "cut" | "step" | "say"
-    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "alarm" | "banner" | "swear" | "lesson" | "shot";
+    | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "alarm" | "banner" | "swear" | "lesson" | "shot"
+    | "fire" | "struck" | "empty" | "load" | "swap" | "throw" | "sip" | "pool" | "mirage";
   x: number;
   y: number;
   z: number;
@@ -412,8 +429,11 @@ export type FriendView = {
   seat: number; n: string; x: number; y: number; z: number; yaw: number; pitch: number; bq: Q4; bp: V3; speed: number; hp: number; guard: boolean; drawn: boolean; two: boolean;
   /** Seconds since they fell, 0 while standing. */
   down: number; away: boolean; blade: string; sw: SunView["sw"]; sled: SledView | null;
+  arm: ArmId; aim: number; off: [number, number];
 };
 export type Prompt = { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | "" } | null;
+/** The tower's light in the Field of Mirrors: where it falls, how bright, how far the eye is open, and how many lenses are broken. */
+export type BeamView = { x: number; z: number; on: number; open: number; k: string; t: number; lens: number; chips: number };
 export type SunView = {
   phase: "menu" | "play" | "dead" | "done";
   paused: boolean;
@@ -431,6 +451,8 @@ export type SunView = {
   pitch: number;
   /** Look totals already applied, per source, so the display can turn at once. */
   ack: [number, number];
+  /** The last message from this display that has been used: what it asked for since is not in this picture yet. */
+  seq: number;
   bq: Q4;
   bp: V3;
   speed: number;
@@ -482,6 +504,15 @@ export type SunView = {
   friends: FriendView[];
   /** Seconds since you fell with friends still standing, 0 while up. */
   down: number;
+  /** What you carry besides the sword. */
+  kit: KitView;
+  pools: PoolView[];
+  mirages: MirageView[];
+  stones: StoneView[];
+  beam: BeamView | null;
+  /** How hot that light has made you (at 1 it burns), and whether the tower can see you. */
+  burn: number;
+  lit: boolean;
 };
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };
@@ -508,4 +539,16 @@ export type SunPhone = {
   sub: string;
   choice: [string, string] | null;
   handSet: 1 | -1;
+  /** In the hand, what else is carried, shots ready and how full it is, gear and flask. */
+  arm: ArmId;
+  guns: GunId[];
+  n: number;
+  load: number;
+  gear: GearId | "";
+  /** Kinds of gear carried, and whether there is a flask at all. */
+  gears: number;
+  flask: boolean;
+  left: number;
+  sips: number;
+  drink: boolean;
 };

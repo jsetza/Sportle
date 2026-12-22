@@ -525,19 +525,20 @@ Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing
 
 Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one to four players: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
 
-**What is built.** Six missions, seven short lessons and a training ground:
+**What is built.** Seven missions, seven short lessons and a training ground:
 
 - **Learn the blade**: cuts, guard, parry, dodge and gathered light, about three minutes. Enter skips a lesson.
 - **From the Ashes**: the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai.
 - **The Moving Horizon**: a timed run on the Drift Sled.
 - **A Blade Without a Master**: three oath stones and a three-phase duel.
 - **The Governor's Shadow**: a tollhouse by night. Go in quietly, or don't.
+- **The Field of Mirrors**: a tower that burns whatever it sees. Put out its lookouts from a ridge, cross from shade to shade, turn its own mirrors on it, then break the eye.
 - **The Back of a God**: call, board and ride the Sahrakai.
 - **The Three Banners**: ride it through the Throne's wall, take three banners beside allies, face Marshal Orune.
 
 Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. Three decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later.
 
-**What is not built.** The Skyrake (the flying craft), the other four worlds, the Solar Wraith and rulers, and twelve of the eighteen campaign missions. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
+**What is not built.** The Skyrake (the flying craft), the other four worlds, the Solar Wraith and rulers, and twelve of the eighteen campaign missions first planned. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
 
 ### Set up and play
 
@@ -560,19 +561,43 @@ A player who falls kneels: stand beside them and press **Act** (E) to lift them,
 
 **Its own address.** Set `SUNBOUND_ORIGIN` to a second HTTPS address that reaches the same server and SUNBOUND opens there by itself; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#a-second-address-for-sunbound).
 
+### Guns and gear
+
+The sword is still the answer up close. These are for everything further away, and each is kept once the mission that gives it is finished. The training ground has all of them, and discs to shoot at.
+
+| | From | What it does |
+| --- | --- | --- |
+| **Sandglass** | From the Ashes | Six quick shots of glass, loud. Refills from the ground: faster standing on sand than on stone |
+| **Long Noon** | The Moving Horizon | Three stored noons. One goes through a line of men, almost silently. Only sunlight refills it |
+| **Sinkstone** | A Blade Without a Master | Thrown. Sand runs like water and holds whoever stands there; on stone it staggers them |
+| **Mirage** | The Governor's Shadow | Thrown. A double made of heat that enemies go for instead of you |
+| **Flask** | From the Ashes | Three sips. Each heals; a blow spills it |
+
+Shields and mirrors stop glass. Skilled fighters turn shots aside until they are opened, and nothing but steel is welcome in the Thalari ring. A cut always brings the sword back, whatever is in the hand.
+
 ### Controls
 
 | | Phone | Keyboard and mouse |
 | --- | --- | --- |
-| Cut | A compact wrist cut in any of eight directions | Left drag that way, or J L I K (U O N , for diagonals) |
-| Thrust | A short push along the blade | C or middle button |
-| Guard, parry | Hold the blade level across the body or upright; just before a blow it parries | Hold right button or G |
-| Gather focus | Hold the blade steady | Hold V |
+| Cut | A compact wrist cut in any of eight directions | **Click.** Flick the mouse as you click to choose the line, or use J L I K (U O N , for diagonals) |
+| Thrust | A short push along the blade | C or middle click |
+| Guard, parry | Hold the blade level across the body or upright; just before a blow it parries | Hold right click or Z |
+| Gather light | Hold the blade steady | Hold the click, let go to strike; or hold V |
+| Take a gun | **Weapon** | 2 or 3, or the wheel; 1 for the sword |
+| Aim and fire | Point with the phone, **Aim**, **Fire** | Right click, click |
+| Sword back in hand | A real cut; a gentle wave is ignored | A cutting key, C or 1 |
+| Throw | Hold **Throw** to see where, let go; the gear's name changes it | Hold G, let go; 4 changes it |
+| Drink, refill | **Drink**, **Refill** | H, R |
 | Move, look | Stick, look pad | W A S D, mouse or arrow keys |
-| Dodge, sprint, act | Buttons | Space, Shift, E |
-| Lock on, discipline | **Lock on**, **Focus** | Q, F (1–3 choose: Fractured Sight, Sunstep, Resonance) |
+| Dodge or jump, sprint, act | Buttons | Space, Shift, E |
+| Lock on, discipline | **Lock on**, **Focus** | Q, F; T changes it (Fractured Sight, Sunstep, Resonance) |
+| Answer a question | Cut left or right, then the same way again | ← or →, then Enter |
 | Steer the creature or sled | Lean the blade | A and D, W and S |
-| Recentre, sheathe, map, pause | **Recentre**, **Sheathe**, –, **Pause** | R, X, M or Tab, Esc |
+| Recentre, sheathe, map, pause | **Recentre**, **Sheathe**, –, **Pause** | R with the sword out, X, M or Tab, Esc |
+
+**Every key can be changed**: Settings, *Keyboard and mouse*, **Change keys**. Two keys, mouse buttons or wheel turns for each action, named as they are printed on your keyboard. The same place has mouse speed, aiming speed, inverted look, sprint and guard by one press instead of holding, the older way of drawing each cut by dragging, mouse input without the system's acceleration, and tips on or off. The whole game can be played without a mouse.
+
+The phone shows a button only once you own what it is for.
 
 **Play style** (Settings, or the phone's pause page): *Full motion adventure* gives the thumbs movement and looking; *Cinematic combat* walks and faces the enemy for you, so one hand is enough. It never attacks or guards for you. Moving the katana never turns the camera. Without motion the phone still works: it shows cut and guard buttons.
 
@@ -589,10 +614,11 @@ Orientation becomes a quaternion, and the blade is the phone's long axis. A cut 
 - **No QR code:** the server has no public HTTPS address (step 2).
 - **Motion was refused on iPhone:** close the tab and open the page again. **On Android:** site settings, Motion sensors, Allow.
 - **The blade points the wrong way:** hold the neutral pose and press **Recentre**, or **Match the blade again** on the phone's pause page.
+- **The mouse is loose:** click the picture to give it to the game, Esc to take it back. If your browser won't hand it over, the game plays with the cursor and keys.
 - **The katana slipped away:** the phone slept or lost its connection. The game waits. Wake the phone, or press Resume and use the keyboard.
 - **Slow:** Settings, Graphics. *Automatic* also lowers the resolution by itself when frames run long.
 - **iPhone does not vibrate:** Safari has no vibration; the screen flashes and clicks instead.
 
 ### Tests
 
-`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).
+`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players; `node scripts/dev/sunbound-phone-shots.mjs <folder>` pictures the phone page at ten sizes and fails if a button is off the screen, too small or too narrow for its words. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).

@@ -2,13 +2,16 @@
  * SUNBOUND's two pages. This file is the display: title, pairing, settings, keyboard and mouse,
  * the on-screen display, map and saves. The phone's page is sunboundphone.ts.
  */
-import { BUTTONS, DISCIPLINES, clamp, type Button, type Slash, type SunView } from "../shared/sunbound.ts";
+import { DISCIPLINES, clamp, type SunView } from "../shared/sunbound.ts";
 import { BOSS_BAR, CAMPAIGN, missionOf, readSave, type Save } from "../shared/sunboundstory.ts";
 import { LEVELS, type Level } from "../shared/sunboundwar.ts";
 import { GATES, RIDE, SITES, height, ridePoint } from "../shared/sunboundworld.ts";
 import { Connection } from "./net.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
+import { FONT, KitHud, Tips, cap, type Pen } from "./sunboundhud.ts";
+import { Controls } from "./sunboundinput.ts";
+import { ACTIONS, Bindings, GROUPS, nameOf, usable, words, type Action } from "./sunboundkeys.ts";
 import { SunScene } from "./sunboundscene.ts";
 import { phonePage } from "./sunboundphone.ts";
 import { clock, spoils, warMap } from "./sunboundwarmap.ts";
@@ -46,7 +49,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean };
+type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -88,7 +91,7 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false };
+  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
     for (const k of Object.keys(opt) as (keyof Options)[]) if (typeof o[k] === typeof opt[k]) (opt as Record<string, unknown>)[k] = o[k];
@@ -110,6 +113,11 @@ function display() {
       (opt as Record<string, unknown>)[k] = e.type === "checkbox" ? e.checked : typeof opt[k] === "number" ? Number(e.value) : e.value;
       store.set("sunbound-options", JSON.stringify(opt));
       applyOptions();
+      if (k === "tips" && opt.tips) {
+        // Turning them on again tells them all again.
+        tips.forget();
+        store.set("sunbound-tips", "");
+      }
       if ((k === "mode" || k === "hand" || k === "level") && net.credential) sendOptions().catch(fail);
     };
   };
@@ -128,13 +136,14 @@ function display() {
   bind("optMode", "mode"), bind("optHand", "hand"), bind("optFov", "fov"), bind("optMouse", "mouse"), bind("optInvert", "invert"), bind("optCalm", "calm");
   bind("optLevel", "level"), bind("optView", "view"), bind("optShake", "shake"), bind("optFlash", "flash"), bind("optWiden", "widen");
   bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optDiag", "diag");
+  bind("optAim", "aimSpeed"), bind("optRaw", "raw"), bind("optSprint", "sprintTap"), bind("optGuard", "guardTap"), bind("optDraw", "draw"), bind("optTips", "tips");
   const quality = $<HTMLSelectElement>("optQuality");
   quality.value = scene.r.pref;
   quality.onchange = () => scene.setQuality(quality.value as "auto");
   applyOptions();
 
   // ——— screens ———
-  const SCREENS = ["title", "missions", "party", "pairing", "options", "pauseScreen", "mapScreen", "deadScreen", "doneScreen"];
+  const SCREENS = ["title", "missions", "party", "pairing", "options", "keysScreen", "pauseScreen", "mapScreen", "deadScreen", "doneScreen"];
   let back = "title";
   function show(s: string) {
     if (s === screen && s && !$(s).hidden) return;
@@ -211,7 +220,8 @@ function display() {
       try {
         await sync();
         const r = await net.api("create", { game: "sunbound", save });
-        seq = slashId = 0;
+        seq = 0;
+        controls.resume(0);
         attach(r);
         showQR(r.pair);
         await sendOptions();
@@ -235,7 +245,7 @@ function display() {
       await sync();
       const d = await net.api("sunbound/display", {});
       seq = d.seq;
-      slashId = d.slash;
+      controls.resume(d.slash);
       const s = await net.api("state");
       if (s.state.phase === "play" && !s.state.paused && !s.state.seat) await net.api("pause", {});
       attach({ code: old.room, publicOrigin: d.publicOrigin, home: d.home, state: s.state, serverTime: s.serverTime });
@@ -376,7 +386,8 @@ function display() {
         return location.reload();
       }
       await sync();
-      seq = slashId = 0;
+      seq = 0;
+      controls.resume(0);
       attach(a);
       showQR(a.pair);
       await sendOptions();
@@ -415,14 +426,7 @@ function display() {
     }
   }
   const start = (mission: string) => begin({ do: "start", mission, save }, mission);
-  function lockMouse() {
-    try {
-      const p = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
-      p?.catch?.(() => {});
-    } catch {
-      /* no pointer lock here: the mouse still looks, up to the window's edge */
-    }
-  }
+  const lockMouse = () => controls.lock();
   const keepSave = () => store.set("sunbound-save", JSON.stringify(save));
   const missions = () => warMap(save, (id) => (audio.wake(), start(id).catch(fail)), keepSave);
   $("unlockAll").onchange = () => {
@@ -482,7 +486,7 @@ function display() {
     if (guest() && v?.phase === "play") {
       // The others play on: this is only this player's own menu.
       aside = true;
-      release();
+      controls.release();
       send(true);
       return got(v, Date.now() + net.offset, true);
     }
@@ -513,7 +517,7 @@ function display() {
     }
     // Which screen the state asks for, unless the player has something else open on top.
     const want = home();
-    if (["pairing", "options", "missions", "party"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
+    if (["pairing", "options", "keysScreen", "missions", "party"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
     if (screen === "mapScreen" && !want) return;
     if (want === "pauseScreen") {
       text("pauseTitle", s.lost ? "The katana slipped away" : "Paused");
@@ -551,118 +555,97 @@ function display() {
     if (want === "title" && screen !== "" && screen !== "title" && !["pauseScreen", "deadScreen", "doneScreen", "mapScreen"].includes(screen)) return;
     show(want);
   }
-  scene.onEvent = (e, s) => audio.event(e, s);
+  scene.confirm = () => controls.confirm();
+  scene.onEvent = (e, s, early) => {
+    audio.event(e, s, early);
+    if (e.w !== undefined && e.w !== s.seat) return;
+    kitHud.note(e, performance.now());
+    if (e.k === "down") kitHud.fell(performance.now());
+  };
 
   // ——— keyboard and mouse ———
   let seq = 0,
-    slashId = 0,
     lastT = 0,
     busy = 0,
-    sentAt = 0;
-  const held = new Set<string>();
-  const btn = BUTTONS.map(() => 0);
-  let pick = 0,
-    pickUntil = 0,
-    guard = false,
-    slash: Slash | undefined,
-    slashUntil = 0,
-    drag: { x: number; y: number; t: number; b: number } | null = null,
-    side = 1,
+    sentAt = 0,
     device: "keys" | "phone" = "keys";
-  const press = (b: Button) => btn[BUTTONS.indexOf(b)]++;
-  const cut = (dx: number, dy: number, p: number, k: Slash["k"] = "slash") => {
-    const l = Math.hypot(dx, dy) || 1;
-    slash = { id: ++slashId, dx: dx / l, dy: dy / l, p: clamp(p, 0, 1), k };
-    slashUntil = performance.now() + 260;
-    send(true);
-  };
   const playing = () => !!v && v.phase === "play" && !v.paused && !screen;
+  const keys = new Bindings(store.get("sunbound-keys"));
+  const kitHud = new KitHud(),
+    tips = new Tips(store.get("sunbound-tips"));
+  const controls = new Controls(
+    {
+      canvas, opt, playing,
+      view: () => v,
+      turn: (x, y) => {
+        scene.look[0] += x;
+        scene.look[1] += y;
+      },
+      send: () => send(true),
+      skip: () => void net.api("sunbound/act", { do: "skip" }).catch(fail),
+      pause: () => void pause(),
+      map: () => openMap(),
+    },
+    keys,
+  );
+  Object.assign((window as unknown as { sun?: object }).sun ?? {}, { controls });
+  const skippable = () => !!v && ((v.stage === "fall" && v.st < 30) || v.mission === "lessons") && !v.seat;
   function send(now = false) {
     if (!net.credential || !v || v.phase === "menu" || v.phase === "done") return;
     const t = performance.now();
     if (!now && (busy >= 4 || t - sentAt < 15)) return;
-    const live = playing();
-    const k = (a: string, b: string) => (live ? (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0) : 0);
     const stamp = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
     lastT = stamp;
     sentAt = t;
     busy++;
     void net
-      .api("sunbound/input", {
-        seq: ++seq, t: stamp, mv: [k("KeyD", "KeyA"), k("KeyW", "KeyS")], look: scene.look.map((n) => Math.round(n * 1e5) / 1e5), btn, sprint: live && (held.has("ShiftLeft") || held.has("ShiftRight")),
-        guard: live && (guard || held.has("KeyG")), still: live && held.has("KeyV"), ready: true, ...(pick && t < pickUntil ? { pick } : {}), ...(slash && t < slashUntil ? { slash } : {}),
-      })
+      .api("sunbound/input", { seq: ++seq, t: stamp, look: scene.look.map((n) => Math.round(n * 1e5) / 1e5), ready: true, view: Math.round(scene.shownAt * 1e3) / 1e3, ...controls.packet(seq) })
       .catch(() => {})
       .finally(() => busy--);
   }
   setInterval(() => send(), 1000 / 60);
-  const look = (dx: number, dy: number) => {
-    scene.look[0] += dx;
-    scene.look[1] += dy * (opt.invert ? -1 : 1);
-  };
-  const CUT_KEYS: Record<string, [number, number]> = { KeyJ: [-1, 0], KeyL: [1, 0], KeyI: [0, 1], KeyK: [0, -1], KeyU: [-1, 1], KeyO: [1, 1], KeyN: [-1, -1], Comma: [1, -1] };
   addEventListener("keydown", (e) => {
     audio.wake();
+    if (!e.shiftKey) keys.learn(e.code, e.key);
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches?.("input:not([type=checkbox]):not([type=range]), textarea")) return;
     if (screen && screen !== "mapScreen") {
       if (e.code === "Escape") {
         if (screen === "pauseScreen") resume().catch(fail);
+        else if (screen === "keysScreen") $("keysBack").click();
         else if (["pairing", "options", "missions", "party"].includes(screen)) goBack();
         return;
       }
-      if (screen === "deadScreen" && (e.code === "KeyE" || e.code === "Space")) {
+      if (screen === "deadScreen" && (keys.of(e.code) === "interact" || e.code === "Space")) {
         e.preventDefault();
         void net.api("sunbound/act", { do: "retry" }).catch(fail);
         return;
       }
-      if (e.code === "ArrowDown" || e.code === "ArrowUp") {
+      // Arrow keys, or the keys the hand is already on.
+      const step = e.code === "ArrowDown" || keys.of(e.code) === "back" ? 1 : e.code === "ArrowUp" || keys.of(e.code) === "forward" ? -1 : 0;
+      if (step) {
         if ((e.target as HTMLElement).matches?.("select")) return;
         const all = Array.from($(screen).querySelectorAll<HTMLElement>("button, a, select, input")).filter((b) => b.offsetParent && !(b as HTMLButtonElement).disabled);
         const i = all.indexOf(document.activeElement as HTMLElement);
-        all[(i + (e.code === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+        all[(i + step + all.length) % all.length]?.focus();
         e.preventDefault();
       }
       return;
     }
     if (!v || v.phase === "menu") return;
-    if (["Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+    const a = keys.of(e.code);
+    if (a || ["Tab", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Quote", "Slash"].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
-    if (e.code === "Escape") return void (screen === "mapScreen" ? show("") : pause());
-    if (e.code === "KeyM" || e.code === "Tab") {
-      if (screen === "mapScreen") show("");
-      else if (playing()) openMap();
-      return;
-    }
+    if (e.code === "Escape") return void (screen === "mapScreen" ? closeMap() : pause());
+    if (a === "map" && screen === "mapScreen") return closeMap();
     if (!playing()) return;
-    held.add(e.code);
-    device = "keys";
-    if (e.code === "Space") press("dodge");
-    else if (e.code === "KeyE") press("interact");
-    else if (e.code === "KeyF") press("ability");
-    else if (e.code === "KeyQ") press("lock");
-    else if (e.code === "KeyR") press("recentre");
-    else if (e.code === "KeyX") press("sheathe");
-    else if (e.code === "KeyC") cut(0, 0, 0.7, "thrust");
-    else if (CUT_KEYS[e.code]) cut(...CUT_KEYS[e.code], 0.65);
-    else if (/^Digit[1-5]$/.test(e.code)) {
-      pick = Number(e.code[5]);
-      pickUntil = performance.now() + 200;
-    } else if (e.code === "Enter" && (v.stage === "fall" || v.mission === "lessons")) void net.api("sunbound/act", { do: "skip" }).catch(fail);
-    send(true);
+    if (e.code === "Enter" && skippable()) return void net.api("sunbound/act", { do: "skip" }).catch(fail);
+    controls.press(e.code);
   });
-  addEventListener("keyup", (e) => {
-    held.delete(e.code);
-    if (playing()) send(true);
-  });
-  const release = () => {
-    held.clear();
-    guard = false;
-    drag = null;
-  };
-  addEventListener("blur", release);
+  addEventListener("keyup", (e) => controls.lift(e.code));
+  addEventListener("blur", () => controls.release());
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      release();
+      controls.release();
       if (v?.phone !== "ready") void pause();
       audio.hush(true);
     } else {
@@ -670,65 +653,143 @@ function display() {
       if (net.credential) void sync().catch(() => {});
     }
   });
-  document.addEventListener("pointerlockchange", () => {
-    // Escape while the mouse is captured only releases it, so pause here.
-    if (!document.pointerLockElement && playing() && document.hasFocus()) void pause();
-  });
+  document.addEventListener("pointerlockchange", () => controls.lockChanged());
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("mousedown", (e) => {
     audio.wake();
-    if (!playing()) return;
-    device = "keys";
-    if (!document.pointerLockElement) lockMouse();
-    if (e.button === 2) guard = true;
-    else drag = { x: 0, y: 0, t: performance.now(), b: e.button };
-    send(true);
+    controls.mousedown(e);
   });
-  addEventListener("mouseup", (e) => {
-    if (e.button === 2) guard = false;
-    else if (drag) {
-      // A plain click cuts too, alternating sides, so it never does nothing.
-      if (drag.b === 1) cut(0, 0, 0.7, "thrust");
-      else if (Math.hypot(drag.x, drag.y) < 14) cut((side = -side), -0.75, 0.5);
-      else fire();
-      drag = null;
+  addEventListener("mouseup", (e) => controls.mouseup(e));
+  addEventListener("mousemove", (e) => controls.mousemove(e));
+  canvas.addEventListener("wheel", (e) => controls.wheelTurn(e), { passive: false });
+  // With the mouse free, an answer can also just be clicked.
+  $("choiceA").onclick = () => controls.cut(-1, 0, 0.6);
+  $("choiceB").onclick = () => controls.cut(1, 0, 0.6);
+
+  // ——— which key does what ———
+  /** What the pause screen lists: the keys as they are set now. */
+  function keyHelp() {
+    const n = (...a: Action[]) => a.map((x) => (keys.key(x) ? keys.label(keys.key(x)) : "–")).join(" ");
+    const rows: [string, string][] = [
+      [n("forward", "left", "back", "right"), "Move"], ["Mouse", "Look"],
+      [n("attack"), opt.draw ? "Hold and drag: cut that way" : "Cut the way the mouse is going"], [n("guard"), "Guard, or aim a gun"],
+      [n("attack") + ", held", "Gather light, let go to strike"], [n("thrust"), "Thrust"],
+      [n("dodge"), "Dodge, or jump standing"], [n("sprint"), "Sprint"],
+      [n("blade", "glass", "noon"), "Sword, Sandglass, Long Noon"], [n("reload"), "Refill the Sandglass"],
+      [n("throw"), "Throw gear; " + n("nextGear") + " changes it"], [n("drink"), "Drink"],
+      [n("ability"), "Discipline; " + n("nextAbility") + " changes it"], [n("lock"), "Lock on"],
+      [n("interact"), "Act"], [n("map"), "Map and mission"],
+      [n("cutLeft", "cutDown", "cutRight", "cutUp"), "Cut by key"], ["Esc", "Pause"],
+    ];
+    $("keyList").textContent = "";
+    for (const [a, b] of rows) {
+      const t = document.createElement("dt"),
+        d = document.createElement("dd");
+      t.textContent = a;
+      d.textContent = b;
+      $("keyList").append(t, d);
     }
-    if (playing()) send(true);
-  });
-  function fire() {
-    if (!drag) return;
-    const l = Math.hypot(drag.x, drag.y),
-      ms = Math.max(16, performance.now() - drag.t);
-    cut(drag.x, -drag.y, clamp((l / ms - 0.25) / 1.9, 0.25, 1));
-    drag = null;
   }
-  addEventListener("mousemove", (e) => {
-    if (!playing()) return;
-    if (drag && drag.b === 0) {
-      drag.x += e.movementX;
-      drag.y += e.movementY;
-      // The view holds still while the hand draws the cut; it goes as soon as its line is clear.
-      if (Math.hypot(drag.x, drag.y) > 88) fire();
-      return;
+  let listening: { a: Action; slot: 0 | 1; b: HTMLButtonElement } | null = null;
+  function keysPage(focus?: [Action, number]) {
+    const box = $("keysTable");
+    box.textContent = "";
+    for (const g of GROUPS) {
+      const h = document.createElement("h3");
+      h.textContent = g;
+      box.append(h);
+      for (const a of ACTIONS) {
+        if (a.group !== g) continue;
+        const name = document.createElement("span");
+        name.textContent = a.name;
+        box.append(name);
+        for (const slot of [0, 1] as const) {
+          const b = document.createElement("button"),
+            code = keys.map[a.id][slot];
+          b.textContent = code ? keys.label(code) : "–";
+          b.className = code ? "" : "none";
+          b.dataset.key = a.id + slot;
+          b.setAttribute("aria-label", a.name + (slot ? ", second key: " : ", key: ") + (code ? keys.label(code) : "none"));
+          b.onclick = () => listen(a.id, slot, b);
+          box.append(b);
+          if (focus && focus[0] === a.id && focus[1] === slot) b.focus({ preventScroll: true });
+        }
+      }
     }
-    if (document.pointerLockElement || e.target === canvas) look(e.movementX * 0.0021 * opt.mouse, -e.movementY * 0.0021 * opt.mouse);
-  });
-  canvas.addEventListener("wheel", (e) => {
-    if (!playing() || !v) return;
-    pick = ((v.ab + (e.deltaY > 0 ? 1 : 2)) % 3) + 1;
-    pickUntil = performance.now() + 160;
-  }, { passive: true });
-  const KEYS: [string, string][] = [
-    ["W A S D", "Move"], ["Mouse", "Look (or arrow keys)"], ["Left drag", "Slash that way"], ["Middle or C", "Thrust"], ["Right hold", "Guard; parry just before a blow"], ["V hold", "Stand still and gather light"],
-    ["Space", "Dodge, or jump standing"], ["Shift", "Sprint"], ["E", "Act"], ["Q", "Lock on"], ["F", "Discipline"], ["1 2 3", "Choose discipline"], ["R", "Recentre"], ["X", "Sheathe"], ["M", "Map and mission"], ["I J K L", "Slash by key"],
-  ];
-  for (const [a, b] of KEYS) {
-    const t = document.createElement("dt"),
-      d = document.createElement("dd");
-    t.textContent = a;
-    d.textContent = b;
-    $("keyList").append(t, d);
   }
+  function listen(a: Action, slot: 0 | 1, b: HTMLButtonElement) {
+    listening = { a, slot, b };
+    b.className = "listening";
+    b.textContent = "Press a key";
+    text("keysSaid", "Now press what you want for " + nameOf(a) + ".");
+  }
+  /** The next key, button or wheel turn goes to the slot that asked for it. */
+  function heard(e: Event, code: string) {
+    if (!listening) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const { a, slot } = listening;
+    if (code !== "Escape" && !/^(Delete|Backspace)$/.test(code) && !usable(code)) return text("keysSaid", "That one belongs to the browser or the system. Try another.");
+    listening = null;
+    if (code === "Escape") text("keysSaid", "Left as it was.");
+    else if (/^(Delete|Backspace)$/.test(code)) {
+      keys.clear(a, slot);
+      text("keysSaid", nameOf(a) + (keys.key(a) ? " keeps " + keys.name(a) + "." : " has no key now."));
+    } else {
+      const lost = keys.bind(a, slot, code);
+      text("keysSaid", nameOf(a) + " is now " + keys.label(code) + "." + (lost ? " " + nameOf(lost) + (keys.key(lost) ? " keeps " + keys.name(lost) + "." : " has no key now.") : ""));
+    }
+    store.set("sunbound-keys", keys.save());
+    keysPage([a, slot]);
+  }
+  addEventListener("keydown", (e) => {
+    if (!listening) return;
+    if (!e.shiftKey || e.code.startsWith("Shift")) keys.learn(e.code, e.key);
+    heard(e, e.code);
+  }, true);
+  // The rest of that same press (its release, its click, its menu) must do nothing; the next press is an ordinary one.
+  let taken = false;
+  addEventListener("mousedown", (e) => {
+    taken = !!listening;
+    if (taken) heard(e, "Mouse" + e.button);
+  }, true);
+  for (const k of ["click", "auxclick", "contextmenu", "mouseup"])
+    addEventListener(k, (e) => {
+      // A click with no mouse in it came from Enter or Space.
+      if (!taken || (k === "click" && !(e as MouseEvent).detail)) return;
+      e.preventDefault();
+      if (k !== "mouseup") e.stopImmediatePropagation();
+    }, true);
+  addEventListener("wheel", (e) => {
+    if (listening && Math.abs(e.deltaY) > 2) heard(e, e.deltaY > 0 ? "WheelDown" : "WheelUp");
+  }, { capture: true, passive: false });
+  let keysFrom = "options";
+  const openKeys = () => {
+    keysFrom = screen;
+    text("keysSaid", "");
+    keysPage();
+    show("keysScreen");
+  };
+  click("optKeys", openKeys);
+  click("pauseKeys", openKeys);
+  click("keysBack", () => {
+    listening = null;
+    keyHelp();
+    show(keysFrom === "options" ? "options" : home());
+  });
+  click("keysReset", () => {
+    keys.reset();
+    store.set("sunbound-keys", keys.save());
+    keysPage();
+    text("keysSaid", "Every key is back where it started.");
+  });
+  // Where the browser can say what is printed on each key, use that from the start.
+  type Layout = { getLayoutMap?: () => Promise<Map<string, string>> };
+  void (navigator as unknown as { keyboard?: Layout }).keyboard?.getLayoutMap?.().then((m) => {
+    m.forEach((key, code) => keys.learn(code, key));
+    keyHelp();
+  }, () => {});
+  keyHelp();
 
   // ——— map ———
   function openMap() {
@@ -749,6 +810,12 @@ function display() {
     drawMap();
     show("mapScreen");
   }
+  /** Back to the world, and the mouse with it. */
+  function closeMap() {
+    show(home());
+    if (!screen && v?.phone !== "ready") lockMouse();
+  }
+  click("mapClose", closeMap);
   function drawMap() {
     const c = $<HTMLCanvasElement>("map"),
       p = c.getContext("2d")!,
@@ -822,7 +889,6 @@ function display() {
   }
 
   // ——— on-screen display ———
-  const FONT = '"Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Roboto, system-ui, sans-serif';
   let chipAt = 0;
   let shown = { hp: 100, sta: 100, vit: 0, ab: 0 };
   const label = (s: string, x: number, y: number, size: number, a: number, align: CanvasTextAlign = "center", colour = "#f7e8cb") => {
@@ -855,7 +921,31 @@ function display() {
     pen.fillStyle = colour;
     pen.fillRect(x, y, w * clamp(k, 0, 1), h);
   };
-  const KEY: Record<string, [string, string]> = { interact: ["E", "ACT"], slash: ["Slash", "Slash"], hold: ["R", "RECENTRE"], "": ["", ""] };
+  /** Put a line of words into the page, with its keys drawn as keys. */
+  const speak = (id: string, s: string, phone: boolean, name = "") => {
+    const key = s + "|" + phone;
+    const e = $(id);
+    e.hidden = !s;
+    if (!s || e.dataset.s === key) return;
+    e.dataset.s = key;
+    e.textContent = "";
+    if (name) {
+      const b = document.createElement("b");
+      b.textContent = name + "  ";
+      e.append(b);
+    }
+    for (const w of words(s, phone ? null : keys)) {
+      if (!w.key) {
+        e.append(w.t);
+        continue;
+      }
+      const k = document.createElement("kbd");
+      k.textContent = w.t;
+      e.append(k);
+    }
+  };
+  const pencil: Pen = { c: pen, w: 1, h: 1, u: 1, label, bar };
+  let tipMark = "";
   function paint(dt: number) {
     const w = innerWidth,
       h = innerHeight,
@@ -869,19 +959,18 @@ function display() {
     const s = v;
     const busyNow = !s || s.phase !== "play" || s.paused || !!screen;
     const u = clamp(h / 900, 0.72, 1.6);
+    Object.assign(pencil, { w, h, u });
+    device = s?.input === "phone" ? "phone" : "keys";
+    const phone = device === "phone" ? 1 : 0;
+    const t = performance.now();
     // Text layers are real text, so they can be read aloud and scaled.
     const sub = s && opt.subs && !busyNow ? s.sub : "";
-    $("subtitle").hidden = !sub;
-    if (sub && $("subtitle").dataset.s !== sub) {
-      $("subtitle").dataset.s = sub;
-      const m = /^([^a-z:]{3,}(?:, [a-z ]+)?): (.*)$/.exec(sub);
-      $("subtitle").textContent = "";
-      if (m) {
-        const b = document.createElement("b");
-        b.textContent = m[1].toLowerCase().replace(/(^|[\s—])\p{L}/gu, (c) => c.toUpperCase()).replace(/, .*/, (c) => c.toLowerCase()) + "  ";
-        $("subtitle").append(b, m[2]);
-      } else $("subtitle").textContent = sub;
-    }
+    const line = /^([^a-z:{]{3,}(?:, [a-z ]+)?): (.*)$/.exec(sub);
+    speak("subtitle", line ? line[2] : sub, !!phone, line ? line[1].toLowerCase().replace(/(^|[\s—])\p{L}/gu, (c) => c.toUpperCase()).replace(/, .*/, (c) => c.toLowerCase()) : "");
+    if (busyNow) tips.wait(dt * 1000);
+    speak("tip", s && !busyNow && opt.tips && !opt.hud ? tips.step(s, t, !!phone) : "", !!phone);
+    if (tips.save() !== tipMark) store.set("sunbound-tips", (tipMark = tips.save()));
+    $("freeMouse").hidden = busyNow || !controls.freeSince || !!phone;
     // How the katana is linked: always in sight while a phone is paired.
     const chip = !!s && s.phone !== "none" && s.phase !== "menu" && !screen;
     $("linkChip").hidden = !chip;
@@ -903,8 +992,12 @@ function display() {
         e.querySelector("b")!.textContent = a;
         e.querySelector("span")!.textContent = b;
       }
-      text("choiceHint", s!.seat ? s!.crew[0].n + " answers for the party." : ch.on ? "Cut the same way again to swear it. Cut the other way to change your mind." : "Answer with the blade: cut left, or cut right.");
     }
+    if (ch) {
+      const missed = t - controls.nudge < 1600;
+      text("choiceHint", s!.seat ? s!.crew[0].n + " answers for the party." : phone ? (ch.on ? "Cut the same way again to swear it. Cut the other way to change your mind." : "Answer with the blade: cut left, or cut right.") : ch.on ? "Enter, or the same way again, to swear it. The other way to change your mind." : missed ? "Left or right: press ← or →, or flick the mouse that way as you click." : "Press ← or →, or flick the mouse that way as you click.");
+    }
+    canvas.classList.toggle("aim", !screen && !(ch && !document.pointerLockElement));
     const card = s && !busyNow ? s.card : null;
     if (card ? $("card").dataset.s !== card.join() : !$("card").hidden) {
       $("card").hidden = !card;
@@ -917,18 +1010,18 @@ function display() {
       });
     }
     if (busyNow || !s) return;
-    device = s.input === "phone" ? "phone" : "keys";
-    const phone = device === "phone" ? 1 : 0;
-    const t = performance.now();
+    kitHud.scorch(pencil, s, dt, t);
     const foes = s.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy");
     // ——— what you may do here ———
     if (s.prompt) {
       const p = s.prompt.act === "slash" || s.prompt.act === "hold" ? null : scene.project(s.prompt.x, s.prompt.y + 0.25, s.prompt.z);
       const x = p ? clamp(p.x * w, 160, w - 160) : w / 2,
         y = p ? clamp(p.y * h, h * 0.22, h * 0.74) : h * 0.7;
-      const k = KEY[s.prompt.act][phone];
       label(s.prompt.t, x, y, 20 * u, 1);
-      if (k && s.prompt.act !== "slash") label(k, x, y + 27 * u, 16 * u, 1, "center", "#ffbf66");
+      if (s.prompt.act === "interact" || s.prompt.act === "hold") {
+        if (phone) label(s.prompt.act === "hold" ? "RECENTRE" : "ACT", x, y + 27 * u, 16 * u, 1, "center", "#ffbf66");
+        else cap(pencil, keys.key("interact") ? keys.label(keys.key("interact")) : "no key", x, y + 30 * u, 17 * u);
+      } else if (s.prompt.act === "slash" && !phone) cap(pencil, keys.label(keys.key("attack")), x, y + 30 * u, 17 * u);
     }
     const beat = s.ride && (s.stage === "call" || s.stage === "board") && s.prompt ? s.ride.beat : 0;
     if (s.ride && s.prompt && (s.stage === "call" || s.stage === "board")) {
@@ -946,16 +1039,25 @@ function display() {
       pen.arc(w / 2, h * 0.52, R + 170 * u * beat, 0, 7);
       pen.stroke();
     }
-    // The line you are drawing with the mouse.
-    if (drag && Math.hypot(drag.x, drag.y) > 6) {
-      pen.globalAlpha = 0.8;
+    // The line of the cut just asked for, or the one being drawn with the mouse.
+    const drag = controls.drag,
+      cutLine = controls.line,
+      since = cutLine ? (t - cutLine.t) / 190 : 1;
+    if ((drag && Math.hypot(drag.x, drag.y) > 6) || (since < 1 && !phone && !s.sled)) {
+      const [dx, dy] = drag ? [drag.x * 1.2, drag.y * 1.2] : [cutLine!.dx * 74 * u, -cutLine!.dy * 74 * u],
+        lead = drag ? 1 : 0.35 + 0.65 * since;
+      pen.globalAlpha = drag ? 0.8 : 0.55 * (1 - since * since);
       pen.strokeStyle = "#ffd48a";
       pen.lineWidth = 2;
       pen.beginPath();
-      pen.moveTo(w / 2 - drag.x * 0.5, h / 2 - drag.y * 0.5);
-      pen.lineTo(w / 2 + drag.x * 1.2, h / 2 + drag.y * 1.2);
+      pen.moveTo(w / 2 + dx * (drag ? -0.4 : lead * 1.6 - 1.4), h / 2 + dy * (drag ? -0.4 : lead * 1.6 - 1.4));
+      pen.lineTo(w / 2 + dx * lead, h / 2 + dy * lead);
       pen.stroke();
     }
+    // Where a shot would go, and what the last one did.
+    const at = scene.aimAt(s);
+    if (at) kitHud.reticle(pencil, s, at.x * w, at.y * h, at.per * h, dt, t);
+    else kitHud.rest();
     // ——— friends: a name over each head, an arrow to the ones out of sight, and who needs help ———
     s.friends.forEach((f, i) => {
       const c = SEAT[f.seat];
@@ -1007,15 +1109,18 @@ function display() {
     if (shown.vit > 0.02) {
       bar(lx, ly, 230 * u, shown.hp / 100, s.hp < 35 ? "#e24a32" : "#f3e4c6", shown.vit, 5 * u);
       bar(lx, ly + 11 * u, 230 * u * 0.72, shown.sta / 100, "#e08a3c", shown.vit * 0.95, 3 * u);
+      kitHud.carried(pencil, s, phone ? null : keys, lx, ly - 13 * u, shown.vit, t);
     }
     const fight = foes.length > 0 || s.mission === "training" || s.stage === "still" || s.focus > 0.05;
-    shown.ab += ((fight && !s.sled && !s.ride && s.drawn ? 1 : 0) - shown.ab) * (1 - Math.exp(-dt * 4));
+    const armed = !s.sled && !s.choice && kitHud.weapons(pencil, s, phone ? null : keys, w - 42 * u, ly, dt, t, foes.length > 0);
+    shown.ab += ((fight && !s.sled && !s.ride && s.drawn && !armed ? 1 : 0) - shown.ab) * (1 - Math.exp(-dt * (armed ? 20 : 4)));
     if (shown.ab > 0.02) {
       const d = DISCIPLINES[s.ab],
         cool = s.cool[s.ab] ?? 0,
         ready = cool <= 0 && s.sta >= d.cost;
       label(d.name, w - 42 * u, ly + 6 * u, 18 * u, shown.ab * (ready ? 1 : 0.55), "right");
-      label(cool > 0 ? cool.toFixed(1) + " s" : phone ? "FOCUS" : "F", w - 42 * u, ly - 19 * u, 15 * u, shown.ab * (ready ? 1 : 0.6), "right", "#ffbf66");
+      if (cool > 0 || phone) label(cool > 0 ? cool.toFixed(1) + " s" : "FOCUS", w - 42 * u, ly - 19 * u, 15 * u, shown.ab * (ready ? 1 : 0.6), "right", "#ffbf66");
+      else if (keys.key("ability")) cap(pencil, keys.label(keys.key("ability")), w - 42 * u, ly - 19 * u, 14 * u, shown.ab * (ready ? 1 : 0.6), "right");
     }
     // Light gathered by standing still: a ring that closes round the centre.
     if (s.focus > 0.05) {
@@ -1127,6 +1232,7 @@ function display() {
       pen.fillStyle = "#1a0a04";
       for (const k of BOSS_BAR[boss.k].at) pen.fillRect(w / 2 - bw / 2 + bw * k - 1.5, 61 * u, 3, 8);
     }
+    kitHud.watched(pencil, s, scene.yaw, 96 * u, dt);
     // ——— where to go: strong when it changes, then a small mark ———
     if (s.goal && s.bars < 0.4) {
       const age = (t - goalAt) / 1000,
@@ -1170,7 +1276,7 @@ function display() {
       pen.fillRect(w / 2 + s.ride.steer * 105 * u - 2, h - 48 * u, 4, 20 * u);
       if (s.ride.bolt > 0) label(phone ? "Raise your guard" : "Guard", w / 2, h * 0.42, 26 * u, 0.5 + 0.5 * s.ride.bolt, "center", "#ff8a5c");
     }
-    if (s.mission === "lessons" || (s.stage === "fall" && s.st < 20)) label(phone ? "" : s.mission === "lessons" ? "Enter to skip this one" : "Enter to skip", w - 42 * u, h - 38 * u, 15 * u, 0.7, "right");
+    if (!phone && skippable()) label(s.mission === "lessons" ? "Enter to skip this one" : "Enter to skip", w - 42 * u, h - 38 * u, 15 * u, 0.7, "right");
     pen.globalAlpha = 1;
   }
 
@@ -1182,11 +1288,14 @@ function display() {
     const dt = clamp((now - last) / 1000, 0.001, 0.1);
     last = now;
     if (document.hidden) return;
-    if (playing()) {
-      const k = dt * 1.9;
-      if (held.has("ArrowLeft") || held.has("ArrowRight")) look((held.has("ArrowRight") ? k : 0) - (held.has("ArrowLeft") ? k : 0), 0);
-      if (held.has("ArrowUp") || held.has("ArrowDown")) look(0, ((held.has("ArrowUp") ? k : 0) - (held.has("ArrowDown") ? k : 0)) * 0.7);
+    controls.frame(performance.now(), dt);
+    const shot = controls.trigger(performance.now());
+    if (shot) {
+      // Seen, felt and heard at once; the server's own word on what it hit follows.
+      scene.shoot(shot);
+      audio.shot(shot);
     }
+    scene.arc = controls.throwing || (!!v && v.input === "phone" && v.kit.arc);
     scene.frame(now);
     paint(dt);
     audio.update(v, { x: scene.eye[0], y: scene.eye[1] - 1.6, z: scene.eye[2], yaw: scene.yaw }, scene.windNow, dt);

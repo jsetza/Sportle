@@ -361,6 +361,9 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 | Stick, look pad and buttons usable without looking; no page scroll, zoom or edge swipe | Pending | Pending |
 | Vibration (Android), flash and clicks (iPhone) | Pending | Pending |
 | Lock and unlock mid-fight: the game waits and the blade comes back | Pending | Pending |
+| Point the Sandglass at the training discs: the aim goes where the hand goes, does not creep, and never turns the view | Pending | Pending |
+| With a gun up, moving about never cuts by accident, and a deliberate cut brings the sword every time | Pending | Pending |
+| Aim, Fire, Weapon, Throw and Drink reached by thumb without looking; hold Throw, see the arc, let go | Pending | Pending |
 
 - [ ] Scan from a real HTTPS origin with the phone on cellular and the display on Wi-Fi. Measure hand-to-screen delay with a slow-motion video.
 - [ ] Play From the Ashes from start to finish with the phone only. Note every death that felt unfair.
@@ -371,6 +374,9 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] First Lessons with the phone only: every lesson passes without the skip button.
 - [ ] Oath stones: across, down and slanted cuts each part the right stone. Swear a choice with two cuts; no choice is ever sworn by accident.
 - [ ] The Governor's Shadow with the phone: reach Castellan Dray unseen and end it with one cut.
+- [ ] The Field of Mirrors with the phone only: put out a lookout with the Long Noon, cross to all three ropes, break the eye. Is it clear what is shade and what is not? Was any burn unfair?
+- [ ] The same mission with a keyboard and mouse, by someone who has not seen it.
+- [ ] A real mouse in Chrome, Safari and Firefox: a click takes it, Esc gives it back and pauses, Resume takes it again, and flicks to all eight sides cut the way the hand went. Then a trackpad.
 - [ ] Compare the round trip shown on the display with a slow-motion video of hand and screen, on Wi-Fi and cellular.
 - [ ] Shoulder camera against first person: which one do people keep? Does anyone feel sick in either?
 
@@ -398,6 +404,8 @@ Three to five people who have not seen the game, one at a time, about 20 minutes
 | First parry: on purpose or by luck? Do they try again? | |
 | Every moment they look at the phone instead of the display | |
 | Anything they say out loud when a hit lands | |
+| Keyboard and mouse: do they find the flick by themselves? Do they ever try to drag? | |
+| When do they reach for a gun, and when do they go back to the sword? | |
 | Where they lose sight of an enemy or the sword | |
 | Where they stop knowing what to do | |
 

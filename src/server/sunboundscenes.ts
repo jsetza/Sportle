@@ -14,13 +14,13 @@ import { SPECS, byPhone, event, foeAlive, gapTo, nearest, say, showCard, spawn, 
 // ——— lessons ———
 /** What to do, for a phone and for keys. */
 const TEACH: Record<string, [string, string]> = {
-  walk: ["Left thumb walks. Right thumb looks. Go to the light.", "W A S D walks. The mouse looks. Go to the light."],
-  across: ["Cut with your wrist, left and then right. Small and quick is enough.", "Hold the left button and flick the mouse, left and then right."],
-  along: ["The bar is its guard. Cut along the bar and the blade slides past.", "The bar is its guard. Drag along the bar and the blade slides past."],
-  guard: ["Hold the phone across the line of the blow, and keep it there.", "Hold the right button before the blow lands."],
-  parry: ["This time wait. Bring the guard up just as the blow falls.", "This time wait. Press the right button just as the blow falls."],
-  dodge: ["Red light means no guard will hold. Push the stick aside and press Dodge.", "Red light means no guard will hold. Hold A or D and press Space."],
-  still: ["Hold the phone quite still until the ring closes. Then cut.", "Hold V until the ring closes. Then cut."],
+  walk: ["Left thumb walks. Right thumb looks. Go to the light.", "{move} walks. The mouse looks. Go to the light."],
+  across: ["Cut with your wrist, left and then right. Small and quick is enough.", "Flick the mouse left as you click {attack}, then right. The blade goes the way your hand goes."],
+  along: ["The bar is its guard. Cut along the bar and the blade slides past.", "The bar is its guard. Flick along the bar as you click and the blade slides past."],
+  guard: ["Hold the phone across the line of the blow, and keep it there.", "Hold {guard} before the blow lands."],
+  parry: ["This time wait. Bring the guard up just as the blow falls.", "This time wait. Press {guard} just as the blow falls."],
+  dodge: ["Red light means no guard will hold. Push the stick aside and press Dodge.", "Red light means no guard will hold. Hold {sides} and press {dodge}."],
+  still: ["Hold the phone quite still until the ring closes. Then cut.", "Hold {focus} until the ring closes. Then cut."],
 };
 const PRAISE = ["Good.", "That is the way of it.", "Again, and it is yours."];
 const LIGHTS: [number, number][] = [[-6.5, 2], [6.5, -3]];
@@ -72,7 +72,7 @@ const hits = (list: Sun["events"]) => list.filter((e) => e.k === "hit");
 // ——— answering with the blade ———
 type Ask = { id: ChoiceId; q: string; a: string; an: string; b: string; bn: string; values: [string, string]; said: [string, string] };
 export function ask(g: Sun, c: Ask) {
-  if (!g.choice && !g.props.sworn) g.choice = { id: c.id, q: c.q, a: c.a, an: c.an, b: c.b, bn: c.bn, on: 0, sworn: false };
+  if (!g.choice && !g.props.sworn) g.choice = { id: c.id, q: c.q, a: c.a, an: c.an, b: c.b, bn: c.bn, on: 0, sworn: false, at: -9, p: 0 };
   if (g.choice?.sworn) {
     const k = g.choice.on < 0 ? 0 : 1;
     (g.save.picks ??= {})[c.id] = c.values[k];
@@ -218,6 +218,8 @@ function bannerScene(i: number): Scene {
       for (const a of g.allies) if (a.s !== "dead") Object.assign(a, { hp: SPECS.ally.hp, s: "idle", a: 0, route: [] });
       if (g.save.picks?.water === "caravan" && i) g.hp = 100;
       bring(g, w.guard, b.x, b.z, false);
+      // Rifles along the top of the great wall, over the last banner.
+      if (i === 2) for (const z of [18, -14]) spawn(g, "marksman", sx(-51), sz(z), { h: Math.PI / 2, y: SAEL.y + 13.2, tag: "post", fromX: Math.PI / 2 });
       if (!i) showCard(g, missionOf("banners")!.place, 6);
     },
     step(g, dt) {
@@ -386,11 +388,16 @@ export const MORE: Record<string, Scene> = {
       const f = g.foes.find((q) => q.k === "nahl");
       if (f) Object.assign(g.goal!, { x: f.x, z: f.z });
       const t = ask(g, OATH);
-      if (t > 4.5) {
-        g.props.leaving = 1;
-        g.fade = smooth(4.5, 6.2, t);
+      if (t > 5 && !g.props.sinks) {
+        g.props.sinks = 1;
+        event(g, "pickup", [g.x, g.y + 1, g.z], 1, "Sinkstones");
+        say(g, "NAHL SEFANE: And carry these. Where one lands, the sand forgets how to hold a man up.", 5);
       }
-      if (t > 6.6) next(g);
+      if (t > 9) {
+        g.props.leaving = 1;
+        g.fade = smooth(9, 10.7, t);
+      }
+      if (t > 11.1) next(g);
     },
   },
 
@@ -468,14 +475,20 @@ export const MORE: Record<string, Scene> = {
       if (t < 12.5) return;
       if (ask(g, WATER) > 3.2) next(g);
     },
-    things: (g) =>
-      g.props.readAt
+    things: (g) => [
+      ...(g.props.mirage ? [] : [{ x: TERRACE.x - 1.5, y: TOLL.y + TOLL.terrace + 1, z: TERRACE.z - 3.2, t: "Take the Mirage seeds", r: 2, go: () => {
+        g.props.mirage = 1;
+        event(g, "pickup", [TERRACE.x - 1.5, TOLL.y + 3.2, TERRACE.z - 3.2], 1, "Mirage seeds");
+        g.queue.push({ t: g.time + 0.3, s: "Mirage seeds. Throw one, and they will chase what stands up out of it. {throw} throws, {gear} changes." });
+      } }]),
+      ...(g.props.readAt
         ? []
         : [{ x: TERRACE.x + 7, y: TOLL.y + TOLL.terrace + 1, z: TERRACE.z - 2.5, t: "Read the signed order", r: 2.4, go: () => {
             g.props.readAt = g.st;
             event(g, "echo", [TERRACE.x + 7, TOLL.y + 3.4, TERRACE.z - 2.5], 1, "order");
             ["The Order of the Hollow Sun, to be ended at the signing. All doors to be locked from outside.", "Countersigned, for the Order: I. Orrin.", "Ilsabet. …You taught me to hold a sword."].forEach((s, i) => g.queue.push({ t: g.time + 0.4 + i * 4.4, s }));
-          } }],
+          } }]),
+    ],
   },
   "shadow.out": {
     enter(g, resumed) {

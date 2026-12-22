@@ -4,6 +4,7 @@
  * the noise the same everywhere. Also the landmarks, what blocks you, and the ride's route.
  */
 import { clamp, smooth, wrap, type V3 } from "./sunbound.ts";
+import { ALL_MIRRORS, FIELD, GREAT, TOWER, WAGON, WAGONS } from "./sunboundfield.ts";
 
 const hash = (x: number, z: number, s: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
@@ -94,6 +95,7 @@ export const SITES: Site[] = [
   { id: "city", x: cityAt.x, z: cityAt.z, r: 520, fall: 620, level: -6 },
   // After the crest, so its long slope doesn't tilt the battlefield.
   { id: "sael", x: Math.round(saelAt.x), z: Math.round(saelAt.z), r: 62, fall: 60, level: 6 },
+  site("field", FIELD.x, FIELD.z, FIELD.r, FIELD.fall, -2),
 ];
 export const siteAt = (id: string) => SITES.find((s) => s.id === id)!;
 /** Long cuts in the ground: the furrow the ship ploughed, and the ravine either side of its bridge. */
@@ -213,6 +215,9 @@ export const SAEL_WALLS: [number, number, number, number, number][] = [
 /** On the way there: harpoon pylons to steer round, and the thin part of the wall. */
 export const PYLONS: [number, number, number][] = [[3130, 24, 9], [3240, -30, 9], [3330, 44, 9], [3350, -6, 9], [3450, 14, 9], [3470, -52, 9]];
 export const LINE = { from: 3010, s: 3600, gap: -34, half: 17 };
+/** The Field of Mirrors, stood on the ground: its middle, and the eye on its tower. */
+export const FLATS = { x: FIELD.x, z: FIELD.z, y: siteAt("field").level };
+export const EYE_AT: V3 = [FIELD.x + TOWER.x, FLATS.y + TOWER.eye, FIELD.z + TOWER.z];
 /** The three things to cut through, in order, and the angle of the strongest strut in each. */
 export const OBSTACLES = [
   { id: "cut0", z: 1.2, name: "Hanging cables", need: "any" },
@@ -242,6 +247,16 @@ export const BOXES: Box[] = [
   ...SAEL_WALLS.map(([x, z, w, d, h]) => ({ x: SAEL.x + x, z: SAEL.z + z, w, d, yaw: 0, y0: SAEL.y - 4, y1: SAEL.y + h })),
   // Temple: back wall and the broken sun's base.
   { x: TEMPLE.x, z: TEMPLE.z - 17.6, w: 34, d: 2.4, yaw: 0, y0: ty - 3, y1: ty + 9 },
+  // The Field of Mirrors: glass that can be broken, three that can't, burnt wagons, the tower's foot.
+  ...[...ALL_MIRRORS, ...GREAT].map((m) => {
+    const y = height(FIELD.x + m.x, FIELD.z + m.z);
+    return { id: m.id, x: FIELD.x + m.x, z: FIELD.z + m.z, w: m.w, d: 0.5, yaw: m.yaw, y0: y - 1, y1: y + m.h + 0.35 };
+  }),
+  ...WAGONS.map(([x, z, yaw], i) => {
+    const y = height(FIELD.x + x, FIELD.z + z);
+    return { id: "wagon" + i, x: FIELD.x + x, z: FIELD.z + z, w: WAGON.w, d: WAGON.d, yaw, y0: y - 2, y1: y + WAGON.h };
+  }),
+  { x: EYE_AT[0], z: EYE_AT[2], w: TOWER.w, d: TOWER.w, yaw: 0, y0: FLATS.y - 3, y1: FLATS.y + TOWER.h },
 ];
 export const POSTS: Post[] = [
   ...COLUMNS.map(([x, z]) => ({ x, z, r: 1.15, y0: ty - 3, y1: ty + 12 })),
@@ -262,6 +277,8 @@ export const FLOORS: Floor[] = [
   { x: THAL.x, z: THAL.z, w: 27, d: 27, yaw: 0, ya: THAL.y, yb: THAL.y },
   { ...TERRACE, yaw: 0, ya: TOLL.y + TOLL.terrace, yb: TOLL.y + TOLL.terrace },
   { x: TERRACE.x, z: TERRACE.z + TERRACE.d / 2 + 2.5, w: 6, d: 5, yaw: 0, ya: TOLL.y + TOLL.terrace, yb: TOLL.y },
+  // The walk along the top of the two great walls at Sael Gate.
+  ...SAEL_WALLS.slice(0, 2).map(([x, z, w, d, h]) => ({ x: SAEL.x + x, z: SAEL.z + z, w, d, yaw: 0, ya: SAEL.y + h, yb: SAEL.y + h })),
 ];
 const local = (b: { x: number; z: number; yaw: number }, x: number, z: number): [number, number] => {
   const c = Math.cos(b.yaw),
@@ -306,6 +323,231 @@ export function walled(x0: number, y0: number, z0: number, x1: number, y1: numbe
     if (lo < hi) return true;
   }
   return false;
+}
+/**
+ * How far a straight line gets before the world stops it (m), and what it met: dunes, or
+ * something built. `dir` is a unit vector. Used by shots, thrown things and the aiming mark.
+ */
+export function castWorld(from: V3, dir: V3, range: number, gone: (id: string) => boolean): { d: number; on: "sand" | "stone" | "" } {
+  let best = range,
+    on: "sand" | "stone" | "" = "";
+  const flat = Math.hypot(dir[0], dir[2]);
+  const near = (x: number, z: number, r: number) => {
+    // Too far to the side, or behind: skip the exact test.
+    const dx = x - from[0],
+      dz = z - from[2];
+    if (flat < 1e-6) return Math.hypot(dx, dz) < r;
+    const t = clamp((dx * dir[0] + dz * dir[2]) / (flat * flat), 0, best);
+    return Math.hypot(dx - dir[0] * t, dz - dir[2] * t) < r;
+  };
+  for (const b of BOXES) {
+    if (!near(b.x, b.z, Math.hypot(b.w, b.d) / 2) || (b.id && gone(b.id))) continue;
+    // Starting inside one means standing against it: it doesn't count.
+    const t = boxHit(b, from, dir);
+    if (t < best) {
+      best = t;
+      on = "stone";
+    }
+  }
+  for (const c of POSTS) {
+    if (!near(c.x, c.z, c.r) || flat < 1e-6) continue;
+    const ox = from[0] - c.x,
+      oz = from[2] - c.z,
+      a = flat * flat,
+      b = ox * dir[0] + oz * dir[2],
+      q = b * b - a * (ox * ox + oz * oz - c.r * c.r);
+    if (q < 0) continue;
+    const t = (-b - Math.sqrt(q)) / a,
+      y = from[1] + dir[1] * t;
+    if (t > 0 && t < best && y > c.y0 && y < c.y1) {
+      best = t;
+      on = "stone";
+    }
+  }
+  for (const fl of FLOORS) {
+    if (dir[1] > -1e-4 && fl.ya === fl.yb) continue;
+    const [ax, az] = local(fl, from[0], from[2]),
+      [bx, bz] = local(fl, from[0] + dir[0], from[2] + dir[2]),
+      slope = (fl.yb - fl.ya) / fl.d,
+      above = from[1] - (fl.ya + (fl.yb - fl.ya) * (az / fl.d + 0.5)),
+      fall = dir[1] - slope * (bz - az);
+    if (above <= 0 || fall >= 0) continue;
+    const t = -above / fall;
+    if (t >= best || Math.abs(ax + (bx - ax) * t) > fl.w / 2 || Math.abs(az + (bz - az) * t) > fl.d / 2) continue;
+    best = t;
+    on = "stone";
+  }
+  // The dunes: step by how much air there is underneath, then close in on the crossing.
+  const clear = (t: number) => from[1] + dir[1] * t - height(from[0] + dir[0] * t, from[2] + dir[2] * t);
+  let t = 0,
+    c = clear(0);
+  if (c <= 0) return { d: best, on };
+  while (t < best) {
+    const to = Math.min(best, t + clamp(c / (Math.abs(dir[1]) + 1.1), 0.35, 9));
+    const next = clear(to);
+    if (next <= 0) {
+      let lo = t,
+        hi = to;
+      for (let i = 0; i < 12; i++) {
+        const m = (lo + hi) / 2;
+        if (clear(m) > 0) lo = m;
+        else hi = m;
+      }
+      return { d: hi, on: "sand" };
+    }
+    t = to;
+    c = next;
+  }
+  return { d: best, on };
+}
+// ——— jars of stored sunlight ———
+/** The Throne's lamps and field stores: good to fill a Long Noon from, bad to stand beside when one breaks. `when` names a prop that must be done first. */
+export type Jar = { id: string; x: number; y: number; z: number; when?: string };
+const jar = (id: string, x: number, z: number, y = height(x, z), when?: string): Jar => ({ id, x, y, z, ...(when ? { when } : {}) });
+const JARS: Record<string, readonly Jar[]> = {
+  ashes: [jar("jar0", 51.5, -84, undefined, "lander"), jar("jar1", 65, -86.5, undefined, "lander")],
+  shadow: [jar("jar0", TOLL.x + 0.4, TOLL.z + 36.6), jar("jar1", TOLL.x - 13.2, TOLL.z + 5.6), jar("jar2", TOLL.x + 6.2, TOLL.z - 1.8)],
+  banners: ([[20, 15], [34.5, 28], [-0.5, -27], [-9, -19.5], [-31.5, 1.5], [-38, 11]] as const).map(([x, z], i) => jar("jar" + i, SAEL.x + x, SAEL.z + z)),
+  training: [jar("jar0", YARD.x + 9, YARD.z - 25)],
+};
+/** Every jar still whole. `props` is the mission's list of what has been done to it. */
+export const jarsIn = (mission: string, props: Readonly<Record<string, number>>) => (JARS[mission] ?? []).filter((j) => !props[j.id] && (!j.when || (props[j.when] ?? 0) >= 0.98));
+/** The same with the broken ones, for drawing. */
+export const jarsSet = (mission: string, props: Readonly<Record<string, number>>) => (JARS[mission] ?? []).filter((j) => !j.when || (props[j.when] ?? 0) >= 0.98);
+export const JAR = { r: 0.34, h: 1.15, burst: 4.4, damage: 62, harm: 26 };
+/** Glass discs on poles, past the edge of the training floor: from its centre, and how high. */
+export const DISCS: readonly (readonly [number, number, number])[] = [[-9, -20, 2.4], [-3.5, -31, 3.4], [3, -24, 2], [6.5, -42, 4.6], [-14, -52, 5.2]];
+export const DISC_R = 0.55;
+export const discAt = (i: number): V3 => [YARD.x + DISCS[i][0], height(YARD.x + DISCS[i][0], YARD.z + DISCS[i][1]) + DISCS[i][2], YARD.z + DISCS[i][1]];
+/** Clay jugs set out beyond the well: the first thing a Long Noon is pointed at. */
+export const JUGS: readonly V3[] = ([[75, 38], [57, 60], [84, 78]] as const).map(([deg, r]) => {
+  const w = siteAt("well"),
+    x = w.x + Math.sin((deg * Math.PI) / 180) * r,
+    z = w.z - Math.cos((deg * Math.PI) / 180) * r;
+  return [x, height(x, z) + 1.75, z];
+});
+/** The gunship over the ride: it holds station ahead, swaying, for as long as the guns stage lasts. */
+export function gunshipAt(s: number, off: number, time: number): V3 {
+  const p = ridePoint(s + 170 - 55 * smooth(3020, 3200, s), off + 42 * Math.sin(time * 0.5));
+  return [p.x, height(p.x, p.z) + 34 + 5 * Math.sin(time * 0.8) + 160 * (1 - smooth(3020, 3180, s)) + 200 * smooth(3850, 3990, s), p.z];
+}
+/** Does the eye on the tower see someone standing here? Glass, wagons and dunes all give shade. */
+export function inLight(x: number, y: number, z: number, gone: (id: string) => boolean) {
+  const [ex, ey, ez] = EYE_AT,
+    to = y + 1.1;
+  if (walled(ex, ey, ez, x, to, z, gone)) return false;
+  for (let i = 1; i < 14; i++) {
+    const k = i / 14;
+    if (height(ex + (x - ex) * k, ez + (z - ez) * k) > ey + (to - ey) * k) return false;
+  }
+  return true;
+}
+/** The shade behind everything that gives some, a step out from it, and what gives it. */
+export const SHADES: readonly (readonly [number, number, string])[] = [
+  ...ALL_MIRRORS.map((m) => [m.x, m.z, 1.5, m.id] as const), ...GREAT.map((m) => [m.x, m.z, 1.9, m.id] as const), ...WAGONS.map(([x, z], i) => [x, z, WAGON.d / 2 + 0.8, "wagon" + i] as const),
+].map(([x, z, o, id]) => {
+  const n = Math.hypot(x - TOWER.x, z - TOWER.z);
+  return [FIELD.x + x + ((x - TOWER.x) / n) * o, FIELD.z + z + ((z - TOWER.z) / n) * o, id] as const;
+});
+let hops: number[][] | null = null;
+const HOP = 34;
+/** Nothing in the way of a run, but for the shelter left behind and the one ahead: those are walked round. */
+const clearRun = (ax: number, az: number, bx: number, bz: number, a0 = "", b0 = "") => {
+  const a = height(ax, az) + 0.8,
+    b = height(bx, bz) + 0.8;
+  // As wide as a body: both shoulders have to fit.
+  const l = Math.hypot(bx - ax, bz - az) || 1,
+    ox = (-(bz - az) / l) * 0.45,
+    oz = ((bx - ax) / l) * 0.45;
+  const own = (id: string) => id === a0 || id === b0;
+  return !walled(ax + ox, a, az + oz, bx + ox, b, bz + oz, own) && !walled(ax - ox, a, az - oz, bx - ox, b, bz - oz, own);
+};
+/** The next place to go to cross the field from shade to shade: short dashes cost less than long ones. */
+export function shadeWay(x: number, z: number, tx: number, tz: number): [number, number] {
+  const price = (d: number) => d + (d / 7) ** 2;
+  hops ??= SHADES.map(([ax, az, a], i) => SHADES.flatMap(([bx, bz, b], j) => (i !== j && Math.hypot(ax - bx, az - bz) < HOP && clearRun(ax, az, bx, bz, a, b) ? [j] : [])));
+  const by = (px: number, pz: number) => SHADES.find(([sx, sz]) => Math.hypot(sx - px, sz - pz) < 4.4)?.[2] ?? "",
+    here = by(x, z),
+    there = by(tx, tz);
+  const direct = Math.hypot(tx - x, tz - z);
+  if (direct < 9 && clearRun(x, z, tx, tz, here, there)) return [tx, tz];
+  const cost = SHADES.map(([sx, sz, id]) => {
+    const d = Math.hypot(tx - sx, tz - sz);
+    return d < HOP && clearRun(sx, sz, tx, tz, id, there) ? price(d) : Infinity;
+  });
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 0; i < SHADES.length; i++)
+      for (const j of hops[i]) {
+        const c = cost[j] + price(Math.hypot(SHADES[i][0] - SHADES[j][0], SHADES[i][1] - SHADES[j][1]));
+        if (c < cost[i] - 1e-6) {
+          cost[i] = c;
+          again = true;
+        }
+      }
+  }
+  let best = direct < HOP && clearRun(x, z, tx, tz, here, there) ? price(direct) : Infinity,
+    to: [number, number] = [tx, tz];
+  SHADES.forEach(([sx, sz, id], i) => {
+    const d = Math.hypot(sx - x, sz - z);
+    if (d < 0.9 || d > HOP * 1.4 || price(d) + cost[i] >= best || !clearRun(x, z, sx, sz, here, id)) return;
+    best = price(d) + cost[i];
+    to = [sx, sz];
+  });
+  return to;
+}
+/** Walking straight at somebody with a wall between: which end of it to go round first. */
+export function roundTo(x: number, y: number, z: number, tx: number, tz: number, gone: (id: string) => boolean): [number, number] {
+  const from: V3 = [x, y + 0.8, z],
+    far = Math.hypot(tx - x, tz - z);
+  let near = far,
+    wall: Box | null = null;
+  for (const b of BOXES) {
+    if (y + 1.6 < b.y0 || y + 0.45 > b.y1 || (b.id && gone(b.id)) || Math.hypot(b.x - x, b.z - z) > far + b.w + b.d) continue;
+    const t = boxHit(b, from, [(tx - x) / (far || 1), 0, (tz - z) / (far || 1)]);
+    if (t < near) {
+      near = t;
+      wall = b;
+    }
+  }
+  if (!wall) return [tx, tz];
+  const c = Math.cos(wall.yaw),
+    s = Math.sin(wall.yaw);
+  let best = Infinity,
+    to: [number, number] = [tx, tz];
+  for (const i of [-1, 1])
+    for (const j of [-1, 1]) {
+      const lx = i * (wall.w / 2 + 0.75),
+        lz = j * (wall.d / 2 + 0.75),
+        cx = wall.x + lx * c - lz * s,
+        cz = wall.z + lx * s + lz * c,
+        d = Math.hypot(cx - x, cz - z);
+      if (d < 0.5 || (boxHit(wall, from, [(cx - x) / d, 0, (cz - z) / d]) < d - 0.05)) continue;
+      const k = d + Math.hypot(tx - cx, tz - cz);
+      if (k < best) {
+        best = k;
+        to = [cx, cz];
+      }
+    }
+  return to;
+}
+/** How far along a ray a box is met; Infinity when it isn't, or when the ray starts inside it. */
+function boxHit(b: Box, from: V3, dir: V3) {
+  const [ax, az] = local(b, from[0], from[2]),
+    [bx, bz] = local(b, from[0] + dir[0], from[2] + dir[2]);
+  let lo = -Infinity,
+    hi = Infinity;
+  for (const [p, d, min, max] of [[ax, bx - ax, -b.w / 2, b.w / 2], [az, bz - az, -b.d / 2, b.d / 2], [from[1], dir[1], b.y0, b.y1]]) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < min || p > max) return Infinity;
+      continue;
+    }
+    const u = (min - p) / d,
+      v = (max - p) / d;
+    lo = Math.max(lo, Math.min(u, v));
+    hi = Math.min(hi, Math.max(u, v));
+  }
+  return lo > 0 && lo <= hi ? lo : Infinity;
 }
 /** Places to walk between inside the tollhouse, from its centre; the ramp is the only way up. */
 const PATHS: [number, number][] = [[0, 32], [0, 23], [36, 5.5], [28, 5.5], [17.5, 7], [17.5, -4], [17.5, -18], [8, -10], [-5, -8.3], [-5, -17], [-12, 17], [-11.5, -8], [4, 16], [38, 34], [38, -33], [-38, 34], [-38, -33]];
@@ -385,6 +627,7 @@ export function collide(p: { x: number; z: number }, y: number, r: number, gone:
 
 // ——— supplies, echoes, the sled's beacons ———
 export const SUPPLIES = [
+  { id: "glass", x: 9.5, z: -26.5, name: "Sandglass" },
   { id: "water", x: -25.5, z: -42.5, name: "Water skins" },
   { id: "cell", x: -37.5, z: 34.5, name: "Helion cell" },
   { id: "salve", x: 33, z: -21.5, name: "Field salve" },

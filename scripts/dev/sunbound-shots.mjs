@@ -6,6 +6,8 @@ import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunshipAt, siteAt } from "../../src/shared/sunboundworld.ts";
+const WELL = siteAt("well");
 const out = process.argv[2] || "shots",
   only = (process.argv[3] || "").split(",").filter(Boolean),
   quality = process.argv[4] || "high";
@@ -14,6 +16,7 @@ const port = process.env.PORT || String(31800 + (process.pid % 900)),
   base = "http://127.0.0.1:" + port;
 const server = spawn(process.execPath, ["src/server/index.ts"], { env: { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "https://sand.example", PORT: port, DATA_DIR: await mkdtemp(join(tmpdir(), "sunbound-shots-")), SPORTLE_TEST: "1" }, stdio: "inherit" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const field = (x, z, yaw, pitch) => ({ at: [1700 + x, -620 + z], yaw, pitch, hp: 100 });
 /** name: [mission, stage, seconds to wait, extra test aids] */
 const SHOTS = {
   menu: null, map: "map", comfort: "options",
@@ -32,7 +35,36 @@ const SHOTS = {
   slab: ["master", "stones", 2, { at: [-2048, 907], yaw: 0.35, props: { slab0: 1 } }], opened: ["shadow", "cells", 3, { at: [2362, -622], yaw: 1.4, pitch: 0, props: { cell0: 1, cell1: 1 } }],
   line: ["banners", "saddle", 13],
   saddle: ["banners", "saddle", 8], first: ["banners", "first", 5], second: ["banners", "second", 5], third: ["banners", "third", 5], marshal: ["banners", "marshal", 5], garrison: ["banners", "garrison", 4],
+  // Guns and gear. `kit` says what to do with them once there: see hold() below.
+  glass: ["training", "ring", 1.5, { yaw: 0.2, pitch: 0.02 }, { arm: 2 }], glassaim: ["training", "ring", 1.5, { yaw: 0.1, pitch: 0.06 }, { arm: 2, guard: true }], glassfire: ["training", "ring", 1.5, { yaw: 0.1, pitch: 0.05 }, { arm: 2, hold: true }], glassload: ["training", "ring", 1.5, { yaw: 0.1, pitch: 0 }, { arm: 2, taps: ["attack", "attack", "reload"], late: 380 }],
+  noon: ["training", "ring", 1.5, { yaw: 0.2, pitch: 0.02 }, { arm: 3 }], noonaim: ["training", "ring", 1.5, { yaw: 0.05, pitch: 0.07 }, { arm: 3, guard: true }], noonfire: ["training", "ring", 1.5, { yaw: 0.2, pitch: 0 }, { arm: 3, taps: ["attack"], late: 10 }],
+  sink: ["training", "ring", 1.5, { at: [-884, 582], yaw: 0.6, pitch: -0.06 }, { taps: ["throw"], late: 1700 }], mirage: ["training", "ring", 1.5, { yaw: 0.15, pitch: -0.15 }, { taps: ["nextGear", "throw"], late: 1900 }], drink: ["training", "ring", 1.5, { hp: 40, pitch: 0 }, { taps: ["drink"], late: 420 }],
+  arc: ["training", "ring", 1.5, { at: [-884, 582], yaw: 0.6, pitch: -0.02 }, { keep: "throw" }], burst: ["training", "ring", 1.5, { at: [-897, 582], yaw: 0.72, pitch: -0.07 }, { arm: 2, guard: true, hold: true, late: 260 }],
+  jars: ["training", "ring", 1.5, { at: [-894, 582], yaw: 0.5, pitch: -0.05 }, { arm: 2 }], jugs: ["horizon", "arrive", 9.6, { at: [WELL.x + 13, WELL.z - 4.4], yaw: 1.28, pitch: 0.02, props: { given: 0.1 } }, { arm: 3 }], eye: ["back", "guns", 6, null, { arm: 3, guard: true, aim: "eye", late: 60 }], hip: ["back", "guns", 6, null, { arm: 2, aim: "eye", hold: true, late: 60 }],
+  nightgun: ["shadow", "watch", 2, { at: [2368, -604], yaw: -1.1, pitch: 0.02 }, { arm: 2, hold: true }],
+  // The Field of Mirrors, in metres from its middle.
+  ridge: ["mirrors", "ridge", 3, field(-12, 149, 0, -0.16)], ridgelens: ["mirrors", "ridge", 3, field(-12, 149, 0.16, -0.17), { arm: 3, guard: true }], lookout: ["mirrors", "ridge", 3, field(-30, 60, 0.4, 0)],
+  glare: ["mirrors", "glare", 1.2, { ...field(14, 64, -0.2, 0.06), beam: { mode: "prowl", x: 1700 - 6, z: -620 + 40, to: [1700 + 2, -620 + 36], on: 1 } }], shade: ["mirrors", "glare", 1.2, { ...field(-7, 40, 0.1, 0.12), beam: { mode: "prowl", x: 1700 + 4, z: -620 + 22, to: [1700 - 6, -620 + 26], on: 1 } }],
+  rope: ["mirrors", "glare", 2, field(-6, 2, 0.02, 0.02)], front: ["mirrors", "glare", 2, field(4, -34, Math.PI, 0.06)], loose: ["mirrors", "glare", 1, field(-5.6, -4.6, -0.12, 0.3), { cut: 1, late: 1500 }], caught: ["mirrors", "glare", 1, { ...field(10, 47, -0.1, 0.1), beam: { mode: "hunt", x: 1700 + 10, z: -620 + 45.5, on: 1 } }, { late: 500 }],
+  turned: ["mirrors", "glare", 1, field(-5.6, -4.6, -0.12, 0.3), { cut: 1, back: field(12, 14, -0.62, 0.22), late: 900 }], bearer: ["mirrors", "glare", 1, field(33, 11, 0, 0), { aim: "foe", late: 300 }], shatter: ["mirrors", "glare", 1, field(33, 12, 0, 0), { arm: 2, hold: true, aim: "foe", late: 60 }],
+  whole: ["mirrors", "glare", 1, field(-6, 31, -0.1, 0.02), { late: 200 }], breaking: ["mirrors", "glare", 1, field(-6, 31, -0.1, 0.02), { back: { props: { mir18: 1 } }, late: 90 }], broken: ["mirrors", "glare", 1, field(-6, 31, -0.1, 0.02), { back: { props: { mir18: 1 } }, late: 1500 }],
+  eyeopen: ["mirrors", "eye", 1, { ...field(6, -26, -0.17, 0.56), beam: { mode: "open", t: 0.6 } }], eyeburn: ["mirrors", "eye", 1, { ...field(14, -18, -0.3, 0.34), beam: { mode: "burn", t: 0.1, x: 1700 + 4, z: -620 - 30, on: 1, open: 1 } }], eyelens: ["mirrors", "eye", 1, { ...field(10, 0, -0.16, 0.4), beam: { mode: "burn", t: 0, x: 1700 + 2, z: -620 - 24, on: 1, open: 1 } }, { arm: 3, guard: true }],
+  dusk1: ["mirrors", "dusk", 2.4, field(6, -22, 0, 0.2)], dusk2: ["mirrors", "dusk", 4.2, { ...field(8, 6, 0, 0), st: 7.4 }], dusk3: ["mirrors", "dusk", 2, { ...field(-12, 149, 0, -0.16), st: 11 }],
   ring: ["training", "ring", 3], karn: ["ashes", "cross", 2, { at: [700, -1100], yaw: 0.6, pitch: 0.04 }],
+};
+/** In the page: press the game's own keys, as a player would. Buttons are numbers in BUTTONS. */
+const hold = async ({ arm, guard, hold, keep, cut, taps = [] }) => {
+  const c = window.sun.controls,
+    key = (a) => c.keys.map[a].find(Boolean),
+    wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  c.release();
+  await wait(90);
+  if (arm) c.press(key(["", "blade", "glass", "noon"][arm])), await wait(420);
+  if (guard) c.press(key("guard"));
+  if (hold) c.press(key("attack"));
+  if (keep) c.press(key(keep));
+  if (cut) for (let i = 0; i < 3; i++) c.press(key("attack")), c.lift(key("attack")), await wait(420);
+  for (const a of taps) c.press(key(a)), c.lift(key(a)), await wait(130);
 };
 let browser;
 try {
@@ -67,10 +99,26 @@ try {
     await sleep(900);
     if (process.env.VIEW === "shoulder") await page.evaluate(() => (window.sun.scene.opt.third = true));
     for (const n of list) {
-      const [mission, stage, wait, more] = SHOTS[n];
+      const [mission, stage, wait, more, kit] = SHOTS[n];
       await act({ mission, stage });
       if (more) await sleep(250), await act(more);
       await sleep(wait * 1000 + 500);
+      if (kit) await page.evaluate(hold, kit);
+      if (kit?.aim === "eye") {
+        // Keep the gunship in the middle for a moment, as a player would.
+        for (let i = 0; i < 14; i++) {
+          const s = await page.evaluate(() => { const v = window.sun.scene.view; return { s: v.ride.s, off: v.ride.off, t: v.time, x: v.x, y: v.y + 1.42, z: v.z }; });
+          const p = gunshipAt(s.s, s.off, s.t);
+          await act({ yaw: Math.atan2(p[0] - s.x, -(p[2] - s.z)), pitch: Math.atan2(p[1] - s.y, Math.hypot(p[0] - s.x, p[2] - s.z)) });
+        }
+      }
+      for (let i = 0; kit?.aim === "foe" && i < 10; i++) {
+        // Whoever is nearest, in the middle.
+        const s = await page.evaluate(() => { const v = window.sun.scene.view, f = v.foes.filter((f) => f.s !== "dead").sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z))[0]; return f ? [f.x - v.x, f.y + 1.25 - v.y - 1.66, f.z - v.z] : null; });
+        if (s) await act({ yaw: Math.atan2(s[0], -s[2]), pitch: Math.atan2(s[1], Math.hypot(s[0], s[2])) });
+      }
+      if (kit?.back) await sleep(500), await act(kit.back);
+      if (kit) await sleep(kit.late ?? 700);
       await page.screenshot({ path: join(out, n + ".png") });
       console.log(n, JSON.stringify(await page.evaluate(() => { const s = window.sun.scene; return { stage: s.view?.stage, phase: s.view?.phase, puffs: s.puffs.length }; })));
     }

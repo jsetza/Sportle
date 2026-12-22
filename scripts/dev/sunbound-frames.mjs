@@ -29,6 +29,10 @@ const RUNS = {
   "banner battle, low": ["banners", "third", true, "low"],
   "ride to the line, high": ["banners", "saddle", false, "high"],
   "city, high": ["back", "arrive", false, "high"],
+  "in the light, high": ["mirrors", "glare", true, "high", { at: [1710, -573], yaw: 0, beam: { mode: "hunt", x: 1711, z: -573, on: 1 } }],
+  "in the light, medium": ["mirrors", "glare", true, "medium", { at: [1710, -573], yaw: 0, beam: { mode: "hunt", x: 1711, z: -573, on: 1 } }],
+  "in the light, low": ["mirrors", "glare", true, "low", { at: [1710, -573], yaw: 0, beam: { mode: "hunt", x: 1711, z: -573, on: 1 } }],
+  "under the eye, high": ["mirrors", "eye", true, "high"],
 };
 let browser;
 const dist = (a) => ((a = [...a].sort((x, y) => x - y)), [0.5, 0.95, 0.99].map((p) => a[Math.floor(a.length * p)].toFixed(2).padStart(6)).join(" "));

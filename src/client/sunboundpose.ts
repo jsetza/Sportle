@@ -80,6 +80,8 @@ export type Body = {
   /** Right-hand grip in the body's own frame (feet at the origin, facing -z), or null to hang. */
   hand: { p: V3; q: Q4 } | null;
   two: boolean;
+  /** Where along the weapon the left hand goes, from the right one. */
+  fore?: number;
   /** A shield on the left arm: 1 held up in front, 0 dropped; undefined when there is none. */
   shield?: number;
   /** Walk cycle: phase (radians), 0..1 speed, and the way it moves (right, back). */
@@ -118,7 +120,7 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
   set(BONE.armR, ra.upper, R);
   set(BONE.foreR, ra.lower, ra.mid);
   set(BONE.weapon, gripQ, ra.end);
-  const lt: V3 = b.shield !== undefined ? add(hips, qrot(cq, [lerp(-0.42, -0.1, b.shield), lerp(-0.16, 0.24, b.shield), lerp(-0.08, -0.44, b.shield)])) : b.two && b.hand ? add(ra.end, qrot(gripQ, [0, -0.13, 0])) : hang(-1);
+  const lt: V3 = b.shield !== undefined ? add(hips, qrot(cq, [lerp(-0.42, -0.1, b.shield), lerp(-0.16, 0.24, b.shield), lerp(-0.08, -0.44, b.shield)])) : b.two && b.hand ? add(ra.end, qrot(gripQ, [0, b.fore ?? -0.13, 0])) : hang(-1);
   const la = reach(L, lt, S.arm, S.fore, [-0.55, -0.75, 0.3]);
   set(BONE.armL, la.upper, L);
   set(BONE.foreL, la.lower, la.mid);
@@ -144,7 +146,7 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
 }
 
 // ——— enemies ———
-export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1, warden: 1.07, marksman: 1, nahl: 1, castellan: 1.03, marshal: 1.22, ally: 1 };
+export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1, warden: 1.07, mirror: 1.05, marksman: 1, nahl: 1, castellan: 1.03, marshal: 1.22, ally: 1 };
 /** The line of an attack on the player's screen, as the way the foe itself swings. */
 export function foeCut(line: number): [number, number] {
   let x = -Math.cos(line),
@@ -166,6 +168,7 @@ const IDLE: Record<string, Q4> = {
   executioner: bladeFrom([0.28, -0.86, -0.42], [0, -0.5, -0.86]),
   partner: bladeFrom([-0.1, 0.8, -0.6], [0, -0.6, -0.8]),
   warden: bladeFrom([0.3, 0.8, 0.3], [0, 0, -1]),
+  mirror: bladeFrom([0.3, 0.8, 0.3], [0, 0, -1]),
   marksman: bladeFrom([-0.35, -0.55, -0.75], [0, -0.8, 0.6]),
   nahl: bladeFrom([0.3, -0.75, 0.5], [0, -0.5, -0.8]),
   castellan: bladeFrom([0.35, -0.72, -0.6], [0, -0.7, -0.7]),

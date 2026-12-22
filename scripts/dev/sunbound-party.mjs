@@ -24,6 +24,8 @@ const SHOTS = {
   ride: ["back", "rocks", 4], rideFriend: ["back", "rocks", 4, {}, "friend"],
   boss: ["ashes", "boss", 6], banners: ["banners", "third", 5], swallow: ["ashes", "swallow", 8], fall: ["ashes", "fall", 9, {}, "friend"],
   oath: ["master", "oath", 4, {}, "friend"], toll: ["shadow", "cells", 3], selfDown: ["ashes", "patrol", 2, { party: [{ seat: 1, down: 1 }] }, "friend"],
+  // Friends with guns out: seen from the front, then across their shoulders with the triggers held.
+  guns: ["training", "ring", 1.6, { spread: true, arms: true }], gunsAim: ["training", "ring", 1.6, { spread: true, arms: true, aim: true }], gunsFire: ["banners", "third", 2.2, { spread: true, arms: true, fire: true, turn: 0.5 }], gunsSide: ["training", "ring", 1.6, { spread: true, arms: true, aim: true, turn: Math.PI / 2 }],
   // The same, seen from behind the shoulder.
   behindDown: ["ashes", "patrol", 2, { party: [{ seat: 1, down: 1 }] }, "friend", true], behind: ["training", "ring", 3, {}, "friend", true],
 };
@@ -31,6 +33,8 @@ let browser, code, host;
 const post = (path, key, o) => fetch(base + "/api/" + path + "?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) }, body: JSON.stringify(o) }).then((r) => r.json());
 const act = (o) => post("sunbound/act", host, { do: "test", ...o });
 const bots = [];
+/** What the scripted friends do with their hands: a gun each, held up, and firing. */
+let hands = {};
 let live = true;
 async function bot(name) {
   const j = await post("join", null, { role: "display", name });
@@ -44,17 +48,17 @@ async function bot(name) {
       const fight = s.phase === "play" && s.foes.some((f) => f.seen && f.s !== "dead" && Math.hypot(f.x - s.x, f.z - s.z) < 12);
       if (s.phase === "play") {
         const cut = i % 6 === b.seat && !s.sled && (fight || s.mission === "training") ? { slash: { id: ++b.slash, dx: i % 12 < 6 ? 1 : -1, dy: 0, p: 0.6, k: "slash" } } : {};
-        await post("sunbound/input", b.credential, { seq: ++b.seq, t: Date.now(), mv: s.sled ? [0.12 * (b.seat - 2), 1] : [0, 0], look: [0, 0], btn: [0, 0, 0, 0, 0, 0, 0], guard: i % 24 > 18, ready: true, ...cut });
+        await post("sunbound/input", b.credential, { seq: ++b.seq, t: Date.now(), mv: s.sled ? [0.12 * (b.seat - 2), 1] : [0, 0], look: [0, 0], btn: [0, 0, 0, 0, 0, 0, 0], guard: hands.arms ? !!hands.aim : i % 24 > 18, hold: !!hands.fire, arm: hands.arms && i % 8 < 4 ? 2 + (b.seat % 2) : 0, ready: true, ...(hands.arms ? {} : cut) });
       }
       await sleep(100);
     }
   })().catch(() => {});
 }
-const spread = async () => {
+const spread = async (turn = Math.PI) => {
   const s = (await (await fetch(base + "/api/state?room=" + code, { headers: { Authorization: "Bearer " + host } })).json()).state;
   const f = [Math.sin(s.yaw), -Math.cos(s.yaw)],
     r = [Math.cos(s.yaw), Math.sin(s.yaw)];
-  return { pitch: -0.08, party: [1, 2, 3].map((seat) => ({ seat, at: [s.x + f[0] * 4.2 + r[0] * (seat - 2) * 1.7, s.z + f[1] * 4.2 + r[1] * (seat - 2) * 1.7], yaw: s.yaw + Math.PI + (seat - 2) * 0.4 })) };
+  return { pitch: -0.08, party: [1, 2, 3].map((seat) => ({ seat, at: [s.x + f[0] * 4.2 + r[0] * (seat - 2) * 1.7, s.z + f[1] * 4.2 + r[1] * (seat - 2) * 1.7], yaw: s.yaw + turn + (seat - 2) * 0.4 })) };
 };
 try {
   for (let i = 0; i < 100 && !(await fetch(base + "/healthz").then((r) => r.ok, () => false)); i++) await sleep(100);
@@ -110,8 +114,9 @@ try {
       for (const p of [a, b]) await p.evaluate((t) => (window.sun.scene.opt.third = t), third);
       await act({ mission, stage });
       await sleep(700);
-      const { spread: s, party = [], ...rest } = more;
-      if (s) await act(await spread());
+      const { spread: s, party = [], arms = false, aim = false, fire = false, turn, ...rest } = more;
+      hands = { arms, aim, fire };
+      if (s) await act(await spread(turn));
       if (party.length || Object.keys(rest).length) await act({ party, ...rest });
       await sleep(wait * 1000);
       const p = who === "friend" ? b : a;

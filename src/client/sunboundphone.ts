@@ -3,6 +3,7 @@
  * controls laid out to be used without looking. Everything it sends is checked by the server.
  */
 import { BUTTONS, DIR_LABEL, clamp, type Button, type Slash, type SunPhone } from "../shared/sunbound.ts";
+import { GEAR, isGun, meant } from "../shared/sunboundarms.ts";
 import { BladeReader, cleanOptions, type BladeEvent, type BladeOptions } from "../shared/sunboundblade.ts";
 import { Connection } from "./net.ts";
 
@@ -95,6 +96,7 @@ export function phonePage() {
   const FEEL: Record<string, [number | number[], number, number]> = {
     hit: [18, 320, 0.05], block: [[12, 20, 12], 900, 0.05], guard: [35, 620, 0.09], parry: [[8, 18, 70], 1240, 0.2], clash: [[8, 18, 70], 1240, 0.2], hurt: [[70, 30, 90], 110, 0.25],
     break: [[20, 30, 120], 180, 0.3], impact: [60, 90, 0.2], cut: [[14, 20, 40], 520, 0.15], anchor: [[30, 40, 60], 240, 0.2], drum: [80, 80, 0.2], gate: [14, 880, 0.06], draw: [[10, 30, 20], 1500, 0.12],
+    fire: [[14, 10, 26], 210, 0.12], empty: [10, 700, 0.05], load: [[12, 30, 20], 500, 0.08], throw: [16, 400, 0.06], swap: [[10, 20, 10], 760, 0.06], sip: [12, 260, 0.05], struck: [12, 1300, 0.05],
     alarm: [[90, 60, 90], 300, 0.25], banner: [[20, 40, 90], 200, 0.2], swear: [[30, 40, 120], 1100, 0.2], lesson: [[14, 30, 14], 990, 0.12],
   };
 
@@ -280,7 +282,8 @@ export function phonePage() {
       tick(600, 0.08, 0.12);
       return;
     }
-    if (panel !== "pPlay") return;
+    // With a gun up the phone points. Only a cut that is clearly meant brings the sword back.
+    if (panel !== "pPlay" || !meant(s?.arm ?? "blade", trigger, e.p)) return;
     text("pRead", DIR_LABEL[e.dir]);
     strike({ id: e.id, dx: e.dx, dy: e.dy, p: e.p, k: e.k });
   }
@@ -300,7 +303,10 @@ export function phonePage() {
   const look: [number, number] = [0, 0];
   let mv: [number, number] = [0, 0],
     sprint = false,
-    guard = false;
+    guard = false,
+    trigger = false,
+    aiming = false,
+    lob = false;
   const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
   function send(now = false) {
     if (!net.credential || !linked && !now) return;
@@ -318,7 +324,7 @@ export function phonePage() {
     const l = Math.hypot(...reader.q);
     void net
       .api("sunbound/input", {
-        seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard, still: fresh && reader.still, ready: armed && panel === "pPlay",
+        seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard: guard || aiming, hold: trigger, lob, still: fresh && reader.still, ready: armed && panel === "pPlay",
         ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.round(lag), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
         ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
       })
@@ -436,6 +442,62 @@ export function phonePage() {
     send(true);
   };
 
+  // ——— guns and gear ———
+  const fire = $("pFire");
+  fire.onpointerdown = (e) => {
+    e.preventDefault();
+    sound();
+    fire.setPointerCapture(e.pointerId);
+    fire.classList.add("on");
+    trigger = true;
+    press("fire");
+  };
+  fire.onlostpointercapture = () => {
+    trigger = false;
+    fire.classList.remove("on");
+    send(true);
+  };
+  const setAim = (on: boolean) => {
+    aiming = on;
+    $("pAim").classList.toggle("on", on);
+    $("pAim").setAttribute("aria-pressed", String(on));
+  };
+  // Pressed once, not held: the thumb that would hold it has a trigger to pull.
+  $("pAim").onpointerdown = (e) => {
+    e.preventDefault();
+    setAim(!aiming);
+    buzz(8);
+    send(true);
+  };
+  const toss = $("pThrow");
+  toss.onpointerdown = (e) => {
+    e.preventDefault();
+    sound();
+    toss.setPointerCapture(e.pointerId);
+    toss.classList.add("on");
+    lob = true;
+    buzz(8);
+    send(true);
+  };
+  /** Let go on the button to throw; slide off it first to think better of it. */
+  const over = (e: PointerEvent) => {
+    const r = toss.getBoundingClientRect();
+    return e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14;
+  };
+  toss.onpointermove = (e) => {
+    if (!toss.hasPointerCapture(e.pointerId)) return;
+    lob = over(e);
+    toss.classList.toggle("on", lob);
+  };
+  toss.onpointerup = (e) => {
+    if (lob && over(e)) press("throw");
+  };
+  toss.onlostpointercapture = () => {
+    lob = false;
+    toss.classList.remove("on");
+    send(true);
+  };
+
   // ——— pause and settings ———
   click("pMenu", async () => {
     show("pPause");
@@ -476,6 +538,26 @@ export function phonePage() {
 
   // ——— what the game says ———
   let felt = -1;
+  const button = (b: Button) => document.querySelector<HTMLElement>(`#pButtons [data-b="${b}"]`)!;
+  const word = (e: HTMLElement, w: string, wait = false, away = false) => {
+    if (e.textContent !== w) e.textContent = w;
+    e.classList.toggle("wait", wait);
+    e.hidden = away;
+  };
+  /** Buttons for what is carried: each appears once there is something behind it. */
+  function carried(a: SunPhone) {
+    const gun = isGun(a.arm);
+    $("pGun").hidden = !gun;
+    if (!gun && aiming) setAim(false);
+    word(button("arm"), "Weapon", false, !a.guns.length);
+    word($("pThrow"), "Throw" + (a.left ? " " + a.left : ""), !a.left, !a.gear);
+    word(button("gear"), a.gear ? GEAR[a.gear].name : "", false, a.gears < 2);
+    word(button("drink"), "Drink" + (a.sips ? " " + a.sips : ""), !a.sips || a.hp >= 99, !a.flask);
+    word(button("sheathe"), a.drawn ? "Sheathe" : "Draw", false, a.arm === "glass");
+    word(button("reload"), "Refill", a.load >= 1, a.arm !== "glass");
+    if (gun) word(fire, a.n ? "Fire " + a.n : a.arm === "noon" ? "Filling" : "Refilling");
+    fire.classList.toggle("dry", gun && !a.n);
+  }
   function link() {
     const e = $("pLink");
     const stale = armed && reader.calibrated && performance.now() - readAt > 1500;
@@ -501,6 +583,7 @@ export function phonePage() {
     if (ab.textContent !== name) ab.textContent = name;
     ab.classList.toggle("wait", cool > 0);
     document.querySelector('[data-b="lock"]')!.classList.toggle("on", a.lock);
+    carried(a);
     $("phone").classList.toggle("cinema", a.cinema);
     $("phone").classList.toggle("lefty", a.handSet === -1);
     if (document.activeElement !== $("pMode")) $<HTMLSelectElement>("pMode").value = a.cinema ? "cinema" : "full";

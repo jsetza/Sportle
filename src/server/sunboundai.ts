@@ -3,9 +3,11 @@
  * attack one or two at a time through a shared token. Every blow has a wind-up you can read.
  */
 import { TUNING as C, clamp, crosses, forward, lineGap, wrap, yawTo } from "../shared/sunbound.ts";
-import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, collide, ground, height, walled, wayTo } from "../shared/sunboundworld.ts";
+import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, roundTo, walled, wayTo } from "../shared/sunboundworld.ts";
+import { POOL } from "../shared/sunboundarms.ts";
 import { breakFoe, fell, strikePlayer } from "./sunboundfight.ts";
-import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, skilled, standing, together, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { bare, hitLure, lureOf, mire, solid, stepGear } from "./sunboundguns.ts";
+import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, shielded, skilled, standing, together, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const state = (f: Foe, s: Foe["s"], span = 0) => {
   f.s = s;
@@ -16,12 +18,15 @@ const turn = (f: Foe, to: number, rate: number, dt: number) => {
   const e = wrap(to - f.h);
   f.h = wrap(f.h + clamp(e, -rate * dt, rate * dt));
 };
+/** Where to walk next to reach a place: through doorways, and round the ends of mirrors. */
+const toward = (g: Sun, f: Foe, x: number, y: number, z: number): [number, number] =>
+  g.mission === "shadow" ? wayTo(f.x, f.y, f.z, x, y, z) : g.mission === "mirrors" ? roundTo(f.x, f.y, f.z, x, z, (id) => !!g.props[id]) : [x, z];
 /** In the light of a lamp nobody has cut down yet. */
 export const lit = (g: Sun) => TOLL_LAMPS.some(([x, z], i) => !g.props["lamp" + i] && Math.hypot(g.x - TOLL.x - x, g.z - TOLL.z - z) < LAMP_REACH);
 /** How far away the player can be made out, as a share of the usual distance. */
 export function showing(g: Sun) {
   let k = 1;
-  if (g.hush && !lit(g)) k *= g.drawn ? 0.6 : 0.38;
+  if (g.hush && !lit(g)) k *= bare(g) ? 0.38 : 0.6;
   if (skilled(g, "unseen")) k *= 0.5;
   return k;
 }
@@ -45,12 +50,17 @@ export function sees(g: Sun, f: Foe) {
 const loudness = (g: Sun) => {
   const v = Math.hypot(g.vx, g.vz);
   // Sheathed and walking at night is close to silent.
-  const soft = (g.hush && !g.drawn ? 0.3 : 1) * (skilled(g, "unseen") ? 0.5 : 1);
+  const soft = (g.hush && bare(g) ? 0.3 : 1) * (skilled(g, "unseen") ? 0.5 : 1);
   return g.swing && g.stop > 0 ? (g.hush ? 9 : 24) : v > 4.6 ? 13 * (skilled(g, "unseen") ? 0.5 : 1) : v > 1.2 ? 6 * soft : 1.5 * soft;
 };
+/** Too big to sink past the ankle. */
+const HEAVY: ReadonlySet<string> = new Set(["sentinel", "guardian", "executioner", "marshal"]);
+/** What loose sand leaves of someone's stride. */
+const stride = (g: Sun, f: Foe) => (g.pools.length ? 1 - (HEAVY.has(f.k) ? 0.5 : 0.92) * mire(g, f.x, f.z) : 1);
 function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, face = true) {
   const d = Math.hypot(x - f.x, z - f.z);
   if (d < 0.05) return d;
+  speed *= stride(g, f);
   const k = Math.min(1, (speed * dt) / d);
   const p = { x: f.x + (x - f.x) * k, z: f.z + (z - f.z) * k };
   // Keep apart from the others.
@@ -65,7 +75,7 @@ function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, fac
       p.z += (dz / n) * (m - n) * 0.3;
     }
   }
-  collide(p, f.y, SPECS[f.k].r, (id) => !!g.props[id]);
+  solid(g, p, f.y, SPECS[f.k].r);
   if (f.k === "executioner") {
     // The duel stays on the temple floor.
     const dx = p.x - TEMPLE.x,
@@ -109,6 +119,11 @@ function wind(g: Sun, f: Foe, a: Attack) {
 function pickGuard(g: Sun, f: Foe) {
   const own = f.k === "duelist" || f.k === "castellan" || !!BOSSES[f.k];
   if (f.k === "marshal" && f.phase === 1) return void (f.g = null);
+  // Nobody keeps a guard up while the ground is taking them.
+  if (g.pools.length && mire(g, f.x, f.z) > 0.5) {
+    f.guardAt = g.time + 0.4;
+    return void (f.g = null);
+  }
   // Better fighters cover the line you keep using.
   const [a, b] = f.lines.slice(-2);
   if (own && a !== undefined && b !== undefined && lineGap(a, b) < 0.5) f.g = wrap(b + Math.PI / 2);
@@ -142,6 +157,7 @@ function hunted(w: Sun, f: Foe): Sun {
   return pick;
 }
 export function stepFoes(w: Sun, dt: number) {
+  stepGear(w, dt);
   const alive = w.foes.filter(foeAlive),
     busy = alive.filter((f) => f.seen).length,
     many = together(w);
@@ -154,8 +170,15 @@ export function stepFoes(w: Sun, dt: number) {
     f.a += dt;
     if (f.s !== "dead" && f.k !== "dummy") f.poise = Math.max(0, f.poise - spec.poise * 0.06 * dt);
     // Feet on the ground (or falling to it).
-    if (f.s !== "leap" && !(f.s === "strike" && f.atk?.name === "leap")) f.y += (ground(f.x, f.z, f.y + 0.6) - f.y) * Math.min(1, dt * 14);
+    const soft = w.pools.length ? mire(w, f.x, f.z) : 0;
+    if (f.s !== "leap" && !(f.s === "strike" && f.atk?.name === "leap")) f.y += (ground(f.x, f.z, f.y + 0.6) - soft * POOL.deep * (HEAVY.has(f.k) ? 0.4 : 1) - f.y) * Math.min(1, dt * (soft ? 5 : 14));
     if (f.s === "dead") continue;
+    if (soft > 0.4 && f.s === "under" && f.k === "stalker") {
+      // Loose sand won't hold a burrow: up it comes, on its side.
+      event(w, "breach", [f.x, f.y, f.z], 0.5, "stalker");
+      state(f, "broken", 1.7);
+      continue;
+    }
     if (f.k === "dummy") {
       if (f.s === "stagger" && f.a > f.span) state(f, "idle");
       if (g.time > f.guardAt) {
@@ -168,7 +191,9 @@ export function stepFoes(w: Sun, dt: number) {
     // Whoever it is fighting: the player, or an ally who has taken its eye.
     const ally = f.mark ? g.allies.find((o) => o.id === f.mark && o.s !== "dead" && o.s !== "broken") : undefined;
     if (!ally) f.mark = 0;
-    const T = ally ?? g,
+    // A double takes the eye of anyone near it.
+    const lure = ally || !w.mirages.length ? undefined : lureOf(w, f);
+    const T = ally ?? lure ?? g,
       d = Math.hypot(T.x - f.x, T.z - f.z),
       toMe = yawTo(f.x, f.z, T.x, T.z);
     const alert = g.phase === "play" && g.mode === "walk" && !g.choice;
@@ -216,8 +241,9 @@ export function stepFoes(w: Sun, dt: number) {
       const dir = forward(f.h);
       const near = d < 1.5;
       if (!near) {
-        const p = { x: f.x + dir[0] * ((a.lunge ?? 0) / a.strike) * dt, z: f.z + dir[2] * ((a.lunge ?? 0) / a.strike) * dt };
-        collide(p, f.y, spec.r, (id) => !!g.props[id]);
+        const k = ((a.lunge ?? 0) / a.strike) * stride(w, f) * dt;
+        const p = { x: f.x + dir[0] * k, z: f.z + dir[2] * k };
+        solid(g, p, f.y, spec.r);
         f.x = p.x;
         f.z = p.z;
       }
@@ -229,10 +255,11 @@ export function stepFoes(w: Sun, dt: number) {
         f.done = true;
         const cos = Math.cos(wrap(toMe - f.h));
         const clear = !a.shot || !walled(f.x, f.y + 1.4, f.z, T.x, T.y + 1.2, T.z, (id) => !!g.props[id]);
-        if (a.shot) event(g, "shot", [f.x + dir[0] * 0.9, f.y + 1.42, f.z + dir[2] * 0.9], ally ? 0.4 : 1, ally ? "ally" : clear ? "" : "wall");
+        if (a.shot) event(g, "shot", [f.x + dir[0] * 0.9, f.y + 1.42, f.z + dir[2] * 0.9], ally || lure ? 0.4 : 1, ally || lure ? "ally" : clear ? "" : "wall");
         if (a.heavy) event(g, "impact", [f.x + dir[0] * 1.8, f.y + 0.1, f.z + dir[2] * 1.8], a.raw ? 1 : 0.6, a.ring ? "ring" : undefined);
         if (d <= a.reach && (a.ring || cos > (a.line === 0 ? 0.2 : 0.55)) && Math.abs(f.y - T.y) < (a.shot ? 9 : 2.4) && alert && clear) {
           if (ally) hitAlly(g, f, ally, a);
+          else if (lure) hitLure(w, lure);
           else if (strikePlayer(g, f, a) === "parry") continue;
         }
       }
@@ -240,6 +267,12 @@ export function stepFoes(w: Sun, dt: number) {
       continue;
     }
     // ——— noticing ———
+    if (!f.seen && lure && alert && d < 22 && f.notice < 0.6) {
+      // Someone is standing there. Go and see who.
+      f.notice = 0.6;
+      f.look = { x: lure.x, z: lure.z };
+      if (f.s === "patrol" || f.s === "idle") state(f, "alert", 9);
+    }
     if (!f.seen && alert && f.k !== "partner") {
       const look = sees(g, f),
         hear = d < loudness(g);
@@ -261,8 +294,9 @@ export function stepFoes(w: Sun, dt: number) {
         continue;
       }
       if (f.s === "alert" && f.look) {
-        const n = go(g, f, f.look.x, f.look.z, spec.walk * 1.25, dt);
-        if (n < 1.5 || f.a > 9) {
+        const [wx, wz] = g.mission === "mirrors" ? toward(g, f, f.look.x, f.y, f.look.z) : [f.look.x, f.look.z];
+        go(g, f, wx, wz, spec.walk * 1.25, dt);
+        if (Math.hypot(f.look.x - f.x, f.look.z - f.z) < 1.5 || f.a > 9) {
           f.look = null;
           f.notice = 0.2;
           state(f, "patrol");
@@ -299,7 +333,7 @@ export function stepFoes(w: Sun, dt: number) {
       continue;
     }
     if (f.k === "stalker") {
-      stalk(g, f, d, toMe, dt, tokens);
+      stalk(g, f, T, d, toMe, dt, tokens);
       continue;
     }
     if (f.k === "marksman") {
@@ -307,7 +341,7 @@ export function stepFoes(w: Sun, dt: number) {
       continue;
     }
     if (f.k === "nahl" && f.phase >= 2 && veil(g, f, d, dt)) continue;
-    if (!f.mark && g.allies.length && !BOSSES[f.k] && random(g) < dt * 0.5) {
+    if (!f.mark && !lure && g.allies.length && !BOSSES[f.k] && random(g) < dt * 0.5) {
       // With you out of reach, it takes on whoever is nearer.
       const near = g.allies.filter((o) => foeAlive(o) && o.s !== "broken").sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0];
       if (near && Math.hypot(near.x - f.x, near.z - f.z) < d - 2) f.mark = near.id;
@@ -318,13 +352,13 @@ export function stepFoes(w: Sun, dt: number) {
     const ring = spec.ring;
     if (d > ring + 2.2) {
       if (f.s !== "chase") state(f, "chase");
-      const [wx, wz] = g.mission === "shadow" ? wayTo(f.x, f.y, f.z, T.x, T.y, T.z) : [T.x, T.z];
+      const [wx, wz] = toward(g, f, T.x, T.y, T.z);
       go(g, f, wx, wz, spec.run, dt);
       continue;
     }
     if (f.s !== "circle") state(f, "circle");
     // A shield turns slowly: quick feet get round it.
-    turn(f, toMe, f.k === "warden" ? 1.7 : f.k === "marshal" && f.phase === 1 ? 2.1 : 5, dt);
+    turn(f, toMe, shielded(f) ? (f.k === "marshal" ? 2.1 : f.k === "mirror" ? 2.4 : 1.7) : 5, dt);
     // Circle: those without the token drift round to the flanks.
     const lead = g.foes.filter((o) => foeAlive(o) && o.seen).sort((a, b) => a.id - b.id)[0] === f;
     const back = wrap(yawTo(T.x, T.z, f.x, f.z));
@@ -389,7 +423,7 @@ function stepAllies(g: Sun, dt: number) {
       }
       const a = o.atk!;
       if (f && Math.hypot(f.x - o.x, f.z - o.z) < a.reach) {
-        if (f.k === "warden" && f.s !== "broken" && f.s !== "stagger") event(g, "block", midOf(f), 0.3, "far");
+        if ((f.k === "warden" || (f.k === "mirror" && f.phase === 1)) && f.s !== "broken" && f.s !== "stagger") event(g, "block", midOf(f), 0.3, "far");
         else {
           f.hp -= BOSSES[f.k] ? 0 : a.damage;
           f.poise += 8;
@@ -406,14 +440,14 @@ function stepAllies(g: Sun, dt: number) {
       const [x, z] = o.route[0] ?? [g.x, g.z];
       if (Math.hypot(x - o.x, z - o.z) > (o.route.length ? 1.5 : 5)) {
         if (o.s !== "chase") state(o, "chase");
-        go(g, o, x, z, spec.run * 0.8, dt);
+        go(g, o, ...(g.mission === "mirrors" ? toward(g, o, x, o.y, z) : ([x, z] as const)), spec.run * 0.8, dt);
       } else if (o.s !== "idle") state(o, "idle");
       continue;
     }
     const d = Math.hypot(f.x - o.x, f.z - o.z);
     if (d > spec.ring + 0.4) {
       if (o.s !== "chase") state(o, "chase");
-      go(g, o, f.x, f.z, spec.run, dt);
+      go(g, o, ...(g.mission === "mirrors" ? toward(g, o, f.x, f.y, f.z) : ([f.x, f.z] as const)), spec.run, dt);
       continue;
     }
     if (o.s !== "circle") state(o, "circle");
@@ -436,7 +470,7 @@ function aim(g: Sun, f: Foe, T: { x: number; y: number; z: number }, d: number, 
   if (f.tag !== "post") {
     const dir = forward(toMe);
     if (d < 6) go(g, f, f.x - dir[0] * 2, f.z - dir[2] * 2, spec.walk * 1.5, dt, false);
-    else if (d > 20 || !clear) go(g, f, T.x, T.z, spec.run, dt);
+    else if (d > 20 || !clear) go(g, f, ...(g.mission === "mirrors" ? toward(g, f, T.x, T.y, T.z) : ([T.x, T.z] as const)), spec.run, dt);
   }
   // One aimed shot in the air at a time, whatever the swords are doing.
   if (g.time > f.next && clear && d < 27 && !g.foes.some((o) => o !== f && o.k === "marksman" && attacking(o))) {
@@ -486,14 +520,14 @@ function findBody(g: Sun, f: Foe) {
   }
 }
 /** Dune Stalkers: circle wide, dive under the sand, come up close and leap. */
-function stalk(g: Sun, f: Foe, d: number, toMe: number, dt: number, tokens: number) {
+function stalk(g: Sun, f: Foe, T: { x: number; y: number; z: number }, d: number, toMe: number, dt: number, tokens: number) {
   const spec = SPECS.stalker;
-  const onStone = ground(g.x, g.z, g.y) > height(g.x, g.z) + 0.3;
+  const onStone = ground(T.x, T.z, T.y) > height(T.x, T.z) + 0.3;
   if (f.s === "under") {
-    const a = yawTo(g.x, g.z, f.x, f.z) + f.side * 0.9 * dt;
+    const a = yawTo(T.x, T.z, f.x, f.z) + f.side * 0.9 * dt;
     const r = Math.max(4.2, d - 6 * dt);
-    f.x = g.x + Math.sin(a) * r;
-    f.z = g.z - Math.cos(a) * r;
+    f.x = T.x + Math.sin(a) * r;
+    f.z = T.z - Math.cos(a) * r;
     turn(f, toMe, 8, dt);
     if (f.a > f.span) {
       state(f, "circle");
@@ -504,12 +538,12 @@ function stalk(g: Sun, f: Foe, d: number, toMe: number, dt: number, tokens: numb
   }
   if (d > 11) {
     if (f.s !== "chase") state(f, "chase");
-    go(g, f, g.x, g.z, spec.run, dt);
+    go(g, f, T.x, T.z, spec.run, dt);
     return;
   }
   if (f.s !== "circle") state(f, "circle");
-  const a = yawTo(g.x, g.z, f.x, f.z) + f.side * 0.5;
-  go(g, f, g.x + Math.sin(a) * spec.ring, g.z - Math.cos(a) * spec.ring, spec.run * 0.62, dt, false);
+  const a = yawTo(T.x, T.z, f.x, f.z) + f.side * 0.5;
+  go(g, f, T.x + Math.sin(a) * spec.ring, T.z - Math.cos(a) * spec.ring, spec.run * 0.62, dt, false);
   turn(f, wrap(toMe - f.side * 0.5), 8, dt);
   if (g.time <= f.next) return;
   if (!onStone && f.a > 1.6 && random(g) < 0.012) {

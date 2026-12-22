@@ -1,6 +1,7 @@
 /** SUNBOUND on the server: the game's state and the small helpers every part of it uses. */
 import { NEUTRAL, REST, TUNING as C, clamp, forward, type FoeKind, type FoeState, type Q4, type RideView, type SledView, type Slash, type SunEvent, type V3 } from "../shared/sunbound.ts";
 import { BOSS_BAR, readSave, type Save } from "../shared/sunboundstory.ts";
+import { FLASK, GEAR, GUN, type ArmId, type GearId, type GunId } from "../shared/sunboundarms.ts";
 import { LEVELS, bladeOf, has, type Level, type SkillId } from "../shared/sunboundwar.ts";
 import { ground } from "../shared/sunboundworld.ts";
 
@@ -108,6 +109,14 @@ export const SPECS: Record<FoeKind, Spec> = {
       { name: "chop", line: V, wind: 0.95, strike: 0.22, rest: 1.15, damage: 19, reach: 2.5, lunge: 0.5 },
     ],
   },
+  // A polished door: it sends stored light back where it came from. Glass breaks it.
+  mirror: {
+    hp: 74, armour: 0.1, poise: 80, r: 0.4, h: 1.84, walk: 1.3, run: 2.8, ring: 2.9, sight: 36, guards: false, tempo: [1.5, 2.7],
+    attacks: [
+      { name: "shove", line: null, wind: 0.78, strike: 0.22, rest: 1, damage: 12, reach: 2.7, lunge: 1.3 },
+      { name: "sweep", line: H, wind: 0.86, strike: 0.24, rest: 1, damage: 16, reach: 2.5, lunge: 0.4 },
+    ],
+  },
   // Keeps its distance. The line of its shot can be seen, and turned.
   marksman: {
     hp: 40, armour: 0, poise: 30, r: 0.33, h: 1.76, walk: 1.4, run: 3.2, ring: 13, sight: 42, guards: false, tempo: [2.2, 3.8],
@@ -207,6 +216,10 @@ export type Foe = {
   tag: string;
   /** The ally this one is fighting, or 0 for the player. Allies: the foe they are after. */
   mark: number;
+  /** Cracks in the mirror it carries. */
+  chips: number;
+  /** Where it was these last few moments (time, x, y, z, over and over), so a shot is judged by what the shooter saw. */
+  was: number[];
   /** The seat of the player it has its eye on, and since when. Only matters with friends. */
   prey: number;
   preyAt: number;
@@ -237,6 +250,9 @@ export type Control = {
   sprint: boolean;
   guard: boolean;
   still: boolean;
+  hold: boolean;
+  lob: boolean;
+  arm: number;
   q: Q4 | null;
   off: V3;
   ready: boolean;
@@ -245,8 +261,65 @@ export type Control = {
   lag: number;
 };
 export const newControl = (): Control => ({
-  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, q: null, off: [0, 0, 0], ready: false, hz: 0, tip: 0, lag: 0,
+  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, hold: false, lob: false, arm: 0, q: null, off: [0, 0, 0], ready: false, hz: 0, tip: 0, lag: 0,
 });
+/** Everything one player carries besides the sword. Rules in sunboundguns.ts. */
+export type Kit = {
+  arm: ArmId;
+  /** Asked for by its own key, taken on the next tick. */
+  want: ArmId | null;
+  /** Seconds until the thing just taken in hand is ready. */
+  swap: number;
+  mags: Record<GunId, number>;
+  /** How far the Long Noon's next shot has come, and the holstered Sandglass's. */
+  charge: number;
+  trickle: number;
+  /** Refilling the Sandglass by hand: 0 not, else 0..1. */
+  load: number;
+  /** Game times: last shot, last pull of the trigger, last dry click. */
+  fired: number;
+  trig: number;
+  dry: number;
+  bloom: number;
+  aim: number;
+  /** Whether guard was down on the last tick: a fresh press near a falling blow raises the sword. */
+  braced: boolean;
+  /** Where a phone points from the middle of the view, where it is heading, the grip it is measured from, and its last reading. */
+  off: [number, number];
+  to: [number, number];
+  base: Q4 | null;
+  raw: [number, number] | null;
+  gear: GearId;
+  stock: Record<GearId, number>;
+  more: Record<GearId, number>;
+  sips: number;
+  /** Seconds of the sip still to go. */
+  drink: number;
+  /** How far behind the world the player's picture is (s). */
+  back: number;
+};
+export const newKit = (): Kit => ({
+  arm: "blade", want: null, swap: 0, mags: { glass: GUN.glass.mag, noon: GUN.noon.mag }, charge: 0, trickle: 0, load: 0, fired: -9, trig: -9, dry: -9, bloom: 0, aim: 0, braced: false,
+  off: [0, 0], to: [0, 0], base: null, raw: null, gear: "sink", stock: { sink: GEAR.sink.most, mirage: GEAR.mirage.most }, more: { sink: 0, mirage: 0 }, sips: FLASK.sips, drink: 0, back: 0,
+});
+/** The tower's light in the Field of Mirrors. Rules in sunboundlight.ts. */
+export type Beam = {
+  /** The burning spot, and where it is heading. */
+  x: number;
+  z: number;
+  to: [number, number];
+  mode: "dark" | "prowl" | "hunt" | "linger" | "wince" | "shut" | "open" | "burn";
+  t: number;
+  /** How bright it burns, and how far the eye is open (0..1). */
+  on: number;
+  open: number;
+  /** Seconds it has had someone in view, lenses broken, chips in this one, seconds its light has been thrown back, and whose. */
+  seen: number;
+  lens: number;
+  chips: number;
+  back: number;
+  prey: number;
+};
 export type Mode = "walk" | "fall" | "ride" | "sled" | "still";
 export type Sun = {
   /** Everyone playing, the leader first. Alone, it holds just the one. */
@@ -286,6 +359,9 @@ export type Sun = {
   bp: V3;
   base: Q4;
   hp: number;
+  /** Heat from the tower's light: at 1 it hurts. And whether the tower could see this one just now. */
+  burn: number;
+  lit: boolean;
   sta: number;
   staAt: number;
   hurtAt: number;
@@ -308,6 +384,12 @@ export type Sun = {
   cool: number[];
   foes: Foe[];
   allies: Foe[];
+  kit: Kit;
+  /** Ground a Sinkstone has loosened, doubles made of heat, and things in the air. */
+  pools: { id: number; x: number; y: number; z: number; t: number }[];
+  mirages: { id: number; x: number; y: number; z: number; h: number; t: number; hits: number; seat: number }[];
+  stones: { id: number; k: GearId; eye: V3; yaw: number; pitch: number; t: number; p: V3; h: number; seat: number }[];
+  beam: Beam | null;
   tokenAt: number;
   level: Level;
   /** Until when a parry's opening lasts (Returning Edge). */
@@ -316,7 +398,7 @@ export type Sun = {
   hush: boolean;
   /** Bosses stay inside this circle. */
   arena: { x: number; z: number; r: number } | null;
-  choice: { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1; sworn: boolean } | null;
+  choice: { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1; sworn: boolean; /** When the last pick was made, and how hard that cut was. */ at: number; p: number } | null;
   props: Record<string, number>;
   goal: { t: string; x: number; z: number; n?: string } | null;
   prompt: { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | "" } | null;
@@ -357,9 +439,9 @@ export function newSun(save: unknown, seed: number): Sun {
     party: [], open: false, seat: 0, id: "ren", name: "Ren", down: 0, viewed: 0, away: false,
     phase: "menu", paused: false, lost: false, time: 0, mission: "", stage: "", st: 0, mode: "still", run: 0, deaths: 0,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, floor: true, fallFrom: 0,
-    bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
+    bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     guard: false, guardAt: -9, guardLine: null, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, stun: 0,
-    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
+    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: readSave(save), seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0,
@@ -373,8 +455,8 @@ export function newSun(save: unknown, seed: number): Sun {
  * player works on any of them, and playing alone is exactly what it was.
  */
 const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
-  "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
-  "drawn", "swing", "swingAt", "cuts", "dodge", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "stepFoot", "buzz", "saves",
+  "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
+  "drawn", "swing", "swingAt", "cuts", "dodge", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "stepFoot", "buzz", "saves", "kit",
 ]);
 export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {
   const g = newSun(save, 0);
@@ -398,11 +480,13 @@ export function nearest(g: Sun, x: number, z: number) {
 /** Enemies hold out longer against several swords: bosses most of all. */
 export const tough = (g: Sun, k: FoeKind) => 1 + (g.party.length - 1) * (BOSSES[k] ? 0.6 : 0.25);
 /** Things felt by one player only. The rest of the party sees and hears them from where they are. */
-const PERSONAL: ReadonlySet<string> = new Set(["swing", "hit", "block", "parry", "clash", "guard", "hurt", "break", "dodge", "ability", "step", "ready", "charge", "sheathe", "draw", "tired", "land", "boost", "shot"]);
+const PERSONAL: ReadonlySet<string> = new Set(["swing", "hit", "block", "parry", "clash", "guard", "hurt", "break", "dodge", "ability", "step", "ready", "charge", "sheathe", "draw", "tired", "land", "boost", "shot", "fire", "struck", "empty", "load", "swap", "throw", "sip"]);
 export function random(g: Sun) {
   g.seed = (Math.imul(g.seed, 1664525) + 1013904223) >>> 0;
   return g.seed / 4294967296;
 }
+/** What a phone in the hand feels. */
+const FELT: ReadonlySet<string> = new Set(["hit", "parry", "clash", "guard", "hurt", "break", "impact", "cut", "anchor", "drum", "gate", "draw", "alarm", "banner", "swear", "lesson", "fire", "empty", "load", "swap", "throw", "sip", "struck"]);
 export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?: string) {
   const [x, y, z] = at ?? [g.x, g.y + 1.2, g.z];
   const r = (v: number) => Math.round(v * 100) / 100;
@@ -410,7 +494,7 @@ export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?:
   g.events.push({ id: ++g.eventId, k, x: r(x), y: r(y), z: r(z), p: r(p), ...(t ? { t } : {}), at: r(g.time), ...(mine ? { w: g.seat } : {}) });
   // Enough history for a slow poll or a late packet, no more.
   while (g.events.length > 24 * Math.min(2, g.party.length) || (g.events.length && g.events[0].at < g.time - 1)) g.events.shift();
-  if (k === "hit" || k === "parry" || k === "clash" || k === "guard" || k === "hurt" || k === "break" || k === "impact" || k === "cut" || k === "anchor" || k === "drum" || k === "gate" || k === "draw" || k === "alarm" || k === "banner" || k === "swear" || k === "lesson") for (const p of mine ? [g] : g.party) p.buzz = { id: g.eventId, k };
+  if (FELT.has(k)) for (const p of mine ? [g] : g.party) p.buzz = { id: g.eventId, k };
 }
 export function say(g: Sun, s: string, hold = 0) {
   g.sub = s;
@@ -420,7 +504,7 @@ export function showCard(g: Sun, lines: string[], seconds = 5.5) {
   g.card = lines;
   g.cardUntil = g.time + seconds;
 }
-export const eyeOf = (g: Sun): V3 => [g.x, g.y + C.eye, g.z];
+export const eyeOf = (g: Sun): V3 => [g.x, g.y + (g.mode === "ride" ? 1.42 : C.eye), g.z];
 export const midOf = (f: Foe): V3 => [f.x, f.y + SPECS[f.k].h * 0.62, f.z];
 export const gapTo = (g: Sun, f: { x: number; z: number }) => Math.hypot(f.x - g.x, f.z - g.z);
 export const foeAlive = (f: Foe) => f.s !== "dead";
@@ -431,7 +515,7 @@ export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> 
   const s = SPECS[k];
   const f: Foe = {
     id: ++g.foeId, k, x, y: ground(x, z, (o.y ?? 1e4)), z, vy: 0, h: 0, s: "patrol", a: 0, span: 0, hp: s.hp, poise: 0, g: null, guardAt: 0, atk: null, done: false,
-    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
+    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, chips: 0, was: [], prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
   };
   // Word of an example made travels ahead of you.
   if (g.save.picks?.garrison === "fear" && (k === "infantry" || k === "warden" || k === "marksman")) f.poise = s.poise * 0.25;
@@ -439,6 +523,8 @@ export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> 
   (k === "ally" ? g.allies : g.foes).push(f);
   return f;
 }
+/** A door carried in front of the body: nothing gets past it from there until it is opened. */
+export const shielded = (f: Foe) => f.k === "warden" || ((f.k === "marshal" || f.k === "mirror") && f.phase === 1);
 /** Take a press if there is one. */
 export function pressed(g: Sun, b: string) {
   if (!g.press[b]) return false;

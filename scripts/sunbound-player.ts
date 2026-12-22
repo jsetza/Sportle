@@ -4,9 +4,13 @@
  * can be finished, and lost, by input alone.
  */
 import { BUTTONS, lineGap, wrap, yawTo, crosses, type V3 } from "../src/shared/sunbound.ts";
-import { BANNERS, GATES, GUNS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, STONES, TEMPLE, TOLL, TOLL_CELLS, wayTo } from "../src/shared/sunboundworld.ts";
+import { ARMS, GUN, type GunId } from "../src/shared/sunboundarms.ts";
+import { FIELD, RIDGE } from "../src/shared/sunboundfield.ts";
+import { BANNERS, GATES, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, STONES, TEMPLE, TOLL, TOLL_CELLS, EYE_AT, SHADES, castWorld, gunshipAt, inLight, roundTo, siteAt, wayTo } from "../src/shared/sunboundworld.ts";
 import { sunInput, stepSun, type Sun } from "../src/server/sunbound.ts";
-import { SPECS } from "../src/server/sunboundstate.ts";
+import { hasGun } from "../src/server/sunboundguns.ts";
+import { crossing } from "../src/server/sunboundlight.ts";
+import { SPECS, eyeOf } from "../src/server/sunboundstate.ts";
 
 export class Player {
   g: Sun;
@@ -19,6 +23,11 @@ export class Player {
   sprint = false;
   guard = false;
   still = false;
+  hold = false;
+  /** Which weapon key is down: 0 none, then the places in ARMS. */
+  arm = 0;
+  /** Plays with guns where it has them. Off, it is a sword and nothing else. */
+  guns = false;
   /** 0..1: how often it reacts to a blow it could stop. */
   skill = 1;
   n = 0;
@@ -31,7 +40,7 @@ export class Player {
     this.btn[BUTTONS.indexOf(b)]++;
   }
   send(extra: Record<string, unknown> = {}) {
-    return sunInput(this.g, "tv", { seq: ++this.seq, t: this.now, mv: this.mv, look: this.look, btn: [...this.btn], sprint: this.sprint, guard: this.guard, still: this.still, ready: true, ...extra }, this.now);
+    return sunInput(this.g, "tv", { seq: ++this.seq, t: this.now, mv: this.mv, look: this.look, btn: [...this.btn], sprint: this.sprint, guard: this.guard, still: this.still, hold: this.hold, arm: this.arm, view: this.g.time, ready: true, ...extra }, this.now);
   }
   cut(dx: number, dy: number, p = 0.7, k: "slash" | "thrust" = "slash") {
     const l = Math.hypot(dx, dy) || 1;
@@ -60,10 +69,40 @@ export class Player {
     this.sprint = d > 12 && this.g.sta > 25;
     return d <= near;
   }
+  /** Take a gun out, bring it to bear and fire when it is steady. True once a shot has been asked for. */
+  shoot(at: V3, id: GunId, near = 0.012) {
+    const g = this.g,
+      e = eyeOf(g),
+      dx = at[0] - e[0],
+      dy = at[1] - e[1],
+      dz = at[2] - e[2],
+      yaw = wrap(yawTo(0, 0, dx, dz) - g.yaw),
+      pitch = Math.atan2(dy, Math.hypot(dx, dz)) - g.pitch;
+    this.arm = g.kit.arm === id ? 0 : ARMS.indexOf(id) + 1;
+    this.look[0] += Math.max(-0.3, Math.min(0.3, yaw));
+    this.look[1] += Math.max(-0.2, Math.min(0.2, pitch));
+    this.guard = true;
+    if (g.kit.arm !== id || g.kit.swap > 0 || g.kit.aim < 0.95 || !g.kit.mags[id] || Math.hypot(yaw, pitch) > near || g.time - g.kit.fired < GUN[id].every) return false;
+    this.press("fire");
+    return true;
+  }
+  /** Something it would rather shoot than walk to: far off, in the open, and not behind a shield. */
+  private mark() {
+    const g = this.g;
+    if (!this.guns || !hasGun(g, "glass")) return null;
+    const e = eyeOf(g);
+    return g.foes.find((f) => {
+      const d = Math.hypot(f.x - g.x, f.z - g.z),
+        m: V3 = [f.x, f.y + SPECS[f.k].h * 0.55, f.z],
+        far = Math.hypot(m[0] - e[0], m[1] - e[1], m[2] - e[2]);
+      if (f.s === "dead" || f.s === "under" || !f.seen || !["infantry", "marksman", "stalker"].includes(f.k) || d < 6 || d > (hasGun(g, "noon") ? 60 : 24)) return false;
+      return castWorld(e, [(m[0] - e[0]) / far, (m[1] - e[1]) / far, (m[2] - e[2]) / far], far, (id) => !!g.props[id]).d > far - 0.4;
+    });
+  }
   /** Fight whatever has noticed us. Returns false when nothing has. */
   fight() {
     const g = this.g;
-    const foes = g.foes.filter((f) => f.s !== "dead" && f.k !== "dummy" && (f.k !== "partner" || g.mission === "lessons") && !g.props.yield && (f.seen || Math.hypot(f.x - g.x, f.z - g.z) < 9) && f.s !== "idle");
+    const foes = g.foes.filter((f) => f.s !== "dead" && f.k !== "dummy" && (f.k !== "partner" || g.mission === "lessons") && !g.props.yield && (f.seen || Math.hypot(f.x - g.x, f.z - g.z) < 9) && f.s !== "idle" && (f.y - g.y < 5 || f.s === "wind" || f.s === "strike"));
     if (!foes.length) return false;
     foes.sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z));
     const threat = foes.find((f) => (f.s === "wind" || f.s === "strike") && !f.done && !f.mark && Math.hypot(f.x - g.x, f.z - g.z) < f.atk!.reach + (f.atk!.lunge ?? 0) + 0.6);
@@ -89,6 +128,12 @@ export class Player {
         g.props.upright = a.line !== null && lineGap(a.line, 0) < 0.8 ? 1 : 0;
         this.guard = true;
       }
+      return true;
+    }
+    const aim = this.mark();
+    if (aim && d > 4) {
+      this.mv = [0, d < 9 ? -1 : 0];
+      this.shoot([aim.x, aim.y + SPECS[aim.k].h * 0.55, aim.z], g.kit.mags.noon && hasGun(g, "noon") && Math.hypot(aim.x - g.x, aim.z - g.z) > 20 ? "noon" : "glass", 0.03);
       return true;
     }
     if (g.mission === "shadow" && d > 3) {
@@ -121,6 +166,7 @@ export class Player {
     this.guard = false;
     this.sprint = false;
     this.mv = [0, 0];
+    this.arm = 0;
     if (g.phase !== "play") return;
     if (g.mode === "ride") return this.steer();
     if (g.mode === "sled") return this.drive();
@@ -162,6 +208,7 @@ export class Player {
         return;
       }
     }
+    if (g.mission === "mirrors") return this.field();
     const down = g.allies.find((a) => a.s === "broken");
     if (down && !g.foes.some((f) => f.s === "wind" && !f.mark && Math.hypot(f.x - g.x, f.z - g.z) < 5)) return void this.walkTo(down.x, down.z, 1.5);
     if (this.fight()) return;
@@ -186,7 +233,61 @@ export class Player {
       return void this.walkTo(x, z, 0.8);
     }
     if (g.stage === "swallow") return void this.walkTo(TEMPLE.x, TEMPLE.z, 3);
+    if (g.stage === "arrive" && g.props.noon) {
+      const i = JUGS.findIndex((_, k) => !g.props["jug" + k]),
+        w = siteAt("well");
+      if (this.guns && i >= 0) return void this.shoot(JUGS[i], "noon", 0.004);
+      return void this.walkTo(w.x, w.z, 3);
+    }
     if (g.goal) this.walkTo(g.goal.x, g.goal.z, 1.2);
+  }
+  /** The Field of Mirrors: from shade to shade while the light looks elsewhere, and at the eye when it opens. */
+  private field() {
+    const g = this.g,
+      b = g.beam,
+      gone = (id: string) => !!g.props[id],
+      seen = inLight(g.x, g.y, g.z, gone),
+      close = g.foes.some((f) => f.s !== "dead" && f.seen && Math.hypot(f.x - g.x, f.z - g.z) < 7);
+    const via = (x: number, z: number, near: number) => {
+      const [wx, wz] = roundTo(g.x, g.y, g.z, x, z, gone);
+      return this.walkTo(wx, wz, wx === x && wz === z ? near : 0.4) && wx === x && wz === z;
+    };
+    if (g.stage === "ridge") {
+      const f = g.foes.filter((q) => q.s !== "dead" && q.tag === "post").sort((p, q) => Math.hypot(p.x - g.x, p.z - g.z) - Math.hypot(q.x - g.x, q.z - g.z))[0];
+      if (close && this.fight()) return;
+      if (f && this.guns && hasGun(g, "noon")) {
+        const m: V3 = [f.x, f.y + SPECS[f.k].h * 0.55, f.z],
+          e = eyeOf(g),
+          far = dist(m, e);
+        if (castWorld(e, [(m[0] - e[0]) / far, (m[1] - e[1]) / far, (m[2] - e[2]) / far], far, gone).d > far - 0.4) return void this.shoot(m, "noon", 0.003);
+        return void this.walkTo(FIELD.x + RIDGE.x, FIELD.z + RIDGE.z - 3, 1);
+      }
+      if (g.burn < 0.3 && close && this.fight()) return;
+    } else if (g.stage === "eye") {
+      const [hx, hz] = SHADES.find((s) => s[2] === "great2")!;
+      if (b && b.lens < 3 && (b.mode === "open" || b.mode === "burn")) {
+        // Open: a gun from where it can be seen, or a blade held up into it.
+        if (!seen) return void via(EYE_AT[0] + 9, EYE_AT[2] + 34, 1);
+        const id = !this.guns ? null : hasGun(g, "noon") && g.kit.mags.noon ? "noon" : hasGun(g, "glass") ? "glass" : null;
+        if (id && g.burn < 0.7) return void this.shoot(EYE_AT, id, 0.02);
+        this.faceTo(EYE_AT[0], EYE_AT[2]);
+        this.guard = b.mode === "burn" || b.t > 1.4;
+        return;
+      }
+      if (this.fight()) return;
+      return void via(hx, hz, 1);
+    }
+    if (g.burn < 0.3 && close && this.fight()) return;
+    if (!g.goal) return;
+    const t = g.stage === "glare" && Math.hypot(g.goal.x - g.x, g.goal.z - g.z) < 2;
+    if (t) {
+      this.faceTo(g.goal.x, g.goal.z);
+      return this.chop(1, 0);
+    }
+    const w = crossing(g, g.goal.x, g.goal.z);
+    if (w.go) this.walkTo(w.x, w.z, 0.4);
+    else this.faceTo(g.goal.x, g.goal.z);
+    this.sprint = w.go && g.sta > 8;
   }
   /** Which way it answers the game's questions: -1 left, 1 right. */
   answer = -1;
@@ -233,6 +334,7 @@ export class Player {
     else if (r.warn < -0.25) this.mv[0] = 0.6;
     if (Math.abs(r.vOff) > 15) this.mv[0] = -Math.sign(r.vOff) * 0.4;
     this.guard = r.s > GUNS.from && r.boltAt > 0 && r.boltAt - g.st < 0.2;
+    if (this.guns && !g.props.blind && r.s > GUNS.from + 20 && r.s < GUNS.to - 40 && hasGun(g, "noon")) this.shoot(gunshipAt(r.s, r.off, g.time), "noon", 0.03);
   }
   drive() {
     const g = this.g,

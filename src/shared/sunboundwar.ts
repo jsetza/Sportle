@@ -79,6 +79,7 @@ export const REGIONS: Region[] = [
   { id: "road", name: "The Caravan Road", note: "Every litre and every letter on Veyra goes by it.", x: 2000, z: 900, by: "horizon" },
   { id: "ring", name: "Thalari Stones", note: "Older than the Throne. Older than the well.", x: -2100, z: 760, by: "master" },
   { id: "toll", name: "Dray's Toll", note: "The Throne's hand on the water.", x: 2350, z: -620, by: "shadow" },
+  { id: "flats", name: "The Field of Mirrors", note: "A road, until they lit it.", x: 1100, z: -420, by: "mirrors" },
   { id: "deep", name: "The Deep Sand", note: "Nobody holds it. It lets some people pass.", x: -2300, z: -1500, by: "back" },
   { id: "gate", name: "Sael Gate", note: "The line before the city.", x: -4692, z: -2480, by: "banners" },
   { id: "karn", name: "Karn Obol", note: "Governor Vashkar's black fortress. Not yet.", x: 1500, z: -2300, by: null },

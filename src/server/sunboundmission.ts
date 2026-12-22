@@ -5,12 +5,14 @@
 import { NEUTRAL, TUNING as C, clamp, forward, rightOf, smooth, wrap, yawTo, type V3 } from "../shared/sunbound.ts";
 import { leanOf } from "../shared/sunboundblade.ts";
 import {
-  ECHOES, GATES, GUNS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STONES, STORM, SUPPLIES, TEMPLE, WRECK, YARD, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
+  DISCS, ECHOES, GATES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STONES, STORM, SUPPLIES, TEMPLE, WRECK, YARD, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
 } from "../shared/sunboundworld.ts";
 import { ECHO_LINES, LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt, rise } from "./sunboundfight.ts";
+import { refill } from "./sunboundguns.ts";
 import { bossPhase } from "./sunboundai.ts";
 import { MORE } from "./sunboundscenes.ts";
+import { FIELD_SCENES } from "./sunboundlight.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
 import { SPECS, byPhone, event, foeAlive, gapTo, leadOf, nearest, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
@@ -52,7 +54,8 @@ export function resume(g: Sun, s: string) {
     p.press = {};
     p.hp = C.health;
     p.sta = C.stamina;
-    p.focus = p.stun = p.slow = p.stop = p.down = 0;
+    p.focus = p.stun = p.slow = p.stop = p.down = p.burn = 0;
+    p.lit = false;
     p.cool = [0, 0, 0];
     p.swing = p.dodge = null;
     p.cuts = [];
@@ -61,7 +64,12 @@ export function resume(g: Sun, s: string) {
     p.drawn = true;
     p.base = NEUTRAL;
     p.sled = null;
+    refill(p);
   }
+  g.pools = [];
+  g.mirages = [];
+  g.stones = [];
+  g.beam = null;
   g.queue = [];
   g.sub = "";
   g.worm = null;
@@ -74,7 +82,7 @@ export function resume(g: Sun, s: string) {
   g.time += 0.001;
   const keep = g.props;
   g.props = {};
-  for (const k of ["hintShield", "hintLift", "hintVector", "used_sight", "used_step", "used_resonance"]) if (keep[k]) g.props[k] = keep[k];
+  for (const k of ["hintShield", "hintLift", "hintVector", "hintGlass", "hintTurned", "hintNoon", "hintMirror", "hintShade", "hintOwn", "used_sight", "used_step", "used_resonance"]) if (keep[k]) g.props[k] = keep[k];
   enter(g, s, true);
 }
 export function retry(g: Sun) {
@@ -129,7 +137,7 @@ function enter(g: Sun, s: string, resumed: boolean) {
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
 export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
 /** Missions live in two files; which one makes no difference to play. */
-const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage];
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage];
 export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
 export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>
@@ -275,7 +283,7 @@ const SCENES: Record<string, Scene> = {
     step(g) {
       const left = SUPPLIES.filter((s) => !g.props[s.id]);
       const n = left.sort((a, b) => gapTo(g, a) - gapTo(g, b))[0];
-      g.goal!.n = 3 - left.length + " of 3";
+      g.goal!.n = SUPPLIES.length - left.length + " of " + SUPPLIES.length;
       if (n) Object.assign(g.goal!, { x: n.x, z: n.z });
       else if (g.st > 1) next(g);
     },
@@ -286,6 +294,8 @@ const SCENES: Record<string, Scene> = {
           event(g, "pickup", [s.x, height(s.x, s.z) + 0.5, s.z], 1, s.name);
           if (s.id === "salve") g.hp = Math.min(C.health, g.hp + 40);
           if (s.id === "cell") g.focus = 1;
+          if (s.id === "glass") g.queue.push({ t: g.time + 0.3, s: "A Sandglass. It drinks sand and spits glass. {glass} takes it out, {attack} fires, {guard} aims." });
+          if (s.id === "water") g.queue.push({ t: g.time + 0.3, s: "Three good mouthfuls. {drink} to drink when it hurts." });
         }, 0.5),
       ),
       ...echoes(g, ["helm"]),
@@ -306,8 +316,9 @@ const SCENES: Record<string, Scene> = {
       g.props.lander = clamp(g.st / 9, 0, 1);
       if (g.st > 7.5 && !g.props.wave1) {
         g.props.wave1 = 1;
+        // The last of the three hangs back with a rifle: something to shoot at, or to close on.
         [[-3, 2], [0, 0], [3, 2.5]].forEach(([dx, dz], i) =>
-          spawn(g, "infantry", LX + dx, LZ + 9 + dz, { h: Math.PI, route: [[30 + dx, -52 + dz], [6 + dx * 1.4, -28 + dz], [-22 + dx, -40], [24 + i * 3, -60]], tag: "p" }),
+          spawn(g, i === 2 ? "marksman" : "infantry", LX + dx, LZ + 9 + dz, { h: Math.PI, route: [[30 + dx, -52 + dz], [6 + dx * 1.4, -28 + dz], [-22 + dx, -40], [24 + i * 3, -60]], tag: "p" }),
         );
       }
       const left = g.foes.filter(foeAlive).length;
@@ -443,10 +454,15 @@ const SCENES: Record<string, Scene> = {
       g.goal = null;
       say(g, "Left post: anything lands. Middle posts: cut along the bar, not across it.", 9);
       g.queue.push({ t: g.time + 9.5, s: "The sparring partner on the right only teaches. Raise a guard as the blow falls to parry." });
+      g.queue.push({ t: g.time + 17, s: "Glass discs stand out on the sand. {arm} changes weapon, {attack} fires, {guard} aims, {throw} throws." });
     },
     step(g) {
       g.fade = Math.max(0, 1 - g.st);
       for (const p of g.party) if (p.y < YARD.y - 6 || Math.hypot(p.x - YARD.x, p.z - YARD.z) > 40) put(p, YARD.x, YARD.z + 9, 0, YARD.y);
+      // Broken discs come back, and so does the jar.
+      for (let i = 0; i < DISCS.length; i++) if (g.props["disc" + i] && g.time - g.props["disc" + i] > 4) delete g.props["disc" + i];
+      if (!g.props.jar0) delete g.props.jarAt;
+      else if (g.time - (g.props.jarAt ??= g.time) > 7) delete g.props.jar0;
     },
   },
   // ——— The Moving Horizon ———
@@ -487,10 +503,26 @@ const SCENES: Record<string, Scene> = {
     },
     step(g) {
       g.fade = Math.max(0, 1 - g.st * 0.8);
-      if (g.props.given && g.st - g.props.given > 6) next(g);
+      if (!g.props.given) return;
+      const t = g.st - g.props.given,
+        left = JUGS.flatMap((_, i) => (g.props["jug" + i] ? [] : [i]));
+      if (t > 8.5 && !g.props.noon) {
+        g.props.noon = 1;
+        event(g, "pickup", [g.x, g.y + 1.1, g.z], 1, "Long Noon");
+        showCard(g, ["LONG NOON", "THREE MIDDAYS IN A LENS. THE SUNS REFILL IT."], 5);
+        say(g, "WELL-KEEPER: Three jugs, out past the wall. {noon} takes it out, {guard} steadies it.", 8);
+      }
+      if (!g.props.noon) return;
+      Object.assign(g.goal!, { t: "Try the Long Noon", n: JUGS.length - left.length + " of " + JUGS.length, x: JUGS[left[0] ?? 2][0], z: JUGS[left[0] ?? 2][2] });
+      if (!left.length && !g.props.shot) {
+        g.props.shot = g.st;
+        say(g, "WELL-KEEPER: My mother needed five for that. It is yours.", 4);
+      }
+      if ((g.props.shot && g.st - g.props.shot > 4) || t > 100) next(g);
     },
     things: (g) => {
       const w = siteAt("well");
+      if (g.props.noon) return g.st - g.props.given > 12.5 && !g.props.shot ? [thing(w.x, w.z, "Say goodbye", 4.2, () => next(g))] : [];
       return g.props.given
         ? []
         : [thing(w.x, w.z, "Give the medicine", 4.2, () => {
@@ -842,7 +874,7 @@ export function stepRide(g: Sun, dt: number, until: number) {
   r.lane = g.stage === "ravine" && !g.props.over ? RAVINE.gap : 0;
   // ——— the gunship ———
   r.bolt = 0;
-  if (r.s > GUNS.from && r.s < GUNS.to - 40) {
+  if (r.s > GUNS.from && r.s < GUNS.to - 40 && !g.props.blind) {
     if (!r.boltAt) {
       r.boltAt = g.st + (g.props.shots ? 2.2 : 1.6) + random(g) * 0.7;
       g.props.shots = (g.props.shots ?? 0) + 1;

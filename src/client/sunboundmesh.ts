@@ -459,7 +459,7 @@ export type Shape = { hip: number; spine: number; neck: number; shoulder: number
 export type Style = {
   plate: Skin; trim: Skin; under: Skin; cloth: Skin; bulk: number;
   helm: "mask" | "visor" | "veil" | "hood" | "crown" | "block" | "hat" | "comb" | "tower" | "none";
-  coat: number; cape: number; shoulders: number; weapon: "lance" | "sabre" | "hammer" | "verdict" | "fists" | "staff" | "katana" | "caster" | "fang" | "glaive" | "none"; glow?: Skin; /** Carried on the left arm: 1 is chest to knee, more is taller. */ shield?: number;
+  coat: number; cape: number; shoulders: number; weapon: "lance" | "sabre" | "hammer" | "verdict" | "fists" | "staff" | "katana" | "caster" | "fang" | "glaive" | "away" | "none"; glow?: Skin; /** Carried on the left arm: 1 is chest to knee, more is taller. */ shield?: number; /** The shield is one polished sheet. */ mirror?: boolean;
 };
 export const SHAPE: Shape = { hip: 0.94, spine: 0.23, neck: 0.33, shoulder: 0.19, arm: 0.29, fore: 0.27, thigh: 0.44, shin: 0.43, width: 0.1 };
 /**
@@ -498,7 +498,7 @@ export const person = (s: Style, h: Shape = SHAPE) =>
     }
     // The mark on the breast: a filled sun for the Throne, a hollow one for the Order.
     b.at([0, 0.16, -0.147 * k], null, () => {
-      const hollow = s.weapon === "katana" || s.weapon === "staff";
+      const hollow = s.weapon === "katana" || s.weapon === "staff" || s.weapon === "away";
       b.loft(Array.from({ length: 17 }, (_, i) => { const a = (hollow ? -1.1 : 0) + (i / 16) * (hollow ? 5.2 : Math.PI * 2), c = Math.cos(a), q = Math.sin(a); return [[c * (hollow ? 0.023 : 0.004), q * (hollow ? 0.023 : 0.004), -0.004], [c * 0.029, q * 0.029, -0.008], [c * 0.034, q * 0.034, 0.004]] as V3[]; }), { flat: true });
       if (!hollow) for (let i = 0; i < 12; i++) b.box([Math.cos(i * 0.5236) * 0.05, Math.sin(i * 0.5236) * 0.05, 0.002], 0.024, 0.005, 0.006, 0.001, turnZ(i * 0.5236));
     });
@@ -574,6 +574,20 @@ function shield(b: Builder, s: Style, k: number) {
   const w = 0.4 * k,
     top = 0.62 * k,
     low = -0.8 * k;
+  if (s.mirror) {
+    // A mirror as tall as its bearer's chest, bowed a little, in a rim of rays.
+    const sheet = Array.from({ length: 13 }, (_, j) => {
+      const y = lerp(low, top, j / 12),
+        e = w * Math.sqrt(Math.max(0.03, 1 - ((y - (top + low) / 2) / ((top - low) / 2)) ** 2 * 0.86));
+      return Array.from({ length: 13 }, (_, i) => { const a = i / 6 - 1; return [a * e, y, -0.2 + 0.14 * a * a + 0.05 * (y / k) ** 2] as V3; });
+    });
+    b.use({ c: [0.97, 0.93, 0.85], rough: 0.03, metal: 1, glow: 0, kind: KIND.plain }, BONE.handL);
+    b.loft(sheet.map((r) => [...r, ...r.map((p) => [p[0], p[1], p[2] + 0.022] as V3).reverse()]));
+    b.use(s.trim, BONE.handL);
+    b.tube([...sheet.map((r) => r[0]), ...sheet.map((r) => r[12]).reverse(), sheet[0][0]], 0.016, 6, false);
+    for (let i = 0; i < 9; i++) b.at([0, top - 0.03, -0.19], turnZ(lerp(-0.95, 0.95, i / 8)), () => b.box([0, 0.1, 0], 0.016, 0.16 - 0.05 * Math.abs(i / 4 - 1), 0.012, 0.004));
+    return;
+  }
   const row = (y: number, q: number, z: number) => Array.from({ length: 9 }, (_, i) => { const a = i / 4 - 1; return [a * w * q, y + (y > 0 ? 0.09 * (1 - a * a) : 0), z + 0.16 * a * a] as V3; });
   b.use(s.plate, BONE.handL);
   b.loft([[low, 0.7, -0.1], [low * 0.7, 0.98, -0.16], [0, 1, -0.19], [top * 0.8, 0.96, -0.17], [top, 0.86, -0.14]].map(([y, q, z]) => [...row(y, q, z), ...row(y, q, z + 0.035).reverse()]), { flat: true });
@@ -701,15 +715,23 @@ function weapon(b: Builder, s: Style) {
   } else if (s.weapon === "staff") {
     b.use(SKIN.wood, B).lathe([[-0.2, 0.014], [0.12, 0.015], [0.95, 0.012]], 9);
     b.use(SKIN.crimson, B).lathe([[-0.02, 0.018], [0.08, 0.018]], 9);
+  } else if (s.weapon === "away") {
+    // The sword rides at the hip while something else is in the hand.
+    const k = s.bulk;
+    b.use(SKIN.obsidian, BONE.hips).tube([[-0.165 * k, 0.09, -0.15], [-0.185 * k, 0.02, 0.1], [-0.2 * k, -0.08, 0.4], [-0.205 * k, -0.2, 0.7]], (q) => 0.018 * (1 - q * 0.25), 7);
+    b.use(SKIN.gold, BONE.hips).tube([[-0.163 * k, 0.093, -0.165], [-0.165 * k, 0.09, -0.15]], 0.034, 10);
+    b.use(SKIN.wrap, BONE.hips).tube([[-0.163 * k, 0.095, -0.17], [-0.145 * k, 0.15, -0.42]], 0.0145, 7);
   }
 }
 const THRONE = { plate: SKIN.ivory, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: SKIN.crimson };
-export const STYLES: Record<"infantry" | "duelist" | "sentinel" | "guardian" | "executioner" | "partner" | "ren" | "nahl" | "folk" | "folk2" | "warden" | "marksman" | "nahlduel" | "castellan" | "marshal" | "marshal2" | "ally" | "ally2" | "blade1" | "blade2" | "blade3", Style> = {
+export const STYLES: Record<"infantry" | "duelist" | "sentinel" | "guardian" | "executioner" | "partner" | "ren" | "nahl" | "folk" | "folk2" | "warden" | "marksman" | "nahlduel" | "castellan" | "marshal" | "marshal2" | "ally" | "ally2" | "blade1" | "blade2" | "blade3" | "mirror" | "mirror2", Style> = {
   // Friends: fellow blades of the Hollow Sun. Told apart by silhouette first, then by cloth.
   blade1: { plate: { ...SKIN.obsidian, c: [0.2, 0.2, 0.2] }, trim: { ...SKIN.sea, glow: 0.3 }, under: SKIN.charcoal, cloth: { ...SKIN.umber, c: [0.12, 0.3, 0.29] }, bulk: 0.96, helm: "hood", coat: 0.72, cape: 1.1, shoulders: 0.9, weapon: "katana" },
   blade2: { plate: SKIN.leather, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: { ...SKIN.crimson, c: [0.5, 0.13, 0.1] }, bulk: 1.04, helm: "mask", coat: 0.7, cape: 1.25, shoulders: 1.15, weapon: "katana" },
   blade3: { plate: tint(SKIN.ivory, 0.8), trim: SKIN.iron, under: SKIN.linen, cloth: { ...SKIN.linen, c: [0.5, 0.47, 0.62] }, bulk: 0.98, helm: "veil", coat: 0.8, cape: 1.15, shoulders: 0.95, weapon: "katana" },
   warden: { ...THRONE, plate: tint(SKIN.ivory, 0.9), bulk: 1.12, helm: "visor", coat: 0.5, cape: 0, shoulders: 1.2, weapon: "sabre", shield: 1 },
+  mirror: { ...THRONE, plate: tint(SKIN.ivory, 0.86), trim: SKIN.gold, bulk: 1.08, helm: "visor", coat: 0.55, cape: 0, shoulders: 1.05, weapon: "sabre", shield: 1.08, mirror: true },
+  mirror2: { ...THRONE, plate: tint(SKIN.ivory, 0.86), trim: SKIN.gold, bulk: 1.08, helm: "visor", coat: 0.55, cape: 0, shoulders: 1.05, weapon: "sabre" },
   marksman: { ...THRONE, plate: tint(SKIN.ivory, 0.7), trim: SKIN.iron, bulk: 0.92, helm: "visor", coat: 0.6, cape: 0.7, shoulders: 0.6, weapon: "caster" },
   nahlduel: { plate: SKIN.leather, trim: { ...SKIN.sea, glow: 0.5 }, under: SKIN.linen, cloth: { ...SKIN.umber, c: [0.5, 0.31, 0.17] }, bulk: 0.96, helm: "hood", coat: 0.78, cape: 1.05, shoulders: 0.8, weapon: "fang" },
   castellan: { plate: { ...SKIN.crimson, c: [0.33, 0.06, 0.07] }, trim: SKIN.gold, under: SKIN.charcoal, cloth: { ...SKIN.linen, c: [0.78, 0.7, 0.58] }, bulk: 1.02, helm: "comb", coat: 0.88, cape: 0.95, shoulders: 0.9, weapon: "sabre" },

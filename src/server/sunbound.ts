@@ -5,11 +5,13 @@
  * world steps at 120 Hz, and the display and the phone each get their own snapshot.
  */
 import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type FoeView, type SunPhone, type SunView } from "../shared/sunbound.ts";
+import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
 import { GATES, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
+import { hasFlask, kitView } from "./sunboundguns.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
 import { apart, crewOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover } from "./sunboundparty.ts";
 import { SPECS, byPhone, leadOf, newControl, newSun, together, type Control, type Sun } from "./sunboundstate.ts";
@@ -80,6 +82,10 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   c.sprint = i.sprint;
   c.guard = i.guard;
   c.still = i.still;
+  c.hold = i.hold;
+  c.lob = i.lob;
+  // How old the picture was that they were looking at. A phone's owner watches the same display.
+  if (from === "tv" && i.view) g.kit.back = clamp(g.time - i.view, 0, 0.35);
   // Looking is sent as running totals; apply what is new. The view on the display already turned.
   if (c.look && g.phase === "play" && !g.paused) {
     const dx = clamp(i.look[0] - c.look[0], -1.6, 1.6),
@@ -100,14 +106,23 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
     });
   c.btn = i.btn;
   if (i.pick && live) g.pick = i.pick;
-  if (from === "tv" && i.guard) touchKeys(g);
+  if (from === "tv" && (i.guard || i.hold)) touchKeys(g);
   if (i.slash && i.slash.id > c.slash) {
     c.slash = i.slash.id;
-    if (live) {
+    // A weapon asked for after this cut is a new wish, even if it is the same weapon as before it.
+    c.arm = 0;
+    if (live && (from === "tv" || meant(g.kit.arm, i.hold, i.slash.p))) {
       if (from === "tv") touchKeys(g);
       startSwing(g, i.slash, now);
     }
   }
+  // Sent with a few packets in a row, so a lost one doesn't matter; it counts once. In a message
+  // that has a cut as well, the cut came first.
+  if (i.arm && i.arm !== c.arm && live) {
+    g.kit.want = ARMS[i.arm - 1];
+    if (from === "tv") touchKeys(g);
+  }
+  c.arm = i.arm;
   return true;
 }
 /** The keyboard or mouse took the sword; the phone gets it back a moment after they stop. */
@@ -195,14 +210,16 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   if (typeof a.pitch === "number") g.pitch = a.pitch;
   if (typeof a.st === "number") g.st = a.st;
   if (typeof a.hp === "number") g.hp = a.hp;
+  if (typeof a.arm === "string" && ARMS.includes(a.arm as "blade")) Object.assign(g.kit, { arm: a.arm, swap: 0 });
   if (Array.isArray(a.party))
     for (const o of a.party as Record<string, unknown>[]) {
       const p = g.party.find((q) => q.seat === o.seat);
       if (!p || p === g) continue;
-      testAid(p, { at: o.at, yaw: o.yaw, hp: o.hp });
+      testAid(p, { at: o.at, yaw: o.yaw, pitch: o.pitch, hp: o.hp, arm: o.arm });
       if (typeof o.down === "number") Object.assign(p, { down: o.down, hp: 0 });
     }
   if (a.props && typeof a.props === "object") Object.assign(g.props, a.props);
+  if (g.beam && a.beam && typeof a.beam === "object") Object.assign(g.beam, a.beam);
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }
 /** What a friend's own screen may ask for: their settings, and a way back to the others. */
@@ -270,7 +287,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
   });
   return {
     phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), mission: g.mission, stage: g.stage, st: r3(g.st),
-    x: r3(g.x), y: r3(g.y), z: r3(g.z), yaw: r4(g.yaw), pitch: r4(g.pitch), ack: g.tv.ack,
+    x: r3(g.x), y: r3(g.y), z: r3(g.z), yaw: r4(g.yaw), pitch: r4(g.pitch), ack: g.tv.ack, seq: g.tv.seq,
     // Before a mission the display shows the phone's blade straight away, to calibrate against.
     bq: (g.phase === "menu" && g.phone.q ? g.phone.q : g.bq).map(r4) as SunView["bq"], bp: g.bp.map(r3) as SunView["bp"], speed: r2(Math.hypot(g.vx, g.vz)),
     hp: r2(Math.max(0, g.hp)), sta: r2(g.sta), focus: r2(g.focus), guard: g.guard, drawn: g.drawn,
@@ -283,12 +300,18 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
     cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths, hz: Math.round(g.phone.hz), tip: r2(g.phone.tip),
     seat: g.seat, open: g.open, down: r2(g.down), crew: g.open || many ? crewOf(g, now) : [], friends: many && g.phase !== "menu" ? friendsOf(g) : [],
+    kit: kitView(g), pools: g.pools.map((p) => ({ id: p.id, x: r2(p.x), y: r2(p.y), z: r2(p.z), f: r3(1 - p.t / POOL.life) })),
+    mirages: g.mirages.map((m) => ({ id: m.id, x: r2(m.x), y: r2(m.y), z: r2(m.z), h: r2(m.h), f: r3(Math.max(0, 1 - m.t / MIRAGE.life)), seat: m.seat })),
+    stones: g.stones.map((s) => ({ id: s.id, k: s.k, x: r2(s.p[0]), y: r2(s.p[1]), z: r2(s.p[2]) })),
+    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit,
   };
 }
 export function sunPhone(g: Sun): SunPhone {
+  const k = kitView(g);
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
     seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
     prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand,
+    arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0,
   };
 }

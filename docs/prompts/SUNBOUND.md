@@ -81,7 +81,23 @@ Obsidian with fine gold engraving and an original emblem (a hollow sun broken by
 - Moving the sword never turns the camera in either mode.
 
 ### 4.7 Keyboard and mouse, for everything
-WASD move · mouse look · left-drag directional slash · right-click guard · Space dodge/jump · Shift sprint · E interact · Q lock · F ability · 1–5 select · R recentre · X sheathe · Tab mission · M map · Esc pause. Prompts follow the input in use.
+Two promises: **a click always does something at once, and the mouse never has to be dragged.**
+
+- **Click cuts.** The way the hand was going as it clicked is the line of the cut; if it was still, the way the feet are going; if they are still too, the next line that flows from the last, so clicking on and on never repeats a line. A flick for a cut hardly turns the head. Hold to gather light, let go to strike. Dragging out each cut is still there as an option.
+- **Right click** guards with the sword and aims with a gun. The wheel changes weapon.
+- Every action can be moved to any two keys, buttons or wheel turns. One key never does two things: giving it a new job takes the old one away, and the page says so. Escape always pauses. Keys are called what is printed on them, whatever the keyboard.
+- Questions are answered by the arrow keys and Enter, or by a flick. No oath is sworn by cutting on in a hurry.
+- The whole game can be played without a mouse, and with a mouse the browser won't hand over.
+- Tips appear once each, when they are first of use, and name the player's own keys (or the phone's buttons). They can be turned off.
+
+What each key starts as is in README.md and `src/client/sunboundkeys.ts`.
+
+### 4.8 Guns from the phone
+- The phone points the gun. Pointing is measured from how the phone is held when the gun comes up, so any comfortable grip works.
+- **Pointing never turns the camera**, like the blade. The aim moves up to about twenty degrees from the middle; the look pad does the rest. Pressing **Aim** may turn the view, once, onto what was being pointed at.
+- With a gun in hand a gentle wave is not a cut, and neither is a jerk while Fire is held. A clearly hard cut always brings the sword back.
+- **Throw** is held to see where it will land and let go to throw. Sliding off the button takes it back.
+- A button is shown only once the player owns what it is for.
 
 ## 5. Combat
 
@@ -107,7 +123,26 @@ WASD move · mouse look · left-drag directional slash · right-click guard · S
 | Solar Wraith | Only solid while it attacks. |
 | Rulers | Multi-phase bosses. |
 
+| Mirror-bearer | A polished shield. Throws light back at whoever sent it; glass shatters it. |
+
 AI: patrol, sight, hearing, investigate, flank, retreat, group coordination (attack tokens), readable telegraphs.
+
+**Guns and gear.** A desert war fought with what a desert has: sand, glass, heat, sunlight and shade. All of it is this game's own design. The rules they follow:
+
+- The sword stays the best answer within reach. Guns are for what the sword can't get to, and each has something it is bad at.
+- Nothing is found lying about in numbers. The Sandglass drinks the ground, the Long Noon drinks sunlight, thrown gear comes back with time. Running dry is a pause, not a shopping trip.
+- What an enemy does about it is visible: shields stop glass, mirrors send light back, trained blades turn shots aside until they are opened, and everyone hears a Sandglass.
+- Friends share what any of them has earned. Shots never hurt friends.
+
+| | From | Job | Weakness |
+| --- | --- | --- | --- |
+| **Sandglass** | mission 1 | Six quick shots of glass | Loud; weak far away; shields and dunes stop it |
+| **Long Noon** | mission 2 | One shot through a line of men, almost silent | Three shots, refilled by sunlight only |
+| **Sinkstone** | mission 3 | Turns sand to liquid under whoever stands there | Only a shock on stone; slows its owner too |
+| **Mirage** | mission 4 | A double enemies attack instead | Eight seconds, three blows; masters are fooled only briefly |
+| **Flask** | mission 1 | Three drinks | A blow spills it |
+
+Jars of stored light burst for a cut or a shot. Lamps, chains and standards can be shot as well as cut.
 
 **Solar Disciplines:** Fractured Sight (slow time; shows attack lines and weak points), Sunstep (dash), Resonance (pressure wave), Echo Reading (memories in objects), Sovereign Stance (late game).
 
@@ -146,6 +181,15 @@ Answer three oath stones, each with a cut along the line carved in it. Nahl Sefa
 ### 4. The Governor's Shadow
 Enter Dray's Toll by night through a broken wall. Lamps can be cut, a sheathed sword throws no light, guards look and listen. Free three well-keepers, fell Castellan Dray, read the order he kept: it is countersigned by Ilsabet, Ren's teacher. Decide who holds the wells: the **Thalari** or the **Iron Caravan**. Get out. Being heard makes it a fight, not a failure.
 
+### 4b. The Field of Mirrors
+Not in the first plan; written when guns were. The Throne burns the Shadow Road by day with one great eye on a tower, fed by a field of mirrors. The glass in it was the Order's.
+- **The ridge.** Four lookouts and a patrol, about a hundred metres off. Put them out with the Long Noon before anyone shouts. Being seen, or a body being found, only wakes the light sooner.
+- **The glare.** The light hunts whoever it can see; behind a mirror or a burnt wagon it can't. Once it has seen someone it comes slower than a sprint, burns its own soldiers too, and glass breaks the mirrors people shelter behind. Cut or shoot the ropes of three great mirrors: each blinds it for a moment and slows it for good.
+- **The eye.** Shut, nothing marks it. It must open to burn. Break its three lenses with a noon, with glass, or by holding its own light on a raised blade. Men come out of the gate after each.
+- **Dusk.** The mirrors let go of the sky and the ring falls. A piece of the eye makes the Long Noon fill twice as fast.
+
+It can be finished with the sword alone, and one-handed.
+
 ### 7. The Back of a God
 Prepare the pulse drum → call the creature with a pulse sequence → sprint to the interception point → board by placing anchors → steer by phone tilt (left/right, forward to speed up, back to steady) with momentum, delay, resistance, balance and trust → cross the desert past rocks, storms, ravines and aircraft → crest a dune and see the city → dismount. A checkpoint at each stage; real failure and retry.
 
@@ -178,8 +222,9 @@ Missions 5, 6, 8 and 10 to 18 are one-line promises until someone writes them pr
 | 5 | The Back of a God | yes |
 | 6 | Drift Sled and Skyrake, with a timed mission | Drift Sled and its timed mission yes; Skyrake not built |
 | 7 | Conquest: one fortress, allies, a boss duel, territory, planetary map | yes: Sael Gate, three banners, allies, Marshal Orune, a war map of Veyra. Only Veyra can be fought over |
+| 7a | Guns, thrown gear and a flask; keyboard and mouse controls that can all be changed; phone buttons for them; The Field of Mirrors | yes; no real phone tried yet |
 | 7b | Friends: up to four in one world by code or link, all built missions | yes; never tried by real people or on separate computers |
-| 8 | Campaign expansion | missions 3, 4 and 9 built (six of eighteen in all) |
+| 8 | Campaign expansion | missions 3, 4 and 9 built (six of eighteen), and 4b besides |
 
 ### Next stages
 
@@ -204,6 +249,8 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/shared/sunboundworld.ts` | Veyra's height function, landmarks, colliders |
 | `src/shared/sunboundstory.ts` | Missions, stages, objectives, captions, saves |
 | `src/shared/sunboundwar.ts` | Difficulty, skills, blades, choices, factions, regions, worlds |
+| `src/shared/sunboundarms.ts` | Guns, gear, flask: numbers, aiming, throws, what a phone may do with them |
+| `src/shared/sunboundfield.ts` | The Field of Mirrors: where everything stands, and the light's numbers |
 | `src/server/sunboundstate.ts` | Game state, enemy tables, events and helpers |
 | `src/server/sunbound.ts` | Rooms' game: input, actions, the step loop, snapshots |
 | `src/server/sunboundparty.ts` | Friends: joining, leaving, falling, lifting, staying together, what each sees of the others |
@@ -211,13 +258,20 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/server/sunboundai.ts` | Enemies |
 | `src/server/sunboundmission.ts` | Mission scripts, checkpoints, the Sahrakai, riding, the sled |
 | `src/server/sunboundscenes.ts` | Lessons, A Blade Without a Master, The Governor's Shadow, The Three Banners; choices |
+| `src/server/sunboundguns.ts` | What a player carries: shots, refilling, throws, pools, doubles, drinking |
+| `src/server/sunboundlight.ts` | The light, the eye and the scenes of The Field of Mirrors |
 | `src/client/sunboundforts.ts` | Meshes for the stones, the tollhouse and Sael Gate |
 | `src/client/sunboundwarmap.ts` | War map, mission list, skills, blades |
-| `src/client/sunbound.ts` | Display page: menu, pairing, HUD, keyboard and mouse |
+| `src/client/sunbound.ts` | Display page: menu, pairing, settings, the picture over the game |
+| `src/client/sunboundkeys.ts` | Which key does what, how a click becomes a cut, words with keys in them. No DOM |
+| `src/client/sunboundinput.ts` | Keyboard and mouse as they are now, turned into what a phone would send |
+| `src/client/sunboundhud.ts` | Reticle, shots, gear, the light's warning, tips |
 | `src/client/sunboundphone.ts` | Phone page |
 | `src/client/sunboundscene.ts` | Interpolation, cameras, what to draw |
 | `src/client/sunboundgfx.ts` | Shaders and passes (only the scene imports it) |
 | `src/client/sunboundmesh.ts` | Models |
+| `src/client/sunboundgunmesh.ts`, `sunboundgunview.ts` | Models of guns and gear; how they are held, and the light they leave |
+| `src/client/sunboundfieldmesh.ts`, `sunboundfieldview.ts` | The tower, its eye and the mirrors; the light, its shade and its scars |
 | `src/client/sunboundpose.ts` | Skeletons, arm and leg poses, creature gaits |
 | `src/client/sunboundaudio.ts` | Sound and music |
 
@@ -226,5 +280,7 @@ Each stage should end in something a person can play from start to finish. Stage
 - Unit tests: quaternion mapping, slash recognition from synthetic data, no false attacks from small motion, swept hits, one damage per swing, guard and parry, enemies can hurt and be beaten, mission progress, checkpoints, saves, input validation.
 - `scripts/sunbound-smoke.mjs`: pairing, combat, disconnect and reconnect, fallback controls, save after refresh.
 - `scripts/sunbound-party-smoke.mjs`: two pages and a phone share a world; `scripts/dev/sunbound-party.mjs`: pictures and frame times with four.
+- `tests/sunbound-guns.test.ts`, `sunbound-field.test.ts`, `sunbound-keys.test.ts`, `sunbound-draw.test.ts`: guns and the light by their rules; keyboard and mouse through the real server on a made-up clock; every model built and checked.
+- `scripts/dev/sunbound-phone-shots.mjs`: the phone page at ten sizes, every button on the screen and big enough.
 - Frame times on a real GPU; screenshots checked by eye; no console errors.
 - Real-phone checks are listed in docs/DEVICE_TESTS.md and stay unticked until a person does them.

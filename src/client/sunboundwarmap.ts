@@ -4,9 +4,10 @@
  * starts, so nothing here can hand out more than was earned.
  */
 import { clamp } from "../shared/sunbound.ts";
+import { GEAR, GUN } from "../shared/sunboundarms.ts";
 import { CAMPAIGN, missionOf, unlocked, type Save } from "../shared/sunboundstory.ts";
 import { height } from "../shared/sunboundworld.ts";
-import { BLADES, FACTIONS, REGIONS, SKILLS, WORLDS, bladeOf, freed, has, holderOf, marksLeft, ownsBlade, standing, type FactionId } from "../shared/sunboundwar.ts";
+import { BLADES, FACTIONS, REGIONS, SKILLS, WORLDS, bladeOf, freed, has, holderOf, marksLeft, ownsBlade, standing, type FactionId, type Region } from "../shared/sunboundwar.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, words = "", cls = "") => {
@@ -45,6 +46,29 @@ function ink() {
   p.putImageData(img, 0, 0);
   return relief;
 }
+/**
+ * Where each region's name goes: below, above or beside its mark, whichever touches no other name
+ * and no other mark. `at` gives a mark's place on a map `w` by `h`, `half` half the width of a name.
+ */
+export function namePlaces(at: (r: Region) => [number, number], half: (name: string) => number, w: number, h: number) {
+  type Box = [number, number, number, number];
+  const meet = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3],
+    marks = REGIONS.map((r): Box => { const [x, y] = at(r); return [x - 18, y - 18, x + 18, y + 18]; }),
+    names: Box[] = [];
+  return REGIONS.map((r, i) => {
+    const [x, y] = at(r),
+      k = half(r.name),
+      boxOf = (q: readonly [number, number]): Box => [q[0] - k - 5, q[1] - 14, q[0] + k + 5, q[1] + 14],
+      cost = (q: readonly [number, number]) => {
+        const b = boxOf(q);
+        return [...names, ...marks].filter((o) => meet(b, o)).length + (meet(b, marks[i]) ? 3 : 0) + (b[1] < 0 || b[3] > h ? 5 : 0);
+      };
+    const tries = ([[0, 37], [0, -35], [k + 24, 1], [-k - 24, 1]] as const).map(([dx, dy]) => [clamp(x + dx, k + 8, w - k - 8), y + dy] as const),
+      best = tries.reduce((a, q) => (cost(q) < cost(a) ? q : a));
+    names.push(boxOf(best));
+    return best;
+  });
+}
 function draw(save: Save) {
   const c = $<HTMLCanvasElement>("warMap"),
     p = c.getContext("2d")!;
@@ -54,8 +78,10 @@ function draw(save: Save) {
   const X = (x: number) => ((x - VIEW.x0) / VIEW.w) * c.width,
     Y = (z: number) => ((z - VIEW.z0) / VIEW.h) * c.height;
   p.textBaseline = "middle";
+  p.font = "500 23px " + FONT;
+  const places = namePlaces((r) => [X(r.x), Y(r.z)], (name) => p.measureText(name).width / 2, c.width, c.height);
   const next = CAMPAIGN.find((m) => !save.done[m.id] && unlocked(save, m.id));
-  for (const r of REGIONS) {
+  REGIONS.forEach((r, i) => {
     const x = X(r.x),
       y = Y(r.z),
       ours = holderOf(save, r) === "free",
@@ -76,20 +102,13 @@ function draw(save: Save) {
       p.arc(x, y, 24, 0, 7);
       p.stroke();
     }
-    p.font = "500 23px " + FONT;
-    // Above, below or beside its mark, so that neighbours never write over each other.
-    const near = REGIONS.filter((q) => q !== r && Math.hypot(X(q.x) - x, Y(q.z) - y) < 250),
-      up = near.length > 0 && near.every((q) => q.z > r.z || (q.z === r.z && q.x > r.x)),
-      side = near.length ? (up ? -1 : 1) : 0,
-      wide = p.measureText(r.name).width / 2;
     p.textAlign = "center";
-    const tx = side ? clamp(x, wide + 8, c.width - wide - 8) : x > c.width * 0.72 ? x - wide - 24 : x + wide + 24;
     p.shadowColor = "#0a0605";
     p.shadowBlur = 9;
     p.fillStyle = ours ? "#ffe9c4" : "#f0b9a2";
-    p.fillText(r.name, tx, y + 1 + side * 36);
+    p.fillText(r.name, ...places[i]);
     p.shadowBlur = 0;
-  }
+  });
   p.globalAlpha = 1;
   c.setAttribute("aria-label", "Map of Veyra. " + REGIONS.map((r) => r.name + ": " + (holderOf(save, r) === "free" ? "free" : "held by the Throne")).join(". "));
 }
@@ -174,6 +193,9 @@ export function spoils(save: Save, id: string): string[] {
   if (id === "shadow") out.push(p.water === "caravan" ? "The Iron Caravan holds the wells. Their healers follow your banner." : "The Thalari hold the wells. One more of them will fight for you.");
   if (id === "banners") out.push(p.garrison === "fear" ? "Word of the garrison travels. Throne soldiers lose their footing sooner." : "The garrison went home. One stayed, and asked for a spear.");
   if (b) out.push("New blade: " + b.name + ".");
+  for (const g of Object.values(GUN)) if (g.from === id) out.push("New gun: " + g.name + ".");
+  for (const g of Object.values(GEAR)) if (g.from === id) out.push("New gear: " + g.name + ".");
+  if (id === "mirrors") out.push("The Long Noon fills twice as fast.");
   const n = marksLeft(save);
   if (n) out.push(n + (n === 1 ? " skill point" : " skill points") + " to spend on the war map.");
   return out;

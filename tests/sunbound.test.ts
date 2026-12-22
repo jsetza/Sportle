@@ -597,6 +597,51 @@ test("a choice is cut twice: once to pick, once to swear", () => {
   p.run(12, undefined, () => g.phase === "done");
   assert.equal(g.phase, "done");
 });
+test("a hurried answer picks at once, and never swears by accident", () => {
+  const ask = () => {
+    const g = newSun(all(), 7);
+    g.save.at = { m: "master", s: "oath", t: 0, d: 0 };
+    sunAct(g, { do: "continue" });
+    return { g, p: new Player(g) };
+  };
+  // Still cutting from the fight when the question comes, and going on cutting.
+  const { g, p } = ask();
+  for (let i = 0; i < 12; i++) p.cut(1, 0), p.run(0.25);
+  assert.equal(g.choice?.on, 1, "picked");
+  assert.ok(!g.choice?.sworn && !g.save.picks?.oath, "and not sworn");
+  p.run(0.5);
+  p.cut(1, 0);
+  p.run(1);
+  assert.equal(g.save.picks?.oath, "claim");
+  // A key pressed straight after another is a change of mind.
+  const k = ask();
+  k.p.run(2);
+  k.p.cut(1, 0);
+  k.p.run(0.15);
+  k.p.cut(-1, 0);
+  k.p.run(0.05);
+  assert.equal(k.g.choice?.on, -1);
+  // From a phone: a soft wind-up one way, then the cut the other way. The cut is the answer.
+  const w = ask().g;
+  let now = 1_700_000_500_000,
+    seq = 0;
+  const phone = (s: number, slash?: object) => {
+    for (let i = 0; i < s * 120; i++) {
+      now += 1000 / 120;
+      if (i % 2 === 0) sunInput(w, "phone", { seq: ++seq, t: now, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), ready: true, q: NEUTRAL, ...(slash ? { slash } : {}) }, now);
+      stepSun(w, now);
+    }
+  };
+  w.lastKeys = -99;
+  phone(2);
+  phone(0.2, { id: 1, dx: 1, dy: 0, p: 0.2, k: "slash" });
+  assert.equal(w.choice?.on, 1);
+  phone(0.15, { id: 2, dx: -1, dy: 0, p: 0.7, k: "slash" });
+  assert.equal(w.choice?.on, -1);
+  // And the hand coming back softly doesn't undo it.
+  phone(0.1, { id: 3, dx: 1, dy: 0, p: 0.3, k: "slash" });
+  assert.equal(w.choice?.on, -1);
+});
 test("the phone says how long its messages take, and nonsense is refused quietly", () => {
   const base = { seq: 1, t: 1, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0) };
   assert.equal(parseInput({ ...base, lag: 48 })!.lag, 48);
