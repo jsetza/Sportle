@@ -1529,7 +1529,7 @@ export class SunScene {
       if (Math.random() < dt * 60) this.dust(x, y + 0.12, z, 2, 0.6, 1.3, 0.55, 0.9);
       return;
     }
-    const gone = b.s === "dead" && b.k !== "executioner" && b.k !== "marshal" && b.k !== "castellan" ? smooth(8, 13.5, b.a) : 0;
+    const gone = b.s === "dead" && !BIG.has(b.k) && b.k !== "castellan" ? smooth(8, 13.5, b.a) : 0;
     const flash: Item["flash"] = at.flash > 0 ? [2.6, 1.6, 0.8, at.flash * 0.4] : [0, 0, 0, 0];
     const f = a.s === b.s ? lerp(a.f, b.f, k) : b.f;
     if (b.k === "stalker") {
@@ -1568,7 +1568,7 @@ export class SunScene {
     const body: Body = {
       ...restBody(), p: this.rel(x, y, z), h, scale: size, crouch: pose.crouch, lean: pose.lean + run * 0.12 - kn[1], twist: pose.twist - kn[0] * 1.3, time: this.t + b.id, hand: b.k === "guardian" ? { p: add(at.p, [0.06, 0, 0]), q: at.q } : { p: at.p, q: at.q },
       side: kn[0] * 0.8, ...(guarded(b) ? { shield: b.s === "broken" || b.s === "stagger" || b.s === "dead" ? 0 : b.s === "patrol" || b.s === "idle" ? 0.45 : thrust ? 1.15 : b.s === "wind" || b.s === "strike" ? 0.55 : 1 } : {}),
-      two: !["duelist", "partner", "guardian", "warden", "castellan", "ally", "mirror"].includes(b.k), phase: at.phase, pace: at.pace, go: at.go, stance: b.s === "patrol" || b.s === "idle" ? 0 : 1 - at.pace * 0.6, cape: [...at.cape], turn: 0,
+      two: !["duelist", "partner", "guardian", "warden", "castellan", "ally", "mirror", "governor"].includes(b.k), phase: at.phase, pace: at.pace, go: at.go, stance: b.s === "patrol" || b.s === "idle" ? 0 : 1 - at.pace * 0.6, cape: [...at.cape], turn: 0,
     };
     if (b.k === "guardian" && !b.seen) {
       // Waiting, kneeling, taken for a statue.
@@ -1582,7 +1582,7 @@ export class SunScene {
       body.crouch = 0.42 * smooth(0, 0.4, b.a) * (1 - down * 0.8);
       body.stance = 0.6;
       body.pace = 0;
-      if (b.k === "executioner" || b.k === "marshal") {
+      if (BIG.has(b.k)) {
         body.crouch = 0.46 * smooth(0, 0.8, b.a);
         body.lean = 0.5 * smooth(0.2, 1.4, b.a);
         body.nod = -0.6 * smooth(0.4, 1.4, b.a);
@@ -1920,7 +1920,9 @@ export class SunScene {
   }
 }
 const guarded = (f: FoeView) => f.k === "warden" || ((f.k === "marshal" || f.k === "mirror") && f.phase === 1);
-const styleOf = (f: FoeView) => (f.k === "nahl" ? "nahlduel" : f.k === "mirror" && f.phase > 1 ? "mirror2" : f.k === "marshal" && f.phase > 1 ? "marshal2" : f.k === "ally" && f.phase === 2 ? "ally2" : f.k);
+/** Those who fall to their knees and stay there. */
+const BIG: ReadonlySet<string> = new Set(["executioner", "marshal", "furnace", "sovereign"]);
+const styleOf = (f: FoeView) => (f.k === "champion" && f.phase > 1 ? "champion2" : f.k === "nahl" ? "nahlduel" : f.k === "mirror" && f.phase > 1 ? "mirror2" : f.k === "marshal" && f.phase > 1 ? "marshal2" : f.k === "ally" && f.phase === 2 ? "ally2" : f.k);
 const NONE = new Float32Array(0),
   QI: Q4 = [0, 0, 0, 1];
 const matOf = (q: Q4) => {

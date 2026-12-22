@@ -13,6 +13,7 @@ import {
 import { DISCS, DISC_R, GUNS, JAR, JUGS, TOLL, TOLL_CELLS, TOLL_LAMPS, castWorld, collide, discAt, ground, gunshipAt, height, jarsIn, walled, type Jar } from "../shared/sunboundworld.ts";
 import { READERS, breakFoe, fell, hurt, targetOf } from "./sunboundfight.ts";
 import { fieldMarks, lookHere } from "./sunboundlight.ts";
+import { sagaCuts } from "./sunboundsaga.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, pressed, random, say, shielded, standing, together, tough, type Foe, type Kit, type Sun } from "./sunboundstate.ts";
 
 const gone = (g: Sun) => (id: string) => !!g.props[id];
@@ -409,7 +410,13 @@ const jarMark = (g: Sun, j: Jar): Mark => ({ id: j.id, at: [j.x, j.y + 0.35, j.z
   burst(g, j);
   return true;
 } });
-const marksOf = (g: Sun, back = 0) => [...(MARKS[g.mission]?.(g, back) ?? []), ...jarsIn(g.mission, g.props).map((j) => jarMark(g, j))];
+/** The later missions' chains, ropes and glass: whatever a blade cuts there, a shot can break. */
+const others = (g: Sun): Mark[] =>
+  sagaCuts(g).filter((c) => c.line === null && !g.props[c.id]).map((c) => {
+    const at: V3 = [c.x, c.y + 1.3, c.z];
+    return { id: c.id, at, r: 0.55, hit: () => (c.go?.(), done(g, c.id, at)) };
+  });
+const marksOf = (g: Sun, back = 0) => [...(MARKS[g.mission]?.(g, back) ?? others(g)), ...jarsIn(g.mission, g.props).map((j) => jarMark(g, j))];
 /** A jar lets go of its light all at once. */
 export function burst(g: Sun, j: { id: string; x: number; y: number; z: number }) {
   const at: V3 = [j.x, j.y + 0.7, j.z];

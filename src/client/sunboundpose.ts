@@ -146,7 +146,7 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
 }
 
 // ——— enemies ———
-export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1, warden: 1.07, mirror: 1.05, marksman: 1, nahl: 1, castellan: 1.03, marshal: 1.22, ally: 1 };
+export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1, warden: 1.07, mirror: 1.05, marksman: 1, nahl: 1, castellan: 1.03, marshal: 1.22, governor: 1.05, furnace: 1.6, reflection: 1, champion: 1.1, ilsabet: 0.99, sovereign: 1.18, ally: 1 };
 /** The line of an attack on the player's screen, as the way the foe itself swings. */
 export function foeCut(line: number): [number, number] {
   let x = -Math.cos(line),
@@ -173,13 +173,21 @@ const IDLE: Record<string, Q4> = {
   nahl: bladeFrom([0.3, -0.75, 0.5], [0, -0.5, -0.8]),
   castellan: bladeFrom([0.35, -0.72, -0.6], [0, -0.7, -0.7]),
   marshal: bladeFrom([0.08, 0.97, 0.2], [0, 0, -1]),
+  governor: bladeFrom([0.35, -0.72, -0.6], [0, -0.7, -0.7]),
+  furnace: bladeFrom([0.1, 0.96, 0.25], [0, 0, -1]),
+  reflection: bladeFrom([0.3, -0.75, -0.55], [0, -0.7, -0.7]),
+  champion: bladeFrom([0.25, -0.8, -0.5], [0, -0.6, -0.8]),
+  ilsabet: bladeFrom([0.3, -0.78, -0.5], [0, -0.6, -0.8]),
+  sovereign: bladeFrom([0.24, -0.86, -0.42], [0, -0.5, -0.86]),
   ally: bladeFrom([0.2, -0.7, -0.6], [0, -0.7, -0.7]),
 };
+/** They wait with the blade held low. */
+const LOW: ReadonlySet<string> = new Set(["duelist", "executioner", "castellan", "ally", "nahl", "governor", "reflection", "champion", "ilsabet", "sovereign"]);
 const LEVEL: Q4 = bladeFrom([0, 0.02, -1], [0, -1, 0]);
 const READY: Q4 = bladeFrom([-0.12, 0.74, -0.66], [0, -0.66, -0.75]);
 /** Hand and weapon for a foe in a state, `f` through it. */
 export function foeHand(k: FoeKind, s: FoeState, f: number, line: number, guard: number | null, thrust: boolean): { p: V3; q: Q4; twist: number; lean: number; crouch: number } {
-  const calm = { ...hold(IDLE[k] ?? READY, k === "duelist" || k === "executioner" || k === "castellan" || k === "ally" || k === "nahl" ? [0.16, -0.42, 0.16] : [0.1, -0.1, 0.05]), twist: 0, lean: 0, crouch: 0 };
+  const calm = { ...hold(IDLE[k] ?? READY, LOW.has(k) ? [0.16, -0.42, 0.16] : [0.1, -0.1, 0.05]), twist: 0, lean: 0, crouch: 0 };
   if (s === "patrol" || s === "idle") return calm;
   if (s === "alert") return { ...hold(slerp(calm.q, READY, 0.5), [0.08, -0.06, 0]), twist: 0, lean: 0.06, crouch: 0.03 };
   if (s === "dead") return { ...hold(IDLE.duelist, [0.18, -0.5, 0.1]), twist: 0.2, lean: 0.3, crouch: 0.1 };

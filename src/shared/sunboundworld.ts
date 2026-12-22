@@ -5,6 +5,7 @@
  */
 import { clamp, smooth, wrap, type V3 } from "./sunbound.ts";
 import { ALL_MIRRORS, FIELD, GREAT, TOWER, WAGON, WAGONS } from "./sunboundfield.ts";
+import { AT, DIVE, PLACES, type Place } from "./sunboundplaces.ts";
 
 const hash = (x: number, z: number, s: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
@@ -97,6 +98,8 @@ export const SITES: Site[] = [
   { id: "sael", x: Math.round(saelAt.x), z: Math.round(saelAt.z), r: 62, fall: 60, level: 6 },
   site("field", FIELD.x, FIELD.z, FIELD.r, FIELD.fall, -2),
 ];
+// The later missions' places. The siege is laid on the ground Karn Obol already stands on.
+for (const p of PLACES) if (p.r) SITES.push(p.id === "obol" ? { id: p.id, x: p.x, z: p.z, r: p.r, fall: p.fall, level: SITES.find((s) => s.id === "karn")!.level } : site(p.id, p.x, p.z, p.r, p.fall, p.lift));
 export const siteAt = (id: string) => SITES.find((s) => s.id === id)!;
 /** Long cuts in the ground: the furrow the ship ploughed, and the ravine either side of its bridge. */
 export type Cut = { x0: number; z0: number; x1: number; z1: number; w: number; deep: number };
@@ -115,8 +118,12 @@ export const CUTS: Cut[] = [
 export function height(x: number, z: number) {
   let h = wild(x, z);
   for (const s of SITES) {
-    const d = Math.hypot(x - s.x, z - s.z);
-    if (d < s.r + s.fall) h += (s.level - h) * (1 - smooth(s.r, s.r + s.fall, d));
+    const dx = x - s.x,
+      dz = z - s.z,
+      far = s.r + s.fall;
+    if (dx > far || dx < -far || dz > far || dz < -far) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < far) h += (s.level - h) * (1 - smooth(s.r, s.r + s.fall, d));
   }
   for (const c of CUTS) {
     const ex = c.x1 - c.x0,
@@ -280,6 +287,38 @@ export const FLOORS: Floor[] = [
   // The walk along the top of the two great walls at Sael Gate.
   ...SAEL_WALLS.slice(0, 2).map(([x, z, w, d, h]) => ({ x: SAEL.x + x, z: SAEL.z + z, w, d, yaw: 0, ya: SAEL.y + h, yb: SAEL.y + h })),
 ];
+/** Where a later mission's place stands: its middle, and the height everything in it is measured from. */
+export type Stand = Place & { gy: number };
+const STANDS = new Map<string, Stand>(PLACES.map((p) => [p.id, { ...p, gy: (p.r ? siteAt(p.id).level : Math.round(wild(p.x, p.z) * 100) / 100) + p.up }]));
+export const standAt = (id: string) => STANDS.get(id)!;
+/** The place a mission is fought over, or undefined for the first ones. */
+export const standOf = (mission: string) => STANDS.get(AT[mission] ?? "");
+for (const p of STANDS.values()) {
+  for (const b of p.boxes) BOXES.push({ x: p.x + b.x, z: p.z + b.z, w: b.w, d: b.d, yaw: b.yaw, y0: p.gy + b.y - (b.y ? 0 : 2), y1: p.gy + b.y + b.h, ...(b.id ? { id: b.id } : {}) });
+  for (const c of p.posts) POSTS.push({ x: p.x + c.x, z: p.z + c.z, r: c.r, y0: p.gy - 2, y1: p.gy + c.h });
+  for (const f of p.floors) FLOORS.push({ x: p.x + f.x, z: p.z + f.z, w: f.w, d: f.d, yaw: 0, ya: p.gy + f.y, yb: p.gy + f.y2 });
+}
+/** What is close to a spot, so a step only has to be checked against its neighbours. */
+type Near = { boxes: Box[]; posts: Post[]; floors: Floor[] };
+const CELL = 24,
+  NONE: Near = { boxes: [], posts: [], floors: [] },
+  cells = new Map<number, Near>();
+const key = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
+function file<T extends { x: number; z: number }>(list: T[], kind: keyof Near, reach: (o: T) => number) {
+  for (const o of list) {
+    const q = reach(o) + 1.5;
+    for (let i = Math.floor((o.x - q) / CELL); i <= Math.floor((o.x + q) / CELL); i++)
+      for (let j = Math.floor((o.z - q) / CELL); j <= Math.floor((o.z + q) / CELL); j++) {
+        let c = cells.get(key(i, j));
+        if (!c) cells.set(key(i, j), (c = { boxes: [], posts: [], floors: [] }));
+        (c[kind] as unknown as T[]).push(o);
+      }
+  }
+}
+file(BOXES, "boxes", (b) => Math.hypot(b.w, b.d) / 2);
+file(POSTS, "posts", (p) => p.r);
+file(FLOORS, "floors", (f) => Math.hypot(f.w, f.d) / 2);
+const near = (x: number, z: number) => cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE;
 const local = (b: { x: number; z: number; yaw: number }, x: number, z: number): [number, number] => {
   const c = Math.cos(b.yaw),
     s = Math.sin(b.yaw),
@@ -290,7 +329,7 @@ const local = (b: { x: number; z: number; yaw: number }, x: number, z: number): 
 /** What is underfoot at (x, z) for someone whose feet are at y: floors only count from above. */
 export function ground(x: number, z: number, y: number) {
   let g = height(x, z);
-  for (const fl of FLOORS) {
+  for (const fl of near(x, z).floors) {
     const [lx, lz] = local(fl, x, z);
     if (Math.abs(lx) > fl.w / 2 || Math.abs(lz) > fl.d / 2) continue;
     const top = fl.ya + (fl.yb - fl.ya) * (lz / fl.d + 0.5);
@@ -598,7 +637,8 @@ export function wayTo(x: number, y: number, z: number, tx: number, ty: number, t
 }
 /** Push a standing body out of walls, posts and rocks. `gone` lists cleared obstacles. */
 export function collide(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean) {
-  for (const b of BOXES) {
+  const by = near(p.x, p.z);
+  for (const b of by.boxes) {
     if (y + 1.6 < b.y0 || y + 0.45 > b.y1 || (b.id && gone(b.id))) continue;
     const [lx, lz] = local(b, p.x, p.z),
       hw = b.w / 2 + r,
@@ -613,7 +653,7 @@ export function collide(p: { x: number; z: number }, y: number, r: number, gone:
     p.x = b.x + nx * c - nz * s;
     p.z = b.z + nx * s + nz * c;
   }
-  for (const c of POSTS) {
+  for (const c of by.posts) {
     if (y + 1.6 < c.y0 || y + 0.45 > c.y1) continue;
     const dx = p.x - c.x,
       dz = p.z - c.z,
@@ -663,6 +703,29 @@ export const STONES: [number, number, number][] = GATES.slice(0, -1).flatMap((g,
   const o = 9 + hash(i, 7, 9) * 16;
   return [[mx + nx * o * side, mz + nz * o * side, 2.6 + hash(i, 3, 2) * 2.4], [g.x - nx * 34 * side, g.z - nz * 34 * side, 3.4]] as [number, number, number][];
 });
+
+/** A sled run: its lamps, where it starts, what to steer round, and how long there is. */
+export type Course = { gates: { x: number; z: number; h: number }[]; start: { x: number; z: number; h: number }; stones: [number, number, number][]; time: number };
+const dive: Course = (() => {
+  const at = (k: number) => ({ x: DIVE.x + DIVE.dx * k + 70 * Math.sin(k * 11), z: DIVE.z + DIVE.dz * k + 150 * Math.sin(k * 9.4) * (1 - k ** 3) }),
+    n = DIVE.gates,
+    gates = Array.from({ length: n }, (_, i) => {
+      const a = at((i + 0.65) / n),
+        b = at((i + 1) / n);
+      return { x: b.x, z: b.z, h: Math.atan2(b.x - a.x, -(b.z - a.z)) };
+    }),
+    a = at(0),
+    stones = gates.slice(0, -2).flatMap((g, i): [number, number, number][] => {
+      const m = gates[i + 1],
+        side = i % 2 ? 1 : -1,
+        o = 8 + hash(i, 11, 4) * 14,
+        k = 0.36 + 0.3 * hash(i, 5, 8);
+      return [[g.x + (m.x - g.x) * k + Math.cos(g.h) * o * side, g.z + (m.z - g.z) * k + Math.sin(g.h) * o * side, 2.8 + hash(i, 2, 6) * 2], [g.x + Math.cos(g.h) * 33 * side, g.z + Math.sin(g.h) * 33 * side, 3.2]];
+    });
+  return { gates, start: { ...a, h: Math.atan2(gates[0].x - a.x, -(gates[0].z - a.z)) }, stones, time: DIVE.time };
+})();
+const horizon: Course = { gates: GATES, start: SLED_START, stones: STONES, time: 98 };
+export const courseOf = (mission: string) => (mission === "descent" ? dive : horizon);
 
 // ——— the Sahrakai's body ———
 export const WORM = { length: 230, joints: 17, half: 9.5 };
@@ -735,3 +798,105 @@ export function finaleSpine(t: number): V3[] {
   return trailSpine(trail);
 }
 export const headingGap = (a: number, b: number) => Math.abs(wrap(a - b));
+
+// ——— finding a way ———
+/** Walls, gaps and steps of a later mission's place on a grid of one metre, and the way across it to any spot. */
+type Grid = { w: number; h: number; x0: number; z0: number; y: Float32Array; ok: Uint8Array };
+const GRIDS = new Map<string, Grid>(),
+  FLOWS = new Map<string, Int32Array>();
+const keep = <T>(m: Map<string, T>, k: string, most: number, make: () => T): T => {
+  let v = m.get(k);
+  if (v === undefined) {
+    v = make();
+    if (m.size >= most) m.delete(m.keys().next().value!);
+    m.set(k, v);
+  }
+  return v;
+};
+const gridOf = (p: Stand, name: string, gone: (id: string) => boolean): Grid =>
+  keep(GRIDS, name, 24, () => {
+    const w = Math.ceil(p.hw * 2) + 9,
+      h = Math.ceil(p.hd * 2) + 9,
+      g: Grid = { w, h, x0: p.x - w / 2, z0: p.z - h / 2, y: new Float32Array(w * h), ok: new Uint8Array(w * h) };
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const x = g.x0 + i + 0.5,
+          z = g.z0 + j + 0.5,
+          y = ground(x, z, p.gy + 3.3),
+          q = { x, z };
+        collide(q, y, 0.42, gone);
+        g.y[j * w + i] = y;
+        g.ok[j * w + i] = +(Math.hypot(q.x - x, q.z - z) < 0.02 && (!p.up || y > p.gy - 1.5));
+      }
+    return g;
+  });
+/** Whether someone can simply walk it: no wall in the way, no drop, no step too high. */
+export function clearWay(x0: number, y0: number, z0: number, x1: number, z1: number, gone: (id: string) => boolean) {
+  const d = Math.hypot(x1 - x0, z1 - z0),
+    n = Math.ceil(d / 0.6);
+  let y = y0;
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + ((x1 - x0) * i) / n,
+      z = z0 + ((z1 - z0) * i) / n,
+      q = { x, z },
+      gy = ground(x, z, y);
+    if (Math.abs(gy - y) > 0.8) return false;
+    y = gy;
+    collide(q, y, 0.34, gone);
+    if (Math.hypot(q.x - x, q.z - z) > 0.03) return false;
+  }
+  return true;
+}
+/** Where to walk next to get from one spot to another in the place this mission is fought over. */
+export function pathTo(mission: string, x: number, y: number, z: number, tx: number, tz: number, gone: (id: string) => boolean): [number, number] {
+  const p = standOf(mission);
+  if (!p || clearWay(x, y, z, tx, tz, gone)) return [tx, tz];
+  const name = p.id + p.boxes.filter((b) => b.id && gone(b.id)).map((b) => b.id).join(),
+    g = gridOf(p, name, gone),
+    cell = (px: number, pz: number) => {
+      // The nearest cell someone can stand in.
+      const ci = clamp(Math.floor(px - g.x0), 0, g.w - 1),
+        cj = clamp(Math.floor(pz - g.z0), 0, g.h - 1);
+      let best = -1,
+        far = Infinity;
+      for (let r = 0; r <= 4 && best < 0; r++)
+        for (let j = Math.max(0, cj - r); j <= Math.min(g.h - 1, cj + r); j++)
+          for (let i = Math.max(0, ci - r); i <= Math.min(g.w - 1, ci + r); i++) {
+            const d = Math.hypot(g.x0 + i + 0.5 - px, g.z0 + j + 0.5 - pz);
+            if (g.ok[j * g.w + i] && d < far) (far = d), (best = j * g.w + i);
+          }
+      return best;
+    };
+  const from = cell(x, z),
+    to = cell(tx, tz);
+  if (from < 0 || to < 0) return [tx, tz];
+  const next = keep(FLOWS, name + "|" + to, 60, () => {
+    // Out from the end in every direction, each cell remembering the one it was reached from.
+    const back = new Int32Array(g.w * g.h).fill(-1),
+      list = [to];
+    back[to] = to;
+    for (let k = 0; k < list.length; k++) {
+      const c = list[k],
+        i = c % g.w;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const n = c + dx + dz * g.w;
+        if (i + dx < 0 || i + dx >= g.w || n < 0 || n >= back.length || back[n] >= 0 || !g.ok[n] || Math.abs(g.y[n] - g.y[c]) > 0.8) continue;
+        if (dx && dz && (!g.ok[c + dx] || !g.ok[c + dz * g.w])) continue;
+        back[n] = c;
+        list.push(n);
+      }
+    }
+    return back;
+  });
+  if (next[from] < 0) return [tx, tz];
+  // As far along as can be walked straight.
+  let c = next[from],
+    out: [number, number] = [g.x0 + (c % g.w) + 0.5, g.z0 + Math.floor(c / g.w) + 0.5];
+  for (let k = 0; k < 14 && c !== to; k++) {
+    c = next[c];
+    const n: [number, number] = [g.x0 + (c % g.w) + 0.5, g.z0 + Math.floor(c / g.w) + 0.5];
+    if (k % 3 === 2 && !clearWay(x, y, z, n[0], n[1], gone)) break;
+    if (k % 3 === 2) out = n;
+  }
+  return out;
+}

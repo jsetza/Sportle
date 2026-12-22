@@ -724,11 +724,20 @@ function weapon(b: Builder, s: Style) {
   }
 }
 const THRONE = { plate: SKIN.ivory, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: SKIN.crimson };
-export const STYLES: Record<"infantry" | "duelist" | "sentinel" | "guardian" | "executioner" | "partner" | "ren" | "nahl" | "folk" | "folk2" | "warden" | "marksman" | "nahlduel" | "castellan" | "marshal" | "marshal2" | "ally" | "ally2" | "blade1" | "blade2" | "blade3" | "mirror" | "mirror2", Style> = {
+export const STYLES: Record<"infantry" | "duelist" | "sentinel" | "guardian" | "executioner" | "partner" | "ren" | "nahl" | "folk" | "folk2" | "warden" | "marksman" | "nahlduel" | "castellan" | "marshal" | "marshal2" | "ally" | "ally2" | "blade1" | "blade2" | "blade3" | "mirror" | "mirror2" | "governor" | "furnace" | "furnace2" | "reflection" | "champion" | "champion2" | "ilsabet" | "sovereign", Style> = {
   // Friends: fellow blades of the Hollow Sun. Told apart by silhouette first, then by cloth.
   blade1: { plate: { ...SKIN.obsidian, c: [0.2, 0.2, 0.2] }, trim: { ...SKIN.sea, glow: 0.3 }, under: SKIN.charcoal, cloth: { ...SKIN.umber, c: [0.12, 0.3, 0.29] }, bulk: 0.96, helm: "hood", coat: 0.72, cape: 1.1, shoulders: 0.9, weapon: "katana" },
   blade2: { plate: SKIN.leather, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: { ...SKIN.crimson, c: [0.5, 0.13, 0.1] }, bulk: 1.04, helm: "mask", coat: 0.7, cape: 1.25, shoulders: 1.15, weapon: "katana" },
   blade3: { plate: tint(SKIN.ivory, 0.8), trim: SKIN.iron, under: SKIN.linen, cloth: { ...SKIN.linen, c: [0.5, 0.47, 0.62] }, bulk: 0.98, helm: "veil", coat: 0.8, cape: 1.15, shoulders: 0.95, weapon: "katana" },
+  governor: { plate: { ...SKIN.black, c: [0.09, 0.085, 0.1] }, trim: SKIN.gold, under: SKIN.charcoal, cloth: { ...SKIN.crimson, c: [0.36, 0.05, 0.1] }, bulk: 1.04, helm: "comb", coat: 0.94, cape: 1.3, shoulders: 1.2, weapon: "sabre" },
+  // White hot, and black iron once the water has found him.
+  furnace: { plate: { ...SKIN.iron, c: [0.62, 0.2, 0.07], glow: 0.9 }, trim: { ...SKIN.ember, glow: 2.4 }, under: SKIN.black, cloth: SKIN.black, bulk: 1.62, helm: "block", coat: 0, cape: 0, shoulders: 1.6, weapon: "hammer", glow: { ...SKIN.ember, glow: 3 } },
+  furnace2: { plate: { ...SKIN.iron, c: [0.13, 0.125, 0.13] }, trim: SKIN.iron, under: SKIN.black, cloth: SKIN.black, bulk: 1.62, helm: "block", coat: 0, cape: 0, shoulders: 1.6, weapon: "hammer", glow: { ...SKIN.ember, glow: 0.4 } },
+  reflection: { plate: { ...SKIN.glass, c: [0.16, 0.2, 0.24] }, trim: { ...SKIN.sea, glow: 0.8 }, under: SKIN.black, cloth: { ...SKIN.black, c: [0.07, 0.09, 0.12] }, bulk: 1, helm: "hat", coat: 0.66, cape: 1.3, shoulders: 1.05, weapon: "katana" },
+  champion: { plate: { ...SKIN.shell }, trim: SKIN.crimson, under: SKIN.umber, cloth: SKIN.crimson, bulk: 1.26, helm: "crown", coat: 0.5, cape: 0, shoulders: 1.5, weapon: "verdict" },
+  champion2: { plate: SKIN.leather, trim: SKIN.ivory, under: SKIN.linen, cloth: { ...SKIN.linen, c: [0.74, 0.7, 0.62] }, bulk: 0.92, helm: "mask", coat: 0.72, cape: 0, shoulders: 0.6, weapon: "katana" },
+  ilsabet: { plate: tint(SKIN.obsidian, 1.3), trim: SKIN.oldGold, under: SKIN.charcoal, cloth: { ...SKIN.linen, c: [0.62, 0.6, 0.57] }, bulk: 0.94, helm: "none", coat: 0.82, cape: 1.1, shoulders: 0.8, weapon: "katana" },
+  sovereign: { plate: SKIN.gold, trim: SKIN.ivory, under: SKIN.charcoal, cloth: { ...SKIN.linen, c: [0.85, 0.8, 0.7] }, bulk: 1.14, helm: "crown", coat: 0.96, cape: 1.45, shoulders: 1.4, weapon: "verdict", glow: { ...SKIN.gold, glow: 2.2 } },
   warden: { ...THRONE, plate: tint(SKIN.ivory, 0.9), bulk: 1.12, helm: "visor", coat: 0.5, cape: 0, shoulders: 1.2, weapon: "sabre", shield: 1 },
   mirror: { ...THRONE, plate: tint(SKIN.ivory, 0.86), trim: SKIN.gold, bulk: 1.08, helm: "visor", coat: 0.55, cape: 0, shoulders: 1.05, weapon: "sabre", shield: 1.08, mirror: true },
   mirror2: { ...THRONE, plate: tint(SKIN.ivory, 0.86), trim: SKIN.gold, bulk: 1.08, helm: "visor", coat: 0.55, cape: 0, shoulders: 1.05, weapon: "sabre" },

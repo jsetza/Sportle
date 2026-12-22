@@ -70,7 +70,7 @@ const teacher = (g: Sun, phase: number) => spawn(g, "partner", YARD.x, YARD.z - 
 const hits = (list: Sun["events"]) => list.filter((e) => e.k === "hit");
 
 // ——— answering with the blade ———
-type Ask = { id: ChoiceId; q: string; a: string; an: string; b: string; bn: string; values: [string, string]; said: [string, string] };
+export type Ask = { id: ChoiceId; q: string; a: string; an: string; b: string; bn: string; values: [string, string]; said: [string, string] };
 export function ask(g: Sun, c: Ask) {
   if (!g.choice && !g.props.sworn) g.choice = { id: c.id, q: c.q, a: c.a, an: c.an, b: c.b, bn: c.bn, on: 0, sworn: false, at: -9, p: 0 };
   if (g.choice?.sworn) {
@@ -103,7 +103,7 @@ const GARRISON: Ask = {
 
 // ——— bosses ———
 /** The shape every duel shares: an entrance, phases, and what comes after. */
-function duel(g: Sun, k: FoeKind, after: (f: Foe) => void) {
+export function duel(g: Sun, k: FoeKind, after: (f: Foe) => void) {
   const f = g.foes.find((q) => q.k === k);
   g.bars = g.st < 4.5 ? 0.8 : Math.max(0, g.bars - 0.02);
   if (!f) return;
@@ -175,13 +175,13 @@ export function muster(g: Sun) {
   // Every friend you bring is one fewer the Thalari need to send.
   return Math.max(2, 4 - g.party.length + (p.oath === "return" ? 1 : 0) + (p.oath === "claim" ? -1 : 0) + (p.water === "thalari" ? 1 : 0) + (p.garrison === "mercy" ? 1 : 0));
 }
-type Wave = [FoeKind, number, number][];
+export type Wave = [FoeKind, number, number][];
 const WAVES: { hold: number; guard: Wave; more: [number, Wave][] }[] = [
   { hold: 13, guard: [["infantry", -5, -3], ["infantry", 3, -5], ["infantry", 5, 3]], more: [[0.25, [["infantry", -24, -8], ["infantry", -22, -12]]], [0.6, [["duelist", -24, -10]]]] },
   { hold: 14, guard: [["warden", -3, 5], ["warden", 4, 4], ["marksman", -8, -3]], more: [[0.3, [["infantry", -20, 14], ["marksman", -26, 6]]], [0.65, [["infantry", -22, 10], ["infantry", -18, 16]]]] },
   { hold: 17, guard: [["infantry", 3, 5], ["sentinel", -3, -2]], more: [[0.2, [["infantry", -14, -16], ["infantry", -16, 12]]], [0.5, [["warden", -18, -8], ["marksman", -20, 8]]], [0.8, [["duelist", -16, 2]]]] },
 ];
-function bring(g: Sun, list: Wave, x: number, z: number, seen: boolean) {
+export function bring(g: Sun, list: Wave, x: number, z: number, seen: boolean) {
   for (const [k, dx, dz] of list) {
     const f = spawn(g, k, x + dx, z + dz, { h: yawTo(x + dx, z + dz, g.x, g.z), seen, notice: seen ? 1 : 0, s: seen ? "chase" : "patrol", tag: "w" });
     // Half of them have eyes for the banner-bearers rather than you.
@@ -269,7 +269,7 @@ function bannerScene(i: number): Scene {
     things: (g) => lifts(g),
   };
 }
-const lifts = (g: Sun) =>
+export const lifts = (g: Sun) =>
   g.allies.filter((a) => a.s === "broken" && a.a > 0.8).map((a) =>
     thing(a.x, a.z, "Lift them up", 2.4, () => {
       Object.assign(a, { hp: SPECS.ally.hp * 0.6, s: "idle", a: 0, mark: 0 });

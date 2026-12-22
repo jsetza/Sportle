@@ -45,6 +45,11 @@ export const CHOICES = {
   oath: ["return", "claim"],
   water: ["thalari", "caravan"],
   garrison: ["mercy", "fear"],
+  governor: ["trial", "blade"],
+  names: ["keep", "release"],
+  teacher: ["spare", "end"],
+  crown: ["break", "take"],
+  people: ["free", "bind"],
 } as const;
 export type ChoiceId = keyof typeof CHOICES;
 export type FactionId = "thalari" | "caravan" | "throne";

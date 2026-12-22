@@ -3,11 +3,11 @@
  * attack one or two at a time through a shared token. Every blow has a wind-up you can read.
  */
 import { TUNING as C, clamp, crosses, forward, lineGap, wrap, yawTo } from "../shared/sunbound.ts";
-import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, roundTo, walled, wayTo } from "../shared/sunboundworld.ts";
+import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, pathTo, roundTo, standOf, walled, wayTo } from "../shared/sunboundworld.ts";
 import { POOL } from "../shared/sunboundarms.ts";
 import { breakFoe, fell, strikePlayer } from "./sunboundfight.ts";
 import { bare, hitLure, lureOf, mire, solid, stepGear } from "./sunboundguns.ts";
-import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, shielded, skilled, standing, together, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, shielded, skilled, standing, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const state = (f: Foe, s: Foe["s"], span = 0) => {
   f.s = s;
@@ -20,9 +20,17 @@ const turn = (f: Foe, to: number, rate: number, dt: number) => {
 };
 /** Where to walk next to reach a place: through doorways, and round the ends of mirrors. */
 const toward = (g: Sun, f: Foe, x: number, y: number, z: number): [number, number] =>
-  g.mission === "shadow" ? wayTo(f.x, f.y, f.z, x, y, z) : g.mission === "mirrors" ? roundTo(f.x, f.y, f.z, x, z, (id) => !!g.props[id]) : [x, z];
+  g.mission === "shadow" ? wayTo(f.x, f.y, f.z, x, y, z) : g.mission === "mirrors" ? roundTo(f.x, f.y, f.z, x, z, (id) => !!g.props[id]) : standOf(g.mission) ? pathTo(g.mission, f.x, f.y, f.z, x, z, (id) => !!g.props[id]) : [x, z];
+/** Places with enough walls that nobody should walk in a straight line. */
+const mazy = (g: Sun) => g.mission === "mirrors" || !!standOf(g.mission);
+/** On a deck or a shard with nothing under the next step. */
+const brink = (g: Sun, f: Foe, x: number, z: number) => !!standOf(g.mission)?.up && ground(x, z, f.y) < f.y - 1.2;
 /** In the light of a lamp nobody has cut down yet. */
-export const lit = (g: Sun) => TOLL_LAMPS.some(([x, z], i) => !g.props["lamp" + i] && Math.hypot(g.x - TOLL.x - x, g.z - TOLL.z - z) < LAMP_REACH);
+export const lit = (g: Sun) => {
+  const p = standOf(g.mission);
+  if (p) return p.lamps.some(([x, z], i) => !g.props["lamp" + i] && Math.hypot(g.x - p.x - x, g.z - p.z - z) < LAMP_REACH);
+  return TOLL_LAMPS.some(([x, z], i) => !g.props["lamp" + i] && Math.hypot(g.x - TOLL.x - x, g.z - TOLL.z - z) < LAMP_REACH);
+};
 /** How far away the player can be made out, as a share of the usual distance. */
 export function showing(g: Sun) {
   let k = 1;
@@ -54,7 +62,7 @@ const loudness = (g: Sun) => {
   return g.swing && g.stop > 0 ? (g.hush ? 9 : 24) : v > 4.6 ? 13 * (skilled(g, "unseen") ? 0.5 : 1) : v > 1.2 ? 6 * soft : 1.5 * soft;
 };
 /** Too big to sink past the ankle. */
-const HEAVY: ReadonlySet<string> = new Set(["sentinel", "guardian", "executioner", "marshal"]);
+const HEAVY: ReadonlySet<string> = new Set(["sentinel", "guardian", "executioner", "marshal", "furnace", "sovereign"]);
 /** What loose sand leaves of someone's stride. */
 const stride = (g: Sun, f: Foe) => (g.pools.length ? 1 - (HEAVY.has(f.k) ? 0.5 : 0.92) * mire(g, f.x, f.z) : 1);
 function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, face = true) {
@@ -92,6 +100,7 @@ function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, fac
       p.z = g.arena.z + (dz / l) * g.arena.r;
     }
   }
+  if (brink(g, f, p.x, p.z)) return d;
   f.x = p.x;
   f.z = p.z;
   if (face) turn(f, yawTo(f.x, f.z, x, z), 6, dt);
@@ -104,7 +113,13 @@ function choose(g: Sun, f: Foe): Attack {
   if (f.k === "stalker") return d > 2.6 ? list[0] : list[1];
   // Second hits of a chain are only chained into, never opened with.
   const pool = list.filter((a) => !list.some((b) => b.then === a.name) && (a.phase ?? 1) <= f.phase && (a.until ?? 9) >= f.phase).flatMap((a) => Array<Attack>(a.weight ?? 1).fill(a));
-  return pool[Math.floor(random(g) * pool.length)];
+  // Your own reflection answers with the line you last cut.
+  const mine = f.k === "reflection" ? f.lines.at(-1) : undefined,
+    same = mine === undefined ? undefined : pool.find((a) => a.line !== null && !a.raw && lineGap(a.line, mine) < 0.4);
+  if (same && random(g) < 0.75) return same;
+  // A shot is for when you stand off.
+  const fit = pool.filter((a) => !a.shot || d > 6);
+  return fit[Math.floor(random(g) * fit.length)];
 }
 function wind(g: Sun, f: Foe, a: Attack) {
   f.atk = a;
@@ -197,7 +212,7 @@ export function stepFoes(w: Sun, dt: number) {
       d = Math.hypot(T.x - f.x, T.z - f.z),
       toMe = yawTo(f.x, f.z, T.x, T.z);
     const alert = g.phase === "play" && g.mode === "walk" && !g.choice;
-    if (f.k === "nahl" && g.props.yield) {
+    if (YIELDS.has(f.k) && g.props.yield) {
       turn(f, toMe, 2, dt);
       continue;
     }
@@ -244,8 +259,10 @@ export function stepFoes(w: Sun, dt: number) {
         const k = ((a.lunge ?? 0) / a.strike) * stride(w, f) * dt;
         const p = { x: f.x + dir[0] * k, z: f.z + dir[2] * k };
         solid(g, p, f.y, spec.r);
-        f.x = p.x;
-        f.z = p.z;
+        if (!brink(g, f, p.x, p.z)) {
+          f.x = p.x;
+          f.z = p.z;
+        }
       }
       if (a.name === "leap") {
         f.vy -= 19 * dt;
@@ -294,7 +311,7 @@ export function stepFoes(w: Sun, dt: number) {
         continue;
       }
       if (f.s === "alert" && f.look) {
-        const [wx, wz] = g.mission === "mirrors" ? toward(g, f, f.look.x, f.y, f.look.z) : [f.look.x, f.look.z];
+        const [wx, wz] = mazy(g) ? toward(g, f, f.look.x, f.y, f.look.z) : [f.look.x, f.look.z];
         go(g, f, wx, wz, spec.walk * 1.25, dt);
         if (Math.hypot(f.look.x - f.x, f.look.z - f.z) < 1.5 || f.a > 9) {
           f.look = null;
@@ -303,7 +320,8 @@ export function stepFoes(w: Sun, dt: number) {
         }
       } else if (f.route.length) {
         const [x, z] = f.route[f.leg % f.route.length];
-        if (go(g, f, x, z, f.k === "partner" ? 0 : spec.walk, dt) < 1) f.leg++;
+        const [wx, wz] = f.k !== "partner" && standOf(g.mission) ? toward(g, f, x, f.y, z) : [x, z];
+        if (go(g, f, wx, wz, f.k === "partner" ? 0 : spec.walk, dt) < 1 && wx === x && wz === z) f.leg++;
       } else if (f.k === "partner") {
         turn(f, toMe, 3, dt);
         if (alert && d < 6) {
@@ -440,14 +458,14 @@ function stepAllies(g: Sun, dt: number) {
       const [x, z] = o.route[0] ?? [g.x, g.z];
       if (Math.hypot(x - o.x, z - o.z) > (o.route.length ? 1.5 : 5)) {
         if (o.s !== "chase") state(o, "chase");
-        go(g, o, ...(g.mission === "mirrors" ? toward(g, o, x, o.y, z) : ([x, z] as const)), spec.run * 0.8, dt);
+        go(g, o, ...(mazy(g) ? toward(g, o, x, o.y, z) : ([x, z] as const)), spec.run * 0.8, dt);
       } else if (o.s !== "idle") state(o, "idle");
       continue;
     }
     const d = Math.hypot(f.x - o.x, f.z - o.z);
     if (d > spec.ring + 0.4) {
       if (o.s !== "chase") state(o, "chase");
-      go(g, o, ...(g.mission === "mirrors" ? toward(g, o, f.x, f.y, f.z) : ([f.x, f.z] as const)), spec.run, dt);
+      go(g, o, ...(mazy(g) ? toward(g, o, f.x, f.y, f.z) : ([f.x, f.z] as const)), spec.run, dt);
       continue;
     }
     if (o.s !== "circle") state(o, "circle");
@@ -470,7 +488,7 @@ function aim(g: Sun, f: Foe, T: { x: number; y: number; z: number }, d: number, 
   if (f.tag !== "post") {
     const dir = forward(toMe);
     if (d < 6) go(g, f, f.x - dir[0] * 2, f.z - dir[2] * 2, spec.walk * 1.5, dt, false);
-    else if (d > 20 || !clear) go(g, f, ...(g.mission === "mirrors" ? toward(g, f, T.x, T.y, T.z) : ([T.x, T.z] as const)), spec.run, dt);
+    else if (d > 20 || !clear) go(g, f, ...(mazy(g) ? toward(g, f, T.x, T.y, T.z) : ([T.x, T.z] as const)), spec.run, dt);
   }
   // One aimed shot in the air at a time, whatever the swords are doing.
   if (g.time > f.next && clear && d < 27 && !g.foes.some((o) => o !== f && o.k === "marksman" && attacking(o))) {

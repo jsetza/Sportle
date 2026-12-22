@@ -372,7 +372,7 @@ export const DISCIPLINES = [
 ] as const;
 
 // ——— snapshots ———
-export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "warden", "mirror", "marksman", "nahl", "castellan", "marshal", "ally", "dummy", "partner"] as const;
+export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "warden", "mirror", "marksman", "nahl", "castellan", "marshal", "governor", "furnace", "reflection", "champion", "ilsabet", "sovereign", "ally", "dummy", "partner"] as const;
 export type FoeKind = (typeof FOES)[number];
 export type FoeState =
   | "patrol" | "alert" | "chase" | "circle" | "wind" | "strike" | "recover" | "stagger" | "broken" | "retreat" | "under" | "leap" | "dead" | "idle";

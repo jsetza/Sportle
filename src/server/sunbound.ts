@@ -8,7 +8,7 @@ import { BUTTONS, TUNING as C, clamp, parseInput, wrap, type FoeView, type SunPh
 import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
-import { GATES, ground } from "../shared/sunboundworld.ts";
+import { courseOf, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
@@ -277,7 +277,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
   const phone = phoneState(g, now),
     many = together(g);
   // A friend's sled has its own next pair of lamps.
-  const gate = g.seat && g.sled && g.goal ? GATES[Math.min(g.sled.gate, GATES.length - 1)] : null;
+  const gate = g.seat && g.sled && g.goal ? courseOf(g.mission).gates[Math.min(g.sled.gate, g.sled.of - 1)] : null;
   const s = g.swing;
   const ride = g.ride;
   const foe = (f: Sun["foes"][number]): FoeView => ({
@@ -294,7 +294,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1 } : null,
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
     foes: g.foes.map(foe), allies: g.allies.map(foe), choice: g.choice ? { id: g.choice.id, q: g.choice.q, a: g.choice.a, an: g.choice.an, b: g.choice.b, bn: g.choice.bn, on: g.choice.on } : null, level: g.level, blade: g.save.blade ?? "star", lag: Math.round(g.phone.lag),
-    props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + GATES.length } : g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
+    props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + g.sled!.of } : g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
     worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,

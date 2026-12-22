@@ -12,7 +12,9 @@ import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn 
 import { GUN, isGun } from "../shared/sunboundarms.ts";
 import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
-import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, tough, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
+import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
+import { MOON } from "../shared/sunboundplaces.ts";
+import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, tough, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const SHEATHED: Q4 = bladeFrom([0.55, -0.8, 0.25], [0.3, 0.2, 1]);
 const LEVEL: Q4 = bladeFrom([-0.96, 0.2, -0.22], [0, 0.35, -0.94]);
@@ -149,7 +151,7 @@ function poseBlade(g: Sun, dt: number, now: number) {
 }
 export const GAIN = { blockedPoise: 0.4 };
 /** A blow lands on a foe. Decides guard, armour, damage, stagger and death. */
-export const READERS: ReadonlySet<string> = new Set(["duelist", "castellan", "executioner", "nahl", "marshal"]);
+export const READERS: ReadonlySet<string> = new Set(["duelist", "castellan", "executioner", "nahl", "marshal", "governor", "reflection", "champion", "ilsabet", "sovereign"]);
 export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number; k: "slash" | "thrust"; charged: number; quick: boolean; tired: boolean; repeat: number }, at: V3, high = 0.6) {
   const spec = SPECS[f.k];
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
@@ -222,7 +224,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   }
   // Vector Armor hardens on the line it was last hit; thrusts count as their own line.
   let reinforced = false;
-  const vector = f.k === "sentinel" || (f.k === "executioner" && f.phase === 2) || (f.k === "marshal" && f.phase === 3);
+  const vector = f.k === "sentinel" || (f.k === "executioner" && f.phase === 2) || ((f.k === "marshal" || f.k === "sovereign") && f.phase === 3);
   if (vector && !open) {
     const mine = line === null ? 9 : ((line % Math.PI) + Math.PI) % Math.PI;
     reinforced = f.v !== null && g.time - f.vAt < 5 && (f.v === 9 || mine === 9 ? f.v === mine : lineGap(f.v, mine) < 0.5);
@@ -238,6 +240,14 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   }
   let k = blade.damage * unseen;
   if (g.time < g.riposte && skilled(g, "riposte")) k *= 1.5;
+  // White-hot iron: the blade slides off until water has been thrown on him.
+  if (f.k === "furnace" && !((g.props.quenched ?? 0) > g.time)) {
+    k *= 0.3;
+    if (!g.props.hintQuench) {
+      g.props.hintQuench = 1;
+      say(g, "He is too hot to cut. Bring him to a pipe, and cut the pipe.");
+    }
+  }
   g.riposte = -9;
   const hard = together(g) ? tough(g, f.k) : 1;
   const dealt = fatal ? Math.max(f.hp, d.damage * k) : d.damage * k;
@@ -289,8 +299,8 @@ export function fell(g: Sun, f: Foe) {
   f.g = null;
   event(g, "down", midOf(f), 1, f.k);
   if (g.lock === f.id) g.lock = 0;
-  if (f.k === "nahl") {
-    // She yields; nobody dies in the ring.
+  if (YIELDS.has(f.k)) {
+    // They yield; what comes next is not decided by the last cut.
     f.hp = 1;
     f.s = "broken";
     f.span = 1e6;
@@ -374,7 +384,7 @@ function staged(g: Sun): Cuttable[] {
   // The ropes that hold the great mirrors.
   if (g.mission === "mirrors" && g.stage === "glare") return TIES.map((t) => ({ id: t.id, x: FIELD.x + t.x, y: height(FIELD.x + t.x, FIELD.z + t.z), z: FIELD.z + t.z, half: 0, r: 0.6, line: null }));
   if (g.mission === "banners" && g.goal && g.props.standard) return [{ id: "standard" + g.props.standard, x: g.goal.x, y: g.y, z: g.goal.z, half: 0, r: 0.7, line: null }];
-  return [];
+  return sagaCuts(g);
 }
 /** A foe's blow reaches the player: clash, parry, block, or hurt. Returns what happened. */
 export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "block" | "hurt" {
@@ -579,6 +589,14 @@ function cinemaWish(g: Sun): { mv: [number, number]; run: boolean } {
       k = clamp((d - far) / (gun ? 3 : 0.8), -1, 1);
     return { mv: Math.abs(k) < (gun ? 0.5 : 0.15) ? [0, 0] : [n[0] * k, n[1] * k], run: d > (gun ? far + 14 : 5) };
   }
+  const way = sagaWish(g);
+  if (way) {
+    if (way.jump) g.press.dodge = 1;
+    const d = Math.hypot(way.x - g.x, way.z - g.z);
+    if (way.hold || d < 0.4) return { mv: [0, 0], run: false };
+    turnToward(g, way.x, way.z, 2.2);
+    return { mv: [(way.x - g.x) / d, (way.z - g.z) / d], run: way.run };
+  }
   if (g.goal && !["ring", "boss", "nahl", "marshal", "oath", "garrison", "eye"].includes(g.stage) && g.mission !== "lessons") {
     const d = Math.hypot(g.goal.x - g.x, g.goal.z - g.z);
     if (d > 1.1) {
@@ -677,10 +695,19 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       const want = eye ? clamp(Math.atan2(eye[1] - g.y - C.eye, Math.hypot(eye[0] - g.x, eye[2] - g.z)), -0.5, gun ? 1 : 0.35) : f ? clamp(Math.atan2(midOf(f)[1] - g.y - C.eye + (gun ? 0 : 0.15), gapTo(g, f)), -0.5, gun ? 0.5 : 0.25) : 0;
       if (f || eye || g.cinema) g.pitch += (want - g.pitch) * Math.min(1, dt * (gun && g.cinema ? 8 : 2));
     }
-    const wish = Math.hypot(mv[0], mv[1]);
+    const wish = Math.hypot(mv[0], mv[1]),
+      moon = g.mission === "moon";
     const jump = pressed(g, "dodge");
     if (jump && g.stun <= 0 && !g.dodge && g.floor) {
-      if (wish > 0.25 || fighting || g.lock) {
+      if (moon && wish > 0.25) {
+        // Hardly any weight: a step becomes a leap.
+        g.vy = MOON.jump;
+        g.vx = (mv[0] / wish) * MOON.leap;
+        g.vz = (mv[1] / wish) * MOON.leap;
+        g.floor = false;
+        g.fallFrom = g.y;
+        event(g, "whoosh", null, 0.5);
+      } else if (wish > 0.25 || fighting || g.lock) {
         if (g.sta >= C.dodgeCost * 0.5) {
           const b: [number, number] = wish > 0.25 ? [mv[0] / wish, mv[1] / wish] : [-forward(g.yaw)[0], -forward(g.yaw)[2]];
           g.dodge = { t: 0, x: b[0], z: b[1], safe: C.dodgeSafe + (skilled(g, "sandstep") ? 0.06 : 0), dur: C.dodgeTime, speed: C.dodgeSpeed };
@@ -711,6 +738,8 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       let top = (sprint ? C.sprint : g.hush && !g.drawn && !gun ? 2.3 : C.walk) * (guard ? 0.55 : g.stun > 0 ? 0.25 : g.swing ? 0.7 : 1);
       if (gun) top *= 1 - (1 - GUN[gun].walk) * g.kit.aim;
       if (g.kit.drink) top *= 0.55;
+      if (moon && !g.floor && wish > 0.1) top = MOON.leap;
+      if (g.mission === "tide") top *= wade(g);
       if (g.pools.length) top *= 1 - 0.55 * mire(g, g.x, g.z);
       // Climbing soft sand is slow.
       if (g.floor && wish > 0.1) {
@@ -752,7 +781,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
         g.vy = 0;
       }
     } else {
-      g.vy -= C.gravity * dt;
+      g.vy -= (moon ? MOON.gravity : C.gravity) * dt;
       g.y += g.vy * dt;
       if (g.y <= gr) {
         g.y = gr;
@@ -762,6 +791,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
         g.vy = 0;
       }
     }
+    caught(g);
     const v = Math.hypot(g.vx, g.vz);
     if (g.floor && !g.dodge) {
       g.stepFoot += v * dt;

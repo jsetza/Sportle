@@ -1169,7 +1169,7 @@ function display() {
           pen.fill();
         }
       }
-      const mid = scene.project(f.x, f.y + (f.k === "stalker" ? 0.6 : f.k === "executioner" || f.k === "guardian" || f.k === "marshal" ? 1.6 : 1.25), f.z);
+      const mid = scene.project(f.x, f.y + (f.k === "stalker" ? 0.6 : f.k === "executioner" || f.k === "guardian" || f.k === "marshal" || f.k === "furnace" || f.k === "sovereign" ? 1.6 : 1.25), f.z);
       if (!mid || mid.d > (f.k === "marksman" ? 34 : 22) || f.s === "under") continue;
       const x = mid.x * w,
         y = mid.y * h,

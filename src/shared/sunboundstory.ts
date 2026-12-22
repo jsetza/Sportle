@@ -157,6 +157,12 @@ export const BOSS_BAR: Record<string, { name: string; at: number[] }> = {
   nahl: { name: "Nahl Sefane", at: [0.66, 0.33] },
   marshal: { name: "Marshal Orune", at: [0.66, 0.33] },
   castellan: { name: "Castellan Dray", at: [] },
+  governor: { name: "Oren Vashkar", at: [0.66, 0.33] },
+  furnace: { name: "The Furnace King", at: [0.5] },
+  reflection: { name: "The Other Ren", at: [0.5] },
+  champion: { name: "The Ring's Champion", at: [] },
+  ilsabet: { name: "Ilsabet Orrin", at: [0.66, 0.33] },
+  sovereign: { name: "The Sovereign", at: [0.66, 0.33] },
 };
 export const missionOf = (id: string) => MISSIONS.find((m) => m.id === id);
 export const stageOf = (m: string, s: string) => missionOf(m)?.stages.find((x) => x.id === s);

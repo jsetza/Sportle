@@ -153,6 +153,75 @@ export const SPECS: Record<FoeKind, Spec> = {
       { name: "quake", line: V, wind: 1.3, strike: 0.22, rest: 1.5, damage: 30, reach: 5.4, raw: true, heavy: true, ring: 5.4, phase: 2 },
     ],
   },
+  // Never fights alone if he can help it, and cheats with his off hand.
+  governor: {
+    hp: 880, armour: 0.14, poise: 140, r: 0.38, h: 1.92, walk: 1.5, run: 3.8, ring: 3.2, sight: 60, guards: true, tempo: [1, 2],
+    attacks: [
+      { name: "writ", line: B, wind: 0.62, strike: 0.18, rest: 0.55, damage: 20, reach: 2.9, lunge: 0.8, then: "seal", weight: 2 },
+      { name: "seal", line: H, wind: 0.44, strike: 0.18, rest: 0.95, damage: 20, reach: 2.9, lunge: 0.7, then: "tax" },
+      { name: "tax", line: V, wind: 0.42, strike: 0.18, rest: 1.1, damage: 23, reach: 2.9, lunge: 0.8, phase: 2 },
+      { name: "levy", line: null, wind: 0.62, strike: 0.18, rest: 1, damage: 22, reach: 3.5, lunge: 2 },
+      { name: "pistol", line: null, wind: 1.15, strike: 0.16, rest: 1.1, damage: 24, reach: 24, shot: true, phase: 2 },
+      { name: "decree", line: H, wind: 1.3, strike: 0.24, rest: 1.4, damage: 34, reach: 3.7, raw: true, heavy: true, lunge: 1.4, phase: 3 },
+    ],
+  },
+  // White hot: a sword does little to him until he has been quenched.
+  furnace: {
+    hp: 980, armour: 0.2, poise: 210, r: 0.7, h: 2.9, walk: 1.5, run: 2.9, ring: 3.7, sight: 60, guards: false, tempo: [1.2, 2.2],
+    attacks: [
+      { name: "anvil", line: V, wind: 1.15, strike: 0.24, rest: 1.25, damage: 32, reach: 3.9, heavy: true, lunge: 0.9 },
+      { name: "slag", line: H, wind: 1, strike: 0.28, rest: 1.1, damage: 26, reach: 3.9, heavy: true, lunge: 0.6, weight: 2 },
+      { name: "ram", line: null, wind: 0.95, strike: 0.26, rest: 1.3, damage: 26, reach: 4.4, heavy: true, lunge: 3 },
+      { name: "pour", line: V, wind: 1.4, strike: 0.24, rest: 1.5, damage: 32, reach: 6.2, raw: true, heavy: true, ring: 6.2 },
+    ],
+  },
+  // It learned from you, and answers along the line you last used.
+  reflection: {
+    hp: 700, armour: 0.03, poise: 110, r: 0.33, h: 1.78, walk: 2, run: 4.6, ring: 3, sight: 60, guards: true, tempo: [0.95, 1.8],
+    attacks: [
+      { name: "across", line: H, wind: 0.62, strike: 0.18, rest: 0.75, damage: 19, reach: 2.8, lunge: 0.7 },
+      { name: "down", line: V, wind: 0.62, strike: 0.18, rest: 0.8, damage: 20, reach: 2.8, lunge: 0.7 },
+      { name: "slant", line: A, wind: 0.6, strike: 0.18, rest: 0.75, damage: 19, reach: 2.8, lunge: 0.7 },
+      { name: "against", line: B, wind: 0.6, strike: 0.18, rest: 0.75, damage: 19, reach: 2.8, lunge: 0.7 },
+      { name: "sting", line: null, wind: 0.56, strike: 0.16, rest: 0.95, damage: 21, reach: 3.2, lunge: 1.6 },
+      { name: "sun", line: H, wind: 1.25, strike: 0.24, rest: 1.35, damage: 32, reach: 3.5, raw: true, heavy: true, lunge: 1.2, phase: 2 },
+    ],
+  },
+  // Two of the ring's champions: one who cannot be blocked, one who never stops.
+  champion: {
+    hp: 330, armour: 0.08, poise: 110, r: 0.38, h: 1.95, walk: 1.7, run: 4, ring: 3.1, sight: 60, guards: true, tempo: [1, 1.9],
+    attacks: [
+      { name: "ruin", line: H, wind: 1.05, strike: 0.24, rest: 1.15, damage: 28, reach: 3.3, raw: true, heavy: true, lunge: 1.1, until: 1 },
+      { name: "fall", line: V, wind: 1.15, strike: 0.24, rest: 1.25, damage: 30, reach: 3.3, raw: true, heavy: true, lunge: 1.2, until: 1 },
+      { name: "one", line: B, wind: 0.55, strike: 0.17, rest: 0.4, damage: 15, reach: 2.7, lunge: 0.7, then: "two", phase: 2, weight: 2 },
+      { name: "two", line: H, wind: 0.38, strike: 0.17, rest: 0.4, damage: 15, reach: 2.7, lunge: 0.6, then: "three", phase: 2 },
+      { name: "three", line: V, wind: 0.4, strike: 0.17, rest: 1.05, damage: 18, reach: 2.7, lunge: 0.7, phase: 2 },
+      { name: "stab", line: null, wind: 0.5, strike: 0.16, rest: 0.85, damage: 18, reach: 3.1, lunge: 1.5, phase: 2 },
+    ],
+  },
+  ilsabet: {
+    hp: 860, armour: 0.05, poise: 130, r: 0.33, h: 1.76, walk: 1.7, run: 4.2, ring: 3, sight: 60, guards: true, tempo: [1, 2],
+    attacks: [
+      { name: "first", line: H, wind: 0.68, strike: 0.18, rest: 0.65, damage: 19, reach: 2.8, lunge: 0.7, then: "second", weight: 2 },
+      { name: "second", line: V, wind: 0.44, strike: 0.18, rest: 0.9, damage: 21, reach: 2.8, lunge: 0.7, then: "third" },
+      { name: "third", line: null, wind: 0.42, strike: 0.16, rest: 1.05, damage: 21, reach: 3.2, lunge: 1.4, phase: 2 },
+      { name: "patience", line: V, wind: 0.8, strike: 0.18, rest: 0.9, damage: 24, reach: 2.8, lunge: 0.9, feint: true, weight: 2 },
+      { name: "slant", line: B, wind: 0.6, strike: 0.18, rest: 0.8, damage: 20, reach: 2.8, lunge: 0.7 },
+      { name: "hollow", line: H, wind: 1.3, strike: 0.24, rest: 1.35, damage: 33, reach: 3.5, raw: true, heavy: true, lunge: 1.2, phase: 3 },
+    ],
+  },
+  sovereign: {
+    hp: 1180, armour: 0.15, poise: 170, r: 0.42, h: 2.15, walk: 1.5, run: 3.9, ring: 3.3, sight: 80, guards: true, tempo: [0.95, 1.9],
+    attacks: [
+      { name: "crown", line: V, wind: 0.85, strike: 0.2, rest: 1, damage: 26, reach: 3.2, lunge: 1, heavy: true },
+      { name: "orbit", line: H, wind: 0.74, strike: 0.2, rest: 0.55, damage: 21, reach: 3.2, lunge: 0.7, then: "return", weight: 2 },
+      { name: "return", line: A, wind: 0.44, strike: 0.18, rest: 0.9, damage: 21, reach: 3.2, lunge: 0.8, then: "zenith" },
+      { name: "zenith", line: V, wind: 0.42, strike: 0.18, rest: 1.15, damage: 23, reach: 3.2, lunge: 0.8, phase: 3 },
+      { name: "ray", line: null, wind: 0.62, strike: 0.18, rest: 1, damage: 23, reach: 3.7, lunge: 2.1 },
+      { name: "eclipse", line: H, wind: 1.3, strike: 0.24, rest: 1.4, damage: 36, reach: 3.8, raw: true, heavy: true, lunge: 1.4, phase: 2 },
+      { name: "gravity", line: V, wind: 1.35, strike: 0.22, rest: 1.5, damage: 32, reach: 6, raw: true, heavy: true, ring: 6, phase: 3 },
+    ],
+  },
   ally: {
     hp: 90, armour: 0.05, poise: 60, r: 0.33, h: 1.78, walk: 1.7, run: 4.1, ring: 2.3, sight: 60, guards: false, tempo: [1.5, 2.9],
     attacks: [
@@ -179,7 +248,15 @@ export const BOSSES: Partial<Record<FoeKind, { at: number[]; say: string[] }>> =
   executioner: { at: BOSS_BAR.executioner.at, say: ["HARROW VEIL: Then I will write it again. Slower."] },
   nahl: { at: BOSS_BAR.nahl.at, say: ["NAHL SEFANE: Good. Now fight me where I live.", "NAHL SEFANE: Once more. Everything, this time."] },
   marshal: { at: BOSS_BAR.marshal.at, say: ["MARSHAL ORUNE: Take the shield, then. It was slowing me down.", "MARSHAL ORUNE: To me! Whoever still stands!"] },
+  governor: { at: BOSS_BAR.governor.at, say: ["GOVERNOR VASHKAR: Enough manners.", "GOVERNOR VASHKAR: Guards! …Guards?"] },
+  furnace: { at: BOSS_BAR.furnace.at, say: ["THE FURNACE KING: COLD. YOU BRING ME COLD."] },
+  reflection: { at: BOSS_BAR.reflection.at, say: ["THE OTHER REN: You lived. Say what that cost. Say it."] },
+  champion: { at: [], say: [] },
+  ilsabet: { at: BOSS_BAR.ilsabet.at, say: ["ILSABET ORRIN: Better. You always rushed the third cut.", "ILSABET ORRIN: I locked the doors, Ren. Do not go easy on me."] },
+  sovereign: { at: BOSS_BAR.sovereign.at, say: ["THE SOVEREIGN: Five worlds stand still because I hold them. Feel it.", "THE SOVEREIGN: Then let it all fall, and see what you have freed."] },
 };
+/** They give up rather than die: what happens to them is somebody's decision. */
+export const YIELDS: ReadonlySet<FoeKind> = new Set<FoeKind>(["nahl", "governor", "ilsabet", "reflection"]);
 export type Foe = {
   id: number;
   k: FoeKind;

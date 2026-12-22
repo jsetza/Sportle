@@ -5,7 +5,7 @@
 import { NEUTRAL, TUNING as C, clamp, forward, rightOf, smooth, wrap, yawTo, type V3 } from "../shared/sunbound.ts";
 import { leanOf } from "../shared/sunboundblade.ts";
 import {
-  DISCS, ECHOES, GATES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STONES, STORM, SUPPLIES, TEMPLE, WRECK, YARD, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
+  DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
 } from "../shared/sunboundworld.ts";
 import { ECHO_LINES, LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt, rise } from "./sunboundfight.ts";
@@ -13,6 +13,7 @@ import { refill } from "./sunboundguns.ts";
 import { bossPhase } from "./sunboundai.ts";
 import { MORE } from "./sunboundscenes.ts";
 import { FIELD_SCENES } from "./sunboundlight.ts";
+import { SAGA, stepSaga } from "./sunboundsaga.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
 import { SPECS, byPhone, event, foeAlive, gapTo, leadOf, nearest, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
@@ -136,8 +137,8 @@ function enter(g: Sun, s: string, resumed: boolean) {
 }
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
 export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
-/** Missions live in two files; which one makes no difference to play. */
-const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage];
+/** Missions live in several files; which one makes no difference to play. */
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage];
 export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
 export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>
@@ -481,10 +482,8 @@ const SCENES: Record<string, Scene> = {
   },
   "horizon.run": {
     enter(g) {
-      g.mode = "sled";
       g.tod = 0.5;
-      put(g, SLED_START.x, SLED_START.z, SLED_START.h);
-      g.sled = { h: SLED_START.h, pit: 0, rol: 0, sp: 0, gate: 0, of: GATES.length, left: SLED.time, drift: 0, air: false, boost: 0, hull: 1, vx: 0, vz: 0, vy: 0, y: height(SLED_START.x, SLED_START.z) + 1.1, storm: 0 };
+      sledFrom(g);
       g.fade = 0;
     },
     step(g, dt) {
@@ -909,7 +908,14 @@ export function stepRide(g: Sun, dt: number, until: number) {
 }
 
 // ——— the Drift Sled ———
-export const SLED = { top: 42, slow: 15, accel: 17, turn: 1.45, grip: 3.4, slip: 0.85, hover: 1.15, gate: 17, time: 98 };
+export const SLED = { top: 42, slow: 15, accel: 17, turn: 1.45, grip: 3.4, slip: 0.85, hover: 1.15, gate: 17 };
+/** The leader's sled at the start of this mission's course. */
+export function sledFrom(g: Sun) {
+  const c = courseOf(g.mission);
+  put(g, c.start.x, c.start.z, c.start.h);
+  g.sled = { h: c.start.h, pit: 0, rol: 0, sp: 0, gate: 0, of: c.gates.length, left: c.time, drift: 0, air: false, boost: 0, hull: 1, vx: 0, vz: 0, vy: 0, y: g.y + SLED.hover, storm: 0 };
+  g.mode = "sled";
+}
 /** A sled each, side by side at the start. */
 function startSled(g: Sun, p: Sun) {
   p.sled = { ...g.sled! };
@@ -924,7 +930,8 @@ function startSled(g: Sun, p: Sun) {
 function wrecked(g: Sun, why: string) {
   if (!together(g)) return die(g, why);
   const s = g.sled!,
-    n = s.gate ? GATES[s.gate - 1] : SLED_START;
+    c = courseOf(g.mission),
+    n = s.gate ? c.gates[s.gate - 1] : c.start;
   g.x = n.x;
   g.z = n.z;
   Object.assign(s, { h: n.h, sp: 0, vx: 0, vz: 0, vy: 0, drift: 0, boost: 0, hull: 1, air: false, y: height(n.x, n.z) + SLED.hover });
@@ -932,8 +939,9 @@ function wrecked(g: Sun, why: string) {
   leadOf(g).sled!.left -= g.seat ? 0 : 4;
   event(g, "gate", null, 0.2, "Wrecked: back to the last lamps");
 }
-function stepSled(g: Sun, dt: number) {
+export function stepSled(g: Sun, dt: number) {
   const s = g.sled!,
+    { gates: GATES, stones: STONES, time } = courseOf(g.mission),
     lead = leadOf(g);
   const [sx, sy] = leanBy(g);
   // One storm for everybody: the leader's sled carries the clock.
@@ -1042,14 +1050,14 @@ function stepSled(g: Sun, dt: number) {
     }
   }
   if (g === lead) s.left -= dt;
-  s.storm = clamp(1 - s.left / SLED.time, 0, 1);
+  s.storm = clamp(1 - s.left / time, 0, 1);
   if (s.gate >= GATES.length) {
     g.props.left = Math.round(s.left);
     return next(g);
   }
   if (g === lead) Object.assign(g.goal!, { x: GATES[s.gate].x, z: GATES[s.gate].z, n: s.gate + " of " + GATES.length });
-  if (Math.hypot(dx, dz) > 700) wrecked(g, "Lost in the open sand. Follow the lamps.");
-  else if (lead.sled!.left <= 0) die(g, "The storm took the road.");
+  if (Math.hypot(dx, dz) > 700) wrecked(g, g.mission === "descent" ? "Off the golden road. Follow the lamps." : "Lost in the open sand. Follow the lamps.");
+  else if (lead.sled!.left <= 0) die(g, g.mission === "descent" ? "The palace guns found their range." : "The storm took the road.");
   else if (s.hull <= 0) wrecked(g, "The sled is scrap.");
 }
 
@@ -1057,6 +1065,7 @@ export function stepMission(g: Sun, dt: number) {
   const scene = sceneOf(g);
   if (!scene) return;
   if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && !g.props.leaving && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
+  if (g.bars > 0 && !g.arena && SAGA[g.mission + "." + g.stage]) g.bars = Math.max(0, g.bars - dt);
   if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring", "circle", "oath", "garrison", "first"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
   // Spoken lines.
   const lines = LINES[g.stage] ?? [];
@@ -1073,6 +1082,8 @@ export function stepMission(g: Sun, dt: number) {
     else inReach(p, scene);
     if (g.stage !== stage || g.phase !== phase) return;
   }
+  stepSaga(g, dt);
+  if (g.stage !== stage || g.phase !== phase) return;
   scene.step?.(g, dt);
   if (!together(g) || g.stage !== stage) return;
   // What the scene asks of the leader, it asks of anyone standing in the same place.
