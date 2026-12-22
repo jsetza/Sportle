@@ -5,7 +5,7 @@
 import { NEUTRAL, TUNING as C, clamp, forward, rightOf, smooth, wrap, yawTo, type V3 } from "../shared/sunbound.ts";
 import { leanOf } from "../shared/sunboundblade.ts";
 import {
-  DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
+  DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine, SADDLE, collide, goneFrom, onBack,
 } from "../shared/sunboundworld.ts";
 import { ECHO_LINES, LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt, rise } from "./sunboundfight.ts";
@@ -565,7 +565,7 @@ const SCENES: Record<string, Scene> = {
       g.props.drum = 1;
       g.mode = "walk";
       const d = siteAt("drum");
-      if (resumed) put(g, d.x + 1.4, d.z + 1.6, -1.6);
+      if (resumed) put(g, d.x - 1.8, d.z - 0.6, -1.6);
       g.sta = C.stamina;
       g.ride = null;
       const p = ridePoint(0);
@@ -739,17 +739,14 @@ export function rideFrom(g: Sun, resumed: boolean, s: number, tod: number) {
     g.trail = [];
     g.fade = 1;
   }
+  layTrail(g);
   g.ride.of = RIDE.length;
 }
 /** Friends stand behind the leader on its back, and are carried with it. */
 function seatRiders(g: Sun, placed = false, dt = 0) {
-  const r = g.ride!;
   for (const p of g.party) {
     if (p === g) continue;
-    const b = backHeight(r.s - 3.4 * p.seat, r.off + (p.seat % 2 ? 1.5 : -1.5));
-    p.x = b.p.x;
-    p.z = b.p.z;
-    p.y = b.y + 4.95;
+    [p.x, p.y, p.z] = onBack(g.worm!.flat(), SADDLE + 3.4 * p.seat, p.seat % 2 ? 1.5 : -1.5).p;
     p.vx = p.vz = 0;
     if (placed) [p.yaw, p.pitch] = [g.yaw, g.pitch];
     else {
@@ -776,7 +773,7 @@ function leanBy(g: Sun): [number, number] {
   }
   return [0, 0];
 }
-/** Which way the ground under the creature runs. */
+/** How high the middle of its body runs over the ground here. Its back is 6.5 m above that, so a rider is always clear of the sand. */
 export function backHeight(s: number, off: number) {
   const p = ridePoint(s, off);
   let h = 0;
@@ -785,41 +782,80 @@ export function backHeight(s: number, off: number) {
     h += height(q.x, q.z);
   }
   // It swims through a dip rather than following every ripple.
-  return { p, y: Math.max(h / 4, height(p.x, p.z) - 4) + 1.4 + 1.1 * Math.sin(s / 17) };
+  return { p, y: Math.max(h / 4, height(p.x, p.z) - 3.2) + 0.15 + 1.1 * Math.sin(s / 17) };
 }
-export const SADDLE = 27;
+const rocksOn = (g: Sun) => (g.mission === "banners" ? PYLONS : RIDE_ROCKS);
+/** Clear of a rock's middle by this much, the body slides past. */
+const berth = (rr: number) => rr + 7.5;
+/** It sees rock coming and leans away, more willingly the more it trusts you; what it can't avoid it goes round, never through. The whole body follows the head's path. */
+function roundRocks(g: Sun, dt: number, moved: boolean) {
+  const r = g.ride!;
+  for (const [i, [rs, ro, rr]] of rocksOn(g).entries()) {
+    const R = berth(rr),
+      ds = rs - (r.s + SADDLE),
+      da = r.off - ro;
+    if (ds < -R || ds > 75 || Math.abs(da) > R + 3) continue;
+    const side = Math.abs(da) > 1.5 ? Math.sign(da) : Math.sign(r.vOff || r.steer || 1);
+    if (!moved) {
+      r.vOff += side * (4 + 9 * r.trust) * (1 - Math.max(0, ds) / 75) * (1 - Math.abs(da) / (R + 3)) * dt;
+      continue;
+    }
+    if (Math.hypot(ds, da) >= R) continue;
+    const need = Math.sqrt(R * R - ds * ds) - Math.abs(da),
+      step = Math.min(need, 34 * dt);
+    r.off += side * step;
+    r.vOff = side * Math.max(3, r.vOff * side);
+    // Not round it yet: it waits against the rock rather than sinking in.
+    if (need > step && ds > 0) r.s = Math.min(r.s, rs - SADDLE - Math.sqrt(Math.max(0, R * R - (Math.abs(da) + step) ** 2)));
+    if (g.props["rock" + i] || Math.abs(da) > R * 0.9 || ds < 0) continue;
+    g.props["rock" + i] = g.time;
+    r.bal -= 0.42;
+    r.trust = Math.max(0, r.trust - 0.2);
+    r.vOff += side * 10;
+    r.sp *= 0.65;
+    const p = ridePoint(rs - rr, ro);
+    event(g, "impact", [p.x, g.y, p.z], 1, "rock");
+    hurt(g, 14);
+  }
+}
+/** Before it has gone anywhere: the body lies straight back along the road, and its rider is on it. */
+function layTrail(g: Sun) {
+  const r = g.ride!;
+  g.trail = [];
+  for (let i = 0; i < 90; i++) {
+    const b = backHeight(r.s + SADDLE - i * 3, r.off);
+    g.trail.push([b.p.x, b.y, b.p.z]);
+  }
+  g.worm = trailSpine(g.trail);
+  [g.x, g.y, g.z] = onBack(g.worm.flat(), SADDLE).p;
+}
 function moveRide(g: Sun, dt: number, steer: number) {
   const r = g.ride!;
   r.steer += (steer - r.steer) * (1 - Math.exp(-dt / (0.34 + 0.5 * (1 - r.trust))));
   // Its own will: it wanders more when it doesn't trust you.
   const will = (1 - r.trust) * 7 * Math.sin(r.s / 61 + 1.3 * Math.sin(r.s / 143));
   r.vOff += (r.steer * 25 + will - r.vOff * 1.05) * dt;
+  roundRocks(g, dt, false);
   r.off += r.vOff * dt;
   if (Math.abs(r.off) > RIDE.half) {
     r.off = clamp(r.off, -RIDE.half, RIDE.half);
     r.vOff *= 0.5;
   }
   r.s += r.sp * dt;
+  roundRocks(g, dt, true);
   const head = backHeight(r.s + SADDLE, r.off + r.vOff * 0.4);
   const tip: V3 = [head.p.x, head.y, head.p.z];
   const last = g.trail[0];
-  if (!last) {
-    g.trail = [];
-    for (let i = 0; i < 90; i++) {
-      const b = backHeight(r.s + SADDLE - i * 3, r.off);
-      g.trail.push([b.p.x, b.y, b.p.z]);
-    }
-  } else if (Math.hypot(tip[0] - last[0], tip[2] - last[2]) > 2.4) {
+  if (!last) layTrail(g);
+  else if (Math.hypot(tip[0] - last[0], tip[2] - last[2]) > 2.4) {
     g.trail.unshift(tip);
     if (g.trail.length > 110) g.trail.pop();
   }
   g.worm = trailSpine([tip, ...g.trail]);
-  const b = backHeight(r.s, r.off);
-  g.x = b.p.x;
-  g.z = b.p.z;
-  g.y = b.y + 5.1;
-  const to = ridePoint(r.s + 30, r.off + r.vOff * 1.4);
-  const yaw = yawTo(b.p.x, b.p.z, to.x, to.z);
+  // Standing on the body that is drawn, wherever the head has led it.
+  [g.x, g.y, g.z] = onBack(g.worm.flat(), SADDLE).p;
+  const to = ridePoint(r.s + SADDLE + 14, r.off + r.vOff * 0.8);
+  const yaw = yawTo(g.x, g.z, to.x, to.z);
   // The body carries the view round; looking about is free on top of it.
   g.props.rideYaw = g.props.rideYaw === undefined ? yaw : g.props.rideYaw + wrap(yaw - g.props.rideYaw) * Math.min(1, dt * 1.6);
   if (g.st < 0.1) g.yaw = yaw;
@@ -851,20 +887,8 @@ export function stepRide(g: Sun, dt: number, until: number) {
   const jerk = Math.abs(r.steer - before) / dt;
   r.trust = clamp(r.trust + dt * (jerk > 2.4 ? -0.16 : 0.022), 0, 1);
   r.bal = clamp(r.bal + dt * (Math.abs(r.vOff) > 19 ? -0.12 : 0.07 + (sy < -0.2 ? 0.08 : 0)), 0, 1);
-  // ——— rocks ———
-  for (const [i, [rs, ro, rr]] of (g.mission === "banners" ? PYLONS : RIDE_ROCKS).entries()) {
-    if (Math.abs(rs - (r.s + SADDLE - 6)) > rr + 9 || Math.abs(ro - r.off) > rr + 6.5 || g.props["rock" + i]) continue;
-    g.props["rock" + i] = g.time;
-    r.bal -= 0.42;
-    r.trust = Math.max(0, r.trust - 0.2);
-    r.vOff += Math.sign(r.off - ro || 1) * 16;
-    r.sp *= 0.65;
-    const p = ridePoint(rs, ro);
-    event(g, "impact", [p.x, g.y, p.z], 1, "rock");
-    hurt(g, 14);
-  }
   // ——— ravine ———
-  if (g.stage === "ravine" && r.s > RAVINE.s - 4 && r.s < RAVINE.s + 14 && !g.props.over) {
+  if (g.stage === "ravine" && r.s + SADDLE > RAVINE.s - 4 && r.s + SADDLE < RAVINE.s + 14 && !g.props.over) {
     if (Math.abs(r.off - RAVINE.gap) <= RAVINE.bridge + 9) {
       g.props.over = 1;
       event(g, "gate", null, 1, "The bridge holds");
@@ -909,6 +933,16 @@ export function stepRide(g: Sun, dt: number, until: number) {
 
 // ——— the Drift Sled ———
 export const SLED = { top: 42, slow: 15, accel: 17, turn: 1.45, grip: 3.4, slip: 0.85, hover: 1.15, gate: 17 };
+const NOSE = 2.4,
+  TAIL = 1.9;
+/** How a sled lies on the dune: held up by whichever of its middle, sides, or the line from nose to tail is highest. */
+function lieOf(x: number, z: number, h: number) {
+  const f = forward(h),
+    nose = height(x + f[0] * NOSE, z + f[2] * NOSE),
+    tail = height(x - f[0] * TAIL, z - f[2] * TAIL),
+    slope = (nose - tail) / (NOSE + TAIL);
+  return { nose, slope, y: Math.max(height(x, z), tail + slope * TAIL, height(x - f[2] * 0.75, z + f[0] * 0.75), height(x + f[2] * 0.75, z - f[0] * 0.75)) };
+}
 /** The leader's sled at the start of this mission's course. */
 export function sledFrom(g: Sun) {
   const c = courseOf(g.mission);
@@ -977,7 +1011,8 @@ export function stepSled(g: Sun, dt: number) {
   }
   g.x += s.vx * dt;
   g.z += s.vz * dt;
-  const floor = height(g.x, g.z) + SLED.hover;
+  const lie = lieOf(g.x, g.z, s.h),
+    floor = Math.max(lie.y, lie.nose - Math.tan(s.pit) * NOSE - 0.1) + SLED.hover;
   if (jump && !s.air) {
     s.vy = Math.max(s.vy, 0) + 7.5;
     s.y += 0.3;
@@ -1004,7 +1039,8 @@ export function stepSled(g: Sun, dt: number) {
       s.vy = clamp(s.vy * 0.7, 0.5, 8);
     } else {
       s.vy += (clamp(climb, -40, 40) - s.vy) * Math.min(1, dt * 14);
-      s.y += (floor - s.y) * Math.min(1, dt * 22);
+      // Up at once, so the runners never cut into the dune; down as its weight settles.
+      s.y = Math.max(floor, s.y + (floor - s.y) * Math.min(1, dt * 22));
     }
   }
   for (const [x, z, r] of STONES) {
@@ -1023,9 +1059,27 @@ export function stepSled(g: Sun, dt: number) {
     s.vx = (s.vx + nx * Math.max(0, into) * 1.45) * 0.72;
     s.vz = (s.vz + nz * Math.max(0, into) * 1.45) * 0.72;
   }
+  // Everything else that stands in the way.
+  const q = { x: g.x, z: g.z };
+  collide(q, s.y - SLED.hover, 1.2, goneFrom(g));
+  const out = Math.hypot(q.x - g.x, q.z - g.z);
+  if (out > 1e-4) {
+    const nx = (q.x - g.x) / out,
+      nz = (q.z - g.z) / out,
+      into = Math.max(0, -(s.vx * nx + s.vz * nz));
+    g.x = q.x;
+    g.z = q.z;
+    if (into > 4) {
+      s.hull -= clamp(into / 95, 0.05, 0.42);
+      event(g, "impact", [g.x, s.y, g.z], clamp(into / 30, 0.3, 1), "rock");
+      hurt(g, into * 0.25);
+    }
+    s.vx += nx * into * 1.35;
+    s.vz += nz * into * 1.35;
+  }
   s.sp = Math.hypot(s.vx, s.vz);
   s.rol += (steer * (drifting ? 0.52 : 0.34) - s.rol) * Math.min(1, dt * 6);
-  s.pit += (clamp(s.air ? s.vy * 0.02 : (height(g.x + f[0] * 2, g.z + f[2] * 2) - height(g.x - f[0] * 2, g.z - f[2] * 2)) / 4, -0.5, 0.5) - s.pit) * Math.min(1, dt * 7);
+  s.pit += (clamp(s.air ? s.vy * 0.02 : Math.atan(lie.slope), -0.6, 0.6) - s.pit) * Math.min(1, dt * (s.air ? 5 : 15));
   g.y = s.y;
   // The view follows the nose, a touch toward where the sled is really going.
   const way = sp > 6 ? Math.atan2(s.vx, -s.vz) : s.h;

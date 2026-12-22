@@ -10,13 +10,12 @@ import {
   ARMS, CHARGE, FLASK, GEAR, GEAR_IDS, GUN, HELD, HELP, MIRAGE, POINT, POOL, REFILL, SWAP, THROW, aimDir, bladesOnly, isGun, owns, reachOf, scatter, spreadOf, sunlight, thrown,
   type ArmId, type GearId, type GunId, type KitView,
 } from "../shared/sunboundarms.ts";
-import { DISCS, DISC_R, GUNS, JAR, JUGS, TOLL, TOLL_CELLS, TOLL_LAMPS, castWorld, collide, discAt, ground, gunshipAt, height, jarsIn, walled, type Jar } from "../shared/sunboundworld.ts";
+import { DISCS, DISC_R, GUNS, JAR, JUGS, TOLL, TOLL_CELLS, TOLL_LAMPS, castWorld, collide, discAt, ground, gunshipAt, height, jarsIn, walled, type Jar, goneFrom } from "../shared/sunboundworld.ts";
 import { READERS, breakFoe, fell, hurt, targetOf } from "./sunboundfight.ts";
 import { fieldMarks, lookHere } from "./sunboundlight.ts";
 import { sagaCuts } from "./sunboundsaga.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, pressed, random, say, shielded, standing, together, tough, type Foe, type Kit, type Sun } from "./sunboundstate.ts";
 
-const gone = (g: Sun) => (id: string) => !!g.props[id];
 const saves = (g: Sun) => g.party.map((p) => p.save);
 export const hasGun = (g: Sun, id: GunId) => g.armed && !bladesOnly(g.mission) && owns(saves(g), GUN[id].from, id, g.props, g.mission);
 export const hasGear = (g: Sun, id: GearId) => g.armed && !bladesOnly(g.mission) && owns(saves(g), GEAR[id].from, id, g.props, g.mission);
@@ -27,7 +26,7 @@ export const bare = (g: Sun) => !g.drawn && g.kit.arm === "blade";
 const gunsOut = (g: Sun) => (g.mode === "walk" || g.mode === "ride") && !g.choice;
 /** Push a standing body out of walls, posts and jars. */
 export function solid(g: Sun, p: { x: number; z: number }, y: number, r: number) {
-  collide(p, y, r, gone(g));
+  collide(p, y, r, goneFrom(g));
   for (const j of jarsIn(g.mission, g.props)) {
     const dx = p.x - j.x,
       dz = p.z - j.z,
@@ -264,7 +263,7 @@ export function sighted(g: Sun, cone = 0.9): Foe | null {
     const v = sub([f.x, f.y + SPECS[f.k].h * 0.6, f.z], eye),
       d = len(v) || 1,
       a = dot(v, dir) / d - d * 0.0006;
-    if (d > 85 || a <= score || walled(eye[0], eye[1], eye[2], f.x, f.y + SPECS[f.k].h * 0.6, f.z, gone(g))) continue;
+    if (d > 85 || a <= score || walled(eye[0], eye[1], eye[2], f.x, f.y + SPECS[f.k].h * 0.6, f.z, goneFrom(g))) continue;
     score = a;
     best = f;
   }
@@ -321,7 +320,7 @@ function helped(g: Sun, from: V3, dir: V3, help: number, range: number, t: numbe
       off = Math.acos(clamp(dot(n, dir), -1, 1)) - Math.asin(clamp(b.r / d, 0, 1));
     // Already on the body: nothing to help with, and the head stays the shooter's own work.
     if (off <= 0) return dir;
-    if (off < least && !walled(from[0], from[1], from[2], p[0], p[1], p[2], gone(g))) {
+    if (off < least && !walled(from[0], from[1], from[2], p[0], p[1], p[2], goneFrom(g))) {
       least = off;
       best = n;
     }
@@ -467,7 +466,7 @@ function shoot(g: Sun, id: GunId, phone: boolean) {
   let dir = aimDir(g.yaw, g.pitch, k.off);
   dir = helped(g, from, dir, g.cinema || g.lock ? HELP.lock : phone ? HELP.phone : HELP.mouse, def.range, seen);
   dir = scatter(dir, spread, random(g), random(g));
-  const wall = castWorld(from, dir, def.range, gone(g));
+  const wall = castWorld(from, dir, def.range, goneFrom(g));
   const end = add(from, mul(dir, wall.d));
   // Everything on the way, nearest first.
   type Got = { d: number; f?: Foe; m?: Mark; head: boolean; at: V3 };
@@ -645,7 +644,7 @@ export function stepGear(w: Sun, dt: number) {
       const [x, y, z] = s.p,
         floor = ground(x, z, y + 0.5),
         near = w.foes.find((f) => shootable(f) && Math.hypot(f.x - x, f.z - z) < SPECS[f.k].r + 0.25 && y > f.y && y < f.y + SPECS[f.k].h);
-      const wall = walled(from[0], from[1], from[2], x, y, z, gone(w));
+      const wall = walled(from[0], from[1], from[2], x, y, z, goneFrom(w));
       if (y > floor && !near && !wall && s.t < THROW.fuse) {
         left.push(s);
         continue;

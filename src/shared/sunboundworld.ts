@@ -180,7 +180,7 @@ ${CUTS.map(
 // ——— things you can bump into or stand on ———
 /** A box turned by `yaw`, from y0 to y1. `id` names one that a cut can clear away. */
 export type Box = { x: number; z: number; w: number; d: number; yaw: number; y0: number; y1: number; id?: string };
-export type Post = { x: number; z: number; r: number; y0: number; y1: number };
+export type Post = { x: number; z: number; r: number; y0: number; y1: number; id?: string };
 /** A floor turned by `yaw`; its height runs from ya (local -z end) to yb. */
 export type Floor = { x: number; z: number; w: number; d: number; yaw: number; ya: number; yb: number };
 export const WRECK = { y: siteAt("wreck").level + 0.55, half: 2.5, front: -13, back: 10.5 };
@@ -235,18 +235,49 @@ const wy = WRECK.y,
   ty = TEMPLE.y;
 export const COLUMNS: [number, number, number][] = [];
 for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) COLUMNS.push([TEMPLE.x + sx * 15.5, TEMPLE.z - 12 + i * 8, [9.5, 11, 5.2, 9][(i + (sx > 0 ? 2 : 0)) % 4]]);
+/**
+ * Things that are only there in some missions carry a name starting with "@"; everything else
+ * with a name is gone once the mission has a prop called that. One rule for walking, shots, sight
+ * and the camera, so nothing drawn can be walked through and nothing hidden can stop you.
+ */
+const HERE: Record<string, (mission: string, stage: string, props: Readonly<Record<string, number>>) => boolean> = {
+  "@wreck": (m, s, p) => m === "ashes" && !p.gone && s !== "fall",
+  "@ashes": (m) => m === "ashes",
+  "@campsled": (m, s) => m !== "horizon" || s === "mount",
+  "@wellsled": (m, s) => m === "horizon" && s === "arrive",
+  "@road": (m) => m === "horizon",
+  "@drum": (m, _s, p) => m !== "back" || !!p.drum,
+  "@war": (m) => m === "banners",
+  "@weak": (m, _s, p) => m === "banners" && !p.wall,
+  "@karn": (m) => AT[m] !== "obol",
+};
+export type Gone = (id: string) => boolean;
+export const goneFrom = (g: { mission: string; stage: string; props: Readonly<Record<string, number>> }): Gone => (id) => (id[0] === "@" ? !(HERE[id]?.(g.mission, g.stage, g.props) ?? true) : !!g.props[id]);
+/** A thing's own measurements, turned with it, as solids in the world: [x, z, width, depth, height]. */
+type Lump = readonly [number, number, number, number, number];
+function lumps(x: number, z: number, yaw: number, list: readonly Lump[], id?: string, y = height(x, z)): Box[] {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  return list.map(([lx, lz, w, d, h]) => ({ x: x + lx * c - lz * s, z: z + lx * s + lz * c, w, d, yaw, y0: y - 3, y1: y + h, ...(id ? { id } : {}) }));
+}
+/** A rock as drawn is longer than it is wide, and leans in as it rises. */
+const rock = (x: number, z: number, yaw: number, size: number): Box => lumps(x, z, yaw, [[-0.03 * size, 0, 1.86 * size, 1.3 * size, 2.4 * size]])[0];
+/** The great dead: how the ribs that still stand come out of the sand. */
+export const CARCASSES = [[520, -900, 0.6], [-1500, -300, 2.1], [2100, 200, 1.2], [-300, 1700, 0.2], [2600, 2100, 2.8], [-2600, -2600, 1]] as const;
+const RIB_FEET = [[-8, 52], [-14, 38], [-18, 24], [-20.4, 10], [-21.6, -4], [-20.6, -18], [-17.8, -32], [-14, -46], [-8.4, -60]] as const;
+export const TENTS = [[-17, 12, 0.3, 1.2], [-25, 2, 1.4, 1], [-12, 22, 2.5, 1.1], [-27, 18, 4, 1.3]] as const;
 export const BOXES: Box[] = [
-  { x: -2.95, z: -1.2, w: 0.7, d: 23.6, yaw: 0, y0: wy - 2, y1: wy + 4 },
-  { x: 2.95, z: -1.2, w: 0.7, d: 23.6, yaw: 0, y0: wy - 2, y1: wy + 4 },
-  { x: 0, z: 11, w: 6, d: 0.8, yaw: 0, y0: wy - 2, y1: wy + 4 },
+  { id: "@wreck", x: -2.95, z: -1.2, w: 0.7, d: 23.6, yaw: 0, y0: wy - 2, y1: wy + 4 },
+  { id: "@wreck", x: 2.95, z: -1.2, w: 0.7, d: 23.6, yaw: 0, y0: wy - 2, y1: wy + 4 },
+  { id: "@wreck", x: 0, z: 11, w: 6, d: 0.8, yaw: 0, y0: wy - 2, y1: wy + 4 },
   ...OBSTACLES.map((o) => ({ id: o.id, x: 0, z: o.z, w: 5.4, d: 0.5, yaw: 0, y0: wy - 1, y1: wy + 4 })),
   // Consoles inside the hull.
-  { x: -1.9, z: 6.4, w: 1.1, d: 2, yaw: 0, y0: wy, y1: wy + 1.2 },
-  { x: 1.95, z: -1.6, w: 1, d: 2.4, yaw: 0, y0: wy, y1: wy + 1.5 },
+  { id: "@wreck", x: -1.9, z: 6.4, w: 1.1, d: 2, yaw: 0, y0: wy, y1: wy + 1.2 },
+  { id: "@wreck", x: 1.95, z: -1.6, w: 1, d: 2.4, yaw: 0, y0: wy, y1: wy + 1.5 },
   // Outside: engine, wing root, cargo pod.
-  { x: -44, z: 30, w: 9, d: 15, yaw: 0.5, y0: -99, y1: 99 },
-  { x: 38, z: -28, w: 22, d: 4, yaw: -0.35, y0: -99, y1: 99 },
-  { x: -30, z: -47, w: 5, d: 9, yaw: 0.9, y0: -99, y1: 99 },
+  { id: "@ashes", x: -44, z: 30, w: 9, d: 15, yaw: 0.5, y0: -99, y1: 99 },
+  { id: "@ashes", x: 39.8, z: -28.7, w: 25.8, d: 3.6, yaw: -0.35, y0: -99, y1: 99 },
+  { id: "@ashes", x: -30, z: -47, w: 5, d: 9, yaw: 0.9, y0: -99, y1: 99 },
   ...TOLL_WALLS.map(([x, z, w, d, h]) => ({ x: TOLL.x + x, z: TOLL.z + z, w, d, yaw: 0, y0: TOLL.y - 4, y1: TOLL.y + h })),
   ...TOLL_COVER.map(([x, z, w, d, h]) => ({ x: TOLL.x + x, z: TOLL.z + z, w, d, yaw: 0, y0: TOLL.y - 1, y1: TOLL.y + h })),
   ...TOLL_CELLS.map((c) => ({ id: c.id, x: c.x, z: c.z, w: 0.5, d: 6.2, yaw: 0, y0: TOLL.y - 1, y1: TOLL.y + 3.4 })),
@@ -254,6 +285,38 @@ export const BOXES: Box[] = [
   ...SAEL_WALLS.map(([x, z, w, d, h]) => ({ x: SAEL.x + x, z: SAEL.z + z, w, d, yaw: 0, y0: SAEL.y - 4, y1: SAEL.y + h })),
   // Temple: back wall and the broken sun's base.
   { x: TEMPLE.x, z: TEMPLE.z - 17.6, w: 34, d: 2.4, yaw: 0, y0: ty - 3, y1: ty + 9 },
+  // The platform itself: from the sand beside it, it is a wall. Then what has fallen on it.
+  { x: TEMPLE.x, z: TEMPLE.z, w: TEMPLE.w, d: TEMPLE.d, yaw: 0, y0: ty - 6, y1: ty - 0.5 },
+  { x: TEMPLE.x, z: TEMPLE.z + 20.5, w: 15, d: 3, yaw: 0, y0: ty - 6, y1: ty - 1.35 },
+  { x: TEMPLE.x, z: TEMPLE.z + 23.5, w: 15, d: 3, yaw: 0, y0: ty - 6, y1: ty - 2.2 },
+  ...lumps(TEMPLE.x, TEMPLE.z, 0, [[19.6, 2, 4.4, 8.9, 1.3], [17, -11.3, 7.5, 4.8, 5], [-16.5, 4.3, 4.2, 6.3, 4]], undefined, ty),
+  // The gate's fallen blocks.
+  ...lumps(40, -190, 0, [[12.6, 0, 8.7, 9.4, 30], [-11.8, 0, 8.7, 9.4, 30], [-0.1, -0.1, 3.2, 4.2, 1.8], [1.3, 11.4, 3.8, 3.6, 2], [1.2, -4.8, 3.8, 3.6, 1.4], [-11.9, 8.1, 3.9, 3.8, 1.9], [-9.7, 11.7, 3.8, 3.2, 2.2], [-2.2, 7.3, 3.6, 3.1, 2], [6.4, 5.4, 1.4, 1.9, 1.2]]),
+  // The stone hand, and the colossus it fell from.
+  ...lumps(-66, -276, 0, [[-0.6, -0.4, 9.6, 11.4, 4]]),
+  ...lumps(-88, -292, Math.PI * 0.86, [[0, 0.4, 22, 17, 40]]),
+  // The ring's standing stones.
+  ...lumps(THAL.x, THAL.z, 0, [[21.1, 3.2, 1.8, 3.6, 6], [20, -9, 2.3, 3.1, 6], [11.1, -17, 3.4, 2.8, 6], [15.7, 13.8, 2.9, 3.1, 6], [0.1, -22.5, 3.4, 1.3, 6], [-18.8, -8.8, 2.3, 3.4, 6], [-20.5, 2.8, 1.6, 2.8, 6], [-16.2, 13.9, 2.4, 2.6, 6], [-11.8, -18.6, 2.8, 2.4, 6]]),
+  // Sael Gate's crates.
+  ...lumps(SAEL.x, SAEL.z, 0, [[3.9, 44.1, 4.2, 3.7, 1.4], [26.9, -23.9, 3.8, 4.2, 1.4], [-33.9, 28.1, 4.2, 3.6, 1.4]], undefined, SAEL.y),
+  // The caravan camp: tents, crates, the waiting sled.
+  ...TENTS.flatMap(([x, z, a, s]) => lumps(siteAt("camp").x + x, siteAt("camp").z + z, -a, [[0, 0.1, 6 * s, 6.2 * s, 3.4 * s]])),
+  ...lumps(siteAt("camp").x - 6, siteAt("camp").z + 1, -0.5, [[0, 0, 3.3, 3.3, 1.5]]),
+  // The well's shelters.
+  ...lumps(siteAt("well").x, siteAt("well").z, 0, [[-20.9, 8.8, 6.4, 5.6, 4], [-9.7, 14.6, 6, 6, 4], [18.2, -10.6, 5.3, 5.6, 4], [14.6, 11.6, 5.4, 5.4, 4], [22, 1.6, 6, 6.6, 4], [-3.7, -23.2, 6.4, 5.8, 4], [-23.1, -5, 7, 7.8, 4], [8.6, -18.1, 7.3, 7, 4], [-11.9, -12.6, 5.6, 5.6, 4]]),
+  // Karn Obol from afar, and the city: nobody walks into a painting.
+  ...lumps(siteAt("karn").x, siteAt("karn").z, -2.55, [[0, 0, 560, 330, 60]], "@karn"),
+  ...lumps(ridePoint(0).x + 1.8, ridePoint(0).z + 1.5, -0.5, [[0, 0, 3, 1.6, 9]]),
+  // The Throne's wall across the ride, and the thin part of it.
+  ...Array.from({ length: 17 }, (_, i) => i - 8).filter((i) => i).flatMap((i) => {
+    const q = ridePoint(LINE.s, LINE.gap + Math.sign(i) * (LINE.half + 12) + (i < 0 ? i + 1 : i) * 24);
+    return lumps(q.x, q.z, q.h, [[0, -0.2, 24, 9, 12]], "@war");
+  }),
+  ...[ridePoint(LINE.s, LINE.gap)].flatMap((q) => lumps(q.x, q.z, q.h, [[0, 0, 34, 5, 9]], "@weak")),
+  ...RIDE_ROCKS.map(([s, o, r], i) => {
+    const q = ridePoint(s, o);
+    return rock(q.x, q.z, -i * 2.3, r * 0.95);
+  }),
   // The Field of Mirrors: glass that can be broken, three that can't, burnt wagons, the tower's foot.
   ...[...ALL_MIRRORS, ...GREAT].map((m) => {
     const y = height(FIELD.x + m.x, FIELD.z + m.z);
@@ -267,10 +330,14 @@ export const BOXES: Box[] = [
 ];
 export const POSTS: Post[] = [
   ...COLUMNS.map(([x, z]) => ({ x, z, r: 1.15, y0: ty - 3, y1: ty + 12 })),
-  { x: 27, z: -190, r: 4.6, y0: -99, y1: 99 },
-  { x: 53, z: -190, r: 4.6, y0: -99, y1: 99 },
-  { x: -88, z: -292, r: 13, y0: -99, y1: 99 },
-  { x: -66, z: -276, r: 4.5, y0: -99, y1: 99 },
+  { x: siteAt("well").x, z: siteAt("well").z, r: 2.7, y0: -99, y1: 99 },
+  { x: siteAt("drum").x, z: siteAt("drum").z, r: 0.6, y0: -99, y1: siteAt("drum").level + 1.3, id: "@drum" },
+  { x: siteAt("city").x, z: siteAt("city").z, r: 400, y0: -99, y1: 400 },
+  // Four pillars at the corners of each training floor, and the lamps by the temple steps.
+  ...[YARD, THAL].flatMap((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: p.x + a * 10.05, z: p.z + b * 10.05, r: 0.95, y0: p.y - 2, y1: p.y + 5 }))),
+  ...[-9.5, 9.5].map((x) => ({ x: TEMPLE.x + x, z: TEMPLE.z + 14.5, r: 0.95, y0: ty - 3, y1: ty + 1.5 })),
+  ...CARCASSES.flatMap(([x, z, a]) => RIB_FEET.map(([u, w]) => ({ x: x + u * Math.cos(a) + w * Math.sin(a), z: z - u * Math.sin(a) + w * Math.cos(a), r: 1.15, y0: -99, y1: 99 }))),
+  ...PYLONS.map(([s, o]) => ({ ...(({ x, z }) => ({ x, z }))(ridePoint(s, o)), r: 7.4, y0: -99, y1: 99, id: "@war" })),
   ...SLABS.map((s) => ({ x: s.x, z: s.z, r: 0.95, y0: -99, y1: 99 })),
   ...TOLL_LAMPS.map(([x, z]) => ({ x: TOLL.x + x, z: TOLL.z + z, r: 0.3, y0: TOLL.y - 1, y1: TOLL.y + 4 })),
   ...BANNERS.map((b) => ({ x: b.x, z: b.z, r: 0.5, y0: SAEL.y - 1, y1: SAEL.y + 9 })),
@@ -327,6 +394,14 @@ const local = (b: { x: number; z: number; yaw: number }, x: number, z: number): 
   return [dx * c + dz * s, -dx * s + dz * c];
 };
 /** What is underfoot at (x, z) for someone whose feet are at y: floors only count from above. */
+/**
+ * Feet, one step later. On sand they are on it, never in it: only steps of stone are climbed
+ * gradually, and only falling away is eased. Everybody who walks uses this.
+ */
+export function stand(x: number, z: number, y: number, reach: number, k: number) {
+  const g = ground(x, z, y + reach);
+  return g > y && g - height(x, z) < 0.01 ? g : y + (g - y) * Math.min(1, k);
+}
 export function ground(x: number, z: number, y: number) {
   let g = height(x, z);
   for (const fl of near(x, z).floors) {
@@ -389,7 +464,7 @@ export function castWorld(from: V3, dir: V3, range: number, gone: (id: string) =
     }
   }
   for (const c of POSTS) {
-    if (!near(c.x, c.z, c.r) || flat < 1e-6) continue;
+    if (!near(c.x, c.z, c.r) || flat < 1e-6 || (c.id && gone(c.id))) continue;
     const ox = from[0] - c.x,
       oz = from[2] - c.z,
       a = flat * flat,
@@ -637,7 +712,12 @@ export function wayTo(x: number, y: number, z: number, tx: number, ty: number, t
 }
 /** Push a standing body out of walls, posts and rocks. `gone` lists cleared obstacles. */
 export function collide(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean) {
+  // Twice: being pushed out of one thing can push you into its neighbour.
+  if (pushOut(p, y, r, gone)) pushOut(p, y, r, gone);
+}
+function pushOut(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean) {
   const by = near(p.x, p.z);
+  let hit = false;
   for (const b of by.boxes) {
     if (y + 1.6 < b.y0 || y + 0.45 > b.y1 || (b.id && gone(b.id))) continue;
     const [lx, lz] = local(b, p.x, p.z),
@@ -652,9 +732,10 @@ export function collide(p: { x: number; z: number }, y: number, r: number, gone:
       s = Math.sin(b.yaw);
     p.x = b.x + nx * c - nz * s;
     p.z = b.z + nx * s + nz * c;
+    hit = true;
   }
   for (const c of by.posts) {
-    if (y + 1.6 < c.y0 || y + 0.45 > c.y1) continue;
+    if (y + 1.6 < c.y0 || y + 0.45 > c.y1 || (c.id && gone(c.id))) continue;
     const dx = p.x - c.x,
       dz = p.z - c.z,
       d = Math.hypot(dx, dz),
@@ -662,7 +743,9 @@ export function collide(p: { x: number; z: number }, y: number, r: number, gone:
     if (d >= m) continue;
     p.x = c.x + (dx / (d || 1)) * m;
     p.z = c.z + (dz / (d || 1)) * m;
+    hit = true;
   }
+  return hit;
 }
 
 // ——— supplies, echoes, the sled's beacons ———
@@ -686,7 +769,8 @@ export const GATES: { x: number; z: number; h: number }[] = (() => {
   const n = 13;
   for (let i = 1; i <= n; i++) {
     const a = at((i - 0.35) / n),
-      b = at(i / n);
+      // The last pair stands before the well's houses, not among them.
+      b = at(i === n ? 0.972 : i / n);
     out.push({ x: b.x, z: b.z, h: Math.atan2(b.x - a.x, -(b.z - a.z)) });
   }
   return out;
@@ -703,6 +787,20 @@ export const STONES: [number, number, number][] = GATES.slice(0, -1).flatMap((g,
   const o = 9 + hash(i, 7, 9) * 16;
   return [[mx + nx * o * side, mz + nz * o * side, 2.6 + hash(i, 3, 2) * 2.4], [g.x - nx * 34 * side, g.z - nz * 34 * side, 3.4]] as [number, number, number][];
 });
+{
+  // Solid like the rest, now that it is known where they stand: the run's rocks, its lamp posts, and the two sleds left standing.
+  const w = siteAt("well"),
+    boxes = [
+      ...STONES.map(([x, z, r], i) => rock(x, z, -i * 1.9, r)),
+      ...lumps(SLED_START.x, SLED_START.z, SLED_START.h, [[0, 0.2, 1.4, 6.3, 1.6]], "@campsled"),
+      ...lumps(w.x - 17, w.z - 8, 1, [[0, 0.2, 1.4, 6.3, 1.6]], "@wellsled"),
+    ],
+    posts = GATES.flatMap((g) => [-17, 17].map((o) => ({ x: g.x + Math.cos(g.h) * o, z: g.z + Math.sin(g.h) * o, r: 0.4, y0: -99, y1: 99, id: "@road" })));
+  BOXES.push(...boxes);
+  POSTS.push(...posts);
+  file(boxes, "boxes", (b) => Math.hypot(b.w, b.d) / 2);
+  file(posts, "posts", (p) => p.r);
+}
 
 /** A sled run: its lamps, where it starts, what to steer round, and how long there is. */
 export type Course = { gates: { x: number; z: number; h: number }[]; start: { x: number; z: number; h: number }; stones: [number, number, number][]; time: number };
@@ -787,6 +885,41 @@ export function trailSpine(trail: V3[], n = WORM.joints, length = WORM.length): 
   }
   return out;
 }
+/** Where the rider stands: metres behind the head. */
+export const SADDLE = 27;
+/**
+ * A spot on the creature's back, from the same curve and the same shell the display draws: feet
+ * placed here stand on it. `back` metres from the head, `side` metres to the right.
+ */
+export function onBack(spine: ArrayLike<number>, back: number, side = 0): { p: V3; h: number; rise: number } {
+  const at = (i: number, k: number) => {
+    const j = clamp(i, 0, WORM.joints - 1);
+    return spine[j * 3 + k];
+  };
+  const u = (clamp(back, 0, WORM.length * 0.999) / WORM.length) * (WORM.joints - 1),
+    i = Math.floor(u),
+    k = u - i;
+  const P: V3 = [0, 0, 0],
+    T: V3 = [0, 0, 0];
+  for (let a = 0; a < 3; a++) {
+    const b = at(i, a),
+      c = at(i + 1, a),
+      p = i ? at(i - 1, a) : 2 * b - c,
+      d = i >= WORM.joints - 2 ? 2 * c - b : at(i + 2, a);
+    P[a] = 0.5 * (2 * b + (c - p) * k + (2 * p - 5 * b + 4 * c - d) * k * k + (3 * b - 3 * c + d - p) * k * k * k);
+    T[a] = -0.5 * (c - p + 2 * (2 * p - 5 * b + 4 * c - d) * k + 3 * (3 * b - 3 * c + d - p) * k * k);
+  }
+  const l = Math.hypot(...T) || 1,
+    t: V3 = [T[0] / l, T[1] / l, T[2] / l],
+    f = Math.hypot(t[0], t[2]) || 1,
+    // Right of travel, and straight out of the shell.
+    r: V3 = [-t[2] / f, 0, t[0] / f],
+    up: V3 = [r[1] * t[2] - r[2] * t[1], r[2] * t[0] - r[0] * t[2], r[0] * t[1] - r[1] * t[0]],
+    top = 6.46 - 0.055 * side * side;
+  return { p: [P[0] + r[0] * side + up[0] * top, P[1] + up[1] * top, P[2] + r[2] * side + up[2] * top], h: Math.atan2(t[0], -t[2]), rise: Math.asin(clamp(t[1], -1, 1)) };
+}
+/** How high the sand is heaped beside a body whose back is `top` metres above it: a mound when it swims deep, banks along its flanks when it shows, never over its back. */
+export const heap = (top: number) => (top < 0 ? clamp(6.5 + top * 0.45, 0, 6.5) * smooth(2.5, -1.5, top) : 0) + (top > -1.5 ? smooth(-1.5, 2.5, top) * Math.min(2.6, Math.max(0, top - 1.4)) * (1 - smooth(8, 16, top)) : 0);
 export function finaleSpine(t: number): V3[] {
   const trail: V3[] = [];
   for (let i = 0; i < 90; i++) trail.push(finaleHead(Math.max(0, t - i * 0.16)));
@@ -846,6 +979,31 @@ export function clearWay(x0: number, y0: number, z0: number, x1: number, z1: num
     if (Math.hypot(q.x - x, q.z - z) > 0.03) return false;
   }
   return true;
+}
+/** Straight there, or along the side of whatever stands in the way: enough for a rock, a cart or a fallen column. `side` (±1) is the way it would rather go round. */
+export function skirt(x: number, y: number, z: number, tx: number, tz: number, r: number, gone: Gone, side = 1): [number, number] {
+  const d = Math.hypot(tx - x, tz - z);
+  // What is being walked to may itself be solid: the last step is not looked at.
+  const reach = Math.min(d - 1.5, 4.5),
+    a = Math.atan2(tz - z, tx - x);
+  if (reach < 0.3 || near(x, z) === NONE) return [tx, tz];
+  const free = (b: number) => {
+    const c = Math.cos(b),
+      s = Math.sin(b),
+      q = { x, z };
+    for (let u = 0.4; u < reach + 0.2; u += 0.4) {
+      const px = x + c * Math.min(u, reach),
+        pz = z + s * Math.min(u, reach);
+      q.x = px;
+      q.z = pz;
+      collide(q, y, r, gone);
+      if (Math.abs(q.x - px) + Math.abs(q.z - pz) > 0.02) return false;
+    }
+    return true;
+  };
+  if (free(a)) return [tx, tz];
+  for (const o of [0.35, 0.7, 1.05, 1.4, 1.75, 2.2]) for (const s of [side, -side]) if (free(a + o * s)) return [x + Math.cos(a + o * s) * reach, z + Math.sin(a + o * s) * reach];
+  return [tx, tz];
 }
 /** Where to walk next to get from one spot to another in the place this mission is fought over. */
 export function pathTo(mission: string, x: number, y: number, z: number, tx: number, tz: number, gone: (id: string) => boolean): [number, number] {

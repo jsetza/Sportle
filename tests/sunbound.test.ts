@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   BUTTONS, NEUTRAL, TUNING as C, arcPose, bladeFrom, crosses, damageOf, dirOf, guardLine, parseInput, qangle, qbasis, qrot, segmentGap, slerp, sweepBlade, type V3,
 } from "../src/shared/sunbound.ts";
-import { HEIGHT_GLSL, SITES, TEMPLE, TOLL, WRECK, collide, finaleSpine, ground, height, ridePoint, trailSpine, walled, wayTo } from "../src/shared/sunboundworld.ts";
+import { HEIGHT_GLSL, SITES, TEMPLE, TOLL, WRECK, collide, finaleSpine, ground, height, ridePoint, trailSpine, walled, wayTo, goneFrom } from "../src/shared/sunboundworld.ts";
 import { CAMPAIGN, LINES, MISSIONS, checkpointFor, emptySave, readSave, stageOf, unlocked } from "../src/shared/sunboundstory.ts";
 import { REGIONS, freed, holderOf, marksLeft, standing } from "../src/shared/sunboundwar.ts";
 import { displayJoins, newSun, phoneJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView, type Sun } from "../src/server/sunbound.ts";
@@ -375,7 +375,7 @@ test("the display's page can reload mid-mission and carry on", () => {
 });
 test("walls hold, floors carry, and the desert is solid", () => {
   const at = { x: 2.4, z: 0 };
-  collide(at, WRECK.y, 0.36, () => true);
+  collide(at, WRECK.y, 0.36, goneFrom({ mission: "ashes", stage: "cut", props: { cut0: 1, cut1: 1, cut2: 1 } }));
   assert.ok(at.x < 2.3, "the hull stops you");
   const o = { x: 0, z: 1.3 };
   collide(o, WRECK.y, 0.36, () => false);

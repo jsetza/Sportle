@@ -6,7 +6,7 @@
 import { BUTTONS, lineGap, wrap, yawTo, crosses, type V3 } from "../src/shared/sunbound.ts";
 import { ARMS, GUN, type GunId } from "../src/shared/sunboundarms.ts";
 import { FIELD, RIDGE } from "../src/shared/sunboundfield.ts";
-import { BANNERS, GATES, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, STONES, TEMPLE, TOLL, TOLL_CELLS, EYE_AT, SHADES, castWorld, gunshipAt, inLight, roundTo, siteAt, wayTo } from "../src/shared/sunboundworld.ts";
+import { BANNERS, GATES, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, STONES, TEMPLE, TOLL, TOLL_CELLS, EYE_AT, SHADES, castWorld, gunshipAt, inLight, roundTo, siteAt, wayTo, skirt, goneFrom } from "../src/shared/sunboundworld.ts";
 import { sunInput, stepSun, type Sun } from "../src/server/sunbound.ts";
 import { hasGun } from "../src/server/sunboundguns.ts";
 import { crossing } from "../src/server/sunboundlight.ts";
@@ -64,7 +64,9 @@ export class Player {
   }
   walkTo(x: number, z: number, near = 1) {
     const d = Math.hypot(x - this.g.x, z - this.g.z);
-    this.faceTo(x, z);
+    // Round what stands in the way, as anyone would.
+    const [ux, uz] = this.g.mission === "shadow" || this.g.mission === "mirrors" ? [x, z] : skirt(this.g.x, this.g.y, this.g.z, x, z, 0.42, goneFrom(this.g));
+    this.faceTo(ux, uz);
     this.mv = d > near ? [0, 1] : [0, 0];
     this.sprint = d > 12 && this.g.sta > 25;
     return d <= near;
@@ -96,7 +98,7 @@ export class Player {
         m: V3 = [f.x, f.y + SPECS[f.k].h * 0.55, f.z],
         far = Math.hypot(m[0] - e[0], m[1] - e[1], m[2] - e[2]);
       if (f.s === "dead" || f.s === "under" || !f.seen || !["infantry", "marksman", "stalker"].includes(f.k) || d < 6 || d > (hasGun(g, "noon") ? 60 : 24)) return false;
-      return castWorld(e, [(m[0] - e[0]) / far, (m[1] - e[1]) / far, (m[2] - e[2]) / far], far, (id) => !!g.props[id]).d > far - 0.4;
+      return castWorld(e, [(m[0] - e[0]) / far, (m[1] - e[1]) / far, (m[2] - e[2]) / far], far, goneFrom(g)).d > far - 0.4;
     });
   }
   /** Fight whatever has noticed us. Returns false when nothing has. */
@@ -245,7 +247,7 @@ export class Player {
   private field() {
     const g = this.g,
       b = g.beam,
-      gone = (id: string) => !!g.props[id],
+      gone = goneFrom(g),
       seen = inLight(g.x, g.y, g.z, gone),
       close = g.foes.some((f) => f.s !== "dead" && f.seen && Math.hypot(f.x - g.x, f.z - g.z) < 7);
     const via = (x: number, z: number, near: number) => {

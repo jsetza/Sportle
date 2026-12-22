@@ -168,6 +168,8 @@ void main(){
   if(k>0.0) t = mix(t, lin(uNext+aQuad*0.5), k);
   vec2 p = uOrg + aQuad*uCell;
   float b = bump(p);
+  // The mound has to meet the next ring's coarser grid too, or the sky shows through the seam.
+  vec2 odd = mod(aQuad,2.0)*uCell; if(k>0.0 && b>0.0 && odd.x+odd.y>0.0) b = mix(b, 0.5*(bump(p-odd)+bump(p+odd)), k);
   vRel = vec3(p.x, t.x+b-uEyeY, p.y);
   if(b>0.02){ float e=0.8; t.y += (bump(p-vec2(e,0.0))-bump(p+vec2(e,0.0)))*0.55; t.z += (bump(p-vec2(0.0,e))-bump(p+vec2(0.0,e)))*0.55; }
   vN = vec3(t.y, sqrt(max(0.05,1.0-t.y*t.y-t.z*t.z)), t.z);

@@ -8,7 +8,7 @@ import {
 } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
 import { FIELD, TIES } from "../shared/sunboundfield.ts";
-import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn } from "../shared/sunboundworld.ts";
+import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn, stand, slopeAt } from "../shared/sunboundworld.ts";
 import { GUN, isGun } from "../shared/sunboundarms.ts";
 import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
@@ -615,13 +615,35 @@ function keysLine(g: Sun) {
   const f = g.foes.filter((o) => (o.s === "wind" || o.s === "strike") && !o.mark && !o.done && o.atk?.line !== null && gapTo(g, o) < 5.5).sort((a, b) => b.a / (b.span || 1) - a.a / (a.span || 1))[0];
   return f ? wrap(f.atk!.line! + Math.PI / 2) : 0;
 }
+/** What a slope does to someone on it: a steep dune face carries you down a little, and a wall of sand can't be climbed. */
+function footing(g: Sun, p: { x: number; z: number }, wish: number, dt: number) {
+  const n = slopeAt(p.x, p.z),
+    rise = Math.hypot(n[0], n[2]) / n[1];
+  if (rise < 0.6 || ground(p.x, p.z, g.y) - height(p.x, p.z) > 0.05) return;
+  const l = Math.hypot(n[0], n[2]),
+    dx = n[0] / l,
+    dz = n[2] / l,
+    wall = rise > 1.6;
+  if (wall) {
+    const up = -((p.x - g.x) * dx + (p.z - g.z) * dz);
+    if (up > 0) {
+      p.x += dx * up;
+      p.z += dz * up;
+    }
+  }
+  // Going down or along it, some of the sand comes too. A stance holds, and climbing is already slow.
+  const down = g.vx * dx + g.vz * dz,
+    run = wall ? 4 : (wish > 0.1 || g.dodge) && down > -0.5 ? Math.min(1.3, (rise - 0.6) * 3) : 0;
+  p.x += dx * run * dt;
+  p.z += dz * run * dt;
+}
 export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   if (g.down || g.away) {
     if (g.down) g.down += dt;
     g.swing = null;
     g.guard = false;
     g.vx = g.vz = 0;
-    if (g.mode === "walk") g.y += (ground(g.x, g.z, g.y) - g.y) * Math.min(1, dt * 14);
+    if (g.mode === "walk") g.y = stand(g.x, g.z, g.y, 0, dt * 14);
     poseBlade(g, dt, now);
     return;
   }
@@ -769,6 +791,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       }
     }
     solid(g, p, g.y, C.radius);
+    if (g.floor) footing(g, p, wish, dt);
     g.x = p.x;
     g.z = p.z;
     const gr = ground(g.x, g.z, g.y);
@@ -777,7 +800,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
         g.floor = false;
         g.fallFrom = g.y;
       } else {
-        g.y += (gr - g.y) * Math.min(1, dt * 18);
+        g.y = stand(g.x, g.z, g.y, 0, dt * 18);
         g.vy = 0;
       }
     } else {

@@ -5,7 +5,7 @@
  */
 import { PARTY_MAX, forward, rightOf, type CrewView, type FriendView } from "../shared/sunbound.ts";
 import { TUNING as C } from "../shared/sunbound.ts";
-import { collide, ground } from "../shared/sunboundworld.ts";
+import { collide, ground, goneFrom } from "../shared/sunboundworld.ts";
 import { rise } from "./sunboundfight.ts";
 import { event, foeAlive, gapTo, leadOf, newFriend, say, standing, together, type Sun } from "./sunboundstate.ts";
 
@@ -50,7 +50,7 @@ export function gather(g: Sun, only?: Sun) {
     if (p === lead || (only && p !== only)) continue;
     const [sx, sb] = [[0, 0], [1.3, 0.7], [-1.3, 0.7], [0, 1.9]][p.seat] ?? [0, 1.9];
     const at = { x: lead.x + r[0] * sx - f[0] * sb, z: lead.z + r[2] * sx - f[2] * sb };
-    collide(at, lead.y, C.radius, (id) => !!lead.props[id]);
+    collide(at, lead.y, C.radius, goneFrom(lead));
     const y = ground(at.x, at.z, lead.y + 0.3);
     // Beside a drop or behind a wall is worse than standing close.
     const bad = lead.mode === "walk" && lead.floor && Math.abs(y - lead.y) > 0.9;
@@ -86,7 +86,7 @@ export function apart(g: Sun, dt: number) {
         k = Math.min(1, dt * 7) * (ROOM - d) * 0.5;
       for (const [p, s] of [[a, -1], [b, 1]] as const) {
         const at = { x: p.x + Math.cos(h) * k * s, z: p.z + Math.sin(h) * k * s };
-        collide(at, p.y, C.radius, (id) => !!g.props[id]);
+        collide(at, p.y, C.radius, goneFrom(g));
         // Not off a ledge either.
         if (p.floor && ground(at.x, at.z, p.y) < p.y - 0.5) continue;
         p.x = at.x;

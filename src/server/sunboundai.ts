@@ -3,7 +3,7 @@
  * attack one or two at a time through a shared token. Every blow has a wind-up you can read.
  */
 import { TUNING as C, clamp, crosses, forward, lineGap, wrap, yawTo } from "../shared/sunbound.ts";
-import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, pathTo, roundTo, standOf, walled, wayTo } from "../shared/sunboundworld.ts";
+import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, pathTo, roundTo, standOf, walled, wayTo, goneFrom, stand, skirt } from "../shared/sunboundworld.ts";
 import { POOL } from "../shared/sunboundarms.ts";
 import { breakFoe, fell, strikePlayer } from "./sunboundfight.ts";
 import { bare, hitLure, lureOf, mire, solid, stepGear } from "./sunboundguns.ts";
@@ -20,7 +20,7 @@ const turn = (f: Foe, to: number, rate: number, dt: number) => {
 };
 /** Where to walk next to reach a place: through doorways, and round the ends of mirrors. */
 const toward = (g: Sun, f: Foe, x: number, y: number, z: number): [number, number] =>
-  g.mission === "shadow" ? wayTo(f.x, f.y, f.z, x, y, z) : g.mission === "mirrors" ? roundTo(f.x, f.y, f.z, x, z, (id) => !!g.props[id]) : standOf(g.mission) ? pathTo(g.mission, f.x, f.y, f.z, x, z, (id) => !!g.props[id]) : [x, z];
+  g.mission === "shadow" ? wayTo(f.x, f.y, f.z, x, y, z) : g.mission === "mirrors" ? roundTo(f.x, f.y, f.z, x, z, goneFrom(g)) : standOf(g.mission) ? pathTo(g.mission, f.x, f.y, f.z, x, z, goneFrom(g)) : skirt(f.x, f.y, f.z, x, z, SPECS[f.k].r + 0.05, goneFrom(g), f.id % 2 ? 1 : -1);
 /** Places with enough walls that nobody should walk in a straight line. */
 const mazy = (g: Sun) => g.mission === "mirrors" || !!standOf(g.mission);
 /** On a deck or a shard with nothing under the next step. */
@@ -52,7 +52,7 @@ export function sees(g: Sun, f: Foe) {
     const k = i / 6;
     if (height(f.x + (g.x - f.x) * k, f.z + (g.z - f.z) * k) > a + (b - a) * k + 0.1) return false;
   }
-  return !walled(f.x, a, f.z, g.x, b, g.z, (id) => !!g.props[id]);
+  return !walled(f.x, a, f.z, g.x, b, g.z, goneFrom(g));
 }
 /** Noise the player makes: how far it carries (m). */
 const loudness = (g: Sun) => {
@@ -186,7 +186,7 @@ export function stepFoes(w: Sun, dt: number) {
     if (f.s !== "dead" && f.k !== "dummy") f.poise = Math.max(0, f.poise - spec.poise * 0.06 * dt);
     // Feet on the ground (or falling to it).
     const soft = w.pools.length ? mire(w, f.x, f.z) : 0;
-    if (f.s !== "leap" && !(f.s === "strike" && f.atk?.name === "leap")) f.y += (ground(f.x, f.z, f.y + 0.6) - soft * POOL.deep * (HEAVY.has(f.k) ? 0.4 : 1) - f.y) * Math.min(1, dt * (soft ? 5 : 14));
+    if (f.s !== "leap" && !(f.s === "strike" && f.atk?.name === "leap")) f.y = soft ? f.y + (ground(f.x, f.z, f.y + 0.6) - soft * POOL.deep * (HEAVY.has(f.k) ? 0.4 : 1) - f.y) * Math.min(1, dt * 5) : stand(f.x, f.z, f.y, 0.6, dt * 14);
     if (f.s === "dead") continue;
     if (soft > 0.4 && f.s === "under" && f.k === "stalker") {
       // Loose sand won't hold a burrow: up it comes, on its side.
@@ -271,7 +271,7 @@ export function stepFoes(w: Sun, dt: number) {
       if (!f.done && f.a >= a.strike * 0.5) {
         f.done = true;
         const cos = Math.cos(wrap(toMe - f.h));
-        const clear = !a.shot || !walled(f.x, f.y + 1.4, f.z, T.x, T.y + 1.2, T.z, (id) => !!g.props[id]);
+        const clear = !a.shot || !walled(f.x, f.y + 1.4, f.z, T.x, T.y + 1.2, T.z, goneFrom(g));
         if (a.shot) event(g, "shot", [f.x + dir[0] * 0.9, f.y + 1.42, f.z + dir[2] * 0.9], ally || lure ? 0.4 : 1, ally || lure ? "ally" : clear ? "" : "wall");
         if (a.heavy) event(g, "impact", [f.x + dir[0] * 1.8, f.y + 0.1, f.z + dir[2] * 1.8], a.raw ? 1 : 0.6, a.ring ? "ring" : undefined);
         if (d <= a.reach && (a.ring || cos > (a.line === 0 ? 0.2 : 0.55)) && Math.abs(f.y - T.y) < (a.shot ? 9 : 2.4) && alert && clear) {
@@ -414,7 +414,7 @@ function stepAllies(g: Sun, dt: number) {
     foes = g.foes.filter((f) => foeAlive(f) && f.seen && f.s !== "under");
   for (const o of g.allies) {
     o.a += dt;
-    o.y += (ground(o.x, o.z, o.y + 0.6) - o.y) * Math.min(1, dt * 14);
+    o.y = stand(o.x, o.z, o.y, 0.6, dt * 14);
     if (o.s === "dead") continue;
     if (o.s === "broken") {
       if (o.a > o.span) {
@@ -482,7 +482,7 @@ function stepAllies(g: Sun, dt: number) {
 /** Marksmen keep their distance and draw a line you can see. */
 function aim(g: Sun, f: Foe, T: { x: number; y: number; z: number }, d: number, toMe: number, dt: number) {
   const spec = SPECS.marksman,
-    clear = !walled(f.x, f.y + 1.4, f.z, T.x, T.y + 1.2, T.z, (id) => !!g.props[id]);
+    clear = !walled(f.x, f.y + 1.4, f.z, T.x, T.y + 1.2, T.z, goneFrom(g));
   turn(f, toMe, 5, dt);
   if (f.s !== "circle" && f.s !== "chase") state(f, "circle");
   if (f.tag !== "post") {
@@ -527,7 +527,7 @@ function findBody(g: Sun, f: Foe) {
   if (f.notice > 0.7) return;
   for (const o of g.foes) {
     if (o.s !== "dead" || o.tag === "found" || o.a < 1.5 || Math.hypot(o.x - f.x, o.z - f.z) > 7.5) continue;
-    if (walled(f.x, f.y + 1.6, f.z, o.x, o.y + 0.4, o.z, (id) => !!g.props[id])) continue;
+    if (walled(f.x, f.y + 1.6, f.z, o.x, o.y + 0.4, o.z, goneFrom(g))) continue;
     o.tag = "found";
     f.look = { x: o.x, z: o.z };
     f.notice = 0.7;

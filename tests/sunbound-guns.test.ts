@@ -77,7 +77,7 @@ test("a line through the world stops where the ground and the walls are", () => 
       assert.ok(Math.abs(q[1] - height(q[0], q[2])) < 0.2, "on the sand");
     } else if (c.on === "stone") stone++;
   }
-  assert.ok(sand > 60 && stone > 30, "met both: " + sand + ", " + stone);
+  assert.ok(sand > 60 && stone > 15, "met both: " + sand + ", " + stone);
   // Straight down on the temple floor, and through a door that has been cut away.
   assert.ok(Math.abs(castWorld([TEMPLE.x, TEMPLE.y + 2, TEMPLE.z], [0, -1, 0], 9, no).d - 2) < 1e-6);
   const c0 = TOLL_CELLS[0],

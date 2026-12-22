@@ -8,7 +8,7 @@
  */
 import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qinv, qmul, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3 } from "../shared/sunbound.ts";
 import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
-import { BANNERS, BANNER_REACH, BOXES, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt } from "../shared/sunboundworld.ts";
+import { BANNERS, BANNER_REACH, BOXES, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock } from "./snapclock.ts";
 import { SunGfx, type Item, type Look, type Mesh, type Frame } from "./sunboundgfx.ts";
@@ -63,6 +63,9 @@ const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, 
 export type SceneOptions = { fov: number; calm: boolean; shake: number; flash: number; widen: boolean; third: boolean };
 type Actor = { phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number] };
 type Puff = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; age: number; s0: number; s1: number; r: number; g: number; b: number; a: number; drag: number; fall: number; stretch: number; seed: number };
+
+/** How far the camera keeps from sand and stone: more than its near plane reaches, even in the corners of a wide view. */
+const CLEAR = 0.34;
 
 export class SunScene {
   canvas: HTMLCanvasElement;
@@ -197,7 +200,7 @@ export class SunScene {
       crest = siteAt("crest");
     P.push({ mesh: "fortress", x: karn.x, z: karn.z, q: ry(2.55), r: 420, far: true, max: 12000 });
     P.push({ mesh: "city", x: city.x, z: city.z, q: ry(Math.atan2(crest.x - city.x, crest.z - city.z)), r: 620, sand: 0.35, far: true, max: 12000, lift: 0 });
-    for (const [x, z, a] of [[520, -900, 0.6], [-1500, -300, 2.1], [2100, 200, 1.2], [-300, 1700, 0.2], [2600, 2100, 2.8], [-2600, -2600, 1]]) P.push({ mesh: "carcass", x, z, q: qmul(ry(a), rz(0.2)), r: 70, sand: 0.8, far: true, max: 9000, lift: 4 });
+    for (const [x, z, a] of CARCASSES) P.push({ mesh: "carcass", x, z, q: qmul(ry(a), rz(0.2)), r: 70, sand: 0.8, far: true, max: 9000, lift: 4 });
     P.push({ mesh: "yard", x: THAL.x, z: THAL.z, y: THAL.y, r: 20, sand: 0.5, max: 3000 });
     P.push({ mesh: "thalStones", x: THAL.x, z: THAL.z, y: THAL.y, r: 30, sand: 0.5, max: 4000 });
     P.push({ mesh: "toll", x: TOLL.x, z: TOLL.z, y: TOLL.y, r: 48, sand: 0.4, max: 4000 });
@@ -217,7 +220,7 @@ export class SunScene {
     // The caravan road.
     const camp = siteAt("camp"),
       road = (v: SunView) => v.mission === "horizon";
-    for (const [x, z, a, s] of [[-17, 12, 0.3, 1.2], [-25, 2, 1.4, 1], [-12, 22, 2.5, 1.1], [-27, 18, 4, 1.3]]) P.push({ mesh: "tent", x: camp.x + x, z: camp.z + z, q: ry(a), s, r: 6, sand: 0.4, max: 1800 });
+    for (const [x, z, a, s] of TENTS) P.push({ mesh: "tent", x: camp.x + x, z: camp.z + z, q: ry(a), s, r: 6, sand: 0.4, max: 1800 });
     P.push({ mesh: "crates", x: camp.x - 6, z: camp.z + 1, q: ry(0.5), r: 3, sand: 0.5, max: 900 });
     P.push({ mesh: "sled", x: SLED_START.x, z: SLED_START.z, lift: 1.02, q: face(SLED_START.h), r: 4, max: 900, when: (v) => !road(v) || v.stage === "mount" });
     const w = siteAt("well");
@@ -655,7 +658,7 @@ export class SunScene {
   }
   /** How far a line goes before the world or somebody stops it. */
   private sees(v: SunView, from: V3, d: V3, range: number) {
-    let far = castWorld(from, d, range, (i) => !!v.props[i]).d;
+    let far = castWorld(from, d, range, goneFrom(v)).d;
     for (const f of v.foes) {
       if (f.s === "dead" || f.s === "under") continue;
       const c = sub([f.x, f.y + 1.1, f.z], from),
@@ -1019,8 +1022,11 @@ export class SunScene {
       this.boom = free < this.boom ? free : this.boom + (free - this.boom) * (1 - Math.exp(-dt * 3));
       const k2 = this.boom * this.behind;
       for (let i = 0; i < 3; i++) eye[i] += arm[i] * k2;
-      eye[1] = Math.max(eye[1], height(eye[0], eye[2]) + 0.3);
     } else this.boom = 1;
+    // Wherever it is, never in the sand: over the highest of what is under and just around it, as drawn.
+    let sand = -1e9;
+    for (const [u, w] of [[0, 0], [CLEAR, 0], [-CLEAR, 0], [0, CLEAR], [0, -CLEAR]]) sand = Math.max(sand, height(eye[0] + u, eye[2] + w) + this.heaped(eye[0] + u, eye[2] + w));
+    if (!falling && v.stage !== "swallow") eye[1] = Math.max(eye[1], sand + CLEAR);
     const shown = this.behind > 0.35 && this.boom > 0.3;
     this.base3 = shown ? sub(body, eye) : null;
     this.viewQ = view;
@@ -1052,6 +1058,9 @@ export class SunScene {
     if (falling) look.haze *= 0.32;
     // ——— things ———
     const items: Item[] = [];
+    const bumps = this.worm(items, a, b, k, riding, dt);
+    this.heaps = bumps;
+    this.heapEye = [eye[0], eye[2]];
     this.world(items, v, fwd);
     this.setpieces(items, a, b, k, v, x, y, z, yaw, dt);
     this.field.items(items, { eye, t: this.t, dt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.r.quality === "low" }, a, b, k, v);
@@ -1060,7 +1069,6 @@ export class SunScene {
     for (const f of b.allies) this.foe(items, a.allies.find((o) => o.id === f.id) ?? f, f, k, v, dt);
     for (const f of b.friends) if (!falling && !f.away) this.friend(items, a.friends.find((o) => o.seat === f.seat) ?? f, f, k, riding, dt);
     for (const id of this.actors.keys()) if (id > 0 && !b.foes.some((f) => f.id === id) && !b.allies.some((f) => f.id === id)) this.actors.delete(id);
-    const bumps = this.worm(items, a, b, k, riding, dt);
     this.stalkerBumps(b, bumps);
     this.gear(items, a, b, k, v, dt);
     this.katana(items, v, view, dt, riding, falling);
@@ -1092,9 +1100,10 @@ export class SunScene {
   /** How much of the camera's arm is clear of walls, posts and dunes (0..1). */
   private room(from: V3, arm: V3): number {
     let k = 1;
-    const l = Math.hypot(...arm);
+    const l = Math.hypot(...arm),
+      gone = this.view ? goneFrom(this.view) : () => false;
     for (const b of BOXES) {
-      if (Math.hypot(b.x - from[0], b.z - from[2]) > l + Math.hypot(b.w, b.d) / 2 + 1 || (b.id && this.view?.props[b.id])) continue;
+      if (Math.hypot(b.x - from[0], b.z - from[2]) > l + Math.hypot(b.w, b.d) / 2 + 1 || (b.id && gone(b.id))) continue;
       const c = Math.cos(b.yaw),
         s = Math.sin(b.yaw);
       const X = b.x,
@@ -1112,7 +1121,7 @@ export class SunScene {
       }
     }
     for (const p of POSTS) {
-      if (Math.hypot(p.x - from[0], p.z - from[2]) > l + p.r + 0.4) continue;
+      if (Math.hypot(p.x - from[0], p.z - from[2]) > l + p.r + 0.4 || (p.id && gone(p.id))) continue;
       for (let i = 1; i <= 12; i++) {
         const t = (i / 12) * k;
         if (Math.hypot(from[0] + arm[0] * t - p.x, from[2] + arm[2] * t - p.z) < p.r + 0.25 && from[1] + arm[1] * t < p.y1) {
@@ -1123,7 +1132,7 @@ export class SunScene {
     }
     for (let i = 1; i <= 8; i++) {
       const t = (i / 8) * k;
-      if (from[1] + arm[1] * t < height(from[0] + arm[0] * t, from[2] + arm[2] * t) + 0.22) return Math.max(0, t - k / 8);
+      if (from[1] + arm[1] * t < height(from[0] + arm[0] * t, from[2] + arm[2] * t) + CLEAR) return Math.max(0, t - k / 8);
     }
     return k;
   }
@@ -1281,7 +1290,7 @@ export class SunScene {
           r = rightOf(this.yaw),
           q = ry(-this.yaw);
         for (const sd of [-1, 1]) items.push({ mesh: this.mesh("anchor"), bones: single(qmul(q, qmul(rx(0.25), rz(sd * 0.12))), this.rel(x + f[0] * 1.05 + r[0] * 0.46 * sd, y + 0.02, z + f[2] * 1.05 + r[2] * 0.46 * sd)) });
-        ["nahl", "ally", "ally2"].forEach((s, i) => this.person(items, s, x + f[0] * (4.4 + i * 1.9) + r[0] * [1.9, -1.8, 1.2][i], y - 0.05, z + f[2] * (4.4 + i * 1.9) + r[2] * [1.9, -1.8, 1.2][i], this.yaw + 0.1, { crouch: 0.42, lean: 0.35, stance: 0.9, cape: [0.7 + 0.2 * Math.sin(this.t * 3 + i), 1.1 + 0.3 * Math.sin(this.t * 3.7 + i)], side: -v.ride!.steer * 0.15 }));
+        ["nahl", "ally", "ally2"].forEach((s, i) => this.person(items, s, ...onBack(this.spine, SADDLE - 4.4 - i * 1.9, [1.9, -1.8, 1.2][i]).p, this.yaw + 0.1, { crouch: 0.42, lean: 0.35, stance: 0.9, cape: [0.7 + 0.2 * Math.sin(this.t * 3 + i), 1.1 + 0.3 * Math.sin(this.t * 3.7 + i)], side: -v.ride!.steer * 0.15 }));
       }
     }
   }
@@ -1418,7 +1427,8 @@ export class SunScene {
           q = ry(-yaw),
           r = rightOf(yaw);
         for (const sd of [-1, 1]) put("anchor", qmul(q, qmul(rx(0.25), rz(sd * 0.12))), this.rel(x + f[0] * 1.05 + r[0] * 0.46 * sd, y + 0.02, z + f[2] * 1.05 + r[2] * 0.46 * sd));
-        this.person(items, "nahl", x + f[0] * 4.4 + r[0] * 1.9, y - 0.05, z + f[2] * 4.4 + r[2] * 1.9, yaw + 0.1, { crouch: 0.42, lean: 0.35, stance: 0.9, cape: [0.7 + 0.2 * Math.sin(this.t * 3), 1.1 + 0.3 * Math.sin(this.t * 3.7)], side: -rd.steer * 0.15 });
+        const [nx, ny, nz] = onBack(this.spine, SADDLE - 4.4, 1.9).p;
+        this.person(items, "nahl", nx, ny, nz, yaw + 0.1, { crouch: 0.42, lean: 0.35, stance: 0.9, cape: [0.7 + 0.2 * Math.sin(this.t * 3), 1.1 + 0.3 * Math.sin(this.t * 3.7)], side: -rd.steer * 0.15 });
       }
       if (v.stage === "board" && rd) {
         const f = forward(yaw);
@@ -1614,6 +1624,16 @@ export class SunScene {
     if (at.pace > 0.3 && Math.random() < dt * 5) this.dust(x, y + 0.05, z, 1, 0.35, 0.6, 0.25, 0.8);
   }
   /** The Sahrakai, and the sand it pushes up. */
+  /** The creature's joints in the world, as drawn this frame, and the sand heaped beside it last frame. */
+  private spine = new Float64Array(51);
+  private heaps: Float32Array = NONE;
+  private heapEye: [number, number] = [0, 0];
+  private heaped(x: number, z: number) {
+    let h = 0;
+    const b = this.heaps;
+    for (let i = 0; i < b.length; i += 4) if (b[i + 2]) h = Math.max(h, b[i + 2] * Math.exp(-((x - this.heapEye[0] - b[i]) ** 2 + (z - this.heapEye[1] - b[i + 1]) ** 2) / (b[i + 3] * b[i + 3])));
+    return h;
+  }
   private worm(items: Item[], a: SunView, b: SunView, k: number, riding: boolean, dt: number) {
     if (!b.worm) return NONE;
     const same = !!a.worm && Math.hypot(a.worm[0] - b.worm[0], a.worm[2] - b.worm[2]) < 40;
@@ -1623,14 +1643,15 @@ export class SunScene {
     for (let i = 0; i < 17; i++) {
       const g = (j: number) => (same ? lerp(a.worm![i * 3 + j], b.worm![i * 3 + j], k) : b.worm![i * 3 + j]);
       const x = g(0),
-        y = g(1) - (riding ? 1.25 : 0),
+        y = g(1),
         z = g(2);
       spine.set(this.rel(x, y, z), i * 3);
+      this.spine.set([x, y, z], i * 3);
       const h = height(x, z),
         top = y + 6 - h,
         wide = i > 9 ? 1 - (i - 9) * 0.1 : 1;
       // Deep: a travelling mound. Near the surface: banks along its flanks.
-      const lift = top < 0 ? clamp(6.5 + top * 0.45, 0, 6.5) : top < 8 ? 2.6 : top < 16 ? 1.4 * (1 - (top - 8) / 8) : 0;
+      const lift = heap(top);
       bumps.set([x - this.eye[0], z - this.eye[2], lift * wide, 15], i * 4);
       const near = Math.hypot(x - this.eye[0], z - this.eye[2]);
       if (top > -14 && top < 15 && near < 420 && Math.random() < dt * 9 * slow) {

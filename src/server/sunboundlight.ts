@@ -5,7 +5,7 @@
 import { add, clamp, forward, len, mul, smooth, sub, wrap, yawTo, type FoeKind, type V3 } from "../shared/sunbound.ts";
 import { GUN, type GunId } from "../shared/sunboundarms.ts";
 import { ALL_MIRRORS, BEAM, EYE, FALL, FIELD, GREAT, LOOKOUTS, RIDGE, TIES, TOWER_GATE, WAGONS } from "../shared/sunboundfield.ts";
-import { EYE_AT, FLATS, SHADES, castWorld, height, inLight, roundTo, shadeWay } from "../shared/sunboundworld.ts";
+import { EYE_AT, FLATS, SHADES, castWorld, height, inLight, roundTo, shadeWay, goneFrom } from "../shared/sunboundworld.ts";
 import { missionOf } from "../shared/sunboundstory.ts";
 import { die, fell, hurt, turnToward } from "./sunboundfight.ts";
 import type { Mark } from "./sunboundguns.ts";
@@ -15,12 +15,11 @@ import { SPECS, event, eyeOf, foeAlive, gapTo, levelOf, random, say, shielded, s
 
 const X = (x: number) => FIELD.x + x,
   Z = (z: number) => FIELD.z + z;
-const gone = (g: Sun) => (id: string) => !!g.props[id];
 const loose = (g: Sun) => TIES.filter((t) => g.props[t.id]).length;
 export const newBeam = (mode: Beam["mode"]): Beam => ({ x: X(0), z: Z(0), to: [X(0), Z(0)], mode, t: 0, on: 0, open: mode === "shut" ? 0 : 1, seen: 0, lens: 0, chips: 0, back: 0, prey: 0 });
 /** Everyone the tower can see. */
 function bare(g: Sun) {
-  for (const p of g.party) p.lit = !p.down && !p.away && p.mode === "walk" && inLight(p.x, p.y, p.z, gone(g));
+  for (const p of g.party) p.lit = !p.down && !p.away && p.mode === "walk" && inLight(p.x, p.y, p.z, goneFrom(g));
   return g.party.filter((p) => p.lit);
 }
 /** Gentler on Story, and when one hand is doing everything. */
@@ -62,7 +61,7 @@ function shine(g: Sun, dt: number, seen: Sun[]) {
   if (b.on < 0.5) return;
   // It has no friends.
   for (const f of g.foes) {
-    if (!foeAlive(f) || shielded(f) || Math.hypot(f.x - b.x, f.z - b.z) > BEAM.r || !inLight(f.x, f.y, f.z, gone(g))) continue;
+    if (!foeAlive(f) || shielded(f) || Math.hypot(f.x - b.x, f.z - b.z) > BEAM.r || !inLight(f.x, f.y, f.z, goneFrom(g))) continue;
     f.hp -= BEAM.foes * dt;
     if (f.hp <= 0) {
       fell(g, f);
@@ -250,7 +249,7 @@ export function lookHere(g: Sun): V3 | null {
   for (const f of g.foes.filter((q) => foeAlive(q) && q.tag === "post").sort((a, b) => gapTo(g, a) - gapTo(g, b))) {
     const v = sub([f.x, f.y + SPECS[f.k].h * 0.6, f.z], e),
       d = len(v);
-    if (castWorld(e, mul(v, 1 / d), d, gone(g)).d < d - 0.4) continue;
+    if (castWorld(e, mul(v, 1 / d), d, goneFrom(g)).d < d - 0.4) continue;
     at = add(e, v);
     break;
   }
@@ -263,12 +262,12 @@ export function crossing(g: Sun, tx: number, tz: number): { x: number; z: number
     d = Math.hypot(x - g.x, z - g.z),
     b = g.beam;
   let go = true;
-  if (b && b.on > 0.3 && d > 5 && !inLight(g.x, g.y, g.z, gone(g))) {
+  if (b && b.on > 0.3 && d > 5 && !inLight(g.x, g.y, g.z, goneFrom(g))) {
     // How near the light is to the way across.
     const k = clamp(((b.x - g.x) * (x - g.x) + (b.z - g.z) * (z - g.z)) / (d * d), 0, 1);
     if (Math.hypot(b.x - g.x - (x - g.x) * k, b.z - g.z - (z - g.z) * k) < 9.5) go = false;
   }
-  const [wx, wz] = roundTo(g.x, g.y, g.z, x, z, gone(g));
+  const [wx, wz] = roundTo(g.x, g.y, g.z, x, z, goneFrom(g));
   return { x: wx, z: wz, go };
 }
 
@@ -285,7 +284,7 @@ export function fieldWish(g: Sun, gun: GunId | null, fight: boolean): { mv: [num
   if (g.stage === "eye") {
     if (!eye) return fight ? null : here;
     // Out where it can be hurt: a shot, or its own light on a raised blade.
-    if (!inLight(g.x, g.y, g.z, gone(g))) return walk(...roundTo(g.x, g.y, g.z, EYE_AT[0] + 9, EYE_AT[2] + 34, gone(g)), true);
+    if (!inLight(g.x, g.y, g.z, goneFrom(g))) return walk(...roundTo(g.x, g.y, g.z, EYE_AT[0] + 9, EYE_AT[2] + 34, goneFrom(g)), true);
     if (fight && !gun && g.beam!.mode !== "burn") return null;
     turnToward(g, eye[0], eye[2], 3.4);
     return here;

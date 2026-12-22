@@ -8,7 +8,7 @@ import {
   BARS, BELLOWS, BELLS, COURT, DAIS, DOORS, ENGINES, GUST, HAMMER, HAMMERS, HAUL, HELM, HOLLOW, LEAPS, MASTS, NAMES, PIPES, PIT, PITS, RELAYS, RIBS, RING, ROAD_LENGTH, SANCTUM, SHARDS, STEPS, TERRACES, VALVES, WALK_LENGTH, WINCHES,
   calmLeft, dryFor, gustAt, hammerAt, roadPoint, seaAt, walkPoint,
 } from "../shared/sunboundplaces.ts";
-import { ground, pathTo, standOf, type Stand } from "../shared/sunboundworld.ts";
+import { ground, pathTo, standOf, type Stand, goneFrom } from "../shared/sunboundworld.ts";
 import { missionOf } from "../shared/sunboundstory.ts";
 import { breakFoe, die, fell, hurt } from "./sunboundfight.ts";
 import { at, next, put, sledFrom, stepSled, type Scene } from "./sunboundmission.ts";
@@ -17,7 +17,6 @@ import { SPECS, event, foeAlive, nearest, say, showCard, spawn, standing, type F
 
 // ——— what every place shares ———
 const P = (g: Sun): Stand => standOf(g.mission)!;
-const gone = (g: Sun) => (id: string) => !!g.props[id];
 type Spot = { x: number; z: number };
 /** From a place's own numbers to the world's. */
 const out = (g: Sun, q: Spot): Spot => ({ x: P(g).x + q.x, z: P(g).z + q.z });
@@ -229,7 +228,7 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
   if (g.arena && g.foes.some((f) => f.tag === "boss" && foeAlive(f))) return { x: g.x, z: g.z, run: false, hold: true };
   const stay: Way = { x: g.x, z: g.z, run: false, hold: true },
     walk = (x: number, z: number, run = true): Way => {
-      const [wx, wz] = pathTo(g.mission, g.x, g.y, g.z, x, z, gone(g));
+      const [wx, wz] = pathTo(g.mission, g.x, g.y, g.z, x, z, goneFrom(g));
       return { x: wx, z: wz, run: run && g.sta > 12 };
     },
     far = Math.hypot(to.x - g.x, to.z - g.z);
@@ -260,7 +259,7 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
   }
   if (g.mission === "tide") {
     const y = g.y - p.gy,
-      near = pathTo(g.mission, g.x, g.y, g.z, to.x, to.z, gone(g)),
+      near = pathTo(g.mission, g.x, g.y, g.z, to.x, to.z, goneFrom(g)),
       dry = dryFor(g.time, 1.1);
     if (y > 2.6) {
       // Leave high ground only with time to reach the next.
