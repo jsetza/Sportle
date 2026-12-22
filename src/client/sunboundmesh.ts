@@ -336,6 +336,9 @@ export const katana = (kind = "star") =>
   build((b) => {
     if (kind === "dusk") blade(b, 0.135, 0.99, 0.031, 0.0036, 0.055, { ...SKIN.steel, c: [0.13, 0.12, 0.15] }, { ...SKIN.steel, c: [0.62, 0.66, 0.72], rough: 0.14 }, { ...SKIN.sea, c: [0.4, 0.85, 0.95], glow: 1.7, kind: KIND.blade });
     else if (kind === "breaker") blade(b, 0.135, 1.05, 0.056, 0.0066, 0.09, { ...SKIN.steel, c: [0.4, 0.33, 0.27] }, { ...SKIN.gold, c: [1, 0.55, 0.3], rough: 0.2, glow: 0.2 }, { ...SKIN.ember, c: [1, 0.36, 0.1], glow: 2.8, kind: KIND.blade });
+    else if (kind === "ember") blade(b, 0.135, 1.02, 0.042, 0.005, 0.07, { ...SKIN.steel, c: [0.19, 0.14, 0.13] }, { ...SKIN.ember, c: [1, 0.42, 0.14], glow: 1.1 }, { ...SKIN.ember, c: [1, 0.24, 0.05], glow: 4, kind: KIND.blade });
+    else if (kind === "moon") blade(b, 0.135, 1.06, 0.03, 0.0034, 0.1, { ...SKIN.steel, c: [0.55, 0.58, 0.64] }, { ...SKIN.ivory, c: [0.86, 0.9, 0.97], rough: 0.14 }, { ...SKIN.sea, c: [0.72, 0.82, 1], glow: 1.5, kind: KIND.blade });
+    else if (kind === "edge") blade(b, 0.135, 1.1, 0.048, 0.0054, 0.045, { ...SKIN.gold, rough: 0.2 }, { ...SKIN.ivory, metal: 0.7, rough: 0.12 }, { ...SKIN.gold, c: [1, 0.86, 0.5], glow: 2.6, kind: KIND.blade });
     else blade(b, 0.135, 1.04, 0.038, 0.0042, 0.075, SKIN.steel, { ...SKIN.gold, rough: 0.16, glow: 0.12 }, { ...SKIN.ember, c: [1, 0.66, 0.3], glow: 2.1, kind: KIND.blade });
     // Collar.
     b.use(SKIN.gold).box([0, 0.139, 0.004], 0.014, 0.028, 0.034, 0.003);

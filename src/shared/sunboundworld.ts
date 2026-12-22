@@ -361,6 +361,15 @@ export const standAt = (id: string) => STANDS.get(id)!;
 /** The place a mission is fought over, or undefined for the first ones. */
 export const standOf = (mission: string) => STANDS.get(AT[mission] ?? "");
 for (const p of STANDS.values()) {
+  // Under a ramp is solid: nobody walks in beneath it.
+  if (!p.up) for (const f of p.floors) if (f.y !== f.y2) {
+    const n = Math.ceil(f.d);
+    for (let i = 0; i < n; i++) {
+      const a = f.y + (f.y2 - f.y) * (i / n),
+        b = f.y + (f.y2 - f.y) * ((i + 1) / n);
+      BOXES.push({ x: p.x + f.x, z: p.z + f.z + f.d * ((i + 0.5) / n - 0.5), w: f.w - 0.1, d: f.d / n, yaw: 0, y0: p.gy - 2, y1: p.gy + Math.min(a, b) - 0.12 });
+    }
+  }
   for (const b of p.boxes) BOXES.push({ x: p.x + b.x, z: p.z + b.z, w: b.w, d: b.d, yaw: b.yaw, y0: p.gy + b.y - (b.y ? 0 : 2), y1: p.gy + b.y + b.h, ...(b.id ? { id: b.id } : {}) });
   for (const c of p.posts) POSTS.push({ x: p.x + c.x, z: p.z + c.z, r: c.r, y0: p.gy - 2, y1: p.gy + c.h });
   for (const f of p.floors) FLOORS.push({ x: p.x + f.x, z: p.z + f.z, w: f.w, d: f.d, yaw: 0, ya: p.gy + f.y, yb: p.gy + f.y2 });
@@ -956,7 +965,8 @@ const gridOf = (p: Stand, name: string, gone: (id: string) => boolean): Grid =>
         const x = g.x0 + i + 0.5,
           z = g.z0 + j + 0.5,
           y = ground(x, z, p.gy + 3.3),
-          q = { x, z };
+          // A hair off centre: nothing is pushed out of the exact middle of a post.
+          q = { x: x + 0.004, z };
         collide(q, y, 0.42, gone);
         g.y[j * w + i] = y;
         g.ok[j * w + i] = +(Math.hypot(q.x - x, q.z - z) < 0.02 && (!p.up || y > p.gy - 1.5));
@@ -1038,7 +1048,7 @@ export function pathTo(mission: string, x: number, y: number, z: number, tx: num
         i = c % g.w;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const n = c + dx + dz * g.w;
-        if (i + dx < 0 || i + dx >= g.w || n < 0 || n >= back.length || back[n] >= 0 || !g.ok[n] || Math.abs(g.y[n] - g.y[c]) > 0.8) continue;
+        if (i + dx < 0 || i + dx >= g.w || n < 0 || n >= back.length || back[n] >= 0 || !g.ok[n] || Math.abs(g.y[n] - g.y[c]) > 0.56) continue;
         if (dx && dz && (!g.ok[c + dx] || !g.ok[c + dz * g.w])) continue;
         back[n] = c;
         list.push(n);
@@ -1050,6 +1060,11 @@ export function pathTo(mission: string, x: number, y: number, z: number, tx: num
   // As far along as can be walked straight.
   let c = next[from],
     out: [number, number] = [g.x0 + (c % g.w) + 0.5, g.z0 + Math.floor(c / g.w) + 0.5];
+  // Pressed against a wall, the first cell can be the one we are already in.
+  while (c !== to && Math.hypot(out[0] - x, out[1] - z) < 0.8) {
+    c = next[c];
+    out = [g.x0 + (c % g.w) + 0.5, g.z0 + Math.floor(c / g.w) + 0.5];
+  }
   for (let k = 0; k < 14 && c !== to; k++) {
     c = next[c];
     const n: [number, number] = [g.x0 + (c % g.w) + 0.5, g.z0 + Math.floor(c / g.w) + 0.5];

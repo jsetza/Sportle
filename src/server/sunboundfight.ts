@@ -7,7 +7,7 @@ import {
   slerp, smooth, swingStyle, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3, stride } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
 import { FIELD, TIES } from "../shared/sunboundfield.ts";
-import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, ground, height, jarsIn, stand, slopeAt } from "../shared/sunboundworld.ts";
+import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, clearWay, goneFrom, ground, height, jarsIn, stand, standOf, slopeAt } from "../shared/sunboundworld.ts";
 import { GUN, isGun } from "../shared/sunboundarms.ts";
 import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
 import { IAI, askPose, calm, drawn, kneels, stepIai, stepPose } from "./sunboundaura.ts";
@@ -313,6 +313,7 @@ export function fell(g: Sun, f: Foe) {
   f.atk = null;
   f.g = null;
   event(g, "down", midOf(f), 1, f.k);
+  if (skilled(g, "harvest")) g.sta = Math.min(C.stamina, g.sta + 24);
   if (g.lock === f.id) g.lock = 0;
   if (YIELDS.has(f.k)) {
     // They yield; what comes next is not decided by the last cut.
@@ -597,7 +598,8 @@ function cinemaWish(g: Sun): { mv: [number, number]; run: boolean } {
     const w = fieldWish(g, gun, !!f?.seen);
     if (w) return w;
   }
-  if (f && f.seen) {
+  // On a deck or a shard, whoever is across the gap has to wait until there is a way to them.
+  if (f && f.seen && !(standOf(g.mission)?.up && !gun && gapTo(g, f) > 2.6 && !clearWay(g.x, g.y, g.z, f.x, f.z, goneFrom(g)))) {
     const d = gapTo(g, f) || 1,
       n: [number, number] = [(f.x - g.x) / d, (f.z - g.z) / d];
     turnToward(g, f.x, f.z, 3.4);
@@ -675,7 +677,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   g.slow = Math.max(0, g.slow - dt);
   g.evade = Math.max(0, g.evade - dt);
   g.stun = Math.max(0, g.stun - dt);
-  if (g.time - g.staAt > C.staminaDelay) g.sta = Math.min(C.stamina, g.sta + C.staminaRegen * (skilled(g, "breath") ? 1.25 : 1) * (g.guard ? 0.45 : 1) * dt);
+  if (g.time - g.staAt > C.staminaDelay) g.sta = Math.min(C.stamina, g.sta + C.staminaRegen * (skilled(g, "breath") ? 1.25 : 1) * (g.guard ? (skilled(g, "steady") ? 0.85 : 0.45) : 1) * dt);
   if (!fighting && g.time - g.hurtAt > 6 && walk) g.hp = Math.min(C.health, g.hp + 5 * dt);
   const phone = byPhone(g, now);
   const src = phone ? g.phone : g.tv;

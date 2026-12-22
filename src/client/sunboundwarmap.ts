@@ -137,8 +137,9 @@ export function warMap(save: Save, start: (id: string) => void, changed: () => v
   const worlds = $("worlds");
   worlds.textContent = "";
   for (const w of WORLDS) {
-    const li = el("li", "", w.open ? "open" : "");
-    li.append(el("b", w.name), el("span", w.open ? w.line : w.line + " Not built yet."));
+    const open = unlocked(save, w.by),
+      li = el("li", "", open ? "open" : "");
+    li.append(el("b", w.name), el("span", w.line + (open ? "" : " Not reached yet.")));
     worlds.append(li);
   }
   const st = standing(save),
@@ -192,6 +193,9 @@ export function spoils(save: Save, id: string): string[] {
   if (id === "master") out.push(p.oath === "claim" ? "You claimed the ring: two skill points, and fewer friends." : "You returned the blade: a Thalari fighter will stand with you.");
   if (id === "shadow") out.push(p.water === "caravan" ? "The Iron Caravan holds the wells. Their healers follow your banner." : "The Thalari hold the wells. One more of them will fight for you.");
   if (id === "banners") out.push(p.garrison === "fear" ? "Word of the garrison travels. Throne soldiers lose their footing sooner." : "The garrison went home. One stayed, and asked for a spear.");
+  if (id === "siege") out.push(p.governor === "blade" ? "Vashkar is dead. Nobody will say who gave the order." : "Vashkar will stand trial at the wells.");
+  if (id === "garden") out.push(p.names === "release" ? "Five lanterns are on the water." : "You carry five names.");
+  if (id === "blades") out.push(p.teacher === "end" ? "Ilsabet Orrin is dead." : "Ilsabet Orrin walks out of the ring beside you.");
   if (b) out.push("New blade: " + b.name + ".");
   for (const g of Object.values(GUN)) if (g.from === id) out.push("New gun: " + g.name + ".");
   for (const g of Object.values(GEAR)) if (g.from === id) out.push("New gear: " + g.name + ".");

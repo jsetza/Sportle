@@ -6,7 +6,7 @@
 import { clamp, forward, lerp, smooth, yawTo, type FoeKind } from "../shared/sunbound.ts";
 import {
   BARS, BELLOWS, BELLS, COURT, DAIS, DOORS, ENGINES, GUST, HAMMER, HAMMERS, HAUL, HELM, HOLLOW, LEAPS, MASTS, NAMES, PIPES, PIT, PITS, RELAYS, RIBS, RING, ROAD_LENGTH, SANCTUM, SHARDS, STEPS, TERRACES, VALVES, WALK_LENGTH, WINCHES,
-  calmLeft, dryFor, gustAt, hammerAt, roadPoint, seaAt, walkPoint,
+  calmLeft, dryFor, gustAt, hammerAt, roadPoint, seaAt, walkPoint, MOON,
 } from "../shared/sunboundplaces.ts";
 import { ground, pathTo, standOf, type Stand, goneFrom } from "../shared/sunboundworld.ts";
 import { missionOf } from "../shared/sunboundstory.ts";
@@ -240,12 +240,13 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
     if (left <= 0) return stay;
     if (far < left * pace * 0.75) return walk(to.x, to.z);
     const spots = RIBS.map((r) => lee(p, r)).map((q) => ({ ...q, d: Math.hypot(q.x - g.x, q.z - g.z), e: Math.hypot(q.x - to.x, q.z - to.z) }));
+    // As far on as this calm allows; out in the open with too little of it, whatever is closest.
+    const n = spots.filter((q) => q.d > 2 && q.e < far - 2 && q.d < left * pace * 0.85).sort((a, b) => a.e - b.e)[0];
     if (!safe) {
-      const n = spots.sort((a, b) => a.d + a.e * 0.3 - b.d - b.e * 0.3)[0];
-      return walk(n.x, n.z);
+      const q = n ?? spots.sort((a, b) => a.d - b.d)[0];
+      return walk(q.x, q.z);
     }
     // A long calm is worth waiting for.
-    const n = spots.filter((q) => q.d > 2 && q.e < far - 2 && q.d < left * pace).sort((a, b) => a.e - b.e)[0];
     return n && (left > GUST.calm * 0.6 || g.vx ** 2 + g.vz ** 2 > 4) ? walk(n.x, n.z) : stay;
   }
   if (g.mission === "furnace" && g.z - p.z > 26) {
@@ -273,7 +274,12 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
   if (g.mission === "moon") {
     const a = shardAt(p, g.x, g.z),
       b = shardAt(p, to.x, to.z);
-    if (!g.floor) return { x: g.x + g.vx, z: g.z + g.vz, run: false };
+    if (!g.floor) {
+      // Steer for the stone this leap comes down nearest to.
+      const t = Math.max(0, (g.vy + Math.sqrt(Math.max(0, g.vy ** 2 + 2 * MOON.gravity * (g.y - p.gy - 0.7)))) / MOON.gravity),
+        q = SHARDS.map(([x, z, w, d]) => ({ x: p.x + x, z: p.z + z, d: Math.max(Math.abs(g.x + g.vx * t - p.x - x) - w / 2, Math.abs(g.z + g.vz * t - p.z - z) - d / 2) })).sort((m, n) => m.d - n.d)[0];
+      return { x: q.x, z: q.z, run: false };
+    }
     if (a < 0 || b < 0 || a === b) return walk(to.x, to.z, false);
     const n = SHARDS[leapTo(a, b)],
       s = SHARDS[a],
@@ -285,7 +291,7 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
     if (Math.hypot(e.x - g.x, e.z - g.z) > 0.8) return walk(e.x, e.z, false);
     return { x: p.x + n[0], z: p.z + n[1], run: false, jump: g.floor };
   }
-  if (g.mission === "caravan" && g.props.haul !== undefined && far < 4) return stay;
+  if (g.mission === "caravan" && g.props.haul !== undefined && far < 2.4) return stay;
   return walk(to.x, to.z, far > 14 && !g.hush);
 }
 
@@ -671,8 +677,14 @@ export const SAGA: Record<string, Scene> = {
   "fleet.boarding": {
     enter: open({ tod: 0.62, start: [0, 76, 0] }, (g) => void bringIn(g, [["infantry", -5, 56], ["infantry", 5, 54], ["marksman", 6, 32]], false)),
     step(g) {
-      aim(g, { x: -7, z: 32 });
-      if (close(g, { x: -7, z: 32 }) < 5 && !alive(g, "w")) next(g);
+      const f = g.foes.find((q) => foeAlive(q)),
+        here = close(g, { x: -7, z: 32 }) < 5;
+      if (here) g.props.held = 1;
+      // Whoever is left on this deck hears that it has been taken.
+      if (g.props.held) for (const q of g.foes) if (foeAlive(q) && !q.seen) Object.assign(q, { seen: true, notice: 1, s: "chase" });
+      if (g.props.held && f) aim(g, { x: f.x - P(g).x, z: f.z - P(g).z });
+      else aim(g, { x: -7, z: 32 });
+      if (here && !f) next(g);
     },
   },
   "fleet.engines": {
@@ -734,7 +746,7 @@ export const SAGA: Record<string, Scene> = {
         if (n === 2) bringIn(g, [["stalker", -6, 14], ["infantry", 6, 17]]);
       }
       if (toCut(g, BELLOWS, "Cut the bellows")) return;
-      aim(g, { x: 0, z: -27 }, "");
+      aim(g, { x: 0, z: -31 }, "");
       g.goal!.t = "Go down to him";
       if (!g.props.kdoor) {
         g.props.kdoor = 1;

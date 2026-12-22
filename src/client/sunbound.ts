@@ -602,7 +602,7 @@ function display() {
         next = CAMPAIGN[CAMPAIGN.findIndex((x) => x.id === s.mission) + 1];
       text("doneAct", m.act);
       text("doneName", m.name);
-      text("doneLine", (d ? "Best time " + clock(d.t) + (s.count ? ". You fell " + s.count + (s.count === 1 ? " time." : " times.") : ". You never fell.") : "") + (next ? " Next: " + next.name + "." : " This is as far as the campaign is built."));
+      text("doneLine", (d ? "Best time " + clock(d.t) + (s.count ? ". You fell " + s.count + (s.count === 1 ? " time." : " times.") : ". You never fell.") : "") + (next ? " Next: " + next.name + "." : " That was the last of it. Every mission is still on the map."));
       $("nextMission").hidden = !next;
       text("nextMission", s.mission === "lessons" ? "Begin the campaign" : "Continue");
       text("doneSpoils", spoils(save, s.mission).join(" "));

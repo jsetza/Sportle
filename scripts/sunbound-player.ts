@@ -6,7 +6,9 @@
 import { BUTTONS, lineGap, wrap, yawTo, crosses, type V3 } from "../src/shared/sunbound.ts";
 import { ARMS, GUN, type GunId } from "../src/shared/sunboundarms.ts";
 import { FIELD, RIDGE } from "../src/shared/sunboundfield.ts";
-import { BANNERS, GATES, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, STONES, TEMPLE, TOLL, TOLL_CELLS, EYE_AT, SHADES, castWorld, gunshipAt, inLight, roundTo, siteAt, wayTo, skirt, goneFrom } from "../src/shared/sunboundworld.ts";
+import { BANNERS, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, TEMPLE, TOLL, TOLL_CELLS, EYE_AT, SHADES, castWorld, ground, gunshipAt, inLight, roundTo, siteAt, wayTo, skirt, goneFrom, clearWay, courseOf, pathTo, standOf } from "../src/shared/sunboundworld.ts";
+import { NAMES } from "../src/shared/sunboundplaces.ts";
+import { sagaCuts, sagaWish } from "../src/server/sunboundsaga.ts";
 import { sunInput, stepSun, type Sun } from "../src/server/sunbound.ts";
 import { hasGun } from "../src/server/sunboundguns.ts";
 import { crossing } from "../src/server/sunboundlight.ts";
@@ -211,6 +213,7 @@ export class Player {
       }
     }
     if (g.mission === "mirrors") return this.field();
+    if (standOf(g.mission)) return this.saga();
     const down = g.allies.find((a) => a.s === "broken");
     if (down && !g.foes.some((f) => f.s === "wind" && !f.mark && Math.hypot(f.x - g.x, f.z - g.z) < 5)) return void this.walkTo(down.x, down.z, 1.5);
     if (this.fight()) return;
@@ -242,6 +245,88 @@ export class Player {
       return void this.walkTo(w.x, w.z, 3);
     }
     if (g.goal) this.walkTo(g.goal.x, g.goal.z, 1.2);
+  }
+  /** The later missions: go where the place lets you go, cut what the stage names, fight what comes. */
+  private saga() {
+    const g = this.g,
+      gone = goneFrom(g),
+      near = (x: number, z: number) => Math.hypot(x - g.x, z - g.z);
+    const go = (x: number, z: number, d: number) => {
+      const [wx, wz] = pathTo(g.mission, g.x, g.y, g.z, x, z, gone);
+      if (near(x, z) <= d) return true;
+      this.faceTo(wx, wz);
+      this.mv = [0, 1];
+      this.sprint = near(x, z) > 9 && g.sta > 25;
+      return false;
+    };
+    // Someone is on the floor beside us: a friend in arms, or one of ours.
+    const down = g.allies.find((a) => a.s === "broken");
+    const foe = g.foes.some((f) => f.s !== "dead" && f.s !== "idle" && f.seen && near(f.x, f.z) < 11 && Math.abs(f.y - g.y) < 3 && (!standOf(g.mission)!.up || clearWay(g.x, g.y, g.z, f.x, f.z, gone)));
+    const cuts = sagaCuts(g).filter((c) => !g.props[c.id] && !c.id.startsWith("lamp"));
+    const boss = g.foes.find((f) => f.tag === "boss" && f.s !== "dead");
+    if (g.mission === "furnace" && boss && (g.props.quenched ?? 0) < g.time) {
+      const c = cuts.sort((a, b) => near(a.x, a.z) - near(b.x, b.z))[0];
+      if (c && this.dodging()) return;
+      if (c) {
+        if (near(c.x, c.z) > 2) return void go(c.x, c.z, 1.9);
+        if (Math.hypot(boss.x - c.x, boss.z - c.z) < 7.5) return this.faceTo(c.x, c.z), this.chop(1, 0);
+        return;
+      }
+    }
+    if (g.stage === "throne" && g.props.lifting && g.props.edict - g.st < 0.45 && boss) {
+      this.faceTo(boss.x, boss.z);
+      this.guard = true;
+      return;
+    }
+    if (foe || (boss && !g.props.yield)) {
+      // Round corners first; across a gap, let them come.
+      const f = g.foes.filter((q) => q.s !== "dead" && (q.seen || q === boss)).sort((a, b) => near(a.x, a.z) - near(b.x, b.z))[0];
+      const [wx, wz] = pathTo(g.mission, g.x, g.y, g.z, f.x, f.z, gone);
+      if (near(f.x, f.z) > 4 && (wx !== f.x || wz !== f.z)) return void go(f.x, f.z, 2);
+      const fighting = this.fight();
+      if (standOf(g.mission)!.up && fighting) this.brink();
+      if (fighting) return;
+    }
+    if (down) return void go(down.x, down.z, 1.5);
+    const c = g.stage === "names" ? cuts.find((q) => NAMES.find((n) => n.id === q.id)!.order === (g.props.spoken ?? 0)) : cuts.sort((a, b) => near(a.x, a.z) - near(b.x, b.z))[0];
+    if (c && near(c.x, c.z) < 6 && Math.abs(c.y - g.y) < 2.5) {
+      if (go(c.x, c.z, c.r + 1.1)) {
+        this.faceTo(c.x, c.z);
+        this.chop(Math.cos(c.line ?? 0), Math.sin(c.line ?? 0));
+      }
+      return;
+    }
+    const w = sagaWish(g, g.stage === "names" && c ? c : g.goal);
+    if (!w || w.hold) return;
+    if (w.jump) this.press("dodge");
+    if (near(w.x, w.z) < 0.35) return;
+    this.faceTo(w.x, w.z);
+    const e = wrap(yawTo(g.x, g.z, w.x, w.z) - g.yaw);
+    this.mv = [Math.sin(e), Math.cos(e)];
+    this.sprint = w.run;
+  }
+  /** Step out of a blow that cannot be stopped. */
+  private dodging() {
+    const g = this.g,
+      f = g.foes.find((q) => q.s === "wind" && q.atk && !q.mark && Math.hypot(q.x - g.x, q.z - g.z) < q.atk.reach + (q.atk.lunge ?? 0) + 0.8);
+    if (!f) return false;
+    const left = f.span - f.a;
+    this.faceTo(f.x, f.z);
+    if (left < 0.22 && f.atk!.raw) (this.mv = [1, -0.2]), this.press("dodge");
+    else if (left < 0.16) {
+      g.props.upright = f.atk!.line !== null && lineGap(f.atk!.line, 0) < 0.8 ? 1 : 0;
+      this.guard = true;
+    }
+    return left < 0.35;
+  }
+  /** Never fight your way off an edge. */
+  private brink() {
+    const g = this.g,
+      c = Math.cos(g.yaw),
+      s = Math.sin(g.yaw),
+      dx = this.mv[0] * c + this.mv[1] * s,
+      dz = this.mv[0] * s - this.mv[1] * c;
+    for (const k of [1.2, 2.6]) if (ground(g.x + dx * k, g.z + dz * k, g.y + 0.5) < g.y - 1.2) this.mv = [0, 0];
   }
   /** The Field of Mirrors: from shade to shade while the light looks elsewhere, and at the eye when it opens. */
   private field() {
@@ -341,9 +426,10 @@ export class Player {
   drive() {
     const g = this.g,
       s = g.sled!,
-      n = GATES[Math.min(s.gate, GATES.length - 1)];
+      { gates, stones } = courseOf(g.mission),
+      n = gates[Math.min(s.gate, gates.length - 1)];
     let to = yawTo(g.x, g.z, n.x, n.z);
-    for (const [x, z, r] of STONES) {
+    for (const [x, z, r] of stones) {
       const d = Math.hypot(x - g.x, z - g.z);
       const e = wrap(yawTo(g.x, g.z, x, z) - to);
       if (d < 75 && Math.abs(e) * d < r + 5) to -= Math.sign(e || 1) * ((r + 6) / d - Math.abs(e) + 0.02);

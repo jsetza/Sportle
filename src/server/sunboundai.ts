@@ -202,7 +202,9 @@ export function stepFoes(w: Sun, dt: number) {
     many = together(w);
   // Each extra sword draws one more attacker, so friends never leave you waiting your turn.
   const tokens = (busy >= 4 ? 2 : 1) + (busy > 1 ? levelOf(w).tokens : 0) + (many && busy > 1 ? standing(w).length - 1 : 0),
-    tempo = levelOf(w).tempo;
+    tempo = levelOf(w).tempo,
+    high = standOf(w.mission),
+    edge = high?.up ? high.gy - 5 : undefined;
   for (const f of w.foes) {
     const g = many ? hunted(w, f) : w;
     const spec = SPECS[f.k];
@@ -212,6 +214,11 @@ export function stepFoes(w: Sun, dt: number) {
     const soft = w.pools.length ? mire(w, f.x, f.z) : 0;
     if (f.s !== "leap" && !(f.s === "strike" && f.atk?.name === "leap")) f.y = soft ? f.y + (ground(f.x, f.z, f.y + 0.6) - soft * POOL.deep * (HEAVY.has(f.k) ? 0.4 : 1) - f.y) * Math.min(1, dt * 5) : stand(f.x, f.z, f.y, 0.6, dt * 14);
     if (f.s === "dead") continue;
+    // Off the edge of a deck or a shard, and a long way down.
+    if (edge !== undefined && f.y < edge) {
+      fell(w, f);
+      continue;
+    }
     if (many && BOSSES[f.k]) stepBoss(w, f, dt);
     // Nobody made the last cut: it falls by itself.
     if (f.last && f.s === "broken" && f.a > f.span) {
