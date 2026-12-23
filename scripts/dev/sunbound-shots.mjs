@@ -172,7 +172,7 @@ try {
       if (kit?.back) await sleep(500), await act(kit.back);
       if (kit) await sleep(kit.late ?? 700);
       await page.screenshot({ path: join(out, n + ".png") });
-      console.log(n, JSON.stringify(await page.evaluate(() => { const s = window.sun.scene; return { stage: s.view?.stage, phase: s.view?.phase, puffs: s.puffs.length }; })));
+      console.log(n, JSON.stringify(await page.evaluate(() => { const s = window.sun.scene; return { stage: s.view?.stage, phase: s.view?.phase, motes: s.motes.n }; })));
     }
     await page.close();
   }

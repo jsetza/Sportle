@@ -146,6 +146,9 @@ import { addHockey, disconnect, hockeyInput, startHockey, stepHockey } from "./h
 import { addPaddler, disconnect as rowAway, rowingInput, startRowing, stepRowing, endRowing, setOptions as rowOptions } from "./rowing.ts";
 import { createRowingRoom, joinRowing } from "./rooms.ts";
 import { FRIEND_ACTS, displayJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView } from "./sunbound.ts";
+import { Pack } from "../shared/sunbounddelta.ts";
+import { listenWire } from "./wire.ts";
+import type { Sun } from "./sunboundstate.ts";
 import { createSunRoom, dropSunFriend, joinSun, joinSunFriend, sunBody } from "./rooms.ts";
 import { createHockeyRoom, joinHockey, createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone, createSliceRoom, joinSlicer } from "./rooms.ts";
 import { addSlicer, pauseSlice, rematch as sliceRematch, removeSlicer, sliceInput, sliceOptions, sliceView, startSlice, stepSlice } from "./slice.ts";
@@ -252,7 +255,7 @@ const sunURL = publicOrigin((process.env.SUNBOUND_ORIGIN || "").replace(/\/$/, "
 const atSun = (req: { headers: { host?: string } }) => !!sunURL && req.headers.host === new URL(sunURL).host;
 /** Where its phones and friends should go: an address, and the path of its front page there. */
 const sunPlace = () => ({ publicOrigin: sunURL || publicURL, home: sunURL ? "" : "/sunbound" });
-const streams = new Map<ServerResponse, { room: Room; session: Session }>();
+const streams = new Map<ServerResponse, { room: Room; session: Session; pack?: Pack }>();
 const rate = new Map<string, { t: number; n: number }>();
 function json(res: ServerResponse, data: unknown, status = 200) {
   res.writeHead(status, {
@@ -981,8 +984,10 @@ const server = createServer(async (req, res) => {
           Connection: "keep-alive",
           "X-Accel-Buffering": "no",
         });
-        res.write(`data: ${JSON.stringify(view(r, session))}\n\n`);
-        streams.set(res, { room: r, session });
+        // SUNBOUND's pages can take differences instead of the whole world every time.
+        const pack = r.sun && u.searchParams.get("delta") === "1" ? new Pack() : undefined;
+        res.write(`data: ${JSON.stringify(pack ? pack.next(view(r, session) as never) : view(r, session))}\n\n`);
+        streams.set(res, { room: r, session, pack });
         req.on("close", () => streams.delete(res));
         res.on("error", () => streams.delete(res));
         return;
@@ -1009,7 +1014,7 @@ const server = createServer(async (req, res) => {
         const lead = g === r.sun,
           act = String(a.do);
         if (path === "/api/pair" && screen) return json(res, { ...issuePair(r, session, null), seat: g.seat });
-        if (path === "/api/sunbound/input") return json(res, { accepted: sunInput(g, screen ? "tv" : "phone", a) });
+        if (path === "/api/sunbound/input") return json(res, { accepted: sunTake(r, g, screen, a) });
         if (path === "/api/sunbound/display" && screen) return json(res, { ...displayJoins(g), ...sunPlace() });
         if (path === "/api/background" && !screen) phoneLeaves(g);
         // Only the leader can stop the world: anyone else's pause is their own screen's business.
@@ -1771,6 +1776,58 @@ function safely(r: Room, fn: () => void) {
     }
   }
 }
+/** Rooms where somebody just pressed or cut: their displays hear of it at the next step, not the next beat. */
+const hurry = new Set<Room>();
+/**
+ * One player's input, by whichever road it came. The pose of a phone goes straight on to its own
+ * display, so the sword on the screen doesn't wait for the world's next picture.
+ */
+function sunTake(r: Room, g: Sun, screen: boolean, a: Record<string, unknown>) {
+  const c = screen ? g.tv : g.phone,
+    pressed = c.btn?.reduce((s, n) => s + n, 0) ?? 0,
+    cut = c.slash;
+  if (!sunInput(g, screen ? "tv" : "phone", a)) return false;
+  if (c.slash !== cut || (c.btn?.reduce((s, n) => s + n, 0) ?? 0) !== pressed) hurry.add(r);
+  if (!screen && a.q && c.q) {
+    const note = `event: b\ndata: ${JSON.stringify([c.last, ...c.q.map((n) => Math.round(n * 1e4) / 1e4), ...c.off.map((n) => Math.round(n * 1e3) / 1e3)])}\n\n`;
+    for (const [res, s] of streams) if (s.room === r && s.pack && s.session.role !== "controller" && res.writableLength < 2048 && !res.destroyed && sunBody(r, s.session) === g) res.write(note);
+  }
+  return true;
+}
+// SUNBOUND's input can come over one open line instead of a request each. Same checks, same rights.
+listenWire(server, "/api/sunbound/live", (wire) => {
+  let r: Room | undefined,
+    session: Session | undefined,
+    second = 0,
+    n = 0;
+  const late = setTimeout(() => session || wire.end(), 5000);
+  return {
+    hear(text) {
+      try {
+        const a = JSON.parse(text) as Record<string, unknown>,
+          now = Date.now();
+        if (!a || typeof a !== "object") return wire.end();
+        if (now - second >= 1000) (second = now), (n = 0);
+        if (++n > 300) return wire.end();
+        if (!session) {
+          r = rooms.get(String(a.room ?? "").toUpperCase());
+          session = r?.sun ? r.sessions.get(String(a.key ?? "")) : undefined;
+          if (!session || session.expires < now) return wire.end();
+          return wire.say("ok");
+        }
+        if (!r?.sun || rooms.get(r.code) !== r || session.expires < now) return wire.end();
+        const g = sunBody(r, session);
+        if (!g) return wire.end();
+        r.updated = now;
+        sunTake(r, g, session.role !== "controller", a);
+        if (Number.isSafeInteger(a.seq)) wire.say(String(a.seq));
+      } catch {
+        wire.end();
+      }
+    },
+    gone: () => clearTimeout(late),
+  };
+});
 let last = performance.now(),
   acc = 0,
   tick = 0, hockeyFrame=performance.now();
@@ -1791,26 +1848,30 @@ const interval = setInterval(() => {
     for (const r of rooms.values()) safely(r, () => { housekeeping(r); completeDaily(r); });
     for (const r of [...rooms.values()]) safely(r, () => rankedTick(r));
   }
-  if(sendHockey||tick%4===0){
-    for (const [res, { room, session }] of streams) {
+  if(sendHockey||tick%4===0||hurry.size){
+    for (const [res, { room, session, pack }] of streams) {
       // SUNBOUND's display also runs at 60 Hz (the blade); its phone only needs the slower status.
-      if(room.hockey||(room.sun&&session.role!=="controller")?!sendHockey:tick%4!==0)continue;
+      if(room.hockey||(room.sun&&(pack||session.role!=="controller"))?!sendHockey&&!hurry.has(room):tick%4!==0)continue;
       if (!rooms.has(room.code) || session.expires < Date.now()) {
         res.end();
         streams.delete(res);
         continue;
       }
-      if (res.writableLength > 65536) continue;
+      // A slow line misses pictures, never the newest one: the next it gets has all that changed.
+      if (res.writableLength > (pack ? 8192 : 65536)) continue;
       if (res.destroyed || res.writableEnded) {
         streams.delete(res);
         continue;
       }
       try {
-        res.write(`data: ${JSON.stringify(view(room, session))}\n\n`);
+        const shot = view(room, session),
+          m = pack ? pack.next(shot as never) : shot;
+        if (m) res.write(`data: ${JSON.stringify(m)}\n\n`);
       } catch {
         streams.delete(res);
       }
     }
+    hurry.clear();
   }
   if (tick % 120 === 0)
     try {

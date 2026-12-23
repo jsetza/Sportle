@@ -15,6 +15,12 @@ export class Connection {
    */
   onGone: (reason: string) => void = () => {};
   gone = false;
+  /** Added to the stream's address, and how its messages are read, for a game that sends only changes. */
+  ask = "";
+  /** Called at each new stream; what it returns turns a message into a snapshot, or null for none. */
+  reader: (() => (m: any) => any) | null = null;
+  /** Small named messages between snapshots. */
+  onNote: (kind: string, data: any) => void = () => {};
   private goneNow(reason: string) {
     if (this.gone) return;
     this.gone = true;
@@ -109,7 +115,7 @@ export class Connection {
       try {
         this.onStatus("Connecting");
         const r = await fetch(
-          "/api/events?room=" + encodeURIComponent(this.room),
+          "/api/events?room=" + encodeURIComponent(this.room) + this.ask,
           {
             headers: { Authorization: "Bearer " + this.credential },
             signal: controller.signal,
@@ -125,6 +131,7 @@ export class Connection {
         if (!r.ok || !r.body) throw Error("Session lost");
         const reader = r.body.getReader(),
           decoder = new TextDecoder();
+        const read = this.reader?.();
         let buffer = "";
         while (this.running) {
           const { value, done } = await reader.read();
@@ -139,7 +146,12 @@ export class Connection {
               this.lastData = Date.now();
               failures = 0;
               this.onStatus("Connected");
-              this.deliver(JSON.parse(part.slice(6)));
+              const got = JSON.parse(part.slice(6)),
+                shot = read ? read(got) : got;
+              if (shot) this.deliver(shot);
+            } else if (part.startsWith("event: ")) {
+              const at = part.indexOf("\ndata: ");
+              if (at > 0) this.onNote(part.slice(7, at), JSON.parse(part.slice(at + 7)));
             }
           }
         }

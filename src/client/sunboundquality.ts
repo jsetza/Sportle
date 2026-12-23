@@ -1,0 +1,177 @@
+/**
+ * How much SUNBOUND draws: five presets, each part adjustable on its own, and Auto Optimize, which
+ * gives up a little at a time while frames run long and gets it back once there is room. No DOM.
+ * Nothing here changes the game itself: enemies, collisions and timing are the server's.
+ */
+export type Gfx = {
+  /** Share of the display's own pixels, and the most pixels ever drawn. */
+  scale: number;
+  most: number;
+  /** Ripples, pebbles, grains, the pattern of stone and plate: 0 plain, 1 near only, 2 all. */
+  surface: 0 | 1 | 2;
+  /** 0 none, 1 one small map, 2 two suns small, 3 full, 4 the finest. */
+  shadow: 0 | 1 | 2 | 3 | 4;
+  /** How far things are drawn, against what they were designed for. */
+  draw: number;
+  /** How much sand is thrown up, and how many particles may be in the air. */
+  sand: number;
+  motes: number;
+  /** Fineness of the dunes near the feet, and small stones and scrub. */
+  detail: 0 | 1 | 2 | 3;
+  /** What metal and glass show of the sky: 0 a plain tint, 1 the sky, 2 the sky with its storm and suns. */
+  reflect: 0 | 1 | 2;
+  aa: boolean;
+  /** Darkening in corners and where things meet the ground. */
+  ao: boolean;
+  bloom: 0 | 1 | 2;
+  /** Heat over far sand, sand running on the wind. */
+  air: 0 | 1 | 2;
+  cloth: 0 | 1 | 2;
+  /** Far-off people: 0 move at a lower rate from 25 m, 1 from 60 m, 2 always every frame. */
+  people: 0 | 1 | 2;
+  /** Wakes, dust and tracks of sled and creature. */
+  vehicle: number;
+};
+export type Preset = "performance" | "low" | "medium" | "high" | "ultra";
+export const PRESET_NAME: Record<Preset, string> = { performance: "Performance", low: "Low", medium: "Medium", high: "High", ultra: "Ultra" };
+export const PRESETS: Record<Preset, Gfx> = {
+  performance: { scale: 0.67, most: 1.1e6, surface: 1, shadow: 1, draw: 0.6, sand: 0.35, motes: 380, detail: 0, reflect: 0, aa: true, ao: false, bloom: 1, air: 0, cloth: 0, people: 0, vehicle: 0.4 },
+  low: { scale: 0.75, most: 1.5e6, surface: 1, shadow: 2, draw: 0.75, sand: 0.5, motes: 650, detail: 1, reflect: 0, aa: true, ao: false, bloom: 1, air: 1, cloth: 1, people: 0, vehicle: 0.6 },
+  medium: { scale: 0.85, most: 2.4e6, surface: 2, shadow: 2, draw: 0.9, sand: 0.8, motes: 1200, detail: 2, reflect: 1, aa: true, ao: false, bloom: 2, air: 1, cloth: 2, people: 1, vehicle: 0.8 },
+  high: { scale: 1, most: 3.9e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 1900, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
+  ultra: { scale: 1, most: 9e6, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 2350, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
+};
+export const isPreset = (v: unknown): v is Preset => typeof v === "string" && Object.hasOwn(PRESETS, v);
+/** A stored or chosen override, made safe: unknown keys and wrong types are dropped. */
+export function cleanOver(o: unknown): Partial<Gfx> {
+  const out: Record<string, unknown> = {},
+    a = (o && typeof o === "object" ? o : {}) as Record<string, unknown>;
+  const range: Partial<Record<keyof Gfx, [number, number]>> = { scale: [0.4, 1], surface: [0, 2], shadow: [0, 4], draw: [0.4, 1.6], sand: [0.2, 1.5], motes: [200, 2350], detail: [0, 3], reflect: [0, 2], bloom: [0, 2], air: [0, 2], cloth: [0, 2], people: [0, 2], vehicle: [0, 1.5] };
+  for (const [k, [lo, hi]] of Object.entries(range)) if (typeof a[k] === "number" && Number.isFinite(a[k]) && (a[k] as number) >= lo && (a[k] as number) <= hi) out[k] = a[k];
+  for (const k of ["aa", "ao"]) if (typeof a[k] === "boolean") out[k] = a[k];
+  return out as Partial<Gfx>;
+}
+export const LEVELS_OF_RELIEF = 8;
+/**
+ * The chosen look with `n` steps given up, cheapest to miss first: far dust, then shadow
+ * sharpness, then a little resolution, and only then things the eye rests on.
+ */
+export function relieve(g: Gfx, n: number, resolution = true): Gfx {
+  const o = { ...g },
+    low = <K extends "shadow" | "reflect" | "air" | "surface" | "detail" | "cloth" | "people" | "bloom">(k: K, to: number) => void (o[k] = Math.min(o[k], to) as Gfx[K]);
+  if (n >= 1) (o.motes = Math.min(o.motes, Math.max(260, g.motes * 0.6))), (o.sand = g.sand * 0.75), (o.ao = false), low("people", 1);
+  if (n >= 2) low("shadow", 2), low("air", 1);
+  if (n >= 4) low("reflect", 1), (o.draw = g.draw * 0.85), low("people", 0), (o.vehicle = g.vehicle * 0.7);
+  if (n >= 6) low("detail", 1), low("cloth", 1), (o.motes = Math.min(o.motes, Math.max(220, g.motes * 0.35))), (o.sand = g.sand * 0.5), low("reflect", 0), low("air", 0);
+  if (n >= 8) low("shadow", 1), low("surface", 1), low("bloom", 1), low("detail", 0), (o.draw = g.draw * 0.7);
+  if (resolution) o.scale = g.scale * (n >= 8 ? 0.56 : n >= 7 ? 0.66 : n >= 5 ? 0.76 : n >= 3 ? 0.87 : 1);
+  return o;
+}
+/** Canvas pixels for a view of `w`×`h` CSS pixels. Whole steps of 8, so small window changes don't reallocate. */
+export function pixels(g: Gfx, w: number, h: number, dpr: number): [number, number] {
+  const k = Math.min(g.scale * dpr, Math.sqrt(g.most / Math.max(1, w * h)));
+  return [Math.max(8, Math.round((w * k) / 8) * 8), Math.max(8, Math.round((h * k) / 8) * 8)];
+}
+const RATES = [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240];
+/** Which refresh rate a display has, from the shortest usual gap between its frames. */
+export function rateOf(gap: number) {
+  const f = 1000 / gap;
+  return RATES.reduce((a, b) => (Math.abs(b - f) < Math.abs(a - f) ? b : a));
+}
+/**
+ * Auto Optimize and frame pacing. It is told how long each frame took and decides, slowly, how
+ * much relief is needed. It never answers one bad frame: a hitch is not a slow computer.
+ */
+export class Governor {
+  /** Steps of relief in force, 0 for none. */
+  level = 0;
+  /** 2: draw on every second refresh, because every one can't be held and an uneven mix stutters. */
+  pace: 1 | 2 = 1;
+  auto = true;
+  /** Frames a second asked for, 0 for as many as the display shows. */
+  limit = 0;
+  rate = 60;
+  /** Why it last changed, for the performance display. */
+  why = "";
+  private gaps: number[] = [];
+  private slot = 0;
+  private bad = 0;
+  private good = 0;
+  private wait = 12;
+  private raised = -1e9;
+  private t = 0;
+  /** Is this refresh one to draw on? Keeps an even beat instead of drawing whenever time is up. */
+  due(now: number): boolean {
+    const want = this.want();
+    if (now - this.slot < want - 500 / this.rate) return false;
+    const late = now - this.slot - want;
+    this.slot = late > 0 && late < want ? this.slot + want : now;
+    return true;
+  }
+  /** Milliseconds one frame may take. */
+  want() {
+    // Whole refreshes only: 60 on a 144 Hz display is an even 48, not a mix that stutters.
+    return (1000 / this.rate) * Math.max(this.pace, this.limit ? Math.ceil(this.rate / this.limit - 0.06) : 1);
+  }
+  /** The display's own beat, seen at every refresh whether or not a frame was drawn. */
+  beat(gap: number) {
+    if (gap < 3 || gap > 60) return;
+    this.gaps.push(gap);
+    if (this.gaps.length < 90) return;
+    const s = this.gaps.sort((a, b) => a - b);
+    // The shortest tenth: long frames can hide the display's rate, short ones can't fake it.
+    const r = rateOf(s[Math.floor(s.length * 0.1)]);
+    if (r > this.rate || s[Math.floor(s.length * 0.5)] < 1100 / r) this.rate = r;
+    this.gaps = [];
+  }
+  /**
+   * One frame drawn: the time since the last (ms) and, where it can be measured, how long the
+   * page and the graphics card worked on it. Returns true when the level or the pace changed.
+   */
+  frame(gap: number, cpu: number, gpu: number | null): boolean {
+    if (!this.auto || gap > 250) return false;
+    const dt = gap / 1000,
+      want = this.want();
+    this.t += dt;
+    const late = gap > want * 1.35,
+      work = gpu === null ? null : Math.max(cpu, gpu);
+    this.bad = Math.max(0, this.bad + (late ? 1 : -0.12));
+    // Room to spare: known when the card's time is known, otherwise only that nothing is late.
+    this.good = late || (work !== null && work > want * 0.62) ? Math.max(0, this.good - dt * 3) : this.good + dt;
+    if (this.bad > 14) return this.ease();
+    if (this.good > this.wait && (this.level > 0 || this.pace === 2)) return this.restore();
+    return false;
+  }
+  private ease() {
+    this.bad = this.good = 0;
+    // Slow again soon after getting something back: wait longer before the next try.
+    if (this.t - this.raised < 20) this.wait = Math.min(240, this.wait * 2);
+    this.raised = -1e9;
+    if (this.pace === 1 && this.rate >= 90 && !this.limit && this.level >= 3) {
+      this.pace = 2;
+      this.level = 0;
+      this.why = "every second refresh: steadier than missing some";
+      return true;
+    }
+    if (this.level >= LEVELS_OF_RELIEF) return false;
+    this.level++;
+    this.why = "eased to keep the pace";
+    return true;
+  }
+  private restore() {
+    this.good = 0;
+    this.raised = this.t;
+    if (this.level > 0) this.level--;
+    else (this.pace = 1), (this.level = 3);
+    this.why = "detail given back";
+    return true;
+  }
+  /** Start again: a new preset, a new screen size. */
+  reset() {
+    this.level = this.bad = this.good = 0;
+    this.pace = 1;
+    this.wait = 12;
+    this.raised = -1e9;
+    this.why = "";
+  }
+}

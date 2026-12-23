@@ -8,6 +8,8 @@ import { LEVELS, type Level } from "../shared/sunboundwar.ts";
 import { AWAY, ROAD, WALK, placeOf } from "../shared/sunboundplaces.ts";
 import { courseOf, RIDE, SITES, height, ridePoint, standOf } from "../shared/sunboundworld.ts";
 import { Connection } from "./net.ts";
+import { Line } from "./sunboundline.ts";
+import { Unpack } from "../shared/sunbounddelta.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
 import { Warnings, sign, tellColour } from "./sunboundwarn.ts";
@@ -70,7 +72,16 @@ function display() {
     return;
   }
   if (new URLSearchParams(location.search).has("debug")) (window as unknown as { sun: unknown }).sun = { scene, audio };
-  const net = new Connection();
+  const net = new Connection(),
+    line = new Line(net);
+  net.ask = "&delta=1";
+  net.reader = () => {
+    const u = new Unpack();
+    return (m) => u.take(m);
+  };
+  // The phone's own movement comes ahead of the world's pictures.
+  net.onNote = (k, d) => k === "b" && scene.held2(d);
+  line.onClear = () => send();
   let v: SunView | null = null;
   let screen = "title";
   let origin = "",
@@ -644,7 +655,6 @@ function display() {
   // ——— keyboard and mouse ———
   let seq = 0,
     lastT = 0,
-    busy = 0,
     sentAt = 0,
     device: "keys" | "phone" = "keys";
   const playing = () => !!v && v.phase === "play" && !v.paused && !screen;
@@ -689,15 +699,11 @@ function display() {
   function send(now = false) {
     if (!net.credential || !v || v.phase === "menu" || v.phase === "done") return;
     const t = performance.now();
-    if (!now && (busy >= 4 || t - sentAt < 15)) return;
+    if (!now && t - sentAt < 15) return;
     const stamp = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
     lastT = stamp;
     sentAt = t;
-    busy++;
-    void net
-      .api("sunbound/input", { seq: ++seq, t: stamp, look: scene.look.map((n) => Math.round(n * 1e5) / 1e5), ready: true, view: Math.round(scene.shownAt * 1e3) / 1e3, ...controls.packet(seq) })
-      .catch(() => {})
-      .finally(() => busy--);
+    line.send({ seq: ++seq, t: stamp, look: scene.look.map((n) => Math.round(n * 1e5) / 1e5), ready: true, view: Math.round(scene.shownAt * 1e3) / 1e3, ...controls.packet(seq) }, now);
   }
   setInterval(() => send(), 1000 / 60);
   addEventListener("keydown", (e) => {
@@ -1450,7 +1456,7 @@ function display() {
       text("diag", [
         `${scene.fps.toFixed(0)} fps   ${scene.ms.toFixed(1)} ms (worst 1%: ${(s[Math.floor(s.length * 0.99)] ?? 0).toFixed(1)} ms)`,
         `${scene.w}×${scene.h}  ${scene.r.quality}${scene.step ? " step " + scene.step : ""}`,
-        `server ${net.latency} ms round trip   stream ${net.mode} ${link || "off"}   buffer ${scene.clock.delay.toFixed(0)} ms`,
+        `server ${Math.round(line.ping || net.latency)} ms round trip   stream ${net.mode} ${link || "off"}   buffer ${scene.clock.delay.toFixed(0)} ms`,
         v ? `katana ${v.phone}   ${v.hz} readings/s   tip ${v.tip.toFixed(1)} rad/s   last ${v.lastDir || "–"}` : "no room yet",
       ].join("\n"));
     }

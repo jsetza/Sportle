@@ -6,6 +6,8 @@ import { BUTTONS, DIR_LABEL, DODGE, clamp, type Button, type Slash, type SunPhon
 import { GEAR, isGun, meant } from "../shared/sunboundarms.ts";
 import { BladeReader, cleanOptions, type BladeEvent, type BladeOptions } from "../shared/sunboundblade.ts";
 import { Connection } from "./net.ts";
+import { Line } from "./sunboundline.ts";
+import { Unpack } from "../shared/sunbounddelta.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const text = (id: string, s: string) => {
@@ -28,7 +30,14 @@ type Prefs = BladeOptions & { look: number; haptic: boolean; click: boolean; dod
 export function phonePage() {
   document.title = "Mourning Star · SUNBOUND";
   $("phone").hidden = false;
-  const net = new Connection();
+  const net = new Connection(),
+    line = new Line(net);
+  net.ask = "&delta=1";
+  net.reader = () => {
+    const u = new Unpack();
+    return (m) => u.take(m);
+  };
+  line.onClear = () => send();
   let panel: Panel = "pJoin",
     s: SunPhone | null = null,
     linked = false;
@@ -218,6 +227,8 @@ export function phonePage() {
       readAt = performance.now();
       const hit = reader.orientation(e.alpha ?? 0, e.beta, e.gamma, e.timeStamp || readAt);
       if (hit) struck(hit);
+      // Straight away: waiting for a timer would only make the reading older.
+      else send();
     });
     addEventListener("devicemotion", (e) => {
       const v = (a: DeviceMotionEventAcceleration | null): [number, number, number] | null => (a && a.x !== null && a.y !== null && a.z !== null ? [a.x, a.y, a.z] : null);
@@ -298,8 +309,6 @@ export function phonePage() {
   // ——— sending ———
   let seq = 0,
     lastT = 0,
-    busy = 0,
-    lag = 0,
     sentAt = 0;
   const btn = BUTTONS.map(() => 0);
   const look: [number, number] = [0, 0];
@@ -337,32 +346,26 @@ export function phonePage() {
   function send(now = false) {
     if (!net.credential || !linked && !now) return;
     const t = performance.now();
-    if (!now && busy >= 4) return;
     const fresh = reader.calibrated && t - readAt < 1500;
     // Moving: as fast as the readings come. Resting on a menu: a slow heartbeat.
     const quick = panel === "pPlay" || panel === "pTest" || panel === "pNeutral";
-    if (!now && t - sentAt < (quick ? 15 : 400)) return;
+    if (!now && t - sentAt < (quick ? 7 : 400)) return;
     lastT = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
     sentAt = t;
-    busy++;
-    // How long a message takes to get there and back: shown here and on the display.
-    const went = performance.now();
+    // How long a message takes to get there and back is shown here and on the display.
     const l = Math.hypot(...reader.q);
-    void net
-      .api("sunbound/input", {
+    line.send(
+      {
         seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard: guard || aiming, hold: trigger, lob, still: fresh && reader.still, ready: armed && panel === "pPlay",
-        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.round(lag), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
+        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.round(line.ping), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
         ...(t < poseUntil ? { pose: poseAsk } : {}),
         ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
-      })
-      .then(() => {
-        const ms = performance.now() - went;
-        lag = lag ? lag + (ms - lag) * 0.12 : ms;
-      })
-      .catch(() => {})
-      .finally(() => busy--);
+      },
+      now,
+    );
   }
-  setInterval(() => send(), 1000 / 60);
+  // Without fresh readings (buttons only, or the sensors asleep) a timer keeps the beat instead.
+  setInterval(() => performance.now() - readAt > 45 && performance.now() - sentAt >= 14 && send(), 1000 / 60);
 
   // ——— controls ———
   // ——— the dodge button ———
@@ -634,11 +637,12 @@ export function phonePage() {
     fire.classList.toggle("dry", gun && !a.n);
   }
   function link() {
+    const lag = line.ping;
     const e = $("pLink");
     const stale = armed && reader.calibrated && performance.now() - readAt > 1500;
     e.className = linked && !stale ? (lag > 140 ? "slow" : "") : "off";
     text("pLink", !linked ? "Reconnecting" : stale ? "No motion readings" : lag > 140 ? "Slow link " + Math.round(lag) + " ms" : lag ? "Linked " + Math.round(lag) + " ms" : "Connected");
-    text("pStats", linked && reader.calibrated ? `Round trip ${Math.round(lag)} ms. ${Math.round(reader.hz)} motion readings a second.` : linked ? "Linked. No blade matched yet." : "Not linked.");
+    text("pStats", linked && reader.calibrated ? `Round trip ${Math.round(line.ping)} ms${line.up ? "" : " (slower road)"}. ${Math.round(reader.hz)} motion readings a second.` : linked ? "Linked. No blade matched yet." : "Not linked.");
   }
   setInterval(link, 700);
   function got(a: SunPhone) {

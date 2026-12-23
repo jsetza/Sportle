@@ -18,7 +18,7 @@ export const TUNING = {
   /** Input packets: how old, how far ahead of the server clock, and how many a second. */
   stale: 1500,
   future: 1500,
-  rate: 110,
+  rate: 140,
   /** Without a packet for this long the phone counts as away (ms). */
   timeout: 3500,
   eye: 1.66,
