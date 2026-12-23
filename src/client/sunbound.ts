@@ -191,13 +191,27 @@ function display() {
     scene.calib = s === "pairing";
   }
   /** Leaving a photograph or a replay: to the menu it was opened from, or straight back into the world. */
-  let direct = false;
+  let direct = false,
+    /** On the way back in, waiting for the server's word; and whether Escape was pressed meanwhile. */
+    leaving = false,
+    stopAgain = false;
   const leaveStudio = async () => {
+    if (leaving) return;
     studio.close();
     if (!direct) return show(home());
     aside = false;
-    if (v?.paused && !v.seat) await net.api("resume", {}).catch(fail);
+    if (v?.paused && !v.seat) {
+      leaving = true;
+      await net.api("resume", {}).catch(fail);
+      // The newest picture may still say paused: the answer can overtake it.
+      for (let i = 0; i < 60 && v?.paused && !stopAgain; i++) await new Promise((r) => setTimeout(r, 50));
+      leaving = false;
+    }
     show(home());
+    if (stopAgain) {
+      stopAgain = false;
+      return void (guest() ? pause() : net.api("pause", {}).catch(fail));
+    }
     if (!screen && v?.phone !== "ready") lockMouse();
   };
   const studio: Studio = new Studio(scene, canvas, () => void leaveStudio());
@@ -693,7 +707,8 @@ function display() {
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches?.("input:not([type=checkbox]):not([type=range]), textarea")) return;
     if (screen && screen !== "mapScreen") {
       if (e.code === "Escape") {
-        if (screen === "pauseScreen") resume().catch(fail);
+        if (leaving) stopAgain = true;
+        else if (screen === "pauseScreen") resume().catch(fail);
         else if (screen === "keysScreen") $("keysBack").click();
         else if (["pairing", "options", "missions", "party"].includes(screen)) goBack();
         return;

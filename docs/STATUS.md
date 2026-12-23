@@ -16,7 +16,7 @@
 
 **Only partly done, or not at all:** cover that breaks (only wards and marked ground); the creature crushing rocks or diving deep; collisions between aircraft; cloth other than cloaks; finishers done by two players together; blur in photo mode is an average of several pictures; clips have no sound.
 
-- **Found and fixed on the way:** the rocks beside the last dive could be walked through; enemies knocked off a height lived on out of reach and stalled a stage; words of a question sat on top of speech.
+- **Found and fixed on the way:** the rocks beside the last dive could be walked through; enemies knocked off a height lived on out of reach and stalled a stage; words of a question sat on top of speech; Escape pressed just as photo mode closed was lost (GitHub's keyboard check found this at `4258400`; the check now holds the server's answer back so that moment is always tried).
 - **Tests:** type check and build clean; 630 unit tests pass (199 of them SUNBOUND's). The phone, keyboard and party browser checks pass on this Mac. The other games' browser checks were not run again: none of their code changed. GitHub's own run of this commit had not been seen when this was written.
 - **Frame times:** headless Chrome on this Mac (Apple M5), High, 2560×1440, vsync off, median ms: patrol fight 9.7, duel 7.2, black storm 7.0, siege yard 8.2, foundry 7.1, drowned city 6.0, garden 8.3, arena 7.0, throne 7.1. The slowest 1% of frames in the new places stayed under 10.2. No other computer has been measured.
 - **Next:** real phones and real people (docs/DEVICE_TESTS.md), above all how the new missions feel in the hand.

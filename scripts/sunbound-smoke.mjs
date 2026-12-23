@@ -351,6 +351,7 @@ try {
   for (let i = 0; i < 3; i++) await tv.keyboard.press("KeyY");
   assert.equal(await view(), "first");
   await settled();
+  await until("the cut is over: nobody poses in the middle of one", async () => !(await state()).sw, 4000);
   await tv.keyboard.down("KeyB");
   await tv.mouse.move(600, 200);
   await tv.mouse.move(600, 330, { steps: 4 });
@@ -369,10 +370,17 @@ try {
   const [picture] = await Promise.all([tv.waitForEvent("download"), tv.click("#phTake")]);
   assert.equal(picture.suggestedFilename(), "sunbound.png");
   await shot(tv, "photo");
+  // The answer to "go on" is held back, as a slow line would: Escape in that moment still counts.
+  await tv.route(/resume$/, async (r) => {
+    const response = await r.fetch();
+    await sleep(slow(700));
+    await r.fulfill({ response });
+  });
   await tv.click("#phBack");
   await until("and goes on after it", async () => !(await state()).paused, 6000);
   await tv.keyboard.press("Escape");
   await tv.waitForSelector("#pauseScreen:visible");
+  await tv.unroute(/resume$/);
   await tv.click("#pauseReplay");
   await tv.waitForSelector("#replay:visible");
   await tv.selectOption("#rpAngle", "orbit");
