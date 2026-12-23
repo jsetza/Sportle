@@ -145,8 +145,8 @@ import { hostMallet } from "../shared/hockey.ts";
 import { addHockey, disconnect, hockeyInput, startHockey, stepHockey } from "./hockey.ts";
 import { addPaddler, disconnect as rowAway, rowingInput, startRowing, stepRowing, endRowing, setOptions as rowOptions } from "./rowing.ts";
 import { createRowingRoom, joinRowing } from "./rooms.ts";
-import { displayJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView } from "./sunbound.ts";
-import { createSunRoom, joinSun } from "./rooms.ts";
+import { FRIEND_ACTS, displayJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView } from "./sunbound.ts";
+import { createSunRoom, dropSunFriend, joinSun, joinSunFriend, sunBody } from "./rooms.ts";
 import { createHockeyRoom, joinHockey, createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone, createSliceRoom, joinSlicer } from "./rooms.ts";
 import { addSlicer, pauseSlice, rematch as sliceRematch, removeSlicer, sliceInput, sliceOptions, sliceView, startSlice, stepSlice } from "./slice.ts";
 import {
@@ -247,6 +247,11 @@ export function publicOrigin(value: string) {
   }
 }
 const publicURL = publicOrigin(origin);
+/** SUNBOUND's own address, when it has one (SUNBOUND_ORIGIN): the same server, its front page. */
+const sunURL = publicOrigin((process.env.SUNBOUND_ORIGIN || "").replace(/\/$/, ""));
+const atSun = (req: { headers: { host?: string } }) => !!sunURL && req.headers.host === new URL(sunURL).host;
+/** Where its phones and friends should go: an address, and the path of its front page there. */
+const sunPlace = () => ({ publicOrigin: sunURL || publicURL, home: sunURL ? "" : "/sunbound" });
 const streams = new Map<ServerResponse, { room: Room; session: Session }>();
 const rate = new Map<string, { t: number; n: number }>();
 function json(res: ServerResponse, data: unknown, status = 200) {
@@ -337,7 +342,10 @@ function gameView(r: Room, s?: Session) {
   if (r.hockey) return { code:r.code, game:"hockey",state:r.hockey,serverTime:Date.now() };
   if (r.rowing) return { code: r.code, game: "rowing", state: r.rowing, serverTime: Date.now() };
   // The phone gets a small status; the display gets the world.
-  if (r.sun) return { code: r.code, game: "sunbound", state: s?.role === "controller" ? sunPhone(r.sun) : sunView(r.sun), serverTime: Date.now() };
+  if (r.sun) {
+    const g = sunBody(r, s) ?? r.sun;
+    return { code: r.code, game: "sunbound", state: s?.role === "controller" ? sunPhone(g) : sunView(g), serverTime: Date.now() };
+  }
   if (r.slice)
     return { code: r.code, game: "slice", state: sliceView(r.slice), serverTime: Date.now() };
   if (r.fishing) {
@@ -410,6 +418,7 @@ const server = createServer(async (req, res) => {
       if (
         requestOrigin &&
         requestOrigin !== publicURL &&
+        requestOrigin !== sunURL &&
         requestOrigin !== `http://${req.headers.host}` &&
         requestOrigin !== `https://${req.headers.host}`
       )
@@ -418,6 +427,7 @@ const server = createServer(async (req, res) => {
         return json(res, {
           publicOrigin: publicURL,
           serverTime: Date.now(),
+          sunbound: sunURL,
           music: musicFiles(),
           google: !!googleConfig(),
         });
@@ -573,7 +583,7 @@ const server = createServer(async (req, res) => {
         if (a.game === "sunbound") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
           const r = createSunRoom(a);
-          return json(res, { ...created(r), credential: r.host, displayId: "host", pair: r.pair, publicOrigin: publicURL });
+          return json(res, { ...created(r), credential: r.host, displayId: "host", pair: r.pair, ...sunPlace() });
         }
         if (a.game === "rowing") {
           if (rooms.size >= 100) throw Error("Server room limit reached");
@@ -736,6 +746,16 @@ const server = createServer(async (req, res) => {
           [...r.sessions.values()].some(s => s.role === "controller" && s.expires > Date.now()))))
           return json(res, {error:"Daily Sportle is for one player"}, 409);
 
+        if (a.role === "display" && r.sun) {
+          // A code is short enough to guess at, so tries are limited as they are for phones.
+          const key = "join:" + ip;
+          let b = rate.get(key);
+          if (!b || Date.now() - b.t > 60000) rate.set(key, (b = { t: Date.now(), n: 0 }));
+          if (++b.n > 15) return json(res, { error: "Too many tries; wait a minute" }, 429);
+          const result = joinSunFriend(r, a.name, a.save);
+          r.updated = Date.now();
+          return json(res, { ...view(r, r.sessions.get(result.credential)), ...result, ...sunPlace() });
+        }
         if (a.role === "display") {
           const credential = token();
           const s: Session = {
@@ -796,7 +816,7 @@ const server = createServer(async (req, res) => {
           return json(res,{...view(r,r.sessions.get(result.credential)),...result})
         }
         if (r.sun) {
-          const result = joinSun(r, display, a.hand, typeof a.credential === "string" ? a.credential : undefined);
+          const result = joinSun(r, display, a.hand, typeof a.credential === "string" ? a.credential : undefined, a.seat);
           r.updated = Date.now();
           return json(res, { ...view(r, r.sessions.get(result.credential)), ...result });
         }
@@ -982,14 +1002,21 @@ const server = createServer(async (req, res) => {
           return json(res, {error:"Start a fresh Daily attempt"}, 409);
       }
       if (r.sun) {
-        const g = r.sun,
-          host = session.role === "host";
-        if (path === "/api/pair" && host) return json(res, issuePair(r, session, null));
-        if (path === "/api/sunbound/input" && session.role !== "display") return json(res, { accepted: sunInput(g, host ? "tv" : "phone", a) });
-        if (path === "/api/sunbound/display" && host) return json(res, { ...displayJoins(g), publicOrigin: publicURL });
-        if (path === "/api/background" && !host) phoneLeaves(g);
-        else if ((path === "/api/pause" || path === "/api/resume") && session.role !== "display") sunAct(g, { do: path === "/api/pause" ? "pause" : "resume" });
-        else if (path === "/api/sunbound/act" && (host || ["options", "retry", "skip"].includes(String(a.do)))) sunAct(g, a);
+        const g = sunBody(r, session),
+          host = session.role === "host",
+          screen = session.role !== "controller";
+        if (!g) return json(res, { error: "You are no longer in this party" }, 401);
+        const lead = g === r.sun,
+          act = String(a.do);
+        if (path === "/api/pair" && screen) return json(res, { ...issuePair(r, session, null), seat: g.seat });
+        if (path === "/api/sunbound/input") return json(res, { accepted: sunInput(g, screen ? "tv" : "phone", a) });
+        if (path === "/api/sunbound/display" && screen) return json(res, { ...displayJoins(g), ...sunPlace() });
+        if (path === "/api/background" && !screen) phoneLeaves(g);
+        // Only the leader can stop the world: anyone else's pause is their own screen's business.
+        else if (path === "/api/pause" || path === "/api/resume") lead && sunAct(g, { do: path === "/api/pause" ? "pause" : "resume" });
+        else if (path === "/api/sunbound/act" && act === "leave" && screen && !lead) dropSunFriend(r, g.id);
+        else if (path === "/api/sunbound/act" && act === "remove" && host) dropSunFriend(r, r.sun.party.find((p) => p.seat && p.seat === a.seat)?.id ?? "ren");
+        else if (path === "/api/sunbound/act" && (host || (lead ? ["options", "retry", "skip"] : FRIEND_ACTS).includes(act))) sunAct(g, a);
         else return json(res, { error: "Unavailable action" }, 403);
         return json(res, { ok: true });
       }
@@ -1558,8 +1585,15 @@ const server = createServer(async (req, res) => {
     }
     if (req.method !== "GET" && req.method !== "HEAD")
       return json(res, { error: "Not found" }, 404);
+    // Its own address holds one game. Sportle's other pages are at Sportle's.
+    if (atSun(req) && publicURL && publicURL !== sunURL && !["/", "/phone", "/sunbound", "/sunbound/phone"].includes(path) && !/\.[a-z0-9]+$/i.test(path)) {
+      res.writeHead(302, { Location: publicURL + path, "Cache-Control": "no-store" });
+      return res.end();
+    }
     let file =
-      path === "/" && !u.searchParams.has("unlimited")
+      atSun(req) && (path === "/" || path === "/phone")
+        ? resolve(root, "sunbound.html")
+        : path === "/" && !u.searchParams.has("unlimited")
         ? resolve(root, "daily.html")
         : ["/", "/unlimited", "/pickleball", "/controller"].includes(path)
         ? resolve(root, "index.html")

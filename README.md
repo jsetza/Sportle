@@ -22,7 +22,7 @@ An experimental browser-based hub of sixteen 3D phone-controlled games. A TV or 
 - **Air Hockey** is played in first person; slide your phone like a mallet, or use touch, pointing or tilt ([details](#sportle-air-hockey)).
 
 - **River Rowing**: your phone is the paddle ([details](#sportle-river-rowing)).
-- **Sunbound**: your phone is the katana ([details](#sunbound--the-shattered-dominion)). A first-person story campaign on a desert world with two suns, for one player.
+- **Sunbound**: your phone is the katana ([details](#sunbound--the-shattered-dominion)). A first-person story campaign on a desert world with two suns, alone or with up to three friends.
 
 A single Node/TypeScript server runs the rules and physics for every game at 120 Hz. Phones send input over HTTP POST, and the TV and phones receive snapshots over SSE. Optional accounts (email/password or Google) keep ratings and personal bests.
 
@@ -523,11 +523,33 @@ Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing
 
 ## SUNBOUND — The Shattered Dominion
 
-Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one player: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
+Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one to four players: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
 
-**What is built.** Three missions and a training ground: **From the Ashes** (the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai), **The Moving Horizon** (a timed run on the Drift Sled), **The Back of a God** (call, board and ride the Sahrakai to the city) and **The Hollow Ring** (practice). Missions open in order; **Open every built mission** in the mission list skips that.
+**What is built.** Nineteen missions on five worlds with four endings, seven short lessons and a training ground:
 
-**What is not built.** The Skyrake (the flying craft), conquest (fortresses, allies, the planetary map), the Solar Wraith and rulers, and the other fifteen campaign missions. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
+- **Learn the blade**: cuts, guard, parry, dodge and gathered light, about three minutes. Enter skips a lesson.
+- **From the Ashes**: the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai.
+- **The Moving Horizon**: a timed run on the Drift Sled.
+- **A Blade Without a Master**: three oath stones and a three-phase duel.
+- **The Governor's Shadow**: a tollhouse by night. Go in quietly, or don't.
+- **The Field of Mirrors**: a tower that burns whatever it sees. Put out its lookouts from a ridge, cross from shade to shade, turn its own mirrors on it, then break the eye.
+- **The Back of a God**: call, board and ride the Sahrakai.
+- **The Three Banners**: ride it through the Throne's wall, take three banners beside allies, face Marshal Orune.
+- **Into the Black Storm**: move from shelter to shelter between gusts, cut three masts, then the storm's heart.
+- **Beneath the Sleeping City**: dark cisterns, noisy valves, a captain with a key.
+- **The Iron Caravan**: walk a water hauler down a road full of barricades. It rolls only while you are beside it.
+- **The Siege of Veyra**: Karn Obol's gate, its yard, and Governor Vashkar.
+- **The First Fleet**: board the flagship in the air and stop her three engines before she reaches the city.
+- **The Furnace King** (Korvath): under the great hammers, then a king who must be quenched with steam before he can be hurt.
+- **A Kingdom Beneath Water** (Nahara): a city the tide covers and uncovers. Ring its bells; mind your breath.
+- **The Garden of Forgotten Names** (Ishara): follow a lantern, cut five names in the right order, meet yourself.
+- **A Thousand Blades** (Korvath): five bouts, one in a ring of closing fire, the last against your teacher.
+- **The Broken Moon**: light jumps from shard to shard, three relays, a beacon to hold.
+- **The Golden Descent** and **The Last Sovereign** (Aurelion): dive on the palace, cut its seals, end the war, say what comes after.
+
+Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. Decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later.
+
+**What is not built.** The Skyrake (the flying craft), the Solar Wraith, open travel on the other four worlds (each is one or two missions' worth of place), resources, recruiting and trials. They are designed in [docs/prompts/SUNBOUND.md](docs/prompts/SUNBOUND.md), which also lists milestones.
 
 ### Set up and play
 
@@ -537,23 +559,67 @@ Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A fir
 4. On the phone: read the safety notice, tap **Allow motion** (iPhone asks once per page; on Android allow Motion sensors for the site), hold the phone upright like a hilt with the screen toward you and its top tipped toward the display, match the blade on screen, tap **Hold still, then tap**, then make three test cuts.
 5. Progress is kept in the display's browser: checkpoints, finished missions, best times. **Continue campaign** also works after a refresh or a server restart. Clearing site data clears it.
 
+### Play with friends
+
+Up to four players share one world. Each needs their own computer or TV; each may add their own phone.
+
+1. One player presses **Play with friends**, then **Get a code for your friends**, and shares the six characters or **Copy invite link**.
+2. The others open the same address, press **Play with friends**, type the code and press **Join**. The invite link fills it in.
+3. To add a phone, each player presses **Connect your katana** on their own screen and scans the code there. To type it instead, the host's phone uses the six characters and a friend's adds their number (`ABC123-2`).
+4. The host chooses missions, makes the story's choices, pauses the world and can remove a friend or close the party to new ones. If the host's screen closes, the world waits. If a friend's does, the others go on.
+
+A player who falls kneels: stand beside them and press **Act** (E) to lift them, or they rise when the fighting stops. The attempt ends only when everyone is down. Enemies are tougher and more of them attack at once as the party grows. Blades never hurt friends. Everyone keeps the missions they finish, in their own browser. There is no voice or text chat and no matching with strangers.
+
+**Its own address.** Set `SUNBOUND_ORIGIN` to a second HTTPS address that reaches the same server and SUNBOUND opens there by itself; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#a-second-address-for-sunbound).
+
+### Guns and gear
+
+The sword is still the answer up close. These are for everything further away, and each is kept once the mission that gives it is finished. The training ground has all of them, and discs to shoot at.
+
+| | From | What it does |
+| --- | --- | --- |
+| **Sandglass** | From the Ashes | Six quick shots of glass, loud. Refills from the ground: faster standing on sand than on stone |
+| **Long Noon** | The Moving Horizon | Three stored noons. One goes through a line of men, almost silently. Only sunlight refills it |
+| **Sinkstone** | A Blade Without a Master | Thrown. Sand runs like water and holds whoever stands there; on stone it staggers them |
+| **Mirage** | The Governor's Shadow | Thrown. A double made of heat that enemies go for instead of you |
+| **Flask** | From the Ashes | Three sips. Each heals; a blow spills it |
+
+Shields and mirrors stop glass. Skilled fighters turn shots aside until they are opened, and nothing but steel is welcome in the Thalari ring. A cut always brings the sword back, whatever is in the hand.
+
 ### Controls
 
 | | Phone | Keyboard and mouse |
 | --- | --- | --- |
-| Cut | A compact wrist cut in any of eight directions | Left drag that way, or J L I K (U O N , for diagonals) |
-| Thrust | A short push along the blade | C or middle button |
-| Guard, parry | Hold the blade level across the body or upright; just before a blow it parries | Hold right button or G |
-| Gather focus | Hold the blade steady | Hold V |
+| Cut | A compact wrist cut in any of eight directions | **Click.** Flick the mouse as you click to choose the line, or use J L I K (U O N , for diagonals) |
+| Thrust | A short push along the blade | C or middle click |
+| Guard, parry | Hold the blade level across the body or upright; just before a blow it parries | Hold right click or Z |
+| Gather light | Hold the blade steady | Hold the click, let go to strike; or hold V |
+| Take a gun | **Weapon** | 2 or 3, or the wheel; 1 for the sword |
+| Aim and fire | Point with the phone, **Aim**, **Fire** | Right click, click |
+| Sword back in hand | A real cut; a gentle wave is ignored | A cutting key, C or 1 |
+| Throw | Hold **Throw** to see where, let go; the gear's name changes it | Hold G, let go; 4 changes it |
+| Drink, refill | **Drink**, **Refill** | H, R |
 | Move, look | Stick, look pad | W A S D, mouse or arrow keys |
-| Dodge, sprint, act | Buttons | Space, Shift, E |
-| Lock on, discipline | **Lock on**, **Focus** | Q, F (1–3 choose: Fractured Sight, Sunstep, Resonance) |
+| Dodge, sprint, act | Buttons; the stick picks the side | Space with a direction (standing still it jumps), Shift, E |
+| Lock on, discipline | **Lock on**, **Focus** | Q, F; T changes it (Fractured Sight, Sunstep, Resonance) |
+| Answer a question | Cut left or right, then the same way again | ← or →, then Enter |
 | Steer the creature or sled | Lean the blade | A and D, W and S |
-| Recentre, sheathe, map, pause | **Recentre**, –, –, **Pause** | R, X, M or Tab, Esc |
+| Recentre, sheathe, map, pause | **Recentre**, **Sheathe**, –, **Pause** | R with the sword out, X, M or Tab, Esc |
+| Poses, camera, photo mode | **Poses** on the pause page | Hold B, Y, P |
+
+**What a wind-up tells you.** Every attack shows its answer before it lands, in a colour and a shape of its own, so nothing depends on colour alone: guard it, parry it, step to a side, or get back from it. A dodge at the last moment slows the world and opens the attacker. Sheathe with someone in front of you, wait, and the next cut is a quick draw.
+
+**Pictures.** Photo mode (P) frees the camera; **Replay** on the pause page plays the last twenty seconds from any side at any speed and saves a wide or tall clip without sound. Both are saved by your browser as downloads. Nothing is uploaded.
+
+**Every key can be changed**: Settings, *Keyboard and mouse*, **Change keys**. Two keys, mouse buttons or wheel turns for each action, named as they are printed on your keyboard. The same place has mouse speed, aiming speed, inverted look, sprint and guard by one press instead of holding, the older way of drawing each cut by dragging, mouse input without the system's acceleration, and tips on or off. The whole game can be played without a mouse.
+
+The phone shows a button only once you own what it is for.
 
 **Play style** (Settings, or the phone's pause page): *Full motion adventure* gives the thumbs movement and looking; *Cinematic combat* walks and faces the enemy for you, so one hand is enough. It never attacks or guards for you. Moving the katana never turns the camera. Without motion the phone still works: it shows cut and guard buttons.
 
-The phone's pause page has blade sensitivity, smoothing, dead zone, the speed needed for a cut and a thrust, look speed, sword hand, vibration and sounds. The display has graphics quality, field of view, mouse speed, reduced camera motion, subtitles, sound levels, a hidden HUD and optional diagnostics (frame time, latency, sensor rate, tip speed).
+The phone's pause page has blade sensitivity, smoothing, dead zone, the speed needed for a cut and a thrust, look speed, sword hand, vibration and sounds. The display has difficulty (Story, Warrior, Master), screen shake and flashes down to none, a view that widens in crowded fights (or doesn't), your own eyes or a camera behind the shoulder, graphics quality, field of view, mouse speed, reduced camera motion, subtitles, sound levels, a hidden HUD and optional diagnostics (frame time, latency, sensor rate, tip speed).
+
+**Link status.** While a phone is paired, the top right of the display shows whether the katana is linked, the round trip in milliseconds and the motion readings a second. The phone shows the same. Over 140 ms it says the link is slow. The figure is network time only, not the full delay from hand to screen.
 
 ### How it reads the phone
 
@@ -564,10 +630,11 @@ Orientation becomes a quaternion, and the blade is the phone's long axis. A cut 
 - **No QR code:** the server has no public HTTPS address (step 2).
 - **Motion was refused on iPhone:** close the tab and open the page again. **On Android:** site settings, Motion sensors, Allow.
 - **The blade points the wrong way:** hold the neutral pose and press **Recentre**, or **Match the blade again** on the phone's pause page.
+- **The mouse is loose:** click the picture to give it to the game, Esc to take it back. If your browser won't hand it over, the game plays with the cursor and keys.
 - **The katana slipped away:** the phone slept or lost its connection. The game waits. Wake the phone, or press Resume and use the keyboard.
 - **Slow:** Settings, Graphics. *Automatic* also lowers the resolution by itself when frames run long.
 - **iPhone does not vibrate:** Safari has no vibration; the screen flashes and clicks instead.
 
 ### Tests
 
-`node --test tests/sunbound.test.ts tests/sunbound-blade.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).
+`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players; `node scripts/dev/sunbound-phone-shots.mjs <folder>` pictures the phone page at ten sizes and fails if a button is off the screen, too small or too narrow for its words. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).

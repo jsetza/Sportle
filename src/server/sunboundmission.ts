@@ -2,17 +2,22 @@
  * SUNBOUND: what happens, in order. Each stage sets its scene when entered, watches for its end,
  * and hands over to the next. Riding the Sahrakai and driving the Drift Sled live here too.
  */
-import { NEUTRAL, TUNING as C, clamp, forward, smooth, wrap, yawTo, type V3 } from "../shared/sunbound.ts";
+import { NEUTRAL, TUNING as C, clamp, forward, rightOf, smooth, wrap, yawTo, type V3 } from "../shared/sunbound.ts";
 import { leanOf } from "../shared/sunboundblade.ts";
 import {
-  ECHOES, GATES, GUNS, OBSTACLES, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STONES, STORM, SUPPLIES, TEMPLE, WRECK, YARD, finaleSpine, ground, height, ridePoint, siteAt, trailSpine,
+  DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine, SADDLE, collide, goneFrom, onBack,
 } from "../shared/sunboundworld.ts";
 import { ECHO_LINES, LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
-import { die, hurt } from "./sunboundfight.ts";
+import { die, hurt, rise } from "./sunboundfight.ts";
+import { refill } from "./sunboundguns.ts";
 import { bossPhase } from "./sunboundai.ts";
-import { SPECS, byPhone, event, foeAlive, gapTo, pressed, random, say, showCard, spawn, type Sun } from "./sunboundstate.ts";
+import { MORE } from "./sunboundscenes.ts";
+import { FIELD_SCENES } from "./sunboundlight.ts";
+import { SAGA, stepSaga } from "./sunboundsaga.ts";
+import { fallen, gather, lift } from "./sunboundparty.ts";
+import { SPECS, byPhone, event, foeAlive, gapTo, leadOf, nearest, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
-const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
+export const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
   g.x = x;
   g.z = z;
   g.y = ground(x, z, y);
@@ -23,7 +28,7 @@ const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
   g.dodge = null;
 };
 const order = (g: Sun) => missionOf(g.mission)!.stages.map((s) => s.id);
-const at = (g: Sun, s: string) => order(g).indexOf(s);
+export const at = (g: Sun, s: string) => order(g).indexOf(s);
 export function startMission(g: Sun, m: string, s?: string) {
   const def = missionOf(m);
   if (!def) throw Error("No such mission");
@@ -41,36 +46,55 @@ export function resume(g: Sun, s: string) {
   g.phase = "play";
   g.paused = false;
   g.foes = [];
-  g.press = {};
-  g.hp = C.health;
-  g.sta = C.stamina;
-  g.focus = g.stun = g.slow = g.stop = 0;
-  g.cool = [0, 0, 0];
-  g.swing = g.dodge = null;
-  g.cuts = [];
-  g.lock = 0;
-  g.guard = false;
+  g.allies = [];
+  g.choice = null;
+  g.arena = null;
+  g.hush = false;
+  for (const p of g.party) {
+    p.riposte = -9;
+    p.press = {};
+    p.hp = C.health;
+    p.sta = C.stamina;
+    p.focus = p.stun = p.slow = p.stop = p.down = p.burn = 0;
+    p.lit = false;
+    p.cool = [0, 0, 0];
+    p.swing = p.dodge = null;
+    p.cuts = [];
+    p.lock = 0;
+    p.guard = false;
+    p.drawn = true;
+    p.base = NEUTRAL;
+    p.sled = null;
+    refill(p);
+  }
+  g.pools = [];
+  g.blasts = [];
+  g.mirages = [];
+  g.stones = [];
+  g.beam = null;
   g.queue = [];
   g.sub = "";
   g.worm = null;
   g.trail = [];
-  g.ride = g.sled = null;
-  g.drawn = g.armed = true;
+  g.ride = null;
+  g.armed = true;
   g.fade = 1;
   g.bars = 0;
   g.card = null;
-  g.base = NEUTRAL;
   g.time += 0.001;
   const keep = g.props;
   g.props = {};
-  for (const k of ["hintVector", "used_sight", "used_step", "used_resonance"]) if (keep[k]) g.props[k] = keep[k];
+  for (const k of ["hintShield", "hintLift", "hintVector", "hintGlass", "hintTurned", "hintNoon", "hintMirror", "hintShade", "hintOwn", "used_sight", "used_step", "used_resonance"]) if (keep[k]) g.props[k] = keep[k];
   enter(g, s, true);
 }
 export function retry(g: Sun) {
   if (g.phase !== "dead") return;
+  g = leadOf(g);
   resume(g, checkpointFor(g.mission, g.stage));
 }
-function next(g: Sun) {
+export function next(g: Sun) {
+  g = leadOf(g);
+  for (const p of g.party) if (p.down) rise(p, 60);
   const list = order(g),
     i = list.indexOf(g.stage);
   if (i + 1 < list.length) enter(g, list[i + 1], false);
@@ -79,38 +103,53 @@ function next(g: Sun) {
 export function finish(g: Sun) {
   g.phase = "done";
   g.st = 0;
-  const old = g.save.done[g.mission];
-  if (g.mission !== "training") g.save.done[g.mission] = { t: old ? Math.min(old.t, g.run) : g.run, d: old ? Math.min(old.d, g.deaths) : g.deaths };
-  g.save.at = null;
-  g.saves++;
-  g.press = {};
+  for (const p of g.party) {
+    // Friends take the mission home too. Their own campaign's checkpoint is left where it was.
+    const old = p.save.done[g.mission];
+    if (g.mission === "lessons") p.save.taught = true;
+    else if (g.mission !== "training") p.save.done[g.mission] = { t: old ? Math.min(old.t, g.run) : g.run, d: old ? Math.min(old.d, g.deaths) : g.deaths };
+    if (g.mission !== "lessons" && (p === g || p.save.at?.m === g.mission)) p.save.at = null;
+    p.saves++;
+    p.press = {};
+  }
   event(g, "checkpoint", null, 1, "done");
 }
 function enter(g: Sun, s: string, resumed: boolean) {
   g.stage = s;
   g.st = 0;
   g.line = 0;
-  g.prompt = null;
+  for (const p of g.party) p.prompt = null;
   const def = stageOf(g.mission, s)!;
   g.goal = { t: def.goal, x: g.x, z: g.z };
-  if (def.cp && g.mission !== "training") {
+  if (def.cp && g.mission !== "training" && g.mission !== "lessons") {
     g.save.at = { m: g.mission, s, t: Math.round(g.run), d: g.deaths };
     g.saves++;
     if (!resumed) event(g, "checkpoint");
   }
-  SCENES[g.mission + "." + s]?.enter?.(g, resumed);
+  const was = [g.x, g.z],
+    mode = g.mode;
+  sceneOf(g)?.enter?.(g, resumed);
+  if (!together(g)) return;
+  // Friends follow when the scene moves its leader, changes how they travel, or leaves them far behind.
+  const moved = Math.hypot(g.x - was[0], g.z - was[1]) > 4;
+  for (const p of g.party) if (p !== g && (resumed || moved || mode !== g.mode || gapTo(g, p) > 60)) gather(g, p);
+  if (g.sled) for (const p of g.party) if (p !== g) startSled(g, p);
+  if (g.mode === "ride") seatRiders(g, true);
 }
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
-type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
-const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
-const echoes = (g: Sun, ids: string[]): Thing[] =>
+export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
+/** Missions live in several files; which one makes no difference to play. */
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage];
+export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
+export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>
     thing(e.x, e.z, "Read the echo: " + e.name, 2.6, () => {
       g.props["echo_" + e.id] = 1;
-      if (!g.save.echoes.includes(e.id)) {
-        g.save.echoes.push(e.id);
-        g.saves++;
-      }
+      for (const p of g.party)
+        if (!p.save.echoes.includes(e.id)) {
+          p.save.echoes.push(e.id);
+          p.saves++;
+        }
       event(g, "echo", [e.x, height(e.x, e.z) + 1, e.z], 1, e.id);
       ECHO_LINES[e.id].forEach((s, i) => g.queue.push({ t: g.time + 0.5 + i * 5, s }));
     }, e.id === "sun" ? TEMPLE.y - siteAt("temple").level + 1 : 0.9),
@@ -150,7 +189,14 @@ const SCENES: Record<string, Scene> = {
       g.bars = 0.6;
       if (g.st > 17.5 && g.st < 25.5 && !g.props.lever) g.prompt = { x: g.x, y: g.y + 1, z: g.z - 1, t: "Pull the ballast lever", act: "interact" };
       else g.prompt = null;
-      if (g.prompt && pressed(g, "interact")) {
+      for (const p of g.party)
+        if (p !== g) {
+          // Everyone falls together, and may look where they like.
+          [p.x, p.y, p.z] = [g.x, g.y, g.z];
+          p.yaw += wrap(yaw - p.yaw) * Math.min(1, dt * 0.6);
+          p.prompt = g.prompt;
+        }
+      if (g.prompt && anyPressed(g, "interact")) {
         g.props.lever = 1;
         event(g, "lever");
         say(g, "PALE HERON: Nose rising. That may be enough.");
@@ -177,7 +223,7 @@ const SCENES: Record<string, Scene> = {
     },
     step(g, dt) {
       g.fade = 1 - smooth(1, 4.5, g.st);
-      if (g.st < 5) g.pitch += (0 - g.pitch) * Math.min(1, dt * (g.st > 2.5 ? 1.6 : 0));
+      if (g.st < 5) for (const p of g.party) p.pitch += (0 - p.pitch) * Math.min(1, dt * (g.st > 2.5 ? 1.6 : 0));
       else g.mode = "walk";
       g.goal!.x = 0.95;
       g.goal!.z = 3.4;
@@ -200,10 +246,10 @@ const SCENES: Record<string, Scene> = {
       if (g.props.katana) {
         if (g.st - g.props.bladeAt > 1.5) next(g);
         g.prompt = null;
-      } else if (pressed(g, "recentre") || pressed(g, "interact")) {
+      } else if (anyPressed(g, "recentre") || anyPressed(g, "interact")) {
         g.props.katana = 1;
         g.props.bladeAt = g.st;
-        g.base = NEUTRAL;
+        for (const p of g.party) p.base = NEUTRAL;
         event(g, "wake");
       }
     },
@@ -225,7 +271,7 @@ const SCENES: Record<string, Scene> = {
       g.goal!.z = o ? o.z : -16;
       g.goal!.n = o ? OBSTACLES.indexOf(o) + " of 3" : "";
       if (o && Math.abs(g.z - o.z) < 3.4) g.prompt = { x: 0, y: WRECK.y + 1.5, z: o.z, t: o.need === "down" ? "Cut downward" : o.need === "side" ? "Cut sideways" : "Slash the " + o.name.toLowerCase(), act: "slash" };
-      if (g.z < -14.5) next(g);
+      if (standing(g).some((p) => p.z < -14.5)) next(g);
     },
   },
   "ashes.supplies": {
@@ -239,7 +285,7 @@ const SCENES: Record<string, Scene> = {
     step(g) {
       const left = SUPPLIES.filter((s) => !g.props[s.id]);
       const n = left.sort((a, b) => gapTo(g, a) - gapTo(g, b))[0];
-      g.goal!.n = 3 - left.length + " of 3";
+      g.goal!.n = SUPPLIES.length - left.length + " of " + SUPPLIES.length;
       if (n) Object.assign(g.goal!, { x: n.x, z: n.z });
       else if (g.st > 1) next(g);
     },
@@ -250,6 +296,8 @@ const SCENES: Record<string, Scene> = {
           event(g, "pickup", [s.x, height(s.x, s.z) + 0.5, s.z], 1, s.name);
           if (s.id === "salve") g.hp = Math.min(C.health, g.hp + 40);
           if (s.id === "cell") g.focus = 1;
+          if (s.id === "glass") g.queue.push({ t: g.time + 0.3, s: "A Sandglass. It drinks sand and spits glass. {glass} takes it out, {attack} fires, {guard} aims." });
+          if (s.id === "water") g.queue.push({ t: g.time + 0.3, s: "Three good mouthfuls. {drink} to drink when it hurts." });
         }, 0.5),
       ),
       ...echoes(g, ["helm"]),
@@ -270,8 +318,9 @@ const SCENES: Record<string, Scene> = {
       g.props.lander = clamp(g.st / 9, 0, 1);
       if (g.st > 7.5 && !g.props.wave1) {
         g.props.wave1 = 1;
+        // The last of the three hangs back with a rifle: something to shoot at, or to close on.
         [[-3, 2], [0, 0], [3, 2.5]].forEach(([dx, dz], i) =>
-          spawn(g, "infantry", LX + dx, LZ + 9 + dz, { h: Math.PI, route: [[30 + dx, -52 + dz], [6 + dx * 1.4, -28 + dz], [-22 + dx, -40], [24 + i * 3, -60]], tag: "p" }),
+          spawn(g, i === 2 ? "marksman" : "infantry", LX + dx, LZ + 9 + dz, { h: Math.PI, route: [[30 + dx, -52 + dz], [6 + dx * 1.4, -28 + dz], [-22 + dx, -40], [24 + i * 3, -60]], tag: "p" }),
         );
       }
       const left = g.foes.filter(foeAlive).length;
@@ -303,19 +352,20 @@ const SCENES: Record<string, Scene> = {
     },
     step(g, dt) {
       g.tod = Math.min(0.6, g.tod + dt * 0.0016);
-      const gate = g.z > -188;
+      const gate = g.z > -188,
+        far = nearest(g, TEMPLE.x, TEMPLE.z);
       Object.assign(g.goal!, gate ? { x: 40, z: -190, n: "Through the gate" } : { x: TEMPLE.x, z: TEMPLE.z + 12, n: "" });
-      if (g.z < -108 && !g.props.stalkers) {
+      if (far.z < -108 && !g.props.stalkers) {
         g.props.stalkers = 1;
         event(g, "quake", null, 0.4);
         say(g, "Fins in the sand. Two of them.");
-        for (const s of [-1, 1]) spawn(g, "stalker", g.x + s * 22, g.z - 20, { s: "under", span: 1.6, seen: true, notice: 1, side: s });
+        for (const s of [-1, 1]) spawn(g, "stalker", far.x + s * 22, far.z - 20, { s: "under", span: 1.6, seen: true, notice: 1, side: s });
       }
-      if (g.z < -300 && !g.props.third) {
+      if (far.z < -300 && !g.props.third) {
         g.props.third = 1;
-        spawn(g, "stalker", g.x - 24, g.z + 6, { s: "under", span: 1.4, seen: true, notice: 1, side: 1 });
+        spawn(g, "stalker", far.x - 24, far.z + 6, { s: "under", span: 1.4, seen: true, notice: 1, side: 1 });
       }
-      if (Math.hypot(g.x - TEMPLE.x, g.z - TEMPLE.z) < 15 && g.y > TEMPLE.y - 0.3 && !g.foes.some((f) => foeAlive(f) && f.seen && gapTo(g, f) < 16)) next(g);
+      if (Math.hypot(far.x - TEMPLE.x, far.z - TEMPLE.z) < 15 && far.y > TEMPLE.y - 0.3 && !g.foes.some((f) => foeAlive(f) && f.seen && gapTo(far, f) < 16)) next(g);
     },
     things: (g) => echoes(g, ["helm", "hand"]),
   },
@@ -375,9 +425,13 @@ const SCENES: Record<string, Scene> = {
       if (t > 0 && g.worm && g.st < 34) {
         const w = g.st > 17 ? ([0, height(0, 0) + (g.st > 23.2 ? 48 : 14), 0] as V3) : g.worm[0],
           k = Math.min(1, dt * (g.st > 17 ? 2.2 : 0.7));
-        g.yaw += wrap(yawTo(g.x, g.z, w[0], w[2]) - g.yaw) * k;
-        g.pitch += (Math.atan2(w[1] + 6 - g.y - 1.6, Math.hypot(w[0] - g.x, w[2] - g.z)) * (g.st > 17 ? 1 : 0.3) - g.pitch) * k;
+        for (const p of g.party) {
+          p.yaw += wrap(yawTo(p.x, p.z, w[0], w[2]) - p.yaw) * k;
+          p.pitch += (Math.atan2(w[1] + 6 - p.y - 1.6, Math.hypot(w[0] - p.x, w[2] - p.z)) * (g.st > 17 ? 1 : 0.3) - p.pitch) * k;
+        }
       }
+      // A friend who steps off is hauled back; the leader's fall is everyone's.
+      if (g.st > 3 && g.st < 24) for (const p of g.party) if (p !== g && !p.away && p.floor && p.y < TEMPLE.y - 1.2) gather(g, p);
       // Off the stone while it is under you.
       if (g.st > 3 && g.st < 24 && g.floor && g.y < TEMPLE.y - 1.2) {
         g.props.off = (g.props.off ?? 0) + dt;
@@ -402,10 +456,15 @@ const SCENES: Record<string, Scene> = {
       g.goal = null;
       say(g, "Left post: anything lands. Middle posts: cut along the bar, not across it.", 9);
       g.queue.push({ t: g.time + 9.5, s: "The sparring partner on the right only teaches. Raise a guard as the blow falls to parry." });
+      g.queue.push({ t: g.time + 17, s: "Glass discs stand out on the sand. {arm} changes weapon, {attack} fires, {guard} aims, {throw} throws." });
     },
     step(g) {
       g.fade = Math.max(0, 1 - g.st);
-      if (g.y < YARD.y - 6 || Math.hypot(g.x - YARD.x, g.z - YARD.z) > 40) put(g, YARD.x, YARD.z + 9, 0, YARD.y);
+      for (const p of g.party) if (p.y < YARD.y - 6 || Math.hypot(p.x - YARD.x, p.z - YARD.z) > 40) put(p, YARD.x, YARD.z + 9, 0, YARD.y);
+      // Broken discs come back, and so does the jar.
+      for (let i = 0; i < DISCS.length; i++) if (g.props["disc" + i] && g.time - g.props["disc" + i] > 4) delete g.props["disc" + i];
+      if (!g.props.jar0) delete g.props.jarAt;
+      else if (g.time - (g.props.jarAt ??= g.time) > 7) delete g.props.jar0;
     },
   },
   // ——— The Moving Horizon ———
@@ -424,29 +483,46 @@ const SCENES: Record<string, Scene> = {
   },
   "horizon.run": {
     enter(g) {
-      g.mode = "sled";
       g.tod = 0.5;
-      put(g, SLED_START.x, SLED_START.z, SLED_START.h);
-      g.sled = { h: SLED_START.h, pit: 0, rol: 0, sp: 0, gate: 0, of: GATES.length, left: SLED.time, drift: 0, air: false, boost: 0, hull: 1, vx: 0, vz: 0, vy: 0, y: height(SLED_START.x, SLED_START.z) + 1.1, storm: 0 };
+      sledFrom(g);
       g.fade = 0;
     },
-    step: stepSled,
+    step(g, dt) {
+      g.fade = Math.max(0, g.fade - dt);
+      for (const p of [...g.party]) if (!p.away && p.sled && g.stage === "run" && g.phase === "play") stepSled(p, dt);
+    },
   },
   "horizon.arrive": {
     enter(g) {
       const w = siteAt("well");
       g.mode = "walk";
-      g.sled = null;
+      for (const p of g.party) p.sled = null;
       put(g, w.x - 14, w.z - 6, yawTo(w.x - 14, w.z - 6, w.x, w.z));
       g.fade = 1;
       Object.assign(g.goal!, { x: w.x, z: w.z });
     },
     step(g) {
       g.fade = Math.max(0, 1 - g.st * 0.8);
-      if (g.props.given && g.st - g.props.given > 6) next(g);
+      if (!g.props.given) return;
+      const t = g.st - g.props.given,
+        left = JUGS.flatMap((_, i) => (g.props["jug" + i] ? [] : [i]));
+      if (t > 8.5 && !g.props.noon) {
+        g.props.noon = 1;
+        event(g, "pickup", [g.x, g.y + 1.1, g.z], 1, "Long Noon");
+        showCard(g, ["LONG NOON", "THREE MIDDAYS IN A LENS. THE SUNS REFILL IT."], 5);
+        say(g, "WELL-KEEPER: Three jugs, out past the wall. {noon} takes it out, {guard} steadies it.", 8);
+      }
+      if (!g.props.noon) return;
+      Object.assign(g.goal!, { t: "Try the Long Noon", n: JUGS.length - left.length + " of " + JUGS.length, x: JUGS[left[0] ?? 2][0], z: JUGS[left[0] ?? 2][2] });
+      if (!left.length && !g.props.shot) {
+        g.props.shot = g.st;
+        say(g, "WELL-KEEPER: My mother needed five for that. It is yours.", 4);
+      }
+      if ((g.props.shot && g.st - g.props.shot > 4) || t > 100) next(g);
     },
     things: (g) => {
       const w = siteAt("well");
+      if (g.props.noon) return g.st - g.props.given > 12.5 && !g.props.shot ? [thing(w.x, w.z, "Say goodbye", 4.2, () => next(g))] : [];
       return g.props.given
         ? []
         : [thing(w.x, w.z, "Give the medicine", 4.2, () => {
@@ -490,7 +566,7 @@ const SCENES: Record<string, Scene> = {
       g.props.drum = 1;
       g.mode = "walk";
       const d = siteAt("drum");
-      if (resumed) put(g, d.x + 1.4, d.z + 1.6, -1.6);
+      if (resumed) put(g, d.x - 1.8, d.z - 0.6, -1.6);
       g.sta = C.stamina;
       g.ride = null;
       const p = ridePoint(0);
@@ -509,7 +585,7 @@ const SCENES: Record<string, Scene> = {
       }
       g.worm = spine;
       if (Math.floor(g.st) !== Math.floor(g.st - dt)) event(g, "quake", spine[0], clamp(1 - Math.hypot(spine[0][0] - g.x, spine[0][2] - g.z) / 420, 0.15, 0.9));
-      if (Math.hypot(g.x - p.x, g.z - p.z) < 4) next(g);
+      if (standing(g).some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 4)) next(g);
       else if (g.st > limit) die(g, "It passed the stone without you.");
     },
   },
@@ -551,6 +627,7 @@ const SCENES: Record<string, Scene> = {
         put(g, p.x, p.z, p.h);
         g.mode = "walk";
         g.ride = null;
+        gather(g);
         event(g, "land", null, 0.6);
       }
       // It sinks away, unhurried.
@@ -565,8 +642,17 @@ const SCENES: Record<string, Scene> = {
 // ——— the drum: strike as the ring closes ———
 export const BEAT = { every: 1.5, window: 0.24, need: 4, most: 14 };
 const newRide = (): NonNullable<Sun["ride"]> => ({ s: 0, of: RIDE.length, steer: 0, sp: 18, trust: 0.55, bal: 1, off: 0, lane: 0, bolt: 0, anchors: 0, beat: 0, hits: 0, vOff: 0, vS: 0, next: 1.2, boltAt: 0, boltLane: 0, beats: 0, miss: 0, warn: 0 });
-/** A cut, a stab or the interact button, whichever comes: "strike now". */
+/** Take a press of this button from anyone in the party. */
+const anyPressed = (g: Sun, b: string) => g.party.reduce((got, p) => pressed(p, b) || got, false);
+/** Someone struck in time with the ring. Two friends striking the same beat count once. */
 function struck(g: Sun) {
+  const hit = g.party.reduce((got, p) => struckBy(p) || got, false);
+  if (!hit || g.st < (g.props.quiet ?? 0)) return false;
+  if (together(g)) g.props.quiet = g.st + 0.45;
+  return true;
+}
+/** A cut, a stab or the interact button, whichever comes: "strike now". */
+function struckBy(g: Sun) {
   if (pressed(g, "interact") || pressed(g, "dodge")) return true;
   if (g.swing && !g.swing.hit.has("beat")) {
     g.swing.hit.add("beat");
@@ -642,7 +728,7 @@ function stepBoard(g: Sun, dt: number) {
 }
 
 // ——— riding ———
-function rideFrom(g: Sun, resumed: boolean, s: number, tod: number) {
+export function rideFrom(g: Sun, resumed: boolean, s: number, tod: number) {
   g.mode = "ride";
   g.props.drum = 1;
   g.tod = tod;
@@ -654,10 +740,31 @@ function rideFrom(g: Sun, resumed: boolean, s: number, tod: number) {
     g.trail = [];
     g.fade = 1;
   }
+  layTrail(g);
   g.ride.of = RIDE.length;
 }
-/** How the player leans: right and forward, from the blade or the keys. */
+/** Friends stand behind the leader on its back, and are carried with it. */
+function seatRiders(g: Sun, placed = false, dt = 0) {
+  for (const p of g.party) {
+    if (p === g) continue;
+    [p.x, p.y, p.z] = onBack(g.worm!.flat(), SADDLE + 3.4 * p.seat, p.seat % 2 ? 1.5 : -1.5).p;
+    p.vx = p.vz = 0;
+    if (placed) [p.yaw, p.pitch] = [g.yaw, g.pitch];
+    else {
+      p.yaw = wrap(p.yaw + wrap((g.props.rideYaw ?? g.yaw) - p.yaw) * Math.min(1, dt * 1.4));
+      p.pitch += (-0.06 - p.pitch) * Math.min(1, dt * 0.7);
+    }
+  }
+}
+/** Everyone who is leaning steers it: pull together and it answers, pull apart and it doesn't. */
 export function leaning(g: Sun): [number, number] {
+  if (!together(g)) return leanBy(g);
+  const all = standing(g).map(leanBy).filter((l) => Math.hypot(l[0], l[1]) > 0.08);
+  const n = all.length || 1;
+  return [all.reduce((s, l) => s + l[0], 0) / n, all.reduce((s, l) => s + l[1], 0) / n];
+}
+/** How one player leans: right and forward, from the blade or the keys. */
+function leanBy(g: Sun): [number, number] {
   const k = g.tv.mv;
   if (Math.hypot(k[0], k[1]) > 0.05) return [k[0], k[1]];
   if (byPhone(g)) {
@@ -667,7 +774,7 @@ export function leaning(g: Sun): [number, number] {
   }
   return [0, 0];
 }
-/** Which way the ground under the creature runs. */
+/** How high the middle of its body runs over the ground here. Its back is 6.5 m above that, so a rider is always clear of the sand. */
 export function backHeight(s: number, off: number) {
   const p = ridePoint(s, off);
   let h = 0;
@@ -676,48 +783,88 @@ export function backHeight(s: number, off: number) {
     h += height(q.x, q.z);
   }
   // It swims through a dip rather than following every ripple.
-  return { p, y: Math.max(h / 4, height(p.x, p.z) - 4) + 1.4 + 1.1 * Math.sin(s / 17) };
+  return { p, y: Math.max(h / 4, height(p.x, p.z) - 3.2) + 0.15 + 1.1 * Math.sin(s / 17) };
 }
-export const SADDLE = 27;
+const rocksOn = (g: Sun) => (g.mission === "banners" ? PYLONS : RIDE_ROCKS);
+/** Clear of a rock's middle by this much, the body slides past. */
+const berth = (rr: number) => rr + 7.5;
+/** It sees rock coming and leans away, more willingly the more it trusts you; what it can't avoid it goes round, never through. The whole body follows the head's path. */
+function roundRocks(g: Sun, dt: number, moved: boolean) {
+  const r = g.ride!;
+  for (const [i, [rs, ro, rr]] of rocksOn(g).entries()) {
+    const R = berth(rr),
+      ds = rs - (r.s + SADDLE),
+      da = r.off - ro;
+    if (ds < -R || ds > 75 || Math.abs(da) > R + 3) continue;
+    const side = Math.abs(da) > 1.5 ? Math.sign(da) : Math.sign(r.vOff || r.steer || 1);
+    if (!moved) {
+      r.vOff += side * (4 + 9 * r.trust) * (1 - Math.max(0, ds) / 75) * (1 - Math.abs(da) / (R + 3)) * dt;
+      continue;
+    }
+    if (Math.hypot(ds, da) >= R) continue;
+    const need = Math.sqrt(R * R - ds * ds) - Math.abs(da),
+      step = Math.min(need, 34 * dt);
+    r.off += side * step;
+    r.vOff = side * Math.max(3, r.vOff * side);
+    // Not round it yet: it waits against the rock rather than sinking in.
+    if (need > step && ds > 0) r.s = Math.min(r.s, rs - SADDLE - Math.sqrt(Math.max(0, R * R - (Math.abs(da) + step) ** 2)));
+    if (g.props["rock" + i] || Math.abs(da) > R * 0.9 || ds < 0) continue;
+    g.props["rock" + i] = g.time;
+    r.bal -= 0.42;
+    r.trust = Math.max(0, r.trust - 0.2);
+    r.vOff += side * 10;
+    r.sp *= 0.65;
+    const p = ridePoint(rs - rr, ro);
+    event(g, "impact", [p.x, g.y, p.z], 1, "rock");
+    hurt(g, 14);
+  }
+}
+/** Before it has gone anywhere: the body lies straight back along the road, and its rider is on it. */
+function layTrail(g: Sun) {
+  const r = g.ride!;
+  g.trail = [];
+  for (let i = 0; i < 90; i++) {
+    const b = backHeight(r.s + SADDLE - i * 3, r.off);
+    g.trail.push([b.p.x, b.y, b.p.z]);
+  }
+  g.worm = trailSpine(g.trail);
+  [g.x, g.y, g.z] = onBack(g.worm.flat(), SADDLE).p;
+}
 function moveRide(g: Sun, dt: number, steer: number) {
   const r = g.ride!;
   r.steer += (steer - r.steer) * (1 - Math.exp(-dt / (0.34 + 0.5 * (1 - r.trust))));
   // Its own will: it wanders more when it doesn't trust you.
   const will = (1 - r.trust) * 7 * Math.sin(r.s / 61 + 1.3 * Math.sin(r.s / 143));
   r.vOff += (r.steer * 25 + will - r.vOff * 1.05) * dt;
+  roundRocks(g, dt, false);
   r.off += r.vOff * dt;
   if (Math.abs(r.off) > RIDE.half) {
     r.off = clamp(r.off, -RIDE.half, RIDE.half);
     r.vOff *= 0.5;
   }
   r.s += r.sp * dt;
+  roundRocks(g, dt, true);
   const head = backHeight(r.s + SADDLE, r.off + r.vOff * 0.4);
   const tip: V3 = [head.p.x, head.y, head.p.z];
   const last = g.trail[0];
-  if (!last) {
-    g.trail = [];
-    for (let i = 0; i < 90; i++) {
-      const b = backHeight(r.s + SADDLE - i * 3, r.off);
-      g.trail.push([b.p.x, b.y, b.p.z]);
-    }
-  } else if (Math.hypot(tip[0] - last[0], tip[2] - last[2]) > 2.4) {
+  if (!last) layTrail(g);
+  else if (Math.hypot(tip[0] - last[0], tip[2] - last[2]) > 2.4) {
     g.trail.unshift(tip);
     if (g.trail.length > 110) g.trail.pop();
   }
   g.worm = trailSpine([tip, ...g.trail]);
-  const b = backHeight(r.s, r.off);
-  g.x = b.p.x;
-  g.z = b.p.z;
-  g.y = b.y + 5.1;
-  const to = ridePoint(r.s + 30, r.off + r.vOff * 1.4);
-  const yaw = yawTo(b.p.x, b.p.z, to.x, to.z);
+  // Standing on the body that is drawn, wherever the head has led it.
+  [g.x, g.y, g.z] = onBack(g.worm.flat(), SADDLE).p;
+  const to = ridePoint(r.s + SADDLE + 14, r.off + r.vOff * 0.8);
+  const yaw = yawTo(g.x, g.z, to.x, to.z);
   // The body carries the view round; looking about is free on top of it.
   g.props.rideYaw = g.props.rideYaw === undefined ? yaw : g.props.rideYaw + wrap(yaw - g.props.rideYaw) * Math.min(1, dt * 1.6);
   if (g.st < 0.1) g.yaw = yaw;
   g.yaw = wrap(g.yaw + wrap(g.props.rideYaw - g.yaw) * Math.min(1, dt * 1.4));
   g.pitch += (-0.06 - g.pitch) * Math.min(1, dt * 0.7);
+  if (together(g)) seatRiders(g, false, dt);
 }
-function stepRide(g: Sun, dt: number, until: number) {
+export function stepRide(g: Sun, dt: number, until: number) {
   const r = g.ride!;
   g.fade = Math.max(0, g.fade - dt * 1.2);
   const [sx, sy] = leaning(g);
@@ -741,20 +888,8 @@ function stepRide(g: Sun, dt: number, until: number) {
   const jerk = Math.abs(r.steer - before) / dt;
   r.trust = clamp(r.trust + dt * (jerk > 2.4 ? -0.16 : 0.022), 0, 1);
   r.bal = clamp(r.bal + dt * (Math.abs(r.vOff) > 19 ? -0.12 : 0.07 + (sy < -0.2 ? 0.08 : 0)), 0, 1);
-  // ——— rocks ———
-  for (const [i, [rs, ro, rr]] of RIDE_ROCKS.entries()) {
-    if (Math.abs(rs - (r.s + SADDLE - 6)) > rr + 9 || Math.abs(ro - r.off) > rr + 6.5 || g.props["rock" + i]) continue;
-    g.props["rock" + i] = g.time;
-    r.bal -= 0.42;
-    r.trust = Math.max(0, r.trust - 0.2);
-    r.vOff += Math.sign(r.off - ro || 1) * 16;
-    r.sp *= 0.65;
-    const p = ridePoint(rs, ro);
-    event(g, "impact", [p.x, g.y, p.z], 1, "rock");
-    hurt(g, 14);
-  }
   // ——— ravine ———
-  if (g.stage === "ravine" && r.s > RAVINE.s - 4 && r.s < RAVINE.s + 14 && !g.props.over) {
+  if (g.stage === "ravine" && r.s + SADDLE > RAVINE.s - 4 && r.s + SADDLE < RAVINE.s + 14 && !g.props.over) {
     if (Math.abs(r.off - RAVINE.gap) <= RAVINE.bridge + 9) {
       g.props.over = 1;
       event(g, "gate", null, 1, "The bridge holds");
@@ -763,7 +898,7 @@ function stepRide(g: Sun, dt: number, until: number) {
   r.lane = g.stage === "ravine" && !g.props.over ? RAVINE.gap : 0;
   // ——— the gunship ———
   r.bolt = 0;
-  if (r.s > GUNS.from && r.s < GUNS.to - 40) {
+  if (r.s > GUNS.from && r.s < GUNS.to - 40 && !g.props.blind) {
     if (!r.boltAt) {
       r.boltAt = g.st + (g.props.shots ? 2.2 : 1.6) + random(g) * 0.7;
       g.props.shots = (g.props.shots ?? 0) + 1;
@@ -779,9 +914,10 @@ function stepRide(g: Sun, dt: number, until: number) {
       r.boltAt = 0;
       g.props.charging = 0;
       const miss = Math.abs(r.off - r.boltLane) > 13;
-      if (g.guard && !miss) {
-        event(g, "parry", [g.x + forward(g.yaw)[0], g.y + 1.6, g.z + forward(g.yaw)[2]], 1, "bolt");
-        g.stop = 0.08;
+      const by = standing(g).find((p) => p.guard);
+      if (by && !miss) {
+        event(by, "parry", [by.x + forward(by.yaw)[0], by.y + 1.6, by.z + forward(by.yaw)[2]], 1, "bolt");
+        by.stop = 0.08;
         g.props.turned = (g.props.turned ?? 0) + 1;
       } else if (miss) event(g, "impact", [g.x + 14, g.y - 4, g.z], 0.7, "bolt");
       else {
@@ -797,11 +933,54 @@ function stepRide(g: Sun, dt: number, until: number) {
 }
 
 // ——— the Drift Sled ———
-export const SLED = { top: 42, slow: 15, accel: 17, turn: 1.45, grip: 3.4, slip: 0.85, hover: 1.15, gate: 17, time: 98 };
-function stepSled(g: Sun, dt: number) {
-  const s = g.sled!;
-  g.fade = Math.max(0, g.fade - dt);
-  const [sx, sy] = leaning(g);
+export const SLED = { top: 42, slow: 15, accel: 17, turn: 1.45, grip: 3.4, slip: 0.85, hover: 1.15, gate: 17 };
+const NOSE = 2.4,
+  TAIL = 1.9;
+/** How a sled lies on the dune: held up by whichever of its middle, sides, or the line from nose to tail is highest. */
+function lieOf(x: number, z: number, h: number) {
+  const f = forward(h),
+    nose = height(x + f[0] * NOSE, z + f[2] * NOSE),
+    tail = height(x - f[0] * TAIL, z - f[2] * TAIL),
+    slope = (nose - tail) / (NOSE + TAIL);
+  return { nose, slope, y: Math.max(height(x, z), tail + slope * TAIL, height(x - f[2] * 0.75, z + f[0] * 0.75), height(x + f[2] * 0.75, z - f[0] * 0.75)) };
+}
+/** The leader's sled at the start of this mission's course. */
+export function sledFrom(g: Sun) {
+  const c = courseOf(g.mission);
+  put(g, c.start.x, c.start.z, c.start.h);
+  g.sled = { h: c.start.h, pit: 0, rol: 0, sp: 0, gate: 0, of: c.gates.length, left: c.time, drift: 0, air: false, boost: 0, hull: 1, vx: 0, vz: 0, vy: 0, y: g.y + SLED.hover, storm: 0 };
+  g.mode = "sled";
+}
+/** A sled each, side by side at the start. */
+function startSled(g: Sun, p: Sun) {
+  p.sled = { ...g.sled! };
+  const r = rightOf(p.sled.h),
+    o = [0, 7, -7, 14][p.seat] ?? 14;
+  p.x = g.x + r[0] * o;
+  p.z = g.z + r[2] * o;
+  p.sled.y = p.y = height(p.x, p.z) + SLED.hover;
+  p.yaw = p.sled.h;
+}
+/** With friends, a wreck costs time, not the run: back to the last lamps, and off again. */
+function wrecked(g: Sun, why: string) {
+  if (!together(g)) return die(g, why);
+  const s = g.sled!,
+    c = courseOf(g.mission),
+    n = s.gate ? c.gates[s.gate - 1] : c.start;
+  g.x = n.x;
+  g.z = n.z;
+  Object.assign(s, { h: n.h, sp: 0, vx: 0, vz: 0, vy: 0, drift: 0, boost: 0, hull: 1, air: false, y: height(n.x, n.z) + SLED.hover });
+  g.yaw = n.h;
+  leadOf(g).sled!.left -= g.seat ? 0 : 4;
+  event(g, "gate", null, 0.2, "Wrecked: back to the last lamps");
+}
+export function stepSled(g: Sun, dt: number) {
+  const s = g.sled!,
+    { gates: GATES, stones: STONES, time } = courseOf(g.mission),
+    lead = leadOf(g);
+  const [sx, sy] = leanBy(g);
+  // One storm for everybody: the leader's sled carries the clock.
+  if (g !== lead) s.left = lead.sled!.left;
   const drifting = (g.tv.sprint || g.phone.sprint) && !s.air && s.sp > 12;
   const jump = pressed(g, "dodge");
   s.boost = Math.max(0, s.boost - dt);
@@ -833,7 +1012,8 @@ function stepSled(g: Sun, dt: number) {
   }
   g.x += s.vx * dt;
   g.z += s.vz * dt;
-  const floor = height(g.x, g.z) + SLED.hover;
+  const lie = lieOf(g.x, g.z, s.h),
+    floor = Math.max(lie.y, lie.nose - Math.tan(s.pit) * NOSE - 0.1) + SLED.hover;
   if (jump && !s.air) {
     s.vy = Math.max(s.vy, 0) + 7.5;
     s.y += 0.3;
@@ -860,7 +1040,8 @@ function stepSled(g: Sun, dt: number) {
       s.vy = clamp(s.vy * 0.7, 0.5, 8);
     } else {
       s.vy += (clamp(climb, -40, 40) - s.vy) * Math.min(1, dt * 14);
-      s.y += (floor - s.y) * Math.min(1, dt * 22);
+      // Up at once, so the runners never cut into the dune; down as its weight settles.
+      s.y = Math.max(floor, s.y + (floor - s.y) * Math.min(1, dt * 22));
     }
   }
   for (const [x, z, r] of STONES) {
@@ -879,9 +1060,27 @@ function stepSled(g: Sun, dt: number) {
     s.vx = (s.vx + nx * Math.max(0, into) * 1.45) * 0.72;
     s.vz = (s.vz + nz * Math.max(0, into) * 1.45) * 0.72;
   }
+  // Everything else that stands in the way.
+  const q = { x: g.x, z: g.z };
+  collide(q, s.y - SLED.hover, 1.2, goneFrom(g));
+  const out = Math.hypot(q.x - g.x, q.z - g.z);
+  if (out > 1e-4) {
+    const nx = (q.x - g.x) / out,
+      nz = (q.z - g.z) / out,
+      into = Math.max(0, -(s.vx * nx + s.vz * nz));
+    g.x = q.x;
+    g.z = q.z;
+    if (into > 4) {
+      s.hull -= clamp(into / 95, 0.05, 0.42);
+      event(g, "impact", [g.x, s.y, g.z], clamp(into / 30, 0.3, 1), "rock");
+      hurt(g, into * 0.25);
+    }
+    s.vx += nx * into * 1.35;
+    s.vz += nz * into * 1.35;
+  }
   s.sp = Math.hypot(s.vx, s.vz);
   s.rol += (steer * (drifting ? 0.52 : 0.34) - s.rol) * Math.min(1, dt * 6);
-  s.pit += (clamp(s.air ? s.vy * 0.02 : (height(g.x + f[0] * 2, g.z + f[2] * 2) - height(g.x - f[0] * 2, g.z - f[2] * 2)) / 4, -0.5, 0.5) - s.pit) * Math.min(1, dt * 7);
+  s.pit += (clamp(s.air ? s.vy * 0.02 : Math.atan(lie.slope), -0.6, 0.6) - s.pit) * Math.min(1, dt * (s.air ? 5 : 15));
   g.y = s.y;
   // The view follows the nose, a touch toward where the sled is really going.
   const way = sp > 6 ? Math.atan2(s.vx, -s.vz) : s.h;
@@ -905,23 +1104,24 @@ function stepSled(g: Sun, dt: number) {
       event(g, "gate", null, 0.2, "Missed the lamps: −3 s");
     }
   }
-  s.left -= dt;
-  s.storm = clamp(1 - s.left / SLED.time, 0, 1);
+  if (g === lead) s.left -= dt;
+  s.storm = clamp(1 - s.left / time, 0, 1);
   if (s.gate >= GATES.length) {
     g.props.left = Math.round(s.left);
     return next(g);
   }
-  Object.assign(g.goal!, { x: GATES[s.gate].x, z: GATES[s.gate].z, n: s.gate + " of " + GATES.length });
-  if (Math.hypot(dx, dz) > 700) die(g, "Lost in the open sand. Follow the lamps.");
-  else if (s.left <= 0) die(g, "The storm took the road.");
-  else if (s.hull <= 0) die(g, "The sled is scrap.");
+  if (g === lead) Object.assign(g.goal!, { x: GATES[s.gate].x, z: GATES[s.gate].z, n: s.gate + " of " + GATES.length });
+  if (Math.hypot(dx, dz) > 700) wrecked(g, g.mission === "descent" ? "Off the golden road. Follow the lamps." : "Lost in the open sand. Follow the lamps.");
+  else if (lead.sled!.left <= 0) die(g, g.mission === "descent" ? "The palace guns found their range." : "The storm took the road.");
+  else if (s.hull <= 0) wrecked(g, "The sled is scrap.");
 }
 
 export function stepMission(g: Sun, dt: number) {
-  const scene = SCENES[g.mission + "." + g.stage];
+  const scene = sceneOf(g);
   if (!scene) return;
-  if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
-  if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
+  if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && !g.props.leaving && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
+  if (g.bars > 0 && !g.arena && SAGA[g.mission + "." + g.stage]) g.bars = Math.max(0, g.bars - dt);
+  if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring", "circle", "oath", "garrison", "first"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
   // Spoken lines.
   const lines = LINES[g.stage] ?? [];
   while (g.line < lines.length && g.st >= lines[g.line][0]) say(g, lines[g.line++][1]);
@@ -929,9 +1129,24 @@ export function stepMission(g: Sun, dt: number) {
   if (g.queue.length && g.time >= g.queue[0].t) say(g, g.queue.shift()!.s);
   if (g.sub && g.time > g.subUntil) g.sub = "";
   if (g.card && g.time > g.cardUntil) g.card = null;
-  // Things in reach.
+  // Things in reach, for each of us.
+  const stage = g.stage,
+    phase = g.phase;
+  for (const p of together(g) ? [...g.party] : g.party) {
+    if (p.down || p.away) p.prompt = null;
+    else inReach(p, scene);
+    if (g.stage !== stage || g.phase !== phase) return;
+  }
+  stepSaga(g, dt);
+  if (g.stage !== stage || g.phase !== phase) return;
+  scene.step?.(g, dt);
+  if (!together(g) || g.stage !== stage) return;
+  // What the scene asks of the leader, it asks of anyone standing in the same place.
+  if (g.prompt) for (const p of g.party) if (p !== g && !p.prompt && !p.down && (g.mode !== "walk" || gapTo(p, g.prompt) < 4)) p.prompt = g.prompt;
+}
+function inReach(g: Sun, scene: Scene) {
   g.prompt = null;
-  const list = g.mode === "walk" ? (scene.things?.(g) ?? []) : [];
+  const list = g.mode === "walk" ? [...(scene.things?.(g) ?? []), ...fallen(g).map((p) => ({ x: p.x, y: p.y + 0.9, z: p.z, t: "Lift " + p.name + " up", r: 2.5, go: () => lift(g, p) }) as Thing)] : [];
   let best: Thing | null = null;
   for (const t of list) {
     const d = Math.hypot(t.x - g.x, t.z - g.z);
@@ -941,11 +1156,8 @@ export function stepMission(g: Sun, dt: number) {
     g.prompt = { x: best.x, y: best.y, z: best.z, t: best.t, act: best.act ?? "interact" };
     // One-handed play takes what it walks up to.
     if (pressed(g, "interact") || (g.cinema && Math.hypot(best.x - g.x, best.z - g.z) < 1.6 && g.st > 1)) {
-      const stage = g.stage;
       best.go();
-      if (g.stage !== stage) return;
       g.prompt = null;
     }
   }
-  scene.step?.(g, dt);
 }

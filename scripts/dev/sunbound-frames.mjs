@@ -20,9 +20,27 @@ const RUNS = {
   "temple fight, medium": ["ashes", "cross", true, "medium", { at: [30, -400], yaw: 0 }],
   "temple fight, low": ["ashes", "cross", true, "low", { at: [30, -400], yaw: 0 }],
   "duel, high": ["ashes", "boss", true, "high"],
+  // Worlds of the later missions, fighting where there is somebody to fight.
+  "black storm, high": ["tempest", "masts", true, "high"],
+  "siege yard, high": ["siege", "yard", true, "high"],
+  "foundry, high": ["furnace", "king", true, "high"],
+  "drowned city, high": ["tide", "landing", true, "high"],
+  "garden, high": ["garden", "names", true, "high"],
+  "arena, high": ["blades", "closing", true, "high"],
+  "throne, high": ["sovereign", "throne", true, "high"],
   "drift sled, high": ["horizon", "run", false, "high"],
   "creature in the storm, high": ["back", "storm", false, "high"],
+  "tollhouse at night, high": ["shadow", "cells", false, "high", { at: [2368, -604], yaw: -1.1 }],
+  "tollhouse at night, low": ["shadow", "cells", false, "low", { at: [2368, -604], yaw: -1.1 }],
+  "banner battle, high": ["banners", "third", true, "high"],
+  "banner battle, medium": ["banners", "third", true, "medium"],
+  "banner battle, low": ["banners", "third", true, "low"],
+  "ride to the line, high": ["banners", "saddle", false, "high"],
   "city, high": ["back", "arrive", false, "high"],
+  "in the light, high": ["mirrors", "glare", true, "high", { at: [1710, -573], yaw: 0, beam: { mode: "hunt", x: 1711, z: -573, on: 1 } }],
+  "in the light, medium": ["mirrors", "glare", true, "medium", { at: [1710, -573], yaw: 0, beam: { mode: "hunt", x: 1711, z: -573, on: 1 } }],
+  "in the light, low": ["mirrors", "glare", true, "low", { at: [1710, -573], yaw: 0, beam: { mode: "hunt", x: 1711, z: -573, on: 1 } }],
+  "under the eye, high": ["mirrors", "eye", true, "high"],
 };
 let browser;
 const dist = (a) => ((a = [...a].sort((x, y) => x - y)), [0.5, 0.95, 0.99].map((p) => a[Math.floor(a.length * p)].toFixed(2).padStart(6)).join(" "));

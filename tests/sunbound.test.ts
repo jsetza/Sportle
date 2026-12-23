@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import {
   BUTTONS, NEUTRAL, TUNING as C, arcPose, bladeFrom, crosses, damageOf, dirOf, guardLine, parseInput, qangle, qbasis, qrot, segmentGap, slerp, sweepBlade, type V3,
 } from "../src/shared/sunbound.ts";
-import { HEIGHT_GLSL, SITES, TEMPLE, WRECK, collide, finaleSpine, ground, height, ridePoint, trailSpine } from "../src/shared/sunboundworld.ts";
+import { HEIGHT_GLSL, SITES, TEMPLE, TOLL, WRECK, collide, finaleSpine, ground, height, ridePoint, trailSpine, walled, wayTo, goneFrom } from "../src/shared/sunboundworld.ts";
 import { CAMPAIGN, LINES, MISSIONS, checkpointFor, emptySave, readSave, stageOf, unlocked } from "../src/shared/sunboundstory.ts";
+import { REGIONS, freed, holderOf, marksLeft, standing } from "../src/shared/sunboundwar.ts";
 import { displayJoins, newSun, phoneJoins, phoneLeaves, stepSun, sunAct, sunInput, sunPhone, sunView, type Sun } from "../src/server/sunbound.ts";
 import { SPECS, spawn, type Foe } from "../src/server/sunboundstate.ts";
 import { startSwing, strikePlayer } from "../src/server/sunboundfight.ts";
@@ -324,15 +325,41 @@ test("a phone that drops out pauses the fight and picks it up again", () => {
   };
   step(1);
   assert.equal(g.paused, false);
-  phoneLeaves(g);
-  g.phone.seen = p.now - C.timeout - 1;
-  step(0.1);
-  assert.equal(g.paused && g.lost, true);
+  // It says goodbye: its screen locked, or its page was shut.
+  phoneLeaves(g, p.now);
+  assert.equal(g.paused && g.lost, true, "the game waits at once");
+  assert.equal(send(2), false, "and nothing it sent just before wakes it");
   assert.equal(phoneJoins(g, "left").seq, 1, "a reload carries the sequence on");
   p.now += 5;
   assert.equal(send(2, BUTTONS.map(() => 4)), true);
   assert.equal(g.paused, false, "back in the fight");
   assert.deepEqual(Object.values(g.press).filter(Boolean), [], "old presses are not replayed");
+  // Or it says nothing and just goes quiet.
+  g.phone.seen = p.now;
+  step(C.timeout / 1000 - 0.2);
+  assert.equal(g.paused, false);
+  step(0.4);
+  assert.equal(g.paused && g.lost, true);
+  assert.ok(!g.phone.ready);
+  // Whoever has their hands on the keys plays on. So does everyone, when friends are there.
+  sunAct(g, { do: "resume" });
+  Object.assign(g.phone, { seen: p.now, ready: true });
+  g.lastKeys = g.time;
+  g.tv.seen = p.now;
+  phoneLeaves(g, p.now);
+  assert.equal(g.paused, false);
+  step(1);
+  assert.equal(g.paused, false, "and it is not missed twice");
+  phoneLeaves(g, p.now);
+  assert.equal(g.paused, false);
+  // Put away between missions, nobody waits for it.
+  Object.assign(g.phone, { seen: p.now, ready: true });
+  sunAct(g, { do: "menu" });
+  phoneLeaves(g, p.now);
+  sunAct(g, { do: "start", mission: "training" });
+  g.lastKeys = -99;
+  step(1);
+  assert.equal(g.paused, false);
 });
 test("the display's page can reload mid-mission and carry on", () => {
   const { g, p } = arena();
@@ -348,7 +375,7 @@ test("the display's page can reload mid-mission and carry on", () => {
 });
 test("walls hold, floors carry, and the desert is solid", () => {
   const at = { x: 2.4, z: 0 };
-  collide(at, WRECK.y, 0.36, () => true);
+  collide(at, WRECK.y, 0.36, goneFrom({ mission: "ashes", stage: "cut", props: { cut0: 1, cut1: 1, cut2: 1 } }));
   assert.ok(at.x < 2.3, "the hull stops you");
   const o = { x: 0, z: 1.3 };
   collide(o, WRECK.y, 0.36, () => false);
@@ -383,9 +410,9 @@ test("missions: words, checkpoints and unlocking hang together", () => {
   assert.equal(checkpointFor("ashes", "swallow"), "boss");
   assert.ok(Object.values(LINES).flat().every(([, s]) => s.length < 110));
   const s = emptySave();
-  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), [true, false, false]);
+  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), CAMPAIGN.map((_, i) => i === 0));
   s.done.ashes = { t: 1, d: 0 };
-  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), [true, true, false]);
+  assert.deepEqual(CAMPAIGN.map((m) => unlocked(s, m.id)), CAMPAIGN.map((_, i) => i < 2));
   const g = newSun(null, 1);
   assert.throws(() => sunAct(g, { do: "start", mission: "back" }), /before this one/);
   assert.throws(() => sunAct(g, { do: "continue" }), /No checkpoint/);
@@ -412,7 +439,7 @@ function playThrough(mission: string, seconds: number, seed = 5) {
   });
   return { g, p, seen };
 }
-for (const [m, s] of [["ashes", 420], ["horizon", 160], ["back", 320]] as const)
+for (const [m, s] of [["ashes", 420], ["horizon", 160], ["master", 240], ["shadow", 260], ["back", 320], ["banners", 400]] as const)
   test(`${m}: every stage can be played through to the end by input alone`, () => {
     const { g, seen } = playThrough(m, s);
     assert.equal(g.phase, "done", `${g.stage} ${g.sub}`);
@@ -421,6 +448,207 @@ for (const [m, s] of [["ashes", 420], ["horizon", 160], ["back", 320]] as const)
     assert.ok(save.done[m].t > 30);
     assert.equal(save.at, null);
   });
+test("the first lessons can be finished, and any of them skipped", () => {
+  const { g, seen } = playThrough("lessons", 160);
+  assert.equal(g.phase, "done", g.stage + " " + g.sub);
+  assert.deepEqual(seen, MISSIONS.find((q) => q.id === "lessons")!.stages.map((q) => q.id));
+  assert.equal(g.save.taught, true);
+  const h = newSun(null, 2);
+  sunAct(h, { do: "start", mission: "lessons" });
+  const p = new Player(h);
+  p.run(1);
+  const first = h.stage;
+  sunAct(h, { do: "skip" });
+  p.run(0.2);
+  assert.notEqual(h.stage, first);
+});
+test("skills, blades and picks in a save are limited to what was earned", () => {
+  const cheat = { v: 1, done: { ashes: { t: 1, d: 0 } }, at: null, echoes: [], skills: ["riposte", "riposte", "breath", "sandstep", "nope"], blade: "breaker", picks: { oath: "steal", water: "caravan", other: "x" } };
+  const s = readSave(cheat);
+  assert.deepEqual(s.skills, ["riposte"], "one mission, one skill");
+  assert.equal(s.blade, undefined, "a blade that was never won");
+  assert.deepEqual(s.picks, { water: "caravan" });
+  const more = readSave({ ...cheat, done: { ...cheat.done, banners: { t: 1, d: 0 } }, picks: { oath: "claim" } });
+  assert.deepEqual(more.skills, ["riposte", "breath", "sandstep"]);
+  assert.equal(more.blade, "breaker");
+  assert.equal(marksLeft(more), 0);
+  assert.equal(holderOf(emptySave(), REGIONS[0]), "throne");
+  assert.equal(freed(more), 2);
+  assert.equal(standing(more).thalari, -1);
+});
+test("difficulty changes what a blow costs, never whether it can be stopped", () => {
+  const loss = (level: string) => {
+    const { g } = arena(4);
+    sunAct(g, { do: "options", level });
+    strikePlayer(g, put(g, "infantry", 1.6), SPECS.infantry.attacks[0]);
+    return 100 - g.hp;
+  };
+  const [a, b, c] = ["story", "warrior", "master"].map(loss);
+  assert.ok(a > 0 && a < b && b < c, [a, b, c].join(" "));
+  const { g } = arena(5);
+  sunAct(g, { do: "options", level: "story" });
+  sunAct(g, { do: "options", level: "godlike" });
+  assert.equal(g.level, "story", "an unknown level is ignored");
+});
+test("an unseen cut from behind is worth three, and one fells the castellan", () => {
+  const behind = (seen: boolean) => {
+    const { g, p } = arena(6);
+    const f = put(g, "castellan", 1.6, { h: g.yaw, seen, notice: seen ? 1 : 0, s: seen ? "circle" : "patrol", route: [] });
+    const was = f.hp;
+    p.cut(-1, 0, 0.9);
+    p.run(0.5);
+    return { lost: was - f.hp, dead: f.s === "dead" };
+  };
+  const quiet = behind(false),
+    loud = behind(true);
+  assert.ok(quiet.dead, "one cut: " + quiet.lost);
+  assert.ok(loud.lost > 0 && !loud.dead, "but not once he has seen you: " + loud.lost);
+});
+test("swinging without a pause is answered; the same cuts with a breath between them land", () => {
+  const fight = (gap: number) => {
+    const { g, p } = arena(8);
+    const f = put(g, "nahl", 1.7, { hp: 1e6 });
+    const was = f.hp;
+    let turned = 0;
+    for (let i = 0; i < 8; i++) {
+      f.g = null;
+      f.s = "circle";
+      // Held within reach: left alone she simply steps out of it.
+      f.x = g.x + Math.sin(g.yaw) * 1.7;
+      f.z = g.z - Math.cos(g.yaw) * 1.7;
+      g.sta = 100;
+      p.cut(Math.cos(i * 1.9), Math.sin(i * 1.9), 0.8);
+      p.run(gap);
+      if (!g.cuts.length) turned++;
+    }
+    return { turned, lost: was - f.hp };
+  };
+  const hasty = fight(0.42),
+    patient = fight(0.62);
+  assert.ok(hasty.turned > 0, "a flurry is turned aside");
+  assert.equal(patient.turned, 0);
+  assert.ok(patient.lost > hasty.lost);
+});
+test("the castellan can be reached and felled without raising the alarm", () => {
+  const g = newSun({ ...all(), at: { m: "shadow", s: "mark", t: 0, d: 0 } }, 3);
+  sunAct(g, { do: "continue" });
+  const p = new Player(g),
+    of = (k: string) => g.foes.find((f) => f.k === k && f.s !== "dead");
+  // The checkpoint is a safe place to stand and think.
+  p.run(20);
+  assert.equal(Math.max(...g.foes.map((f) => f.notice)), 0);
+  let step = 0,
+    cutAt = -9;
+  const go = (x: number, y: number, z: number, near: number) => {
+    const [a, b] = wayTo(g.x, g.y, g.z, x, y, z);
+    p.walkTo(a, b, 0.3);
+    p.sprint = false;
+    if (Math.hypot(g.x - x, g.z - z) > near) return false;
+    p.mv = [0, 0];
+    return true;
+  };
+  const strike = (f: Foe) => {
+    const d = Math.hypot(f.x - g.x, f.z - g.z);
+    if (d > 2.2 || Math.abs(f.y - g.y) > 0.6) return void go(f.x, f.y, f.z, 1.3);
+    p.faceTo(f.x, f.z);
+    p.mv = d > 1.5 ? [0, 1] : [0, 0];
+    if (d < 1.9 && g.time - cutAt > 1) p.cut(-1, 0, 0.9), (cutAt = g.time);
+  };
+  p.run(160, () => {
+    const guard = of("infantry"),
+      eye = of("marksman"),
+      dray = of("castellan");
+    p.mv = [0, 0];
+    if (!dray) return;
+    // The patrol first, from behind, as it turns at the gate.
+    if (step === 0 && guard && guard.z - TOLL.z > 17 && Math.sin(guard.h) < -0.4) step = 1;
+    else if (step === 1) guard ? strike(guard) : (step = 2);
+    else if (step === 2 && g.time - cutAt > 1.2) p.press("sheathe"), (step = 3);
+    else if (step === 3 && go(TOLL.x - 1.5, TOLL.y, TOLL.z + 1, 0.8)) step = 4;
+    // Then wait until the lookout and the castellan both have their backs to the ramp.
+    else if (step === 4 && Math.sin(dray.h) < -0.5 && dray.x - TOLL.x < 3 && dray.x - TOLL.x > -3 && Math.sin(eye!.h) < -0.35) step = 5;
+    else if (step === 5) strike(dray);
+  }, () => g.stage !== "mark" || g.phase !== "play" || !!g.props.alarm);
+  assert.equal(g.props.alarm ?? 0, 0, "nobody blew the horn");
+  assert.equal(g.stage, "ledger");
+  assert.equal(g.props.silent, 2);
+});
+test("walls hide you, and paths go round them", () => {
+  assert.ok(walled(TOLL.x + 50, TOLL.y + 1.6, TOLL.z - 15, TOLL.x + 10, TOLL.y + 1.6, TOLL.z - 15, () => false), "the east wall stands between");
+  assert.ok(!walled(TOLL.x + 40, TOLL.y + 1.6, TOLL.z + 5.5, TOLL.x + 26, TOLL.y + 1.6, TOLL.z + 5.5, () => false), "the gap in it does not");
+});
+test("a choice is cut twice: once to pick, once to swear", () => {
+  const g = newSun(all(), 7);
+  g.save.at = { m: "master", s: "oath", t: 0, d: 0 };
+  sunAct(g, { do: "continue" });
+  const p = new Player(g);
+  p.run(1.8);
+  assert.ok(g.choice);
+  p.cut(1, 0);
+  p.run(1);
+  assert.equal(sunView(g).choice?.on, 1);
+  p.cut(-1, 0);
+  p.run(1);
+  assert.equal(sunView(g).choice?.on, -1, "changing your mind costs nothing");
+  assert.equal(g.save.picks?.oath, undefined);
+  p.cut(-1, 0);
+  p.run(1);
+  assert.equal(g.save.picks?.oath, "return");
+  p.run(12, undefined, () => g.phase === "done");
+  assert.equal(g.phase, "done");
+});
+test("a hurried answer picks at once, and never swears by accident", () => {
+  const ask = () => {
+    const g = newSun(all(), 7);
+    g.save.at = { m: "master", s: "oath", t: 0, d: 0 };
+    sunAct(g, { do: "continue" });
+    return { g, p: new Player(g) };
+  };
+  // Still cutting from the fight when the question comes, and going on cutting.
+  const { g, p } = ask();
+  for (let i = 0; i < 12; i++) p.cut(1, 0), p.run(0.25);
+  assert.equal(g.choice?.on, 1, "picked");
+  assert.ok(!g.choice?.sworn && !g.save.picks?.oath, "and not sworn");
+  p.run(0.5);
+  p.cut(1, 0);
+  p.run(1);
+  assert.equal(g.save.picks?.oath, "claim");
+  // A key pressed straight after another is a change of mind.
+  const k = ask();
+  k.p.run(2);
+  k.p.cut(1, 0);
+  k.p.run(0.15);
+  k.p.cut(-1, 0);
+  k.p.run(0.05);
+  assert.equal(k.g.choice?.on, -1);
+  // From a phone: a soft wind-up one way, then the cut the other way. The cut is the answer.
+  const w = ask().g;
+  let now = 1_700_000_500_000,
+    seq = 0;
+  const phone = (s: number, slash?: object) => {
+    for (let i = 0; i < s * 120; i++) {
+      now += 1000 / 120;
+      if (i % 2 === 0) sunInput(w, "phone", { seq: ++seq, t: now, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), ready: true, q: NEUTRAL, ...(slash ? { slash } : {}) }, now);
+      stepSun(w, now);
+    }
+  };
+  w.lastKeys = -99;
+  phone(2);
+  phone(0.2, { id: 1, dx: 1, dy: 0, p: 0.2, k: "slash" });
+  assert.equal(w.choice?.on, 1);
+  phone(0.15, { id: 2, dx: -1, dy: 0, p: 0.7, k: "slash" });
+  assert.equal(w.choice?.on, -1);
+  // And the hand coming back softly doesn't undo it.
+  phone(0.1, { id: 3, dx: 1, dy: 0, p: 0.3, k: "slash" });
+  assert.equal(w.choice?.on, -1);
+});
+test("the phone says how long its messages take, and nonsense is refused quietly", () => {
+  const base = { seq: 1, t: 1, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0) };
+  assert.equal(parseInput({ ...base, lag: 48 })!.lag, 48);
+  assert.equal(parseInput({ ...base, lag: -4 })!.lag, 0);
+  assert.equal(parseInput({ ...base, lag: "x" })!.lag, 0);
+  assert.equal(parseInput(base)!.lag, 0);
+});
 test("death returns to the last checkpoint with the world as it was", () => {
   const g = newSun(all(), 3);
   sunAct(g, { do: "start", mission: "ashes" });

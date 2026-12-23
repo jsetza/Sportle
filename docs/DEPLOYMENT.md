@@ -77,6 +77,15 @@ This is how the public game at `https://play.sportle.online` is served: from the
 
 Named tunnels keep the SSE stream (only `*.trycloudflare.com` falls back to polling). Rebuild/restart the server after pulling new code: `launchctl kickstart -k gui/$(id -u)/<server label>` (its start script runs the build first).
 
+### A second address for SUNBOUND
+
+SUNBOUND can open at an address of its own while the same server runs everything:
+
+1. Route the second name to this server: a subdomain such as `sunbound.<your-domain>`, or a domain you own. With a named tunnel, run `cloudflared tunnel route dns <tunnel> sunbound.<your-domain>` and add that hostname to the tunnel's `ingress` list, pointing at the same local port.
+2. Set `SUNBOUND_ORIGIN=https://sunbound.<your-domain>` beside `PUBLIC_ORIGIN` and restart. It has the same form: an HTTPS origin and nothing after it.
+
+There, `/` is the game and `/phone` the katana, QR codes and invite links use that address, and every other page sends people to `PUBLIC_ORIGIN`. `/sunbound` on the main address keeps working. A campaign saved at one address lives in that address's browser storage; the game's own link between the two carries it across.
+
 ### Optional: Google sign-in
 
 Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (OAuth client of type Web application, authorized redirect URI `<PUBLIC_ORIGIN>/api/auth/google/callback`). Without them the sign-in dialog offers email only. Accounts are saved in `DATA_DIR/accounts.json`; keep `DATA_DIR` on persistent storage.

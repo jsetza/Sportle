@@ -1,6 +1,6 @@
 import {newHockey,addHockey,rejoin} from "./hockey.ts";
 import {newRowing,addPaddler,rejoin as rejoinPaddler} from "./rowing.ts";
-import { newSun, phoneJoins } from "./sunbound.ts";
+import { joinParty, leaveParty, newSun, phoneJoins, type Sun } from "./sunbound.ts";
 import { attach, pads, pulse } from "./pulse.ts";
 import { add, lake } from "./fishing.ts";
 import type { Lake } from "../shared/fishing.ts";
@@ -800,6 +800,8 @@ export function acceptInput(
   return true;
 }
 export function housekeeping(r: Room, now = Date.now()) {
+  // A friend whose screen has been gone for ten minutes gives up their place.
+  if (r.sun) for (const p of [...r.sun.party]) if (p.away && p !== r.sun && now - p.viewed > 600000) dropSunFriend(r, p.id);
   if (r.bomber) {
     bomberAway(r.bomber, now);
     // Log the measured input delay (phone timestamp → server) every 30 s while flying.
@@ -1067,19 +1069,48 @@ export function createSunRoom(a: Record<string, unknown>) {
   r.sun = newSun(a.save, Math.floor(Math.random() * 4294967296));
   return r;
 }
+/** Whose body a session plays: the host's screen leads; friends' screens and phones have their own. */
+export function sunBody(r: Room, s: Session | undefined): Sun | undefined {
+  return !s || s.role === "host" ? r.sun! : r.sun!.party.find((p) => p.id === s.playerId);
+}
+/** A friend's own computer joins with the room's code: a body, a screen, and a phone code of its own. */
+export function joinSunFriend(r: Room, name: unknown, save: unknown) {
+  const id = token().slice(0, 10),
+    p = joinParty(r.sun!, id, name, save);
+  const key = token(),
+    s: Session = { role: "display", playerId: id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 };
+  r.sessions.set(key, s);
+  return { credential: key, seat: p.seat, ...issuePair(r, s), displayId: s.displayId };
+}
+/** A friend goes, or is sent: their screen and phone both stop working here. */
+export function dropSunFriend(r: Room, id: string) {
+  if (id === "ren") return;
+  leaveParty(r.sun!, id);
+  for (const [k, s] of r.sessions)
+    if (s.playerId === id) {
+      s.expires = 0;
+      if (s.pair) r.pairs.delete(s.pair);
+      r.sessions.delete(k);
+    }
+}
 /**
- * SUNBOUND has one katana. A phone with this room's saved credential takes it back; a phone that
- * pairs afresh replaces the old one (the player changed phones), whose session then ends.
+ * Each player has one katana. A phone with this room's saved credential takes it back; a phone that
+ * pairs afresh replaces that player's old one (they changed phones), whose session then ends.
+ * Typing the room's code by hand reaches the host's sword, or with "-2" after it, seat 2's.
  */
-export function joinSun(r: Room, display: string, hand: unknown, credential?: string) {
-  const g = r.sun!;
+export function joinSun(r: Room, display: string, hand: unknown, credential?: string, seat?: unknown) {
   if (credential) {
-    const session = r.sessions.get(credential);
-    if (!session || session.role !== "controller" || session.expires < Date.now()) throw Error("Pairing expired. Scan a fresh code.");
-    return { credential, ...phoneJoins(g, hand) };
+    const session = r.sessions.get(credential),
+      mine = session && sunBody(r, session);
+    if (!session || session.role !== "controller" || session.expires < Date.now() || !mine) throw Error("Pairing expired. Scan a fresh code.");
+    return { credential, ...phoneJoins(mine, hand) };
   }
-  for (const [k, s] of r.sessions) if (s.role === "controller") r.sessions.delete(k);
+  const screen = display && display !== "host" ? [...r.sessions.values()].find((s) => s.role === "display" && s.displayId === display) : undefined;
+  const g = display ? (screen ? sunBody(r, screen) : r.sun!) : r.sun!.party.find((p) => p.seat === (seat === undefined ? 0 : Number(seat) - 1));
+  if (!g) throw Error("Nobody has that place. Use the code on your own screen.");
+  if (!display && r.sun!.party.length > 1 && g.phone.ready && Date.now() - g.phone.seen < 3000) throw Error("That sword is already in someone’s hand. Use the code on your own screen.");
+  for (const [k, s] of r.sessions) if (s.role === "controller" && s.playerId === g.id) r.sessions.delete(k);
   const key = token();
-  r.sessions.set(key, { role: "controller", playerId: "ren", displayId: display || "host", expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
+  r.sessions.set(key, { role: "controller", playerId: g.id, displayId: display || "host", expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
   return { credential: key, ...phoneJoins(g, hand) };
 }

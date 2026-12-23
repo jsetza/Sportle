@@ -361,6 +361,9 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 | Stick, look pad and buttons usable without looking; no page scroll, zoom or edge swipe | Pending | Pending |
 | Vibration (Android), flash and clicks (iPhone) | Pending | Pending |
 | Lock and unlock mid-fight: the game waits and the blade comes back | Pending | Pending |
+| Point the Sandglass at the training discs: the aim goes where the hand goes, does not creep, and never turns the view | Pending | Pending |
+| With a gun up, moving about never cuts by accident, and a deliberate cut brings the sword every time | Pending | Pending |
+| Aim, Fire, Weapon, Throw and Drink reached by thumb without looking; hold Throw, see the arc, let go | Pending | Pending |
 
 - [ ] Scan from a real HTTPS origin with the phone on cellular and the display on Wi-Fi. Measure hand-to-screen delay with a slow-motion video.
 - [ ] Play From the Ashes from start to finish with the phone only. Note every death that felt unfair.
@@ -368,3 +371,52 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] Cinematic combat with one hand, seated and standing.
 - [ ] Check frame rate, text size and sound levels on a real TV browser and an older laptop at Automatic and Low.
 - [ ] Listen to every sound. The audio was written without being heard by anyone.
+- [ ] First Lessons with the phone only: every lesson passes without the skip button.
+- [ ] Oath stones: across, down and slanted cuts each part the right stone. Swear a choice with two cuts; no choice is ever sworn by accident.
+- [ ] The Governor's Shadow with the phone: reach Castellan Dray unseen and end it with one cut.
+- [ ] The Field of Mirrors with the phone only: put out a lookout with the Long Noon, cross to all three ropes, break the eye. Is it clear what is shade and what is not? Was any burn unfair?
+- [ ] The same mission with a keyboard and mouse, by someone who has not seen it.
+- [ ] A real mouse in Chrome, Safari and Firefox: a click takes it, Esc gives it back and pauses, Resume takes it again, and flicks to all eight sides cut the way the hand went. Then a trackpad.
+- [ ] The twelve later missions with the phone only. Note every place where it wasn't clear what to do, and every death that felt unfair.
+- [ ] Attack warnings: does each player know, without being told, when to guard, parry, step aside or back off? Try the colour-blind palettes.
+- [ ] Dodge to each side with the thumb stick in the middle of a fight. Quick draw: sheathe, wait, cut.
+- [ ] The Broken Moon and The First Fleet: is any fall a surprise? Does walking near an edge make anyone sick?
+- [ ] A Kingdom Beneath Water: is there time to reach high ground? Is the breath bar noticed?
+- [ ] The Golden Descent by leaning the phone.
+- [ ] Walk for five minutes at the default head movement, then with every comfort setting at zero. Which would people keep?
+- [ ] Replay: save a wide and a tall clip in Chrome, Safari and Firefox, and open both on a phone.
+- [ ] Compare the round trip shown on the display with a slow-motion video of hand and screen, on Wi-Fi and cellular.
+- [ ] Shoulder camera against first person: which one do people keep? Does anyone feel sick in either?
+
+### Sunbound with friends
+
+Nothing here has been tried with real people, real phones or separate computers. So far: scripted players, and browser pages on one Mac.
+
+- [ ] Two homes, two computers: join by code, then by invite link. Note the time from "send the link" to both standing in the world.
+- [ ] Each player pairs their own phone. Each phone moves only its owner's blade, and typing `ABC123-2` works as well as the QR code.
+- [ ] Finish From the Ashes together. Did anyone wonder where their friend was, or who was fallen?
+- [ ] Lift a fallen friend in the middle of a fight, with the phone.
+- [ ] Close the host's laptop for ten seconds, then a friend's. The world waits for the host, goes on without the friend, and both come back.
+- [ ] Ride the Sahrakai and race the sleds with four. Is steering together clear?
+- [ ] The Iron Caravan and The Broken Moon with two or more: does the hauler wait for the right person, does anyone get left on a shard?
+- [ ] Group victory pose, lifting a friend, and watching a friend while down.
+- [ ] Are fights with two, three and four players about as hard as alone?
+
+### Watching new players
+
+Three to five people who have not seen the game, one at a time, about 20 minutes each. Say nothing unless they are stuck for a minute. Film the hand and the screen if they agree.
+
+| Watch for | Note |
+| --- | --- |
+| Time from opening the page to the first intended cut | |
+| Cuts the game named differently from what they meant | |
+| Do they wait for the enemy's blow, or swing without stopping? Does swinging without stopping win? | |
+| First parry: on purpose or by luck? Do they try again? | |
+| Every moment they look at the phone instead of the display | |
+| Anything they say out loud when a hit lands | |
+| Keyboard and mouse: do they find the flick by themselves? Do they ever try to drag? | |
+| When do they reach for a gun, and when do they go back to the sword? | |
+| Where they lose sight of an enemy or the sword | |
+| Where they stop knowing what to do | |
+
+Then ask: What killed you last, and what would you do differently? Would you play another mission now?

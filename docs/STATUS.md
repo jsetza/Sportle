@@ -1,8 +1,61 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## SUNBOUND: the whole campaign, and the gameplay overhaul (2026-12-22)
+
+**On the `sunbound` branch, in the open pull request, not merged, not live.** Asked for by the owner: at least ten more missions, and a long list of changes to combat, movement, sand, multiplayer and cameras. **Tested only with synthetic sensors, scripted players and real browser pages on one Mac.** Nobody has played the new missions by hand, no phone has been tried, nobody has heard a sound, and no two computers have shared a world.
+
+**Twelve new missions** (the campaign now has nineteen, and an end): Into the Black Storm, Beneath the Sleeping City, The Iron Caravan, The Siege of Veyra, The First Fleet, The Furnace King, A Kingdom Beneath Water, The Garden of Forgotten Names, A Thousand Blades, The Broken Moon, The Golden Descent, The Last Sovereign. Each has one idea of its own, a place built for it, checkpoints, its own light, air and sounds. New bosses, five more decisions, four endings, two skills, three blades. A scripted player finishes every one alone, and scripted parties of two and four finish them too. Every stage was pictured and looked at.
+
+**The overhaul, finished:**
+- Dodges go where they are pushed (sides, back, forward), cost breath, say so when refused, and reward the last moment. Attacks show which answer they need.
+- Bosses grow with the number of players, share their attention, and have blows meant for a crowd.
+- What is drawn is solid, and nothing invisible is. Riders stand on the creature. Path-finding goes round walls.
+- Footprints, grooves, ruts and furrows in the sand; steps, breath, landings and slopes felt in the view, each with its own comfort setting.
+- Katana follow-through, trails and impact by weight of the blow; quick draw, sheathing, poses, bosses that kneel and are finished along the line of the cut.
+- First person, shoulder, follow and wide cameras, also while riding; watching a friend when down; photo mode; a twenty-second replay with clips.
+
+**Only partly done, or not at all:** cover that breaks (only wards and marked ground); the creature crushing rocks or diving deep; collisions between aircraft; cloth other than cloaks; finishers done by two players together; blur in photo mode is an average of several pictures; clips have no sound.
+
+- **Found and fixed on the way:** the rocks beside the last dive could be walked through; enemies knocked off a height lived on out of reach and stalled a stage; words of a question sat on top of speech; Escape pressed just as photo mode closed was lost (GitHub's keyboard check found this at `4258400`; the check now holds the server's answer back so that moment is always tried).
+- **Tests:** type check and build clean; 630 unit tests pass (199 of them SUNBOUND's). The phone, keyboard and party browser checks pass on this Mac. The other games' browser checks were not run again: none of their code changed. GitHub's own run of this commit had not been seen when this was written.
+- **Frame times:** headless Chrome on this Mac (Apple M5), High, 2560×1440, vsync off, median ms: patrol fight 9.7, duel 7.2, black storm 7.0, siege yard 8.2, foundry 7.1, drowned city 6.0, garden 8.3, arena 7.0, throne 7.1. The slowest 1% of frames in the new places stayed under 10.2. No other computer has been measured.
+- **Next:** real phones and real people (docs/DEVICE_TESTS.md), above all how the new missions feel in the hand.
+
+## SUNBOUND: guns, new keyboard and mouse controls, The Field of Mirrors (2026-12-22)
+
+**On the `sunbound` branch, in an open pull request, not merged, not live.** Asked for by the owner: friendlier keyboard and mouse, and more of a desert war with guns for the missions. The guns, gear and mission are this game's own designs; nothing is named after or modelled on an existing work. **Tested only with synthetic sensors, scripted players and real browser pages on one Mac.** No real phone has pointed a gun, no person has played the new mission, and nobody has heard its sounds. The test browser never hands the mouse over, so playing with the mouse taken by the game has only been checked against a stand-in.
+
+- **Keyboard and mouse.** A click cuts by itself, along the way the mouse was going; it used to need a drag. Right click guards or aims. Every action can be moved to other keys, buttons or the wheel. The game says which click takes the mouse, answers questions by arrow keys and Enter, shuts the map by mouse, shows each tip once with the player's own keys, and plays without a mouse at all.
+- **Guns and gear.** Sandglass, Long Noon, Sinkstone, Mirage and a flask, each earned by a mission and used in the others (src/shared/sunboundarms.ts holds every number). Shots are judged on the server at 120 Hz by the picture the player was looking at, at most 0.35 s back.
+- **Phone.** Weapon, Aim, Fire, Throw, Drink and Refill, shown only when owned. Pointing never turns the camera. Ten screen sizes were pictured; every button fits and is at least 44 px.
+- **The Field of Mirrors**, the seventh mission: snipe from a ridge, cross a field from shade to shade, turn the tower's mirrors on it, break its eye. A scripted player finishes it with the sword alone, with guns, one-handed, and with friends. It opens after The Governor's Shadow and shuts nothing for a save from before it.
+- **An older bug, also in the version that is live today:** when the phone's screen locked in a fight, the game did not wait for it. A locking phone says goodbye, and the server took that to mean nobody was missing; only a phone that went silent was waited for. Now both pause the world at once. The old unit test had stepped around it by setting the clock itself.
+- **Found by drawing in software, as GitHub does, where the picture runs up to a second late:** pressing 2 and then clicking could cut instead of fire, because the page trusted its own memory of the key for only 0.45 s. The server now returns the number of the last message it used (`seq` in the snapshot) and the page counts on what it asked for until then. A weapon key pressed in the middle of a cut used to be dropped; it now waits for the cut to end.
+- **Other bugs found by testing and fixed:** an answer to a question was never taken if the player tapped faster than every 0.4 s; "Click to take the mouse" stayed up for good in a browser that refuses; after giving an action a mouse button, clicks were ignored for 0.7 s; the ridge's quiet advice went on after the alarm; the heat of the light was painted over the life bar, and words were hard to read on bright sand.
+- **The game could pause by itself:** a second click before the browser had answered the first one's request for the mouse was taken for Escape, because Chromium reports a change when it is asked twice. Only a mouse the game really had can be lost now, and it is asked for once at a time. The keyboard check found this, drawn in software.
+- **Tests:** at `b38e748` GitHub ran `npm run check` twice and passed 582 of 582 both times. One of the two runs passed every browser group, including all three SUNBOUND checks (phone, keyboard, friends) drawn in software. The other failed in two checks' own timing, not in a game: SUNBOUND's phone half asked about a cut after the server had already dropped the event, and Fishing's made-up angler struck in the very instant of the bite while its phone's clock, measured once, ran a little behind. Both checks are corrected and no game code changed for it. Drawn in software on this Mac afterwards, SUNBOUND's phone and keyboard halves pass, and the angler lands its fish with a clock 150 ms late. The keyboard check also changes a key, fires, answers a question and stands in the light; the phone one points, fires, throws and cuts the sword back.
+- **Frame times.** The Mac was busy with other programs, so these are only good for comparing. The code before and after this work took turns on the same scenes, High, 2560×1440, median frame interval in ms, before → after: patrol fight 15.7–17.0 → 16.6, temple fight 13.7–13.8 → 13.2, banner battle 14.7–14.9 → 14.8, tollhouse 13.9–14.0 → 14.7, ride to the line 14.4–14.5 → 15.3: no difference beyond the noise. New scenes in the same run: in the light 16.3, under the eye 13.9.
+- **Next:** the gun rows in docs/DEVICE_TESTS.md, then the stages in docs/prompts/SUNBOUND.md.
+
+## SUNBOUND, second pass: missions, stealth, conquest, comfort (2026-12-22)
+
+**On the `sunbound` branch, not merged and not live.** Tested only with synthetic sensors, keyboard and a scripted player. No real phone, no human playthrough, nobody new watched, no sound heard by anyone. The owner linked three Reddit discussions; Reddit refuses this machine's tools, so only the owner's own summary of them was used.
+
+- **New to play:** seven lessons; A Blade Without a Master; The Governor's Shadow; The Three Banners. Six missions now, two new three-phase bosses, wardens with shields, marksmen, allies who can be lifted when they fall, three choices sworn with the blade.
+- **Progress:** war map with eight regions, faction standing, six skills, three blades. The server cuts a save down to what was earned.
+- **Phone:** round trip and readings a second shown on display and phone, slow and lost states named, a Sheathe button, plain words about smoothing and drift.
+- **Comfort:** three difficulties, screen shake 0–100 %, flashes full, reduced or off, a view that widens with enemies near, shoulder camera that shortens its arm at walls, posts and dunes, arrows for blows from outside the picture.
+- **Feel:** hit-stop, recoil, sparks, sound and shake scale with the damage done; foes are thrown the way the blade went; other people's fights never shake the screen.
+- **Skill against flailing** (scripted, six tries each, five fights): a player who answers tells won every fight on every difficulty. One who only swings, as fast as the game allows, still wins on Story; on Warrior it lost all six at the shield banner and against Orune, and three of six against Harrow Veil; on Master it won one or two of six against each boss. It still beats the first patrol, and Nahl Sefane on Warrior five times in six, with little health left. Skilled foes now turn aside four cuts in a row without a breath (five on Story). A script aims perfectly, so real players need watching.
+- **Found by testing and fixed:** swinging without pause beat Nahl Sefane every time; the Dray checkpoint stood in lamplight and was spotted within four seconds of standing still; the lookout watched the only ramp nearly all the time; an unseen cut from behind left Dray alive although the goal promised one cut.
+- **Tests:** `npm run check` 493 of 493. SUNBOUND has 62 of those: a scripted player finishes all six missions and the lessons, and another reaches and fells Dray without the alarm. Both halves of the browser smoke pass, now with the link status, a choice sworn by phone cuts, the war map, comfort settings and lessons.
+- **Frame times**, same method and Mac as below (p50 / p95 / p99 ms): tollhouse at night 8.1 / 8.7 / 9.0 High and 1.6 / 3.1 / 3.2 Low; banner battle 8.2 / 8.6 / 8.7 High, 4.5 / 4.8 / 4.9 Medium, 1.6 / 2.8 / 3.0 Low; ride to the line 7.1 / 8.8 / 9.6 High. The older scenes are no slower than before.
+- **Other games:** nine of the ten other browser suites passed in one batch. Bowling/Kart timed out loading a page while the Mac was overloaded (load average 30) and passed when run alone.
+- **Next:** the stages in docs/prompts/SUNBOUND.md, starting with real phones and new players (docs/DEVICE_TESTS.md).
+
 ## SUNBOUND — The Shattered Dominion: the sixteenth game (2026-12-21)
 
-**Tested only with synthetic sensors, keyboard and a scripted player.** Nobody has held a real phone as the katana, played a mission by hand, or listened to the sound. On branch `sunbound`; not merged, pushed or deployed.
+**Tested only with synthetic sensors, keyboard and a scripted player.** Nobody has held a real phone as the katana, played a mission by hand, or listened to the sound. Merged to `main` and live on play.sportle.online since 2026-12-22, where a simulated phone paired and cut in the training ground.
 
 Built from docs/prompts/SUNBOUND.md (the owner's brief, the design and the milestone table).
 
@@ -33,7 +86,7 @@ Built from docs/prompts/SUNBOUND.md (the owner's brief, the design and the miles
 
 ## Sportle River Rowing: the fifteenth game (2026-12-19)
 
-**Tested only with synthetic sensors**: unit tests, server simulations and headless Chrome pages that fire made-up orientation and gyroscope events. Not tried on a real phone or a TV yet. Committed locally on `main`, not pushed or deployed.
+**Tested only with synthetic sensors**: unit tests, server simulations and headless Chrome pages that fire made-up orientation and gyroscope events. Not tried on a real phone or a TV yet. Merged to `main` and live on play.sportle.online since 2026-12-22.
 
 - Built from `docs/prompts/SPORTLE_ROWING.md` (owner request: a river rowing game played with the phone as the paddle). Original rivers, boats, characters, art and sounds; generated music only.
 - Pages `/rowing` (TV) and `/rowing/phone`; hub card **River Rowing** after Air Hockey (original SVG, a live preview of the next river on each pick, in the tour order).
@@ -1091,3 +1144,15 @@ Owner report: the side view felt awkward, there was delay, and tilt control was 
   - The puck trail no longer balloons near the camera or breaks into spikes on repeated positions.
 - **Frame time** in first person against a bot (headless Chrome, M5, 1280×760 ×2): High 2.3 ms (about 480 fps), Low 1.2 ms.
 - **Not measured:** real phones (iPhone Safari's and Android Chrome's motion axes and noise), real stroke feel and drift over a full game, and end-to-end delay over the public tunnel.
+
+## SUNBOUND with friends, and its own address (2026-12-22)
+
+**On the `sunbound` branch, not live.** Tested with scripted players and browser pages on one Mac only. Never tried with real people, real phones or two separate computers.
+
+- Up to four players share one world, joined by the host's six-character code or an invite link. The host leads (`party[0]`); a friend is a second body whose world fields read the host's (`newFriend` in src/server/sunboundstate.ts, rules in src/server/sunboundparty.ts). Each friend has their own screen, phone katana (code `ABC123-2`), comfort settings and save.
+- Fallen friends are lifted with Act; the attempt ends only when all are down. Only the host pauses the world, and it waits if the host's screen closes.
+- Looking at four players in 13 scenes (scripts/dev/sunbound-party.mjs) led to three fixes: names had been hard to read on bright sand, a fallen player still saw the world from standing height, and friends could stand inside one another.
+- `SUNBOUND_ORIGIN=https://…` gives the game its own address on the same server (docs/DEPLOYMENT.md). Not set anywhere yet: no DNS record, tunnel route or live change has been made.
+- **Frame times** (headless Chrome, Apple M5 through ANGLE Metal, 1280×720 page at 2×, High, vsync off, other programs running), median / 95th / 99th percentile in ms, alone then with three friends: duel 10.4 / 11.8 / 14.0 then 10.7 / 12.2 / 14.1; banner battle 11.4 / 12.7 / 14.0 then 11.4 / 13.3 / 15.5; sled 10.8 / 12.6 / 15.5 then 8.2 / 12.4 / 13.7 (the two sled runs see different ground).
+- **Tests:** `npm run check` 512 of 512. SUNBOUND has 81 of those: a scripted player finishes all six missions alone, and scripted parties finish them too (three missions with two players, three with four). Every browser suite passed on this Mac: SUNBOUND by phone, by keyboard and with a friend on the final code, and hockey, rowing, pulse, fishing, core, bowling-kart, boxing-golf, derby-poker, flight and bomber-slice just before two last SUNBOUND-only drawing fixes. (core and bowling-kart first timed out while three suites ran at once; each passed when run alone.)
+- **Next:** the "Sunbound with friends" list in docs/DEVICE_TESTS.md.

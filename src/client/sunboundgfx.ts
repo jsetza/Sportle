@@ -64,14 +64,24 @@ export type Frame = {
   storm: [number, number, number, number];
   /** Bumps moving under the sand: x, z (camera-relative), height, radius. */
   bumps: Float32Array;
+  /** Up to six lamps: camera-relative place and strength. */
+  lamps?: Float32Array;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
-  grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; blade: [number, number, number, number]; flash: [number, number, number, number] };
+  /** What the ground is made of instead of red sand: a colour, and how much of it. */
+  soil: [number, number, number, number];
+  grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; /** Colder or warmer, -1 to 1, and how far the picture slid since the last one. */ warm: number; move: [number, number]; blade: [number, number, number, number]; flash: [number, number, number, number] };
 };
 
 const SKY = `
 uniform vec3 uSunA, uColA, uSunB, uColB, uZenith, uHorizon, uAmbSky, uAmbGround;
 uniform float uHaze, uStars, uClock, uWind; uniform vec4 uStorm;
+uniform vec4 uLamp[6]; uniform int uLamps;
+// Lamps: small warm lights with no shadows, for night yards.
+vec3 lamps(vec3 rel, vec3 n){ vec3 c = vec3(0.0);
+  for(int i=0;i<uLamps;i++){ vec3 l = uLamp[i].xyz-rel; float d = length(l);
+    c += vec3(1.0,0.52,0.2)*uLamp[i].w*(max(dot(n,l/d),0.0)*0.85+0.15)*smoothstep(15.0,2.0,d)/(1.0+d*d*0.06); }
+  return c; }
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), g=fract(p); g=g*g*(3.0-2.0*g);
   return mix(mix(h21(i),h21(i+vec2(1,0)),g.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),g.x),g.y); }
@@ -160,6 +170,8 @@ void main(){
   if(k>0.0) t = mix(t, lin(uNext+aQuad*0.5), k);
   vec2 p = uOrg + aQuad*uCell;
   float b = bump(p);
+  // The mound has to meet the next ring's coarser grid too, or the sky shows through the seam.
+  vec2 odd = mod(aQuad,2.0)*uCell; if(k>0.0 && b>0.0 && odd.x+odd.y>0.0) b = mix(b, 0.5*(bump(p-odd)+bump(p+odd)), k);
   vRel = vec3(p.x, t.x+b-uEyeY, p.y);
   if(b>0.02){ float e=0.8; t.y += (bump(p-vec2(e,0.0))-bump(p+vec2(e,0.0)))*0.55; t.z += (bump(p-vec2(0.0,e))-bump(p+vec2(0.0,e)))*0.55; }
   vN = vec3(t.y, sqrt(max(0.05,1.0-t.y*t.y-t.z*t.z)), t.z);
@@ -169,7 +181,7 @@ void main(){
 const TERRAIN_FS = `
 precision highp int;
 in vec3 vRel; in vec3 vN; in float vMorph; out vec4 fragColor;
-uniform vec4 uHole; uniform vec3 uEye; uniform vec4 uPit;
+uniform vec4 uHole; uniform vec3 uEye; uniform vec4 uPit; uniform vec4 uSoil;
 ${SKY}${TONE}${SHADOW}
 void main(){
   if(uHole.z>0.0 && abs(vRel.x-uHole.x)<uHole.z && abs(vRel.z-uHole.y)<uHole.z) discard;
@@ -184,14 +196,35 @@ void main(){
   float f1 = smoothstep(0.34,0.05,px*7.6)*(1.0-smoothstep(0.12,0.3,slope)), f2 = smoothstep(0.5,0.1,px*2.3)*(1.0-smoothstep(0.16,0.34,slope));
   float a1 = 0.17*f1*(0.35+0.9*vn(p*0.07+3.0)), a2 = 0.10*f2;
   N = normalize(N + vec3(wd.x,0.0,wd.y)*(cos(r1)+0.35*cos(2.0*r1))*a1 + vec3(0.74,0.0,0.67)*cos(r2)*a2);
+  // Air settles in the troughs: darker and redder there, pale and sorted along the crests.
+  float crest = (0.5+0.5*sin(r1))*f1, dip = (0.5-0.5*sin(r1))*f1;
+  // Pebbles and chips the wind has bared, on the level and thickest where it scours.
+  float peb = 0.0; vec3 pebC = vec3(0.0);
+  if(dist<34.0 && slope<0.16){
+    float scour = smoothstep(0.42,0.75,vn(p*0.075+21.0));
+    for(int k=0;k<2;k++){
+      float cs = k==0 ? 0.62 : 0.19; vec2 g=p/cs+float(k)*17.0, gi=floor(g), gf=fract(g)-0.5; float h=h21(gi+3.0);
+      if(h < (k==0 ? 0.05+0.13*scour : 0.03+0.26*scour)){
+        vec2 o=vec2(h21(gi+11.0),h21(gi+19.0))*0.4-0.2; float r=(0.05+0.11*h21(gi+29.0)*h21(gi+31.0)+(k==0?0.0:0.05)); vec2 q=(gf-o)/r; q.x*=0.75+0.5*h21(gi+5.0); float d=dot(q,q);
+        float fade = (1.0-smoothstep(k==0?20.0:7.0,k==0?34.0:13.0,dist));
+        if(d<1.0){ peb = fade*smoothstep(1.0,0.75,d); N = normalize(mix(N, normalize(vec3(q.x*0.9,sqrt(1.0-d)+0.25,q.y*0.9)), peb)); pebC = mix(vec3(0.10,0.075,0.065),vec3(0.36,0.27,0.21),h21(gi+37.0)); }
+        else if(d<2.6) dip = max(dip, fade*0.9*(2.6-d)/1.6);
+      }
+    }
+  }
   float grain = 0.0;
-  if(dist<16.0){ vec2 gp=floor(mod(p,23.0)*190.0); grain = (h21(gp)-0.5)*(1.0-dist/16.0); N = normalize(N+vec3(grain,0.0,h21(gp+7.0)-0.5)*0.16*(1.0-dist/16.0)); }
+  if(dist<16.0){ vec2 gp=floor(mod(p,23.0)*(190.0/exp2(floor(log2(max(dist*0.55,1.0)))))+h21(gl_FragCoord.xy)*0.7); grain = (h21(gp)-0.5)*(1.0-dist/16.0); N = normalize(N+vec3(grain,0.0,h21(gp+7.0)-0.5)*0.16*(1.0-dist/16.0)); }
   // Colour: burnt orange in the hollows, amber on the backs, pale where the wind sorts it.
   float broad = vn(p*0.0046)*0.6+vn(p*0.019)*0.4;
   vec3 base = mix(vec3(0.42,0.19,0.082), vec3(0.58,0.305,0.142), broad);
   base = mix(base, vec3(0.63,0.385,0.215), smoothstep(0.55,0.9,vn(p*0.031+9.0))*0.5);
   base = mix(base, vec3(0.38,0.155,0.065), smoothstep(0.10,0.24,slope)*0.55);
+  // Long streaks of darker, heavier grains drawn out down the wind.
+  float streak = vn(vec2(dot(p,wd)*0.05, dot(p,vec2(-wd.y,wd.x))*0.7)+vn(p*0.03)*2.0);
+  base = mix(base, base*vec3(0.74,0.66,0.62), smoothstep(0.6,0.85,streak)*0.45*(1.0-smoothstep(0.12,0.3,slope)));
   base *= 0.93+0.14*vn(p*0.9)+0.35*grain;
+  base *= 1.0+0.10*crest-vec3(0.17,0.22,0.24)*dip;
+  base = mix(base, pebC*(0.8+0.4*vn(p*40.0)), peb);
   base = mix(base, vec3(0.34,0.15,0.07), clamp(vMorph*0.12,0.0,0.5)*vn(p*0.8));
   // Salt: old lake beds in the low flats, cracked in plates.
   float low = smoothstep(0.34,0.22,vn(p*0.0011+41.0))*(1.0-smoothstep(0.015,0.05,1.0-normalize(vN).y));
@@ -201,6 +234,7 @@ void main(){
     float crack = smoothstep(0.0,0.09,sqrt(m2)-sqrt(m1));
     base = mix(base, mix(vec3(0.27,0.15,0.085),vec3(0.55,0.405,0.285)*(0.86+0.22*vn(p*0.21)),crack), low*0.8);
   }
+  base = mix(base, uSoil.rgb*dot(base,vec3(0.9,1.1,0.9)), uSoil.a);
   // Glass under the wreck, and the furrow's fresh dark sand.
   float burn = smoothstep(uPit.z, uPit.z*0.35, distance(p,uPit.xy))*uPit.w;
   base = mix(base, vec3(0.055,0.04,0.035), burn*(0.35+0.5*vn(p*0.5)));
@@ -211,6 +245,7 @@ void main(){
   float back = pow(1.0-max(dot(N,V),0.0),3.0);
   vec3 lit = uColA*(la*0.92+0.05)*sa + uColB*(lb*0.92+0.05)*sb;
   lit += mix(uAmbGround,uAmbSky,N.y*0.5+0.5);
+  if(uLamps>0) lit += lamps(vRel,N);
   vec3 c = base*lit;
   c += base*back*0.55*(uColA*sa*pow(max(dot(-V,uSunA),0.0),4.0)+uColB*sb*pow(max(dot(-V,uSunB),0.0),4.0));
   // Glints: single grains catching a sun.
@@ -219,7 +254,7 @@ void main(){
   vec2 w = vec2(dot(p,wd),dot(p,vec2(-wd.y,wd.x)));
   float run = fbm(vec2(w.x*0.06-uClock*uWind*0.55, w.y*0.42+vn(w*0.05)*3.0));
   float veil = smoothstep(0.50,0.80,run)*uWind*smoothstep(2.0,14.0,dist)*(0.25+0.75*(1.0-max(dot(normalize(vN),V),0.0)));
-  c = mix(c, vec3(0.80,0.55,0.34)*(uAmbSky*1.3+uColA*0.42*max(sa,0.25)+uColB*0.3), clamp(veil*0.6,0.0,0.7));
+  c = mix(c, mix(vec3(0.80,0.55,0.34),uSoil.rgb*1.7,uSoil.a)*(uAmbSky*1.3+uColA*0.42*max(sa,0.25)+uColB*0.3), clamp(veil*0.6,0.0,0.7));
   c = fogged(c, vRel, vRel.y+uEye.y);
   fragColor = finish(c);
 }`;
@@ -312,6 +347,7 @@ ${gone ? "  float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.
   vec3 env = R.y>0.0 ? air(normalize(vec3(R.x,R.y+rough*0.25,R.z))) : mix(uHorizon,uAmbGround*0.9,min(1.0,-R.y*3.0+rough*0.5));
   float amb = 0.62+0.38*N.y;
   vec3 c = base*(1.0-metal)*(uColA*la*sa+uColB*lb*sb+mix(uAmbGround,uAmbSky,N.y*0.5+0.5));
+  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N);
   c += F*env*mix(0.95,0.32,rough)*amb;
   c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)));
   c += vC*emit*uGlow;
@@ -379,7 +415,7 @@ void main(){ vC=aC; gl_Position=uVP*vec4(aPos,1.0); }`;
 const TRAIL_FS = `in vec4 vC; out vec4 o; void main(){ o = vC; }`;
 const FINAL_FS = `
 in vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomOn, uBloomStrength, uExposure, uVignette, uTime; uniform vec2 uAspect;
-uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat; uniform vec4 uFlashC, uBlade;
+uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm; uniform vec2 uMove; uniform vec4 uFlashC, uBlade;
 out vec4 o;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -394,10 +430,17 @@ void main(){
   vec2 d = uv-0.5; vec3 c;
   float split = uSight*0.004+uHurt*0.003;
   if(split>0.0) c = vec3(texture(uScene,uv+d*split).r,texture(uScene,uv).g,texture(uScene,uv-d*split).b); else c = texture(uScene,uv).rgb;
+  // The world smears when the head turns; the sword in the hand does not.
+  if(dot(uMove,uMove)>1e-7){
+    vec3 s = c; float n = 1.0, off = smoothstep(0.02,0.07,length(ba-be*clamp(dot(ba,be)/max(1e-5,dot(be,be)),0.0,1.0)));
+    for(int i=1;i<=4;i++){ vec2 q = uMove*float(i)*0.125*off; s += texture(uScene,clamp(uv+q,0.001,0.999)).rgb+texture(uScene,clamp(uv-q,0.001,0.999)).rgb; n += 2.0; }
+    c = s/n;
+  }
   if(uBloomOn>0.5) c += texture(uBloom,uv).rgb*uBloomStrength;
   c = aces(c*uExposure);
   float l = dot(c,vec3(0.2126,0.7152,0.0722));
   c = mix(vec3(l),c,uSat);
+  c *= vec3(1.0+uWarm*0.16,1.0,1.0-uWarm*0.24);
   // Shadows lean to umber, lights to ivory.
   c = mix(c, c*vec3(1.05,0.985,0.90)+vec3(0.010,0.004,0.0), 0.8);
   c = mix(c, (l*l*(3.0-2.0*l))*vec3(1.22,0.96,0.62), uSight*0.62);
@@ -489,6 +532,8 @@ export class SunGfx {
         gl.uniform1f(r.u(p, "uHorizonY"), g.horizon);
         gl.uniform1f(r.u(p, "uGrain"), g.grain);
         gl.uniform1f(r.u(p, "uSat"), g.sat);
+        gl.uniform1f(r.u(p, "uWarm"), g.warm);
+        gl.uniform2fv(r.u(p, "uMove"), g.move);
         gl.uniform4fv(r.u(p, "uFlashC"), g.flash);
         gl.uniform4fv(r.u(p, "uBlade"), g.blade);
       },
@@ -611,6 +656,9 @@ export class SunGfx {
     gl.uniform1f(r.u(p, "uClock"), this.clock);
     gl.uniform1f(r.u(p, "uWind"), f.wind);
     gl.uniform4fv(r.u(p, "uStorm"), f.storm);
+    const n = Math.min(6, (f.lamps?.length ?? 0) / 4);
+    gl.uniform1i(r.u(p, "uLamps"), n);
+    if (n) gl.uniform4fv(r.u(p, "uLamp[0]"), f.lamps!);
     gl.uniform1f(r.u(p, "uDirect"), ctx.direct ? 1 : 0);
     gl.uniform1f(r.u(p, "uExpo"), l.exposure);
   }
@@ -799,6 +847,7 @@ export class SunGfx {
       this.bindShadows(p);
       gl.uniform3f(r.u(p, "uEye"), f.eye[0], f.eye[1], f.eye[2]);
       gl.uniform4f(r.u(p, "uPit"), 0, 4, 44, 0.85);
+      gl.uniform4f(r.u(p, "uSoil"), ...f.soil);
       this.terrain(p, f.vp, 0, this.levels.length);
     }
     gl.depthRange(0, 1);

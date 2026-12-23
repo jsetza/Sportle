@@ -32,19 +32,63 @@
         <nav id="mainMenu" aria-label="Main menu">
           <button id="continue" hidden>Continue campaign<small id="continueAt"></small></button>
           <button id="start">Start campaign</button>
+          <button id="friends">Play with friends<small id="friendState">Up to four, by code</small></button>
           <button id="connect">Connect controller<small id="katanaState">No katana paired</small></button>
+          <button id="lessons">Learn the blade<small id="lessonState">About three minutes</small></button>
           <button id="training">Training grounds</button>
           <button id="settings">Settings</button>
+          <a id="moved" hidden>SUNBOUND has its own address<small id="movedTo"></small></a>
           <a id="leave" href="/unlimited">Leave to Sportle</a>
         </nav>
         <p id="menuHint">Arrow keys and Enter, or click</p>
       </section>
 
       <section id="missions" class="screen side" hidden>
-        <h2>Campaign</h2>
-        <div id="missionList"></div>
-        <label class="check"><input type="checkbox" id="unlockAll" /> Open every built mission</label>
-        <button class="back" data-back>Back</button>
+        <div id="warLeft">
+          <h2>The war for Veyra</h2>
+          <p id="warLine" class="fine"></p>
+          <div id="missionList"></div>
+          <label class="check"><input type="checkbox" id="unlockAll" /> Open every built mission</label>
+          <button class="back" data-back>Back</button>
+        </div>
+        <div id="warRight">
+          <canvas id="warMap" width="1040" height="640" role="img"></canvas>
+          <dl id="factions"></dl>
+          <h3>Skills</h3>
+          <p id="marks" class="fine"></p>
+          <div id="skills" class="picks"></div>
+          <h3>Blade</h3>
+          <div id="blades" class="picks"></div>
+          <h3>The five worlds</h3>
+          <ul id="worlds"></ul>
+        </div>
+      </section>
+
+      <section id="party" class="screen side" hidden>
+        <h2 id="partyTitle">Play with friends</h2>
+        <div id="partyDoor">
+          <p class="fine">Up to four swords in one world, each on their own computer. One of you hosts and picks the missions. Everyone keeps the missions they finish.</p>
+          <label>Your name<input id="partyName" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Blade" /></label>
+          <h3>Host</h3>
+          <button id="partyHost" class="line">Get a code for your friends</button>
+          <h3>Join a friend</h3>
+          <label>Their code<input id="partyCode" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC123" /></label>
+          <button id="partyJoin" class="line">Join</button>
+        </div>
+        <div id="partyRoom" hidden>
+          <div id="partyInvite">
+            <p>Friends open <b id="partyUrl"></b>, choose Play with friends and enter</p>
+            <strong id="partyShown"></strong>
+            <button id="partyCopy" class="line">Copy invite link</button>
+          </div>
+          <ul id="crew" aria-label="In this party"></ul>
+          <p id="partyStatus" role="status"></p>
+          <button id="partyGo" class="line">Choose a mission</button>
+          <button id="partyPair" class="line">Connect your katana</button>
+          <button id="partyClose" class="line">Close to new friends</button>
+        </div>
+        <button id="partyLeave" class="back" hidden>Leave the party</button>
+        <button id="partyBack" class="back" data-back>Back</button>
       </section>
 
       <section id="pairing" class="screen side" hidden>
@@ -65,16 +109,48 @@
         <h2>Settings</h2>
         <div class="scroll">
           <h3>Play</h3>
+          <label>Difficulty<select id="optLevel"></select></label>
+          <p id="levelNote" class="fine"></p>
           <label>Style<select id="optMode"><option value="full">Full motion adventure</option><option value="cinema">Cinematic combat, one-handed</option></select></label>
           <label>Sword hand<select id="optHand"><option value="right">Right</option><option value="left">Left</option></select></label>
+          <h3>Comfort</h3>
+          <label>Screen shake<input id="optShake" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Flashes<select id="optFlash"><option value="1">Full</option><option value="0.35">Reduced</option><option value="0">Off</option></select></label>
+          <label class="check"><input id="optCalm" type="checkbox" /> Reduce camera motion (bob, tilt, speed stretch)</label>
+          <label>Head movement on each step<input id="optBob" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Breathing<input id="optBreath" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Sway of the sword and hands<input id="optSway" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Dip on landing and stopping<input id="optLanding" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Wider view when sprinting<input id="optRush" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Leaning into slopes and turns<input id="optTilt" type="range" min="0" max="1" step="0.05" /></label>
+          <label class="check"><input id="optWiden" type="checkbox" /> Widen the view in crowded fights</label>
+          <h3>Fighting</h3>
+          <label>Help with dodging<select id="optAssist"><option value="0">None</option><option value="1">A little</option><option value="2">A lot</option></select></label>
+          <label>Attack signals<select id="optWarn"><option value="2">All</option><option value="1">Only blows you must dodge</option><option value="0">None</option></select></label>
+          <label>Signal colours<select id="optPalette"><option value="usual">White, gold, red, violet</option><option value="clear">Colourblind-friendly</option></select></label>
+          <label class="check"><input id="optAuto" type="checkbox" /> Finish a beaten boss automatically</label>
+          <label class="check"><input id="optTiming" type="checkbox" /> Show a closing ring for the moment to dodge</label>
+          <ul id="signs" class="fine" aria-label="What the signals mean"></ul>
           <h3>View</h3>
+          <label>Camera<select id="optView"><option value="first">Your own eyes</option><option value="shoulder">Behind the shoulder</option><option value="follow">Following</option><option value="wide">Wide</option></select></label>
+          <label>Camera shots of its own<select id="optOften"><option value="0">Never</option><option value="1">Finishing blows and poses</option><option value="2">Often</option></select></label>
+          <label class="check"><input id="optCloth" type="checkbox" /> Cloaks move with the body and the wind</label>
           <label>Graphics<select id="optQuality"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+          <label>Motion blur when you turn<input id="optBlur" type="range" min="0" max="1" step="0.1" /></label>
+          <label>Sand in the air and underfoot<select id="optSand"><option value="1">Full</option><option value="0.6">Some</option><option value="0.25">A little</option></select></label>
           <label>Field of view<input id="optFov" type="range" min="48" max="80" step="1" /></label>
-          <label>Mouse speed<input id="optMouse" type="range" min="0.3" max="2.5" step="0.05" /></label>
-          <label class="check"><input id="optInvert" type="checkbox" /> Invert vertical look</label>
-          <label class="check"><input id="optCalm" type="checkbox" /> Reduce camera motion</label>
           <label class="check"><input id="optHud" type="checkbox" /> Hide the on-screen display</label>
           <label class="check"><input id="optSubs" type="checkbox" /> Subtitles</label>
+          <h3>Keyboard and mouse</h3>
+          <button id="optKeys" class="line">Change keys</button>
+          <label>Mouse speed<input id="optMouse" type="range" min="0.3" max="2.5" step="0.05" /></label>
+          <label>Mouse speed while aiming<input id="optAim" type="range" min="0.3" max="2.5" step="0.05" /></label>
+          <label class="check"><input id="optInvert" type="checkbox" /> Invert vertical look</label>
+          <label class="check"><input id="optSprint" type="checkbox" /> Sprint: press once instead of holding</label>
+          <label class="check"><input id="optGuard" type="checkbox" /> Guard and aim: press once instead of holding</label>
+          <label class="check"><input id="optDraw" type="checkbox" /> Draw each cut by holding the button and dragging</label>
+          <label class="check"><input id="optRaw" type="checkbox" /> Read the mouse directly, without the system’s acceleration</label>
+          <label class="check"><input id="optTips" type="checkbox" /> Tips while you play</label>
           <h3>Sound</h3>
           <label>Effects<input id="optSfx" type="range" min="0" max="1" step="0.05" /></label>
           <label>Music and wind<input id="optMusic" type="range" min="0" max="1" step="0.05" /></label>
@@ -85,22 +161,66 @@
         <button class="back" data-back>Done</button>
       </section>
 
+      <canvas id="lens" hidden aria-hidden="true"></canvas>
+      <section id="photo" class="screen studio" hidden>
+        <div class="tray">
+          <label>Lens<input id="phFov" type="range" min="14" max="90" step="1" /></label>
+          <label>Tilt<input id="phRoll" type="range" min="-45" max="45" step="1" /></label>
+          <label>Background blur<input id="phBlur" type="range" min="0" max="0.14" step="0.005" /></label>
+          <label>Sharp at<input id="phFocus" type="range" min="0" max="4.4" step="0.02" /></label>
+          <label>Exposure<input id="phLight" type="range" min="-2" max="2" step="0.1" /></label>
+          <label>Colour<select id="phGrade"><option value="film">As it is</option><option value="ember">Ember</option><option value="bleach">Bleached</option><option value="night">Cold</option><option value="ink">Black and white</option></select></label>
+          <label>Pose<select id="phPose"></select></label>
+          <label class="check"><input id="phBody" type="checkbox" checked /> Show yourself</label>
+          <p class="fine">Drag to look. W A S D to move, E and Q up and down, Shift faster. Escape brings this back, then closes it.</p>
+          <p id="phSaid" role="status"></p>
+          <div class="row"><button id="phTake">Save picture</button><button id="phHide">Hide this</button><button id="phBack">Done</button></div>
+        </div>
+      </section>
+      <section id="replay" class="screen studio" hidden>
+        <div class="tray">
+          <label>Moment<input id="rpAt" type="range" min="0" max="1" step="0.001" /></label>
+          <label>Camera<select id="rpAngle"></select></label>
+          <label>Speed<select id="rpSpeed"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option><option value="0.1">A tenth</option></select></label>
+          <label>Shape of a saved clip<select id="rpShape"><option value="wide">Wide, 16:9</option><option value="tall">Tall, 9:16</option></select></label>
+          <p id="rpSaid" role="status"></p>
+          <div class="row"><button id="rpPlay">Hold</button><button id="rpSave">Save clip</button><button id="rpHide">Hide this</button><button id="rpBack">Done</button></div>
+          <p class="fine">A clip runs from the chosen moment to the end, without sound. Pictures and clips are saved on this computer and sent nowhere.</p>
+        </div>
+      </section>
+
+      <section id="keysScreen" class="screen side" hidden>
+        <h2>Change keys</h2>
+        <p class="fine">Choose a slot, then press the key, mouse button or wheel you want there. Escape leaves it as it was. Delete empties it.</p>
+        <p id="keysSaid" role="status"></p>
+        <div id="keysTable"></div>
+        <button id="keysReset" class="line">Put every key back</button>
+        <button id="keysBack" class="back">Done</button>
+      </section>
+
       <section id="pauseScreen" class="screen side" hidden>
         <h2 id="pauseTitle">Paused</h2>
         <p id="pauseText"></p>
         <nav>
           <button id="resume">Resume</button>
+          <button id="pauseFriends">Friends</button>
+          <button id="regroup" hidden>Return to the others</button>
           <button id="pausePair">Connect controller</button>
           <button id="pauseSettings">Settings</button>
+          <button id="pausePhoto">Photo mode</button>
+          <button id="pauseReplay">Replay the last moments</button>
           <button id="restart">Restart mission</button>
+          <button id="skipLesson" hidden>Skip this lesson</button>
           <button id="quit">Main menu</button>
+          <button id="pauseLeave" hidden>Leave the party</button>
         </nav>
         <dl id="keyList"></dl>
+        <button id="pauseKeys" class="line">Change keys</button>
       </section>
 
       <section id="mapScreen" class="screen" hidden>
         <canvas id="map" width="900" height="900"></canvas>
-        <div id="mapText"><h2 id="mapMission"></h2><p id="mapLine"></p><ol id="mapStages"></ol><p class="fine">M or Tab to close</p></div>
+        <div id="mapText"><h2 id="mapMission"></h2><p id="mapLine"></p><ol id="mapStages"></ol><button id="mapClose" class="line">Close</button></div>
       </section>
 
       <section id="deadScreen" class="screen low" hidden>
@@ -111,10 +231,20 @@
         <small id="doneAct"></small>
         <h2 id="doneName"></h2>
         <p id="doneLine"></p>
-        <button id="nextMission">Continue</button><button id="doneMenu">Main menu</button>
+        <p id="doneSpoils"></p>
+        <button id="nextMission">Continue</button><button id="doneMap">War map</button><button id="doneMenu">Main menu</button>
       </section>
 
+      <p id="linkChip" hidden></p>
+      <div id="choice" hidden aria-live="polite">
+        <p id="choiceQ"></p>
+        <div id="choiceA"><i aria-hidden="true">←</i><b></b><span></span></div>
+        <div id="choiceB"><i aria-hidden="true">→</i><b></b><span></span></div>
+        <p id="choiceHint"></p>
+      </div>
       <div id="card" hidden aria-live="polite"></div>
+      <p id="tip" hidden aria-live="polite"></p>
+      <p id="freeMouse" hidden>Click to take the mouse</p>
       <p id="subtitle" hidden aria-live="polite"></p>
       <pre id="diag" hidden></pre>
       <p id="loading" hidden></p>
@@ -126,7 +256,7 @@
         <svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="3" /><path d="M50 30V84M44 40L50 30L56 40" fill="none" stroke="currentColor" stroke-width="2.500" /></svg>
         <h1>Mourning Star</h1>
         <p>Enter the code shown on the display.</p>
-        <input id="pRoom" maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="Room code" placeholder="CODE" />
+        <input id="pRoom" maxlength="8" autocapitalize="characters" autocomplete="off" aria-label="Room code" placeholder="CODE" />
         <button id="pConnect" class="go">Connect</button>
       </section>
       <section id="pSafety" hidden>
@@ -167,31 +297,34 @@
         </div>
         <div id="pBars" aria-hidden="true"><i id="pHp"></i><i id="pSta"></i></div>
         <div id="pField">
-          <div id="pStick"><b></b></div>
-          <div id="pLook"><svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="1.500" /><path d="M50 30V84" fill="none" stroke="currentColor" stroke-width="1.200" /></svg></div>
+          <div id="pLeft"><div id="pStick"><b></b></div></div>
+          <div id="pRight"><div id="pLook"><svg class="emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" fill="none" stroke="currentColor" stroke-width="1.500" /><path d="M50 30V84" fill="none" stroke="currentColor" stroke-width="1.200" /></svg></div>
+          <div id="pGun" hidden><button id="pAim" aria-pressed="false">Aim</button><button id="pFire">Fire</button></div></div>
         </div>
         <div id="pButtons">
-          <button data-b="dodge" class="big">Dodge</button>
-          <button data-b="interact" class="big">Act</button>
-          <button data-b="ability">Focus</button>
-          <button data-b="lock">Lock on</button>
-          <button id="pSprint">Sprint</button>
-          <button data-b="recentre">Recentre</button>
+          <div class="big" id="pBig"><button id="pDodge" data-b="dodge"><i aria-hidden="true"></i><span>Dodge</span></button><button data-b="interact">Act</button></div>
+          <div><button data-b="arm" hidden>Weapon</button><button id="pThrow" hidden>Throw</button><button data-b="drink" hidden>Drink</button><button data-b="ability">Focus</button><button data-b="lock">Lock on</button></div>
+          <div><button id="pSprint">Sprint</button><button data-b="recentre">Recentre</button><button data-b="sheathe">Sheathe</button><button data-b="reload" hidden>Refill</button><button data-b="gear" hidden>Sinkstone</button><button id="pPoses" aria-expanded="false">Poses</button></div>
         </div>
         <div id="pTouchCuts" hidden><button data-cut="left" aria-label="Cut left">←</button><button data-cut="down" aria-label="Cut down">↓</button><button data-cut="right" aria-label="Cut right">→</button><button data-cut="thrust">Thrust</button><button id="pGuard">Guard</button></div>
         <p id="pRead" role="status"></p>
+        <div id="pPoseList" hidden></div>
       </section>
       <section id="pPause" hidden>
-        <h1>Paused</h1>
+        <h1 id="pPauseTitle">Paused</h1>
         <button id="pResume" class="go">Resume</button>
         <button id="pRedo" class="plain">Match the blade again</button>
+        <p id="pStats" role="status"></p>
         <label>Play style<select id="pMode"><option value="full">Full motion adventure</option><option value="cinema">Cinematic, one-handed</option></select></label>
         <label>Sword hand<select id="pHand"><option value="right">Right</option><option value="left">Left</option></select></label>
         <label>Blade sensitivity<input id="pSens" type="range" min="0.6" max="2" step="0.05" /></label>
         <label>Smoothing<input id="pSmooth" type="range" min="0.3" max="3" step="0.1" /></label>
+        <p class="fine">More smoothing hides a shaky sensor and adds a little delay. Phones sense turning, not position: if the blade creeps off, match it and press Recentre.</p>
         <label>Dead zone<input id="pDead" type="range" min="0" max="3" step="0.1" /></label>
         <label>Speed needed for a cut<input id="pSlash" type="range" min="0.5" max="2" step="0.05" /></label>
         <label>Push needed for a thrust<input id="pThrust" type="range" min="0.5" max="2" step="0.05" /></label>
+        <label>Dodge button<select id="pDodgeAt"><option value="bar">Along the bottom</option><option value="right">Under the look pad</option><option value="left">Under the stick</option></select></label>
+        <label>Dodge button size<input id="pDodgeSize" type="range" min="64" max="190" step="6" /></label>
         <label>Look speed<input id="pLookSpeed" type="range" min="0.4" max="2.5" step="0.05" /></label>
         <label class="check"><input id="pHaptic" type="checkbox" /> Vibrate, where the phone can</label>
         <label class="check"><input id="pClick" type="checkbox" /> Sounds from the phone</label>

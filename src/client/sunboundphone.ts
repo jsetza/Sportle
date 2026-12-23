@@ -2,7 +2,8 @@
  * SUNBOUND on the phone: the katana. Safety, permission, neutral hold, a short motion test, then
  * controls laid out to be used without looking. Everything it sends is checked by the server.
  */
-import { BUTTONS, DIR_LABEL, clamp, type Button, type Slash, type SunPhone } from "../shared/sunbound.ts";
+import { BUTTONS, DIR_LABEL, DODGE, clamp, type Button, type Slash, type SunPhone, POSES, POSE_LIST } from "../shared/sunbound.ts";
+import { GEAR, isGun, meant } from "../shared/sunboundarms.ts";
 import { BladeReader, cleanOptions, type BladeEvent, type BladeOptions } from "../shared/sunboundblade.ts";
 import { Connection } from "./net.ts";
 
@@ -22,7 +23,7 @@ const keep = (k: string, v?: string) => {
 };
 const PANELS = ["pJoin", "pSafety", "pSensors", "pNeutral", "pTest", "pPlay", "pPause"] as const;
 type Panel = (typeof PANELS)[number];
-type Prefs = BladeOptions & { look: number; haptic: boolean; click: boolean };
+type Prefs = BladeOptions & { look: number; haptic: boolean; click: boolean; dodgeAt: string; dodgeSize: number };
 
 export function phonePage() {
   document.title = "Mourning Star · SUNBOUND";
@@ -37,7 +38,7 @@ export function phonePage() {
   } catch {
     /* unreadable: defaults */
   }
-  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, haptic: stored.haptic !== false, click: stored.click !== false };
+  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, haptic: stored.haptic !== false, click: stored.click !== false, dodgeAt: ["bar", "left", "right"].includes(stored.dodgeAt as string) ? (stored.dodgeAt as string) : "bar", dodgeSize: typeof stored.dodgeSize === "number" ? clamp(stored.dodgeSize, 64, 190) : 92 };
   const reader = new BladeReader(prefs);
   const savePrefs = () => keep("sunbound-blade", JSON.stringify(prefs));
   let errorTimer = 0;
@@ -93,11 +94,16 @@ export function phonePage() {
     e.className = bad ? "bad on" : "on";
   }
   const FEEL: Record<string, [number | number[], number, number]> = {
+    // Told apart in the hand: a pulse that climbs for a blow to dodge, two small taps for a no, one long soft one for a dodge at the last moment.
+    warn2: [[30, 40, 45], 330, 0.16], warn: [14, 520, 0.05], refuse: [[6, 45, 6], 160, 0.08], evade: [[10, 25, 55], 1480, 0.2],
     hit: [18, 320, 0.05], block: [[12, 20, 12], 900, 0.05], guard: [35, 620, 0.09], parry: [[8, 18, 70], 1240, 0.2], clash: [[8, 18, 70], 1240, 0.2], hurt: [[70, 30, 90], 110, 0.25],
     break: [[20, 30, 120], 180, 0.3], impact: [60, 90, 0.2], cut: [[14, 20, 40], 520, 0.15], anchor: [[30, 40, 60], 240, 0.2], drum: [80, 80, 0.2], gate: [14, 880, 0.06], draw: [[10, 30, 20], 1500, 0.12],
+    fire: [[14, 10, 26], 210, 0.12], empty: [10, 700, 0.05], load: [[12, 30, 20], 500, 0.08], throw: [16, 400, 0.06], swap: [[10, 20, 10], 760, 0.06], sip: [12, 260, 0.05], struck: [12, 1300, 0.05],
+    alarm: [[90, 60, 90], 300, 0.25], banner: [[20, 40, 90], 200, 0.2], swear: [[30, 40, 120], 1100, 0.2], lesson: [[14, 30, 14], 990, 0.12],
   };
 
   // ——— joining ———
+  let mine = "";
   const params = new URLSearchParams(location.search);
   $<HTMLInputElement>("pRoom").value = (params.get("room") || "").toUpperCase();
   async function sync() {
@@ -113,13 +119,17 @@ export function phonePage() {
     net.offset = off;
   }
   click("pConnect", async () => {
-    net.room = $<HTMLInputElement>("pRoom").value.trim().toUpperCase();
-    if (!net.room) return fail("Enter the code shown on the display.");
+    // "ABC123" is the host's sword; "ABC123-2" belongs to the friend in second place.
+    const code = $<HTMLInputElement>("pRoom").value.trim().toUpperCase(),
+      [, base, seat] = /^([A-Z0-9]+)(?:-(\d))?$/.exec(code) ?? [];
+    if (!base) return fail("Enter the code shown on the display.");
+    net.room = base;
+    mine = "sunbound-phone-" + code;
     text("pConnect", "Connecting…");
     try {
       await sync();
       const hand = prefs.hand === -1 ? "left" : "right";
-      const key = "sunbound-phone-" + net.room,
+      const key = mine,
         pair = new URLSearchParams(location.hash.slice(1)).get("pair") || undefined,
         old = keep(key) || undefined;
       let r;
@@ -127,7 +137,7 @@ export function phonePage() {
         if (!old) throw Error();
         r = await net.api("join", { credential: old, hand });
       } catch {
-        r = await net.api("join", { pair, hand });
+        r = await net.api("join", { pair, hand, seat });
       }
       net.credential = r.credential;
       keep(key, r.credential);
@@ -146,7 +156,7 @@ export function phonePage() {
     link();
   };
   net.onGone = () => {
-    keep("sunbound-phone-" + net.room, "");
+    keep(mine, "");
     net.credential = "";
     show("pJoin");
     fail("That game has ended. Scan the new code on the display.");
@@ -274,7 +284,8 @@ export function phonePage() {
       tick(600, 0.08, 0.12);
       return;
     }
-    if (panel !== "pPlay") return;
+    // With a gun up the phone points. Only a cut that is clearly meant brings the sword back.
+    if (panel !== "pPlay" || !meant(s?.arm ?? "blade", trigger, e.p)) return;
     text("pRead", DIR_LABEL[e.dir]);
     strike({ id: e.id, dx: e.dx, dy: e.dy, p: e.p, k: e.k });
   }
@@ -288,12 +299,40 @@ export function phonePage() {
   let seq = 0,
     lastT = 0,
     busy = 0,
+    lag = 0,
     sentAt = 0;
   const btn = BUTTONS.map(() => 0);
   const look: [number, number] = [0, 0];
   let mv: [number, number] = [0, 0],
     sprint = false,
-    guard = false;
+    guard = false,
+    trigger = false,
+    aiming = false,
+    lob = false;
+  /** A pose asked for, repeated for a moment in case a message is lost: when, and which. */
+  let poseAsk: [number, number] = [0, 0],
+    poseUntil = 0;
+  const poses = $("pPoseList");
+  const showPoses = (on: boolean) => {
+    poses.hidden = !on;
+    $("pPoses").setAttribute("aria-expanded", String(on));
+  };
+  POSE_LIST.forEach((k, i) => {
+    const b = document.createElement("button");
+    b.textContent = POSES[k].name;
+    b.onclick = () => {
+      poseAsk = [Math.max(poseAsk[0] + 1, Math.round(Date.now() + net.offset)), i];
+      poseUntil = performance.now() + 500;
+      showPoses(false);
+      send(true);
+    };
+    poses.append(b);
+  });
+  const shut = document.createElement("button");
+  shut.textContent = "Close";
+  shut.onclick = () => showPoses(false);
+  poses.append(shut);
+  $("pPoses").onclick = () => showPoses(poses.hidden);
   const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
   function send(now = false) {
     if (!net.credential || !linked && !now) return;
@@ -306,12 +345,19 @@ export function phonePage() {
     lastT = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
     sentAt = t;
     busy++;
+    // How long a message takes to get there and back: shown here and on the display.
+    const went = performance.now();
     const l = Math.hypot(...reader.q);
     void net
       .api("sunbound/input", {
-        seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard, still: fresh && reader.still, ready: armed && panel === "pPlay",
-        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
+        seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard: guard || aiming, hold: trigger, lob, still: fresh && reader.still, ready: armed && panel === "pPlay",
+        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.round(lag), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
+        ...(t < poseUntil ? { pose: poseAsk } : {}),
         ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
+      })
+      .then(() => {
+        const ms = performance.now() - went;
+        lag = lag ? lag + (ms - lag) * 0.12 : ms;
       })
       .catch(() => {})
       .finally(() => busy--);
@@ -319,12 +365,53 @@ export function phonePage() {
   setInterval(() => send(), 1000 / 60);
 
   // ——— controls ———
+  // ——— the dodge button ———
+  const dodge = $("pDodge"),
+    gauge = dodge.querySelector("i")!,
+    says = dodge.querySelector("span")!;
+  let filling: Animation | null = null,
+    downAt = -1e9,
+    noUntil = 0;
+  /** Empty, then full again when the next one is ready. */
+  function fill(left: number) {
+    filling?.cancel();
+    filling = gauge.animate([{ transform: `scaleX(${clamp(1 - left / DODGE.cool, 0, 1)})` }, { transform: "scaleX(1)" }], { duration: Math.max(1, left * 1000) });
+    filling.onfinish = () => (filling = null);
+  }
+  function layDodge() {
+    const e = prefs.dodgeAt === "left" ? $("pLeft") : prefs.dodgeAt === "right" ? $("pRight") : $("pBig");
+    if (dodge.parentElement !== e) prefs.dodgeAt === "bar" ? e.prepend(dodge) : e.append(dodge);
+    $("phone").style.setProperty("--dodge", prefs.dodgeSize + "px");
+  }
+  layDodge();
+  dodge.onpointerdown = (ev) => {
+    ev.preventDefault();
+    const now = performance.now();
+    // One finger, one dodge: a screen that reports the same touch twice doesn't get two.
+    if (now - downAt < 80) return;
+    downAt = now;
+    sound();
+    press("dodge");
+    dodge.classList.add("press");
+    if (s && s.phase === "play" && s.wait <= 0 && s.breath && !filling && s.mode === "blade") fill(DODGE.cool);
+  };
+  for (const e of ["pointerup", "pointercancel"] as const) dodge.addEventListener(e, () => dodge.classList.remove("press"));
+  function refused(why: string) {
+    noUntil = performance.now() + 700;
+    says.textContent = why === "breath" ? "Out of breath" : why === "hurt" ? "Stunned" : why === "air" ? "In the air" : "Not yet";
+    dodge.classList.remove("no");
+    void dodge.offsetWidth;
+    dodge.classList.add("no");
+    // It never went: show what is really left.
+    if (s) s.wait > 0 ? fill(s.wait) : filling?.finish();
+  }
   const press = (b: Button) => {
     btn[BUTTONS.indexOf(b)]++;
     buzz(8);
     send(true);
   };
   document.querySelectorAll<HTMLElement>("#pButtons [data-b]").forEach((e) => {
+    if (e === dodge) return;
     e.onpointerdown = (ev) => {
       ev.preventDefault();
       sound();
@@ -423,6 +510,62 @@ export function phonePage() {
     send(true);
   };
 
+  // ——— guns and gear ———
+  const fire = $("pFire");
+  fire.onpointerdown = (e) => {
+    e.preventDefault();
+    sound();
+    fire.setPointerCapture(e.pointerId);
+    fire.classList.add("on");
+    trigger = true;
+    press("fire");
+  };
+  fire.onlostpointercapture = () => {
+    trigger = false;
+    fire.classList.remove("on");
+    send(true);
+  };
+  const setAim = (on: boolean) => {
+    aiming = on;
+    $("pAim").classList.toggle("on", on);
+    $("pAim").setAttribute("aria-pressed", String(on));
+  };
+  // Pressed once, not held: the thumb that would hold it has a trigger to pull.
+  $("pAim").onpointerdown = (e) => {
+    e.preventDefault();
+    setAim(!aiming);
+    buzz(8);
+    send(true);
+  };
+  const toss = $("pThrow");
+  toss.onpointerdown = (e) => {
+    e.preventDefault();
+    sound();
+    toss.setPointerCapture(e.pointerId);
+    toss.classList.add("on");
+    lob = true;
+    buzz(8);
+    send(true);
+  };
+  /** Let go on the button to throw; slide off it first to think better of it. */
+  const over = (e: PointerEvent) => {
+    const r = toss.getBoundingClientRect();
+    return e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14;
+  };
+  toss.onpointermove = (e) => {
+    if (!toss.hasPointerCapture(e.pointerId)) return;
+    lob = over(e);
+    toss.classList.toggle("on", lob);
+  };
+  toss.onpointerup = (e) => {
+    if (lob && over(e)) press("throw");
+  };
+  toss.onlostpointercapture = () => {
+    lob = false;
+    toss.classList.remove("on");
+    send(true);
+  };
+
   // ——— pause and settings ———
   click("pMenu", async () => {
     show("pPause");
@@ -434,16 +577,23 @@ export function phonePage() {
     await net.api("resume", {});
     send(true);
   });
-  const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look") => {
+  const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look" | "dodgeSize") => {
     const e = $<HTMLInputElement>(id);
     e.value = String(prefs[k]);
     e.oninput = () => {
       prefs[k] = Number(e.value);
       reader.opt = cleanOptions(prefs);
+      layDodge();
       savePrefs();
     };
   };
-  range("pSens", "sensitivity"), range("pSmooth", "smoothing"), range("pDead", "deadZone"), range("pSlash", "slash"), range("pThrust", "thrust"), range("pLookSpeed", "look");
+  range("pSens", "sensitivity"), range("pSmooth", "smoothing"), range("pDead", "deadZone"), range("pSlash", "slash"), range("pThrust", "thrust"), range("pLookSpeed", "look"), range("pDodgeSize", "dodgeSize");
+  $<HTMLSelectElement>("pDodgeAt").value = prefs.dodgeAt;
+  $("pDodgeAt").onchange = () => {
+    prefs.dodgeAt = $<HTMLSelectElement>("pDodgeAt").value;
+    layDodge();
+    savePrefs();
+  };
   for (const [id, k] of [["pHaptic", "haptic"], ["pClick", "click"]] as const) {
     const e = $<HTMLInputElement>(id);
     e.checked = prefs[k];
@@ -463,11 +613,32 @@ export function phonePage() {
 
   // ——— what the game says ———
   let felt = -1;
+  const button = (b: Button) => document.querySelector<HTMLElement>(`#pButtons [data-b="${b}"]`)!;
+  const word = (e: HTMLElement, w: string, wait = false, away = false) => {
+    if (e.textContent !== w) e.textContent = w;
+    e.classList.toggle("wait", wait);
+    e.hidden = away;
+  };
+  /** Buttons for what is carried: each appears once there is something behind it. */
+  function carried(a: SunPhone) {
+    const gun = isGun(a.arm);
+    $("pGun").hidden = !gun;
+    if (!gun && aiming) setAim(false);
+    word(button("arm"), "Weapon", false, !a.guns.length);
+    word($("pThrow"), "Throw" + (a.left ? " " + a.left : ""), !a.left, !a.gear);
+    word(button("gear"), a.gear ? GEAR[a.gear].name : "", false, a.gears < 2);
+    word(button("drink"), "Drink" + (a.sips ? " " + a.sips : ""), !a.sips || a.hp >= 99, !a.flask);
+    word(button("sheathe"), a.drawn ? "Sheathe" : "Draw", false, a.arm === "glass");
+    word(button("reload"), "Refill", a.load >= 1, a.arm !== "glass");
+    if (gun) word(fire, a.n ? "Fire " + a.n : a.arm === "noon" ? "Filling" : "Refilling");
+    fire.classList.toggle("dry", gun && !a.n);
+  }
   function link() {
     const e = $("pLink");
     const stale = armed && reader.calibrated && performance.now() - readAt > 1500;
-    e.className = linked && !stale ? "" : "off";
-    text("pLink", !linked ? "Reconnecting" : stale ? "No motion readings" : "Connected");
+    e.className = linked && !stale ? (lag > 140 ? "slow" : "") : "off";
+    text("pLink", !linked ? "Reconnecting" : stale ? "No motion readings" : lag > 140 ? "Slow link " + Math.round(lag) + " ms" : lag ? "Linked " + Math.round(lag) + " ms" : "Connected");
+    text("pStats", linked && reader.calibrated ? `Round trip ${Math.round(lag)} ms. ${Math.round(reader.hz)} motion readings a second.` : linked ? "Linked. No blade matched yet." : "Not linked.");
   }
   setInterval(link, 700);
   function got(a: SunPhone) {
@@ -475,7 +646,8 @@ export function phonePage() {
     s = a;
     $("pHp").style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`;
     $("pSta").style.transform = `scaleX(${clamp(a.sta / 100, 0, 1)})`;
-    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
+    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.down ? "Down. A friend can lift you" : a.choice ? "← " + a.choice[0] + "   |   " + a.choice[1] + " →" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
+    text("pPauseTitle", a.seat && !a.paused ? "Settings" : "Paused");
     const act = document.querySelector<HTMLElement>('[data-b="interact"]')!,
       word = a.phase === "dead" ? "Rise" : a.prompt && a.prompt.length < 26 ? a.prompt : "Act";
     if (act.textContent !== word) act.textContent = word;
@@ -485,7 +657,16 @@ export function phonePage() {
     const name = cool ? "Focus " + cool : "Focus";
     if (ab.textContent !== name) ab.textContent = name;
     ab.classList.toggle("wait", cool > 0);
+    dodge.classList.toggle("dry", !a.breath);
+    dodge.classList.toggle("counter", a.counter);
+    if (a.wait > 0.06 && !filling) fill(a.wait);
+    if (performance.now() > noUntil) {
+      const d = a.phase === "dead" ? "Rise" : a.counter ? "Counter: cut now" : a.mode === "sled" ? "Jump" : "Dodge";
+      if (says.textContent !== d) says.textContent = d;
+      dodge.classList.remove("no");
+    }
     document.querySelector('[data-b="lock"]')!.classList.toggle("on", a.lock);
+    carried(a);
     $("phone").classList.toggle("cinema", a.cinema);
     $("phone").classList.toggle("lefty", a.handSet === -1);
     if (document.activeElement !== $("pMode")) $<HTMLSelectElement>("pMode").value = a.cinema ? "cinema" : "full";
@@ -493,7 +674,8 @@ export function phonePage() {
     if (panel === "pPause" && was?.paused && !a.paused) show("pPlay");
     if (a.buzz && a.buzz.id !== felt) {
       if (felt >= 0 && panel === "pPlay") {
-        const f = FEEL[a.buzz.k];
+        if (a.buzz.k === "refuse") refused(a.buzz.t ?? "");
+        const f = FEEL[a.buzz.k + (a.buzz.t ?? "")] ?? FEEL[a.buzz.k];
         if (f) {
           buzz(f[0]);
           tick(f[1], 0.12, f[2]);
