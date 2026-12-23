@@ -51,6 +51,9 @@ try {
   const look = () => tv.evaluate(() => { const s = window.sun.scene; return { q: { ...s.gfx.q }, level: s.governor.level, bright: s.gfx.bright, gamma: s.gfx.gamma, w: s.w, h: s.h }; });
   const full = () => tv.evaluate(() => !!document.fullscreenElement && document.documentElement.classList.contains("filled"));
   const fills = async (why) => {
+    // The picture takes the window's new size with the next frame drawn, and without a graphics card
+    // one frame can take seconds: wait for it, but not for ever.
+    await until(why + ": the picture takes the window's shape", () => tv.evaluate(() => { const v = document.querySelector("#view"); return Math.abs(v.width / v.height - innerWidth / innerHeight) < 0.02; }));
     const r = await tv.evaluate(() => { const b = document.querySelector("#view").getBoundingClientRect(); return { b: [b.x, b.y, b.width, b.height], w: [innerWidth, innerHeight], scroll: [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth], pic: [document.querySelector("#view").width, document.querySelector("#view").height] }; });
     assert.deepEqual(r.b, [0, 0, ...r.w], why + ": the picture reaches every edge");
     assert.ok(r.scroll[0] <= 0 && r.scroll[1] <= 0, why + ": nothing to scroll");
@@ -139,7 +142,7 @@ try {
   assert.ok(is.t > was.t, "the world went on");
   for (const [w, h] of [[1720, 720], [1280, 800], [1920, 1080], [900, 900]]) {
     await tv.setViewportSize({ width: w, height: h });
-    await sleep(slow(250));
+    await tv.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [w, h]);
     await fills(w + "×" + h);
   }
   await tv.setViewportSize({ width: 960, height: 540 });
