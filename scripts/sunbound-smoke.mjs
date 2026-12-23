@@ -392,6 +392,7 @@ try {
   await tv.waitForSelector("#pauseScreen:visible");
   await tv.click("#resume");
   await tv.waitForSelector("#pauseScreen", { state: "hidden" });
+  await until("playing on before the map", async () => !(await state()).paused);
   // The map opens and shuts by key, and shuts by mouse.
   await tv.keyboard.press("KeyM");
   await tv.waitForSelector("#mapScreen:visible");
@@ -410,8 +411,8 @@ try {
   await tv.click("#pauseKeys");
   await tv.waitForSelector("#keysScreen:visible");
   await tv.click('[data-key="dodge0"]');
-  await tv.keyboard.press("KeyF");
-  assert.match(await tv.locator("#keysSaid").innerText(), /is now F\. Use discipline has no key now\./);
+  await tv.keyboard.press("KeyT");
+  assert.match(await tv.locator("#keysSaid").innerText(), /is now T\. Use discipline has no key now\./);
   await tv.click('[data-key="ability0"]');
   await tv.keyboard.press("Escape");
   assert.match(await tv.locator("#keysSaid").innerText(), /Left as it was/);
@@ -428,7 +429,7 @@ try {
   await mark();
   // Standing still that key jumps; on the move it dodges.
   await tv.keyboard.down("KeyA");
-  await until("the new key dodges", async () => { await tv.keyboard.press("KeyF"); await sleep(slow(250)); return happened("dodge"); }, 9000);
+  await until("the new key dodges", async () => { await tv.keyboard.press("KeyT"); await sleep(slow(250)); return happened("dodge"); }, 9000);
   await tv.keyboard.up("KeyA");
   await tv.keyboard.press("Escape");
   await tv.waitForSelector("#pauseScreen:visible");

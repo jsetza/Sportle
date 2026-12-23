@@ -7,6 +7,7 @@ import { GEAR, isGun, meant } from "../shared/sunboundarms.ts";
 import { BladeReader, cleanOptions, type BladeEvent, type BladeOptions } from "../shared/sunboundblade.ts";
 import { Connection } from "./net.ts";
 import { Line } from "./sunboundline.ts";
+import { Screen } from "./sunboundscreen.ts";
 import { Unpack } from "../shared/sunbounddelta.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,7 +26,7 @@ const keep = (k: string, v?: string) => {
 };
 const PANELS = ["pJoin", "pSafety", "pSensors", "pNeutral", "pTest", "pPlay", "pPause"] as const;
 type Panel = (typeof PANELS)[number];
-type Prefs = BladeOptions & { look: number; haptic: boolean; click: boolean; dodgeAt: string; dodgeSize: number };
+type Prefs = BladeOptions & { look: number; buzz: number; click: boolean; dodgeAt: string; dodgeSize: number };
 
 export function phonePage() {
   document.title = "Mourning Star · SUNBOUND";
@@ -47,7 +48,7 @@ export function phonePage() {
   } catch {
     /* unreadable: defaults */
   }
-  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, haptic: stored.haptic !== false, click: stored.click !== false, dodgeAt: ["bar", "left", "right"].includes(stored.dodgeAt as string) ? (stored.dodgeAt as string) : "bar", dodgeSize: typeof stored.dodgeSize === "number" ? clamp(stored.dodgeSize, 64, 190) : 92 };
+  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, buzz: typeof stored.buzz === "number" ? clamp(stored.buzz, 0, 1.5) : stored.haptic === false ? 0 : 1, click: stored.click !== false, dodgeAt: ["bar", "left", "right"].includes(stored.dodgeAt as string) ? (stored.dodgeAt as string) : "bar", dodgeSize: typeof stored.dodgeSize === "number" ? clamp(stored.dodgeSize, 64, 190) : 92 };
   const reader = new BladeReader(prefs);
   const savePrefs = () => keep("sunbound-blade", JSON.stringify(prefs));
   let errorTimer = 0;
@@ -94,7 +95,8 @@ export function phonePage() {
   }
   const canBuzz = typeof navigator.vibrate === "function";
   const buzz = (p: number | number[]) => {
-    if (canBuzz && prefs.haptic) navigator.vibrate(p);
+    // Phones only know on and off: a longer pulse is a stronger one. The gaps stay as they are.
+    if (canBuzz && prefs.buzz > 0) navigator.vibrate(Array.isArray(p) ? p.map((n, i) => (i % 2 ? n : Math.round(n * prefs.buzz))) : Math.round(p * prefs.buzz));
   };
   function flash(bad = false) {
     const e = $("pFlash");
@@ -357,7 +359,7 @@ export function phonePage() {
     line.send(
       {
         seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard: guard || aiming, hold: trigger, lob, still: fresh && reader.still, ready: armed && panel === "pPlay",
-        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.round(line.ping), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
+        ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.ceil(line.ping), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
         ...(t < poseUntil ? { pose: poseAsk } : {}),
         ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
       },
@@ -580,7 +582,7 @@ export function phonePage() {
     await net.api("resume", {});
     send(true);
   });
-  const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look" | "dodgeSize") => {
+  const range = (id: string, k: "sensitivity" | "smoothing" | "deadZone" | "slash" | "thrust" | "look" | "dodgeSize" | "buzz") => {
     const e = $<HTMLInputElement>(id);
     e.value = String(prefs[k]);
     e.oninput = () => {
@@ -588,8 +590,13 @@ export function phonePage() {
       reader.opt = cleanOptions(prefs);
       layDodge();
       savePrefs();
+      if (net.credential) tellTune();
     };
   };
+  const showPrefs = () => {
+    for (const [id, k] of [["pSens", "sensitivity"], ["pSmooth", "smoothing"], ["pSlash", "slash"], ["pBuzz", "buzz"]] as const) $<HTMLInputElement>(id).value = String(prefs[k]);
+  };
+  range("pBuzz", "buzz");
   range("pSens", "sensitivity"), range("pSmooth", "smoothing"), range("pDead", "deadZone"), range("pSlash", "slash"), range("pThrust", "thrust"), range("pLookSpeed", "look"), range("pDodgeSize", "dodgeSize");
   $<HTMLSelectElement>("pDodgeAt").value = prefs.dodgeAt;
   $("pDodgeAt").onchange = () => {
@@ -597,7 +604,7 @@ export function phonePage() {
     layDodge();
     savePrefs();
   };
-  for (const [id, k] of [["pHaptic", "haptic"], ["pClick", "click"]] as const) {
+  for (const [id, k] of [["pClick", "click"]] as const) {
     const e = $<HTMLInputElement>(id);
     e.checked = prefs[k];
     e.onchange = () => {
@@ -605,7 +612,15 @@ export function phonePage() {
       savePrefs();
     };
   }
-  if (!canBuzz) $("pHaptic").closest("label")!.lastChild!.textContent = " This phone’s browser can’t vibrate: the screen flashes instead";
+  if (!canBuzz) {
+    $("pBuzz").closest("label")!.firstChild!.textContent = "Vibration: not possible in this phone’s browser, so the screen flashes instead";
+    $("pBuzz").hidden = true;
+  }
+  // The address bar out of the way, where the phone allows it.
+  const whole = new Screen(false, () => {});
+  $("pFull").hidden = !whole.able;
+  $("pFull").onclick = () => void (whole.on ? whole.leave() : whole.enter());
+  whole.onChange = (on) => text("pFull", on ? "Show the browser again" : "Fill this phone’s screen");
   $("pMode").onchange = () => net.api("sunbound/act", { do: "options", cinema: $<HTMLSelectElement>("pMode").value === "cinema" }).catch(fail);
   $("pHand").onchange = () => {
     const left = $<HTMLSelectElement>("pHand").value === "left";
@@ -637,7 +652,7 @@ export function phonePage() {
     fire.classList.toggle("dry", gun && !a.n);
   }
   function link() {
-    const lag = line.ping;
+    const lag = Math.ceil(line.ping);
     const e = $("pLink");
     const stale = armed && reader.calibrated && performance.now() - readAt > 1500;
     e.className = linked && !stale ? (lag > 140 ? "slow" : "") : "off";
@@ -645,9 +660,40 @@ export function phonePage() {
     text("pStats", linked && reader.calibrated ? `Round trip ${Math.round(line.ping)} ms${line.up ? "" : " (slower road)"}. ${Math.round(reader.hz)} motion readings a second.` : linked ? "Linked. No blade matched yet." : "Not linked.");
   }
   setInterval(link, 700);
+  // ——— settings shared with the display ———
+  let tuned = -1,
+    asked = -1,
+    tellAt = 0;
+  /** Tell the display how this phone reads the hand, a moment after the last change. */
+  function tellTune() {
+    clearTimeout(tellAt);
+    tellAt = window.setTimeout(() => void net.api("sunbound/act", { do: "tune", by: "phone", sens: prefs.sensitivity, smooth: prefs.smoothing, slash: prefs.slash, buzz: prefs.buzz }).catch(() => {}), 250);
+  }
+  function heed(t: SunPhone["tune"]) {
+    if (tuned < 0) {
+      // Just linked: this phone knows its owner's hand better than the display does.
+      tuned = t.n;
+      asked = t.again;
+      return tellTune();
+    }
+    if (t.n === tuned) return;
+    tuned = t.n;
+    if (t.by === "tv") {
+      Object.assign(prefs, { sensitivity: t.sens, smoothing: t.smooth, slash: t.slash, buzz: t.buzz });
+      reader.opt = cleanOptions(prefs);
+      savePrefs();
+      showPrefs();
+    }
+    if (t.again !== asked) {
+      asked = t.again;
+      buzz([20, 60, 20]);
+      if (sensing) (armed = false), show("pNeutral");
+    }
+  }
   function got(a: SunPhone) {
     const was = s;
     s = a;
+    heed(a.tune);
     $("pHp").style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`;
     $("pSta").style.transform = `scaleX(${clamp(a.sta / 100, 0, 1)})`;
     text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.down ? "Down. A friend can lift you" : a.choice ? "← " + a.choice[0] + "   |   " + a.choice[1] + " →" : a.mode === "blade" ? a.goal : "Lean the blade to steer");

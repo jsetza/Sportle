@@ -7,6 +7,11 @@ import { Pack, Unpack, diff, patched, same } from "../src/shared/sunbounddelta.t
 import { framesIn, frameOf, listenWire, LONGEST } from "../src/server/wire.ts";
 import { Governor, LEVELS_OF_RELIEF, PRESETS, cleanOver, pixels, relieve, type Preset } from "../src/client/sunboundquality.ts";
 import { Motes } from "../src/client/sunboundmotes.ts";
+import { newSun } from "../src/server/sunboundstate.ts";
+import { stepSun, sunAct, sunView } from "../src/server/sunbound.ts";
+import { TUNING } from "../src/shared/sunbound.ts";
+import { Steps } from "../src/client/sunboundstep.ts";
+import { lean } from "../src/client/snapclock.ts";
 void createServer;
 
 const json = (v: unknown) => JSON.parse(JSON.stringify(v));
@@ -215,4 +220,74 @@ test("particles move the same at any frame rate", () => {
   };
   const a = go(30);
   for (const hz of [60, 120, 144]) go(hz).forEach((v, i) => assert.ok(Math.abs(v - a[i]) < 0.12, `${hz}: ${v} against ${a[i]}`));
+});
+
+test("whole missions sent as differences, with pictures skipped at random, come out exactly the same", () => {
+  let r = 7;
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  process.env.SPORTLE_TEST = "1";
+  const g = newSun(null, 0),
+    out = new Pack(),
+    back = new Unpack();
+  let sent = 0;
+  for (const [mission, stage] of [["ashes", "patrol"], ["ashes", "cross"], ["back", "rocks"], ["horizon", "run"], ["banners", "third"], ["sovereign", "throne"], ["training", "ring"], ["garden", "names"]]) {
+    sunAct(g, { do: "test", mission, stage });
+    for (let i = 0; i < 260; i++) {
+      stepSun(g);
+      if (i % 40 === 0) sunAct(g, { do: "test", hp: 100, yaw: rnd() * 6 });
+      if (rnd() < 0.6) continue;
+      const now = JSON.parse(JSON.stringify(sunView(g))),
+        m = out.next({ state: sunView(g) as never, serverTime: i });
+      if (!m) continue;
+      const got = back.take(JSON.parse(JSON.stringify(m)));
+      assert.deepEqual(got!.state, now, mission + " " + i);
+      sent++;
+    }
+  }
+  assert.ok(sent > 600);
+});
+
+test("your own steps show at once, agree with the server's, and never go through a wall", () => {
+  const dt = 1 / 120,
+    lag = 100;
+  /** The server's own body: the same rule, `lag` later, and a wall it can't pass. */
+  const run = (wall: number, stop: number) => {
+    const s = new Steps(),
+      sv = { x: 0, v: 0 },
+      seen: number[] = [];
+    let last = 0;
+    for (let i = 0; i < 480; i++) {
+      const t = i * dt * 1000;
+      const want = t < stop ? TUNING.walk : 0,
+        late = t >= lag && t < stop + lag ? TUNING.walk : 0;
+      sv.v += Math.max(-TUNING.accel * dt, Math.min(TUNING.accel * dt, late - sv.v));
+      const was = sv.x;
+      sv.x = Math.min(wall, sv.x + sv.v * dt);
+      last += ((sv.x - was) / dt - last) * 0.3;
+      seen.push(sv.x + s.step(t, dt, [want, 0], lag, last, true)[0]);
+    }
+    return { seen, sv };
+  };
+  const free = run(1e9, 2500);
+  assert.ok(free.seen[8] > 0.02, "under a tenth of a second after the key: " + free.seen[8]);
+  for (let i = 1; i < free.seen.length; i++) assert.ok(free.seen[i] >= free.seen[i - 1] - 0.004, "never backwards, step " + i);
+  const v = free.seen.slice(100, 260).map((x, i, a) => (i ? (x - a[i - 1]) / dt : TUNING.walk));
+  assert.ok(v.every((n) => Math.abs(n - TUNING.walk) < 0.05), "one even speed");
+  assert.ok(Math.abs(free.seen.at(-1)! - free.sv.x) < 0.01, "at rest it is the server's own place");
+  const held = run(3, 3500);
+  assert.ok(Math.max(...held.seen) < 3.45, "a wall is overstepped by less than the delay's walk: " + Math.max(...held.seen));
+  assert.ok(Math.abs(held.seen[380] - 3) < 0.05, "and then held to: " + held.seen[380]);
+});
+
+test("what is shown keeps an even beat while the clock under it steps", () => {
+  let at = 1000;
+  const gaps: number[] = [];
+  for (let i = 1; i < 400; i++) {
+    const was = at;
+    at = lean(at, 1000 + i * 16.667 + (i > 100 ? -6 : 0) + (i > 250 ? 9 : 0), 16.667);
+    gaps.push(at - was);
+  }
+  assert.ok(gaps.every((g) => Math.abs(g - 16.667) < 0.45), "within three in a hundred");
+  assert.ok(Math.abs(at - (1000 + 399 * 16.667 + 3)) < 1, "and gets there");
+  assert.equal(lean(0, 90000, 16), 90000, "a new clock is taken at once");
 });

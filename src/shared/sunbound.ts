@@ -509,7 +509,10 @@ export type SunEvent = {
 /** Most swords in one party, the host included. */
 export const PARTY_MAX = 4;
 /** Someone in the party, as the lobby lists them. */
-export type CrewView = { seat: number; n: string; phone: "none" | "away" | "setup" | "ready"; away: boolean };
+export type CrewView = { seat: number; n: string; phone: "none" | "away" | "setup" | "ready"; away: boolean; /** Has everything ready for the mission about to start. */ set?: boolean };
+/** How the phone reads the hand, kept in step between the phone and the display's settings. `by` last changed it. */
+export type Tune = { n: number; by: "phone" | "tv" | ""; sens: number; smooth: number; slash: number; buzz: number; /** Counts requests to match the blade again. */ again: number };
+export const TUNE: Record<"sens" | "smooth" | "slash" | "buzz", [number, number]> = { sens: [0.6, 2], smooth: [0.3, 3], slash: [0.5, 2], buzz: [0, 1.5] };
 /** A friend's body and blade, as everyone else sees it. */
 export type FriendView = {
   pose: PoseView;
@@ -599,6 +602,9 @@ export type SunView = {
   seat: number;
   open: boolean;
   crew: CrewView[];
+  /** The mission everyone is getting ready for, before it starts. */
+  soon: string;
+  tune: Tune;
   friends: FriendView[];
   /** Seconds since you fell with friends still standing, 0 while up. */
   down: number;
@@ -644,6 +650,7 @@ export type SunPhone = {
   sub: string;
   choice: [string, string] | null;
   handSet: 1 | -1;
+  tune: Tune;
   /** In the hand, what else is carried, shots ready and how full it is, gear and flask. */
   arm: ArmId;
   guns: GunId[];

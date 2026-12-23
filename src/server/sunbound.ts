@@ -4,7 +4,7 @@
  * their display's keyboard and mouse). Input is checked here, the
  * world steps at 120 Hz, and the display and the phone each get their own snapshot.
  */
-import { BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView, isPose, POSE_LIST } from "../shared/sunbound.ts";
+import { TUNE, BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView, isPose, POSE_LIST } from "../shared/sunbound.ts";
 import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
@@ -138,6 +138,7 @@ function touchKeys(g: Sun) {
 }
 export function sunAct(g: Sun, a: Record<string, unknown>) {
   const act = String(a.do ?? "");
+  if (act === "start" || act === "continue" || act === "restart" || act === "menu") g.soon = "";
   if (act === "start") {
     if (a.save !== undefined) g.save = readSave(a.save);
     startMission(g, String(a.mission ?? "ashes"));
@@ -183,6 +184,19 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     if (typeof a.name === "string") g.name = cleanName(a.name) || g.name;
   } else if (act === "pose") {
     if (isPose(a.k) && !g.paused) askPose(g, a.k);
+  } else if (act === "prepare") {
+    // The host is about to start: everyone's page gets the models ready meanwhile.
+    g.soon = typeof a.mission === "string" && missionOf(a.mission) ? a.mission : "";
+    for (const p of g.party) p.ready = "";
+  } else if (act === "ready") {
+    g.ready = typeof a.mission === "string" ? a.mission.slice(0, 20) : "";
+  } else if (act === "tune") {
+    const now = { ...g.tune };
+    for (const k of Object.keys(TUNE) as (keyof typeof TUNE)[]) if (typeof a[k] === "number" && Number.isFinite(a[k])) now[k] = clamp(a[k] as number, ...TUNE[k]);
+    if (a.again === true) now.again++;
+    now.n++;
+    now.by = a.by === "phone" ? "phone" : "tv";
+    g.tune = now;
   } else if (act === "regroup") {
     if (g.phase === "play" && g.seat && !g.down && g.mode === "walk") gather(g, g);
   } else if (act === "options") {
@@ -249,7 +263,7 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }
 /** What a friend's own screen may ask for: their settings, and a way back to the others. */
-export const FRIEND_ACTS: readonly string[] = ["options", "retry", "regroup"];
+export const FRIEND_ACTS: readonly string[] = ["options", "retry", "regroup", "ready", "tune"];
 export function stepSun(g: Sun, now = Date.now()) {
   const many = together(g);
   if (many) minded(g, now);
@@ -333,7 +347,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
     cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths, hz: Math.round(g.phone.hz), tip: r2(g.phone.tip),
-    seat: g.seat, open: g.open, down: r2(g.down), crew: g.open || many ? crewOf(g, now) : [], friends: many && g.phase !== "menu" ? friendsOf(g) : [],
+    soon: g.soon, tune: g.tune, seat: g.seat, open: g.open, down: r2(g.down), crew: g.open || many ? crewOf(g, now) : [], friends: many && g.phase !== "menu" ? friendsOf(g) : [],
     kit: kitView(g), pools: g.pools.map((p) => ({ id: p.id, x: r2(p.x), y: r2(p.y), z: r2(p.z), f: r3(1 - p.t / POOL.life) })),
     blasts: g.blasts.filter((b) => b.t > 0 && !b.done).map((b) => ({ id: b.id, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.r), f: r3(Math.min(1, b.t / BLAST.wait)) })),
     mirages: g.mirages.map((m) => ({ id: m.id, x: r2(m.x), y: r2(m.y), z: r2(m.z), h: r2(m.h), f: r3(Math.max(0, 1 - m.t / MIRAGE.life)), seat: m.seat })),
@@ -346,7 +360,7 @@ export function sunPhone(g: Sun): SunPhone {
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
     seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), wait: r2(Math.max(0, g.dodgeAt - g.time)), breath: g.sta >= DODGE.cost * 0.5, counter: g.counter > g.time, focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
-    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand,
+    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
     arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0,
   };
 }

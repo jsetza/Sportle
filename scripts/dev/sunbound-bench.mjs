@@ -1,7 +1,7 @@
 // SUNBOUND's before-and-after benchmark. Runs against any checkout, so an old copy and this one are
 // measured the same way on the same machine. Tests only: scripted players, synthetic sensors, the
 // server's test aid (SPORTLE_TEST=1).
-//   node scripts/dev/sunbound-bench.mjs cpu|gpu|hitch|net|phone|memory [root of a checkout] [lag ms]
+//   node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [root of a checkout] [lag ms]
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtemp } from "node:fs/promises";
@@ -25,7 +25,13 @@ function slowLine(ms) {
     for (const [from, to] of [[a, b], [b, a]]) {
       from.setNoDelay(true);
       let due = 0;
-      from.on("data", (d) => ((due = Math.max(due, performance.now() + ms * (0.7 + Math.random() * 0.9))), setTimeout(() => to.destroyed || to.write(d), due - performance.now())));
+      // Timers count whole milliseconds, so two could change places: each sends whatever is first in line.
+      const wait = [];
+      from.on("data", (d) => {
+        due = Math.max(due, performance.now() + ms * (0.7 + Math.random() * 0.9));
+        wait.push(d);
+        setTimeout(() => { const n = wait.shift(); to.destroyed || to.write(n); }, due - performance.now());
+      });
       from.on("error", () => to.destroy());
       from.on("close", () => setTimeout(() => to.destroy(), ms * 2));
     }
@@ -43,7 +49,7 @@ async function display(w, h, scale, quality = "high") {
   const p = await c.newPage();
   p.on("pageerror", (e) => console.log("PAGE ERROR", e.stack || String(e)));
   await p.goto(base + "/sunbound?debug=1");
-  await p.waitForFunction(() => window.sun?.scene.t > 0.5, null, { timeout: 60000 });
+  await p.waitForFunction(() => window.sun?.scene.t > 0.5, null, { timeout: 15000 });
   await p.evaluate((q) => window.sun.scene.setQuality(q), quality);
   return p;
 }
@@ -97,12 +103,18 @@ try {
     }
   } else if (part === "hitch") {
     // The first seconds in each place, at the display's own pace: what a player feels as a stutter.
+    // The page gets ready first, as it does behind its loading screen, and that time is told apart.
     await launch(true);
     const p = await display(1280, 720, 2);
     await enter(p);
     let all = 0;
     for (const [name, [mission, stage]] of Object.entries(PLACES)) {
       const r = await p.evaluate(async (m) => {
+        const s = window.sun.scene, ready = performance.now();
+        if (s.load) await s.load(m.mission);
+        else { let n = 0; for (const _ of s.warm(m.mission)) if (++n % 6 === 0) await new Promise((r) => setTimeout(r, 0)); }
+        const took = performance.now() - ready;
+        await new Promise((r) => setTimeout(r, 120));
         const t = [];
         let on = true, last = performance.now();
         const f = (n) => { const a = performance.now(); t.push(a - last); last = a; if (on) requestAnimationFrame(f); };
@@ -110,13 +122,139 @@ try {
         await fetch("/api/sunbound/act?room=" + m.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + m.key }, body: JSON.stringify({ do: "test", mission: m.mission, stage: m.stage }) });
         await new Promise((r) => setTimeout(r, 4500));
         on = false;
-        return t;
+        return { t, took };
       }, { mission, stage, code, key });
-      const long = r.filter((x) => x > 25);
+      const long = r.t.filter((x) => x > 25);
       all += long.length;
-      console.log(name.padEnd(18), "frames over 25 ms:", String(long.length).padStart(3), "  longest", Math.max(...r).toFixed(0).padStart(4), "ms   of", r.length);
+      console.log(name.padEnd(18), "frames over 25 ms:", String(long.length).padStart(3), "  longest", Math.max(...r.t).toFixed(0).padStart(4), "ms   of", r.t.length, "  got ready in", r.took.toFixed(0), "ms");
     }
     console.log("total long frames", all);
+  } else if (part === "play") {
+    // Real moments of play at a full picture, not held to the display's pace: ms for each frame, all of it.
+    await launch(false);
+    const p = await display(1280, 720, 2);
+    await enter(p);
+    const down = (k) => p.keyboard.down(k), up = (k) => p.keyboard.up(k);
+    const SAND = ["ashes", "cross", { at: [52, -160], yaw: 0.4, pitch: -0.05, hp: 100 }];
+    const turn = () => p.evaluate(() => { window.turning = setInterval(() => (window.sun.scene.look[0] += 0.09), 16); });
+    const still = () => p.evaluate(() => clearInterval(window.turning));
+    const friends = async (n) => {
+      await act({ mission: "training", stage: "ring" });
+      const keys = [];
+      await post("sunbound/act", key, { do: "party", open: true, name: "A" });
+      for (let i = 1; i < n; i++) keys.push((await post("join", null, { role: "display", name: "B" + i })).credential);
+      let seq = 0;
+      return { keys, hands: setInterval(() => { seq++; keys.forEach((k, i) => void post("sunbound/input", k, { seq, t: Date.now(), mv: [Math.sin(seq / 40 + i), 0.4], look: [seq * 0.004, 0], btn: [0, 0, 0, 0, 0, 0, 0], ready: true, ...(seq % 40 === i ? { slash: { id: seq, dx: 1, dy: 0, p: 0.6, k: "slash" } } : {}) }).catch(() => {})); }, 1000 / 30) };
+    };
+    let crowd = null;
+    const MOMENTS = {
+      "standing in the desert": [SAND],
+      "walking the dunes": [SAND, () => down("KeyW"), () => up("KeyW")],
+      "sprinting past people": [["horizon", "arrive"], async () => { await down("ShiftLeft"); await down("KeyW"); }, async () => { await up("KeyW"); await up("ShiftLeft"); }],
+      "turning fast": [SAND, turn, still],
+      "cut after cut": [["training", "ring"], () => p.evaluate(() => { const K = ["KeyJ", "KeyL", "KeyK", "KeyI"]; let i = 0; window.turning = setInterval(() => { const o = { code: K[i++ % 4], key: "x", bubbles: true }; window.dispatchEvent(new KeyboardEvent("keydown", o)); document.dispatchEvent(new KeyboardEvent("keydown", o)); setTimeout(() => document.dispatchEvent(new KeyboardEvent("keyup", o)), 40); }, 260); }), still],
+      "several enemies": [["ashes", "patrol"]],
+      "boss, alone": [["ashes", "boss"]],
+      "worm at full speed": [["back", "sprint"], () => down("KeyW"), () => up("KeyW")],
+      "aircraft and guns": [["back", "guns"]],
+      "sandstorm": [["back", "storm"]],
+      "boss, three players": [["banners", "marshal"], async () => { crowd = await friends(3); await go(p, ["banners", "marshal"]); }],
+      "boss, four players": [["banners", "marshal"], async () => { clearInterval(crowd.hands); for (const seat of [1, 2]) void seat; crowd = { ...(await friends(2)) }; await go(p, ["banners", "marshal"]); }],
+    };
+    console.log("ms".padEnd(24), "   p50    p95    p99   1% low");
+    for (const [name, [place, begin, end]] of Object.entries(MOMENTS)) {
+      await p.evaluate((m) => window.sun.scene.load?.(m), place[0]);
+      await go(p, place);
+      await begin?.();
+      await sleep(1100);
+      const heal = setInterval(() => void act({ hp: 100 }), 400);
+      const r = await p.evaluate(async () => {
+        const s = window.sun.scene, gl = s.gfx.gl, px = new Uint8Array(4), f = s.frame.bind(s), ms = [];
+        await new Promise((done) => {
+          const t0 = performance.now();
+          s.frame = (now) => {
+            const a = performance.now();
+            f(now);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            ms.push(performance.now() - a);
+            if (performance.now() - t0 > 2600) (s.frame = f), done();
+          };
+        });
+        return { ms: ms.slice(8), foes: s.view.foes.filter((e) => e.s !== "dead").length, friends: s.view.friends?.length ?? 0 };
+      });
+      clearInterval(heal);
+      await end?.();
+      const w = r.ms.sort((a, b) => b - a).slice(0, Math.max(1, Math.round(r.ms.length / 100)));
+      console.log(name.padEnd(24), dist(r.ms), (1000 / (w.reduce((a, b) => a + b, 0) / w.length)).toFixed(0).padStart(6), "fps  enemies", r.foes, " friends", r.friends);
+    }
+    clearInterval(crowd?.hands);
+  } else if (part === "switch") {
+    // Things a player changes in the middle of play, at the display's own pace.
+    await launch(true);
+    const p = await display(1280, 720, 2);
+    await enter(p);
+    const during = async (name, f, ms = 1200) => {
+      await p.evaluate(() => { window.gapsNow = []; let last = performance.now(); window.gapsOn = true; const g = () => { const a = performance.now(); window.gapsNow.push(a - last); last = a; if (window.gapsOn) requestAnimationFrame(g); }; requestAnimationFrame(g); });
+      await f();
+      await sleep(ms);
+      const r = await p.evaluate(() => ((window.gapsOn = false), window.gapsNow.slice(1)));
+      const v = await p.evaluate(() => { const v = window.sun.scene.view; return v.phase + (v.paused ? ", paused" : ""); });
+      console.log(name.padEnd(34), "longest", Math.max(...r).toFixed(0).padStart(4), "ms   over 25 ms:", r.filter((x) => x > 25).length, " ", v);
+    };
+    for (const q of ["ultra", "performance", "low", "medium", "high"]) await during("look to " + q, () => p.evaluate((q) => window.sun.scene.setQuality(q), q));
+    await during("window from 1280×720 to 1720×720", () => p.setViewportSize({ width: 1720, height: 720 }));
+    if (await p.$("[data-full]")) {
+      await during("into fullscreen", () => p.keyboard.press("KeyF"));
+      await during("out of fullscreen", () => p.keyboard.press("KeyF"));
+    }
+    for (let i = 0; i < 3; i++) await during("mission started again", () => post("sunbound/act", key, { do: "restart" }));
+  } else if (part === "smooth") {
+    // How evenly your own body moves in the picture, and how soon after the key it sets off.
+    if (lagged) (line = slowLine(lagged)), (base = "http://127.0.0.1:" + (port + 1000));
+    await launch(true);
+    const p = await display(1280, 720, 1);
+    await enter(p);
+    const watch = (ms) => p.evaluate(async (ms) => {
+      const s = window.sun.scene, a = [], end = performance.now() + ms;
+      while (performance.now() < end) { const at = await new Promise((r) => requestAnimationFrame((n) => setTimeout(r, 0, n))); a.push([at, s.eye[0], s.eye[1], s.eye[2], s.yaw]); }
+      return a;
+    }, ms);
+    const say = (name, a) => {
+      const v = a.slice(1).map((q, i) => Math.hypot(q[1] - a[i][1], q[3] - a[i][3]) / Math.max(0.004, (q[0] - a[i][0]) / 1000)),
+        mid = pick(v, 0.5),
+        ay = a.slice(2).map((q, i) => Math.abs(q[2] - 2 * a[i + 1][2] + a[i][2]));
+      console.log(name.padEnd(26), (mid.toFixed(2) + " m/s").padStart(10), ((Math.sqrt(v.reduce((s, x) => s + (x - mid) ** 2, 0) / v.length) / mid) * 100).toFixed(1).padStart(8) + "%", ((v.filter((x) => Math.abs(x - mid) > mid * 0.25).length / v.length) * 100).toFixed(1).padStart(12) + "%", (pick(ay, 0.99) * 1000).toFixed(1).padStart(12), "mm");
+    };
+    console.log("line delayed by", lagged, "ms each way");
+    console.log("".padEnd(28), "speed   uneven   frames a quarter off   up-down jolt p99");
+    await go(p, ["ashes", "cross", { at: [52, -160], yaw: 0.4, pitch: 0, hp: 100 }]);
+    await sleep(700);
+    const t = await p.evaluate(async () => {
+      const s = window.sun.scene, out = [];
+      for (let i = 0; i < 8; i++) {
+        await new Promise((r) => setTimeout(r, 700));
+        const x = s.eye[0], z = s.eye[2], t0 = performance.now(), o = { code: "KeyW", key: "w", bubbles: true };
+        document.dispatchEvent(new KeyboardEvent("keydown", o));
+        while (Math.hypot(s.eye[0] - x, s.eye[2] - z) < 0.02 && performance.now() - t0 < 1000) await new Promise((r) => requestAnimationFrame(r));
+        out.push(performance.now() - t0);
+        document.dispatchEvent(new KeyboardEvent("keyup", o));
+      }
+      return out;
+    });
+    await p.keyboard.down("KeyW");
+    await sleep(700);
+    say("walking the dunes", await watch(3500));
+    await p.keyboard.down("ShiftLeft");
+    await sleep(700);
+    say("sprinting", await watch(2200));
+    await p.keyboard.up("ShiftLeft"), await p.keyboard.up("KeyW");
+    await go(p, ["back", "rocks"]);
+    await sleep(1500);
+    say("on the sandworm", await watch(3500));
+    await go(p, ["horizon", "run"]);
+    await sleep(1500);
+    say("on the sled", await watch(3500));
+    console.log("key to first step (2 cm)  ", pick(t, 0.5).toFixed(0), "ms   slowest", Math.max(...t).toFixed(0));
   } else if (part === "net") {
     const { Unpack } = await import(join(root, "src/shared/sunbounddelta.ts")).catch(() => ({}));
     console.log("players   KB/s to each display   snapshots/s   bytes each   server CPU %   worst gap ms");

@@ -12,6 +12,9 @@
   color: var(--ivory);
   font: 400 17px/1.5 var(--sans);
   overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
   min-height: 100dvh;
   -webkit-tap-highlight-color: transparent;
 }
@@ -595,6 +598,13 @@
   border-radius: 50%;
   background: #8fd0a4;
 }
+#linkChip.quiet {
+  font-size: 0;
+  opacity: 0.6;
+}
+#linkChip.quiet::before {
+  margin: 0;
+}
 #linkChip.slow::before {
   background: var(--gold);
   border-radius: 0;
@@ -767,14 +777,6 @@
 }
 #diag:empty {
   display: none;
-}
-#loading {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  margin: 0;
-  color: #f0d3a5;
 }
 #mapScreen {
   display: flex;
@@ -1295,4 +1297,157 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ——— filling the screen ——— */
+html:has(.sunbound) {
+  background: #0b0807;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.sunbound input,
+#partyUrl,
+#partyShown,
+#pairUrl,
+#pairCode {
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* The whole screen is the game's: no way out to the site in the picture. */
+.filled #leave,
+.filled #moved {
+  display: none;
+}
+.sunbound kbd {
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid #b08a55;
+  padding: 0 7px;
+}
+.screen nav button small {
+  margin-left: 14px;
+  color: #ffe3b8;
+}
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.side details {
+  margin: 8px 0;
+}
+.side summary {
+  cursor: pointer;
+  color: #f4d6a6;
+  padding: 8px 0;
+}
+#easeNote:empty,
+#limitNote:empty,
+#fullNote:empty {
+  display: none;
+}
+/* Menus come and go like light, not like windows. */
+@media (prefers-reduced-motion: no-preference) {
+  .screen:not(.studio) {
+    animation: rise 0.28s ease-out;
+  }
+  #hud {
+    transition: opacity 0.3s;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+  }
+}
+/* ——— loading ——— */
+#loading {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: auto;
+  cursor: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  padding: clamp(28px, 7vh, 84px) clamp(28px, 7vw, 120px);
+  background: linear-gradient(0deg, #0a0605fa 0%, #0a0605b0 45%, #0a060560 100%);
+  transition: opacity 0.18s ease-out, background-color 0.3s;
+  background-color: transparent;
+}
+#loading[hidden] {
+  display: none;
+}
+#loading.dark {
+  background-color: #0a0605;
+}
+#loading.going {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease-in;
+}
+#ldText {
+  max-width: 62ch;
+}
+#ldAct {
+  color: #f0d3a5;
+  font-size: 15px;
+}
+#loading h2 {
+  margin: 0 0 0.35em;
+  font-size: clamp(36px, 5vw, 78px);
+}
+#ldTip {
+  font-size: clamp(17px, 1.4vw, 22px);
+  max-width: 48ch;
+  min-height: 3em;
+  margin: 0 0 18px;
+  color: #ecd9b8;
+}
+#ldBar {
+  height: 3px;
+  width: min(520px, 70vw);
+  background: #a27a4544;
+}
+#ldBar i {
+  display: block;
+  height: 100%;
+  background: #ffcf85;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.12s linear;
+}
+#ldStep,
+#ldHand {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: #d8c2a2;
+  min-height: 1.5em;
+}
+#ldMark {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  width: clamp(90px, 16vw, 260px);
+  fill: none;
+  stroke: #ffcf85;
+  stroke-width: 2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ldMark path:first-child {
+    stroke-dasharray: 100;
+    animation: draw 2.6s cubic-bezier(0.3, 0, 0.2, 1) infinite alternate;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 78;
+  }
+}
+/* What was open steps back while the next place is made ready. */
+.sunbound:has(#loading:not([hidden]):not(.going)) .screen {
+  opacity: 0;
+  animation: none;
+  pointer-events: none;
 }

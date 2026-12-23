@@ -14,24 +14,20 @@ import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from ".
 import { BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
 import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
-import { SnapClock } from "./snapclock.ts";
+import { SnapClock, lean } from "./snapclock.ts";
 import { Motes, type Mote } from "./sunboundmotes.ts";
 import { Governor, PRESETS, pixels, relieve, type Gfx, type Preset } from "./sunboundquality.ts";
 import { SunGfx, type Item, type Look, type Mesh, type Frame } from "./sunboundgfx.ts";
-import * as BODIES from "./sunboundmesh.ts";
-import * as FORTS from "./sunboundforts.ts";
-import * as GUNS from "./sunboundgunmesh.ts";
-import * as FIELDS from "./sunboundfieldmesh.ts";
+import { Steps } from "./sunboundstep.ts";
+import { makeModel } from "./sunboundmake.ts";
 import { FieldView } from "./sunboundfieldview.ts";
 import { PlacesView } from "./sunboundplacesview.ts";
-import * as PLACED from "./sunboundplacesmesh.ts";
 import { GunHand, LASTS, PARTS, Strips, gunBones, gunHold, gunOn, poseOf, tumble, type Thread } from "./sunboundgunview.ts";
 import { BONE, BONES } from "./sunboundmesh.ts";
 import { Idle, cutLight, cutLook, dodgeBody, dodgeLook, Cloth } from "./sunboundmove.ts";
 import { tellLight } from "./sunboundwarn.ts";
 import { LONG, angleLerp, foeHand, matrix, poseArm, poseBody, poseStalker, reach, restBody, rx, ry, rz, single, type Body } from "./sunboundpose.ts";
 void reach;
-const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED };
 
 const GEAR_UP = ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken"],
   SOLDIERS = ["infantry", "duelist", "warden", "marksman"].map((s) => "person:" + s);
@@ -88,7 +84,9 @@ const rnd = (i: number, s = 0) => {
 /** Down on one knee, held up by the sword; `s` seconds since falling. */
 const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, s), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
 /** `shake` and `flash` run from 0 (none) to 1; `widen` lets the view open up in a crowd; `calm` keeps the camera steadier. */
-export type SceneOptions = { fov: number; calm: boolean; shake: number; flash: number; widen: boolean; /** Where the camera stands, and how often it takes a shot of its own (0 never, 1 great moments, 2 often). */ view: View; often: number; /** Cloaks that swing, or simply hang. */ cloth: boolean; /** How much the world smears when the head turns. */ blur: number; /** How much the body's own movement shows. */ move: Comfort; /** Sand in the air and marks left in it, 0.25 to 1. */ sand: number; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
+/** What stands in the desert whatever the mission, seen from almost anywhere in it. */
+const LAND = ["gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
+export type SceneOptions = { /** Film-like camera moves, 0..1; easing of the look; bumps taken out on the creature and the sled. */ cine: number; smooth: number; steadyWorm: number; steadySled: number; fov: number; calm: boolean; shake: number; flash: number; widen: boolean; /** Where the camera stands, and how often it takes a shot of its own (0 never, 1 great moments, 2 often). */ view: View; often: number; /** Cloaks that swing, or simply hang. */ cloth: boolean; /** How much the world smears when the head turns. */ blur: number; /** How much the body's own movement shows. */ move: Comfort; /** Sand in the air and marks left in it, 0.25 to 1. */ sand: number; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
 type Actor = { bones?: Float32Array; from?: V3; skip?: boolean; phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number]; /** Reach of the great blow on its way (minus: all round). */ heavy: number; cloth?: Cloth; stance?: Stance };
 
 /** How far the camera keeps from sand and stone: more than its near plane reaches, even in the corners of a wide view. */
@@ -99,7 +97,7 @@ export class SunScene {
   r: Renderer;
   gfx: SunGfx;
   clock = new SnapClock<SunView>(24, 120);
-  opt: SceneOptions = { fov: 60, calm: false, shake: 1, flash: 1, widen: true, view: "first", often: 1, cloth: true, blur: 0, warn: 2, palette: "usual", move: { ...COMFORT }, sand: 1 };
+  opt: SceneOptions = { cine: 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, fov: 60, calm: false, shake: 1, flash: 1, widen: true, view: "first", often: 1, cloth: true, blur: 0, warn: 2, palette: "usual", move: { ...COMFORT }, sand: 1 };
   /** Look totals from the mouse and keys on this page (radians, right and up). */
   look: [number, number] = [0, 0];
   view: SunView | null = null;
@@ -201,16 +199,18 @@ export class SunScene {
   mesh(name: string): Mesh {
     let m = this.meshes.get(name);
     if (!m) {
-      const [k, v, w] = name.split(":");
-      const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
-      const data = k === "person" ? M.person(w === "bare" ? { ...M.STYLES[v as keyof typeof M.STYLES], weapon: "away" } : M.STYLES[v as keyof typeof M.STYLES]) : k === "arm" ? M.arm(v === "r" ? 1 : -1) : k === "rock" ? M.rock(Number(v)) : k === "slab" ? M.slab(Number(v)) : k === "katana" ? M.katana(v) : k === "place" ? M.placeMesh(v) : k === "name" ? M.nameStone(Number(v)) : k === "seal" ? M.sealDoor(Number(v)) : k === "supply" ? (v === "glass" ? M.glassSupply() : M.supply(v)) : make[k]();
-      this.meshes.set(name, (m = this.gfx.mesh(data)));
+      // Not made ready before: better one late picture than a missing thing.
+      this.missed.push(name);
+      this.meshes.set(name, (m = this.gfx.mesh(makeModel(name))));
     }
     return m;
   }
-  /** Build the models a mission needs before it starts, a few at a time. */
-  *warm(mission: string) {
+  /** Models that had to be built in the middle of play. Should stay empty: see `needs`. */
+  readonly missed: string[] = [];
+  /** Every model a mission may show, so none has to be built once it is running. */
+  needs(mission: string): string[] {
     const want: Record<string, string[]> = {
+      title: ["yard", "city", "carcass", "scrub", "rock:3", "rock:4", "rock:5", "rock:6", "warship", "sahrakai", "gateway", "colossus", "stoneHand", "temple", "fortress", "thalStones"],
       ashes: ["katana", "arm:r", "arm:l", "wreck", "cables", "strut", "plating", "cockpit", "engine", "wing", "pod", "supply:water", "supply:cell", "supply:salve", "supply:glass", "sandglass", "jar", "jarBroken", "person:marksman", "helmet", "gateway", "colossus", "stoneHand", "temple", "lander", "person:infantry", "person:duelist", "person:sentinel", "person:guardian", "person:executioner", "person:ren", "stalker", "sahrakai", "fortress", "scrub", "warship"],
       horizon: ["sled", "lamps", "tent", "crates", "well", "person:nahl", "person:folk", "person:folk2", "rock:3", "rock:5", "carcass", "sandglass", "longnoon", "jug"],
       back: ["sandglass", "longnoon", "drum", "standingStone", "sahrakai", "person:nahl", "city", "warship", "anchor", "rock:3", "rock:5", "lander"],
@@ -223,11 +223,88 @@ export class SunScene {
       ...PLACE_WANT,
       menu: ["person:ren", "sahrakai", "warship"],
     };
-    for (const n of ["katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? [])]) {
-      if (this.meshes.has(n)) continue;
-      this.mesh(n);
-      yield n;
+    return [...new Set(["katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? []), ...(mission === "title" ? [] : LAND)])];
+  }
+  private works: Worker | null | undefined;
+  private orders = new Map<string, (() => void)[]>();
+  /** Have the models built in the background. Resolves when all are on the card; `step` hears how many are, of how many. */
+  async load(mission: string, step: (done: number, of: number) => void = () => {}, draw = true) {
+    const all = this.needs(mission),
+      want = all.filter((n) => !this.meshes.has(n));
+    // Built, then drawn once: both take time, both are counted.
+    let done = all.length * 2 - want.length * 2;
+    const tell = () => step(++done, all.length * 2);
+    step(done, all.length * 2);
+    if (this.works === undefined)
+      try {
+        const w = (this.works = new Worker("/sunboundworks.js", { type: "module" }));
+        w.onmessage = (e: MessageEvent<{ name: string; data: Float32Array | null; r: number }>) => {
+          const { name, data, r } = e.data;
+          if (!this.meshes.has(name)) this.meshes.set(name, this.gfx.mesh(data ?? makeModel(name), data ? r : undefined));
+          for (const f of this.orders.get(name) ?? []) f();
+          this.orders.delete(name);
+        };
+        // No workers here: build what was ordered on the page after all.
+        w.onerror = () => {
+          this.works = null;
+          for (const [n, fs] of [...this.orders]) this.mesh(n), fs.forEach((f) => f());
+          this.orders.clear();
+        };
+      } catch {
+        this.works = null;
+      }
+    if (this.works)
+      await Promise.all(
+        want.map(
+          (n) =>
+            new Promise<void>((ok) => {
+              const l = this.orders.get(n);
+              const f = () => (tell(), ok());
+              if (l) return void l.push(f);
+              this.orders.set(n, [f]);
+              this.works!.postMessage(n);
+            }),
+        ),
+      );
+    else
+      for (const n of want) {
+        if (!this.meshes.has(n)) this.meshes.set(n, this.gfx.mesh(makeModel(n)));
+        tell();
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    if (draw) await this.prime(want, tell);
+  }
+  private primes: { n: string; f: () => void }[] = [];
+  /** Draw each model once, a speck in the middle of the view: the card takes it in now, not at first sight. */
+  private prime(names: string[], tell: () => void) {
+    if (!names.length || document.hidden) return names.forEach(tell), Promise.resolve();
+    return new Promise<void>((ok) => {
+      let left = names.length,
+        over = false;
+      const end = () => over || ((over = true), ok());
+      for (const n of names)
+        this.primes.push({ n, f: () => {
+          if (over) return;
+          tell();
+          if (!--left) end();
+        } });
+      // A page that isn't being drawn must still get on.
+      setTimeout(end, 4000);
+    });
+  }
+  private specks(items: Item[]) {
+    if (!this.primes.length) return;
+    const f = qrot(this.viewQ, [0, 0, -20]),
+      bones = new Float32Array(BONES * 16);
+    for (let i = 0; i < BONES; i++) matrix(bones, i, QI, f, 1e-4);
+    const now = this.primes.splice(0, 8);
+    for (const { n } of now) {
+      const mesh = this.mesh(n),
+        spine = n === "sahrakai" ? Float32Array.from({ length: 51 }, (_, i) => f[i % 3] + i * 1e-5) : undefined;
+      items.push({ mesh, bones, ...(spine ? { spine } : {}), shadow: false });
+      if (!spine && n.startsWith("person:")) items.push({ mesh, bones, gone: 0.5, shadow: false });
     }
+    requestAnimationFrame(() => now.forEach((p) => p.f()));
   }
   private place() {
     const P = this.props,
@@ -922,7 +999,10 @@ export class SunScene {
     }
     this.size(gap);
     this.gfx.count.calls = this.gfx.count.tris = 0;
-    let br = this.clock.bracket(this.clock.time(now, dt)),
+    // Never nearer than one of the server's pictures and a little: closer, there is at times nothing to move towards.
+    const wait = this.clock.time(now, dt) + Math.min(0, this.clock.delay - 21);
+    this.playAt = lean(this.playAt, wait, gap);
+    let br = this.clock.bracket(this.playAt),
       v = this.view;
     if (this.reel) {
       const r = this.roll2(dt);
@@ -933,6 +1013,7 @@ export class SunScene {
       if (br) v = br.b;
     } else this.held = null;
     const f = this.menu || !br || !v ? this.menuFrame(dt) : this.playFrame(br.a, br.b, br.k, v, dt);
+    this.specks(f.items);
     this.gfx.clock = this.t;
     this.gfx.frame = f;
     this.windNow = f.wind;
@@ -984,6 +1065,11 @@ export class SunScene {
     return this.governor.due(now);
   }
   private beatAt = 0;
+  /** How long ago the phone's newest pose came, ms, or null without one. */
+  get handAge() {
+    const a = this.hand1 ? performance.now() - this.hand1.at : null;
+    return a !== null && a < 5000 ? a : null;
+  }
   /** Milliseconds of the page's own work in the last picture (all of it: set by the page). */
   work = 0;
   private size(gap: number) {
@@ -1094,7 +1180,8 @@ export class SunScene {
     const pitch = 0.035;
     this.yaw = yaw;
     this.pitch = pitch;
-    const cam = this.camera(eye, viewRotation(yaw, pitch), 46);
+    this.viewQ = viewRotation(yaw, pitch);
+    const cam = this.camera(eye, this.viewQ, 46);
     const items: Item[] = [];
     const fwd = forward(yaw);
     this.world(items, null, fwd);
@@ -1127,26 +1214,119 @@ export class SunScene {
     return { ...b, ...cam, eye, items, puffCount: count, wind: 0.8, bumps, storm: [f[0] * 0.8 - r[0] * 0.6, f[2] * 0.8 - r[2] * 0.6, 0.035, 0.5], grade: { ...b.grade, fade: smooth(1.6, 0, this.t), flash: [0, 0, 0, 0], horizon: 0.46 } };
   }
   // ——— the game ———
+  /** The server's moment on show: the clock's, without its little steps. */
+  private playAt = 0;
+  private lead: V3 = [0, 0, 0];
+  /** What this page's own keys ask of the feet, and how long the server's answer takes (ms). Set by the page. */
+  feet: { mv: [number, number]; sprint: boolean; guard: boolean; lag: number } = { mv: [0, 0], sprint: false, guard: false, lag: 0 };
+  private steps = new Steps();
+  /** Walking by this page's keys, ahead of the server's answer. */
+  private stepped(v: SunView, dt: number, same: boolean, still: boolean) {
+    const f = this.feet,
+      c = this.clock.snaps,
+      n = c.length;
+    if (!same || still || n < 4) return this.steps.clear(), this.steps.out;
+    const w = Math.hypot(...f.mv),
+      k = w > 1 ? 1 / w : 1,
+      a = forward(this.yaw),
+      r = rightOf(this.yaw),
+      mx = (a[0] * f.mv[1] + r[0] * f.mv[0]) * k,
+      mz = (a[2] * f.mv[1] + r[2] * f.mv[0]) * k,
+      p = c[n - 1].s,
+      q = c[n - 4],
+      plain = !v.dodge && !v.choice && !v.cinema && !v.pose && v.mission !== "moon" && p.y - height(p.x, p.z) > -0.3;
+    let top = (f.sprint && w > 0.3 && !f.guard && v.sta > 1 ? TUNING.sprint : TUNING.walk) * (f.guard ? 0.55 : v.sw ? 0.7 : 1);
+    if (w > 0.1) {
+      const rise = height(p.x + mx * 0.8, p.z + mz * 0.8) - height(p.x, p.z);
+      if (p.y - height(p.x, p.z) < 0.15) top *= clamp(1 - rise * (rise > 0 ? 0.62 : 0.4), 0.45, 1.22);
+    }
+    // An answer takes the line both ways, then a step of the world and the picture it waits for.
+    return this.steps.step(performance.now(), dt, [mx * top, mz * top], f.lag + 10, Math.hypot(p.x - q.s.x, p.z - q.s.z) / Math.max(0.01, (c[n - 1].st - q.st) / 1000), plain);
+  }
+  /**
+   * Your own feet answer sooner than the rest of the world can be shown: others are drawn a little
+   * late so they move evenly, you are drawn where the newest pictures say you are by now. What it
+   * adds is eased, so a wrong guess glides back instead of jumping.
+   */
+  private ahead(v: SunView, dt: number, same: boolean): V3 {
+    const o: V3 = [0, 0, 0],
+      c = this.clock,
+      n = c.snaps.length;
+    if (same && n > 2 && !this.reel && !this.still && v.phase === "play" && !v.paused && !v.ride && !v.sled && !v.down && v.stage !== "fall") {
+      const now = this.playAt + Math.max(21, c.delay),
+        then = c.bracket(this.playAt),
+        near = c.bracket(now - Math.min(c.delay, 6), 0.07);
+      if (then && near && near.b.stage === then.a.stage) {
+        const p = (["x", "y", "z"] as const).map((i) => lerp(near.a[i], near.b[i], near.k)) as V3;
+        if (near.ahead > 0) {
+          // Past the newest: on as they were going, over the ground there.
+          const q = c.snaps[n - 3],
+            l = c.snaps[n - 1],
+            s = near.ahead / Math.max(0.008, (l.st - q.st) / 1000);
+          const dx = (l.s.x - q.s.x) * s,
+            dz = (l.s.z - q.s.z) * s;
+          if (Math.hypot(dx, dz) < 0.9) {
+            if (p[1] < height(p[0], p[2]) + 0.06) p[1] += height(p[0] + dx, p[2] + dz) - height(p[0], p[2]);
+            p[0] += dx;
+            p[2] += dz;
+          }
+        }
+        (["x", "y", "z"] as const).forEach((i, j) => (o[j] = p[j] - lerp(then.a[i], then.b[i], then.k)));
+        const l = Math.hypot(...o);
+        if (l > 1.2) o.fill(0);
+      }
+    }
+    const e = same ? 1 - Math.exp(-dt / 0.045) : 1;
+    for (let i = 0; i < 3; i++) this.lead[i] += (o[i] - this.lead[i]) * e;
+    const s = this.stepped(v, dt, same, !!(this.reel || this.still || v.phase !== "play" || v.paused || v.ride || v.sled || v.down));
+    if (!s[0] && !s[1]) return this.lead;
+    const [x, , z] = this.lead,
+      at = this.clock.latest!;
+    // Up and down with the sand under the steps, unless something else is stood on.
+    const up = at.y - height(at.x, at.z) < 0.12 ? height(at.x + s[0], at.z + s[1]) - height(at.x, at.z) : 0;
+    return [x + s[0], this.lead[1] + up, z + s[1]];
+  }
+  private calmY = 0;
+  private calmAt: [number, number] = [0, 0];
+  /** On the creature or the sled, bumps shorter than a breath are taken out of the view, as far as the settings ask. */
+  private steady(v: SunView, x: number, y: number, z: number, dt: number) {
+    const on = v.ride && (v.mission === "back" || v.mission === "banners") && !["call", "board"].includes(v.stage) ? this.opt.steadyWorm : v.sled ? this.opt.steadySled : 0,
+      far = Math.hypot(x - this.calmAt[0], z - this.calmAt[1]) > 12;
+    this.calmAt = [x, z];
+    if (on <= 0 || far) return (this.calmY = y);
+    this.calmY += (y - this.calmY) * (1 - Math.exp(-dt / (0.02 + 0.2 * on)));
+    // Never so far that the seat leaves the saddle.
+    return (this.calmY = clamp(this.calmY, y - 0.3 * on, y + 0.3 * on));
+  }
   private playFrame(a: SunView, b: SunView, k: number, v: SunView, dt: number): Frame {
     const same = a.stage === b.stage && a.mission === b.mission && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 14;
     if (!same) k = 1;
-    const x = lerp(a.x, b.x, k),
-      z = lerp(a.z, b.z, k),
-      y = lerp(a.y, b.y, k);
+    const lead = this.ahead(v, dt, same),
+      x = lerp(a.x, b.x, k) + lead[0],
+      z = lerp(a.z, b.z, k) + lead[2],
+      steady = this.steady(v, x, lerp(a.y, b.y, k) + lead[1], z, dt),
+      y = steady;
     const slip = (i: 0 | 1) => clamp(this.look[i] - lerp(a.ack[i], b.ack[i], k), -1.5, 1.5);
     const free = v.phase === "play" && !v.paused;
     if (!free) this.look = [...v.ack];
     this.shownAt = lerp(a.time, b.time, k);
     this.hands.step(v, dt);
     const gun = isGun(this.hands.shown) ? this.hands.shown : null;
-    const yaw = wrap(angleLerp(a.yaw, b.yaw, k) + (free ? slip(0) : 0)),
+    let yaw = wrap(angleLerp(a.yaw, b.yaw, k) + (free ? slip(0) : 0)),
       pitch = clamp(lerp(a.pitch, b.pitch, k) + (free ? slip(1) : 0), -1.3, 1.25);
+    // Easing of the look is for those who ask for it; never while a gun is aimed.
+    if (this.opt.smooth > 0 && same && free && !gun) {
+      const e = 1 - Math.exp(-dt / (0.006 + 0.07 * this.opt.smooth));
+      yaw = wrap(this.yaw + wrap(yaw - this.yaw) * e);
+      pitch = this.pitch + (pitch - this.pitch) * e;
+    }
     this.yaw = yaw;
     this.pitch = pitch;
     const riding = !!v.ride && (v.mission === "back" || v.mission === "banners") && !["call", "board"].includes(v.stage),
       sled = b.sled,
       falling = v.stage === "fall",
-      calm = this.opt.calm ? 0.2 : 1;
+      calm = this.opt.calm ? 0.2 : 1,
+      film = calm * this.opt.cine;
     // ——— camera ———
     const lying = v.stage === "wake" ? smooth(2.4, 5.2, v.st) : 1;
     const wantH = sled ? 0.78 : riding ? 1.42 : falling ? 1.2 : v.down ? 0.92 : v.phase === "dead" ? lerp(1.66, 0.35, smooth(0, 0.8, 1 - Math.exp(-v.bars * 3))) : lerp(0.34, 1.66, lying);
@@ -1175,7 +1355,7 @@ export class SunScene {
     this.viewer = [x, y + (riding ? 1.42 : TUNING.eye), z];
     const eye: V3 = [x + right[0] * bobX + S(1) * sh * 0.045, y + this.eyeH + bobY + S(2) * sh * 0.055, z + right[2] * bobX + S(3) * sh * 0.045];
     if (riding) eye[1] += 0.06 * Math.sin(this.t * 2.6);
-    let rollTo = sled ? -sled.rol * 0.5 * calm : riding ? -v.ride!.steer * 0.08 * calm : 0;
+    let rollTo = sled ? -sled.rol * 0.5 * calm * (1 - 0.6 * this.opt.steadySled) : riding ? -v.ride!.steer * 0.08 * calm * (1 - 0.6 * this.opt.steadyWorm) : 0;
     if (falling) rollTo = 0.1 * Math.sin(v.st * 0.7) * calm;
     if (v.stage === "wake") rollTo = 0.5 * (1 - lying);
     if (v.phase === "dead") rollTo = 0.5;
@@ -1183,7 +1363,7 @@ export class SunScene {
     // Each dodge has its own way of moving the head, and each cut leans into its line.
     const dg = b.dodge && walking ? dodgeLook(b.dodge.k, a.dodge && a.dodge.k === b.dodge.k && a.dodge.f <= b.dodge.f ? lerp(a.dodge.f, b.dodge.f, k) : b.dodge.f, v.hand) : null,
       ct = v.sw && walking ? cutLook(v.sw.s, v.sw.dx, v.sw.dy, v.sw.f, v.hand) : null,
-      lean = calm * this.opt.shake;
+      lean = film * this.opt.shake;
     this.near += ((v.evade > 0 ? 1 : 0) - this.near) * (1 - Math.exp(-dt * (v.evade > 0 ? 22 : 5)));
     if (dg) eye[1] -= dg.drop * (this.opt.calm ? 0.45 : 1);
     const fast = sled ? clamp((sled.sp - 20) / 35, 0, 1) * 0.2 + (sled.boost > 0 ? 0.08 : 0) : riding ? clamp((v.ride!.sp - 24) / 14, 0, 1) * 0.13 : 0;
@@ -1194,9 +1374,9 @@ export class SunScene {
     this.fovK += (1 + fast * calm - this.fovK) * (1 - Math.exp(-dt * 5));
     // Far-off giants get a long lens: the finale is watched, not played.
     const lens = v.stage === "swallow" ? 1 - 0.34 * smooth(17.5, 21, v.st) * (1 - smooth(31, 34, v.st)) : 1;
-    const fov = Math.min(105, this.opt.fov * (this.fovK + this.crowd + this.gait.fov + (dg ? dg.fov * calm : 0) - 0.07 * this.near * calm) * (falling ? 1.08 : 1) * lens * (gun ? lerp(1, GUN[gun].zoom, smooth(0, 1, this.hands.aim)) : 1));
+    const fov = Math.min(105, this.opt.fov * (this.fovK + this.crowd + this.gait.fov + (dg ? dg.fov * film : 0) - 0.07 * this.near * film) * (falling ? 1.08 : 1) * lens * (gun ? lerp(1, GUN[gun].zoom, smooth(0, 1, this.hands.aim)) : 1));
     this.fovNow = fov;
-    const view = qmul(viewRotation(yaw + (ct ? ct.yaw * lean : 0), pitch + this.gait.pitch + S(4) * sh * 0.02 + this.kick[1] + this.hands.climb * this.opt.shake * calm + (dg ? dg.pitch * calm : 0) + (ct ? ct.pitch * lean : 0)), rz(this.roll + this.gait.roll + S(5) * sh * 0.012 - (dg ? dg.roll * calm : 0) - (ct ? ct.roll * lean : 0) + this.near * this.lately * 0.035 * calm));
+    const view = qmul(viewRotation(yaw + (ct ? ct.yaw * lean : 0), pitch + this.gait.pitch + S(4) * sh * 0.02 + this.kick[1] + this.hands.climb * this.opt.shake * calm + (dg ? dg.pitch * film : 0) + (ct ? ct.pitch * lean : 0)), rz(this.roll + this.gait.roll + S(5) * sh * 0.012 - (dg ? dg.roll * calm : 0) - (ct ? ct.roll * lean : 0) + this.near * this.lately * 0.035 * calm));
     // Outside the body, if that is how they like it: never through scenery.
     const third = this.opt.view !== "first" && !this.over && !this.reel && !falling && (!sled || v.stage === "run" || v.stage === "dive") && lying >= 1 && v.phase === "play" && v.stage !== "swallow" && v.stage !== "blade";
     this.behind += ((third ? 1 : 0) - this.behind) * (1 - Math.exp(-dt * 7));

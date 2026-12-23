@@ -347,7 +347,7 @@ function gameView(r: Room, s?: Session) {
   // The phone gets a small status; the display gets the world.
   if (r.sun) {
     const g = sunBody(r, s) ?? r.sun;
-    return { code: r.code, game: "sunbound", state: s?.role === "controller" ? sunPhone(g) : sunView(g), serverTime: Date.now() };
+    return { code: r.code, game: "sunbound", state: s?.role === "controller" ? sunPhone(g) : sunView(g), serverTime: Math.round(worldAt * 100) / 100 };
   }
   if (r.slice)
     return { code: r.code, game: "slice", state: sliceView(r.slice), serverTime: Date.now() };
@@ -1021,7 +1021,7 @@ const server = createServer(async (req, res) => {
         else if (path === "/api/pause" || path === "/api/resume") lead && sunAct(g, { do: path === "/api/pause" ? "pause" : "resume" });
         else if (path === "/api/sunbound/act" && act === "leave" && screen && !lead) dropSunFriend(r, g.id);
         else if (path === "/api/sunbound/act" && act === "remove" && host) dropSunFriend(r, r.sun.party.find((p) => p.seat && p.seat === a.seat)?.id ?? "ren");
-        else if (path === "/api/sunbound/act" && (host || (lead ? ["options", "retry", "skip"] : FRIEND_ACTS).includes(act))) sunAct(g, a);
+        else if (path === "/api/sunbound/act" && (host || (lead ? ["options", "retry", "skip", "tune"] : FRIEND_ACTS).includes(act))) sunAct(g, a);
         else return json(res, { error: "Unavailable action" }, 403);
         return json(res, { ok: true });
       }
@@ -1828,6 +1828,11 @@ listenWire(server, "/api/sunbound/live", (wire) => {
     gone: () => clearTimeout(late),
   };
 });
+/**
+ * The moment the worlds stand at: steps are whole, so it trails the clock by up to one of them, a
+ * different part of one each time. Stamped with the sending time instead, even movement looks uneven.
+ */
+let worldAt = Date.now();
 let last = performance.now(),
   acc = 0,
   tick = 0, hockeyFrame=performance.now();
@@ -1842,6 +1847,7 @@ const interval = setInterval(() => {
       );
     acc -= 1 / 120;
   }
+  worldAt = performance.timeOrigin + now - acc * 1000;
   const sendHockey=now>=hockeyFrame;
   if(sendHockey)hockeyFrame=Math.max(now,hockeyFrame+1000/60);
   if (++tick % 4 === 0) {

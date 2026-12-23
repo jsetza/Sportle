@@ -427,9 +427,30 @@ const TRAIL_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aC; uniform mat4 uVP; out vec4 vC;
 void main(){ vC=aC; gl_Position=uVP*vec4(aPos,1.0); }`;
 const TRAIL_FS = `in vec4 vC; out vec4 o; void main(){ o = vC; }`;
+/**
+ * Darkening where things meet: how much of the space around each point is filled, from depth alone.
+ * Drawn over the lit picture before dust and light, and never on the sword and hands.
+ */
+const AO_FS = `
+in vec2 vUv; uniform sampler2D uDepth; uniform mat4 uInv; uniform vec2 uPx; out vec4 o;
+vec3 at(vec2 uv){ float d = texture(uDepth,uv).r; vec4 p = uInv*vec4(uv*2.0-1.0,(d-0.04)/0.96*2.0-1.0,1.0); return p.xyz/p.w; }
+void main(){
+  float d0 = texture(uDepth,vUv).r;
+  if(d0<0.0401||d0>0.99999){ o = vec4(1.0); return; }
+  vec3 p = at(vUv); float l = length(p);
+  vec3 n = normalize(cross(dFdx(p),dFdy(p))); if(dot(n,p)>0.0) n = -n;
+  float R = 0.75, r = clamp(R/max(l,0.6)*0.9,uPx.y*3.0,0.16);
+  float a = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))*6.2832, dark = 0.0;
+  for(int i=0;i<10;i++){
+    float t = (float(i)+0.5)/10.0, w = a+float(i)*2.39996;
+    vec3 q = at(vUv+vec2(cos(w)*uPx.x/uPx.y,sin(w))*r*t)-p; float ql = length(q);
+    dark += max(0.0,dot(q,n)/max(ql,1e-3)-0.12)*smoothstep(R*1.6,R*0.4,ql);
+  }
+  o = vec4(vec3(mix(1.0,1.0-min(0.62,dark*0.17),smoothstep(70.0,30.0,l))),1.0);
+}`;
 const FINAL_FS = `
 in vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomOn, uBloomStrength, uExposure, uVignette, uTime; uniform vec2 uAspect;
-uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm; uniform vec2 uMove; uniform vec4 uFlashC, uBlade;
+uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm; uniform vec2 uMove, uTone; uniform vec4 uFlashC, uBlade;
 out vec4 o;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -464,7 +485,7 @@ void main(){
   c = mix(c, uFlashC.rgb, uFlashC.a);
   c *= 1.0-uFade;
   float bar = uBars*0.115; c *= step(bar,vUv.y)*step(vUv.y,1.0-bar);
-  c = pow(max(c,0.0),vec3(1.0/2.2));
+  c = pow(max(c*uTone.x,0.0),vec3(1.0/(2.2*uTone.y)));
   c += (h(vUv*vec2(1913.0,1177.0)+fract(uTime)*17.0)-0.5)*uGrain*step(bar,vUv.y)*step(vUv.y,1.0-bar);
   o = vec4(c, dot(c,vec3(0.299,0.587,0.114)));
 }`;
@@ -543,7 +564,7 @@ export class SunGfx {
   private mapsFor = -1;
   private beat = 0;
   private dummy: WebGLTexture;
-  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail", WebGLProgram>;
+  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail" | "ao", WebGLProgram>;
   private terrainOnce = -1;
   drawn = 0;
   readonly timer: GpuTimer;
@@ -571,6 +592,7 @@ export class SunGfx {
       sky: r.program(QUAD_VS, SKY_FS),
       puff: r.program(PUFF_VS, PUFF_FS),
       trail: r.program(TRAIL_VS, TRAIL_FS),
+      ao: r.program(QUAD_VS, AO_FS),
     };
     this.timer = new GpuTimer(gl);
     this.multi = gl.getExtension("WEBGL_multi_draw");
@@ -614,12 +636,16 @@ export class SunGfx {
         gl.uniform1f(r.u(p, "uSat"), g.sat);
         gl.uniform1f(r.u(p, "uWarm"), g.warm);
         gl.uniform2fv(r.u(p, "uMove"), g.move);
+        gl.uniform2f(r.u(p, "uTone"), this.bright, this.gamma);
         gl.uniform4fv(r.u(p, "uFlashC"), g.flash);
         gl.uniform4fv(r.u(p, "uBlade"), g.blade);
       },
     };
     r.hooks = this.hooks;
   }
+  /** The player's own screen: brightness and gamma, 1 as the pictures were made. */
+  bright = 1;
+  gamma = 1;
   /** Take on a look. Only what really changed is made anew. */
   apply(q: Gfx) {
     const s = this.hooks.settings!,
@@ -630,7 +656,7 @@ export class SunGfx {
     s.bloomLevels = levels;
     if (again) this.r.dropTargets();
   }
-  mesh(data: Float32Array): Mesh {
+  mesh(data: Float32Array, reach?: number): Mesh {
     const gl = this.gl,
       buf = gl.createBuffer()!,
       vao = gl.createVertexArray()!;
@@ -642,8 +668,8 @@ export class SunGfx {
       gl.vertexAttribPointer(i, n, gl.FLOAT, false, SOLID_STRIDE * 4, o);
     }
     gl.bindVertexArray(this.r.vao!);
-    let r = 0;
-    for (let i = 0; i < data.length; i += SOLID_STRIDE) r = Math.max(r, data[i] ** 2 + data[i + 1] ** 2 + data[i + 2] ** 2);
+    let r = (reach ?? 0) ** 2;
+    if (reach === undefined) for (let i = 0; i < data.length; i += SOLID_STRIDE) r = Math.max(r, data[i] ** 2 + data[i + 1] ** 2 + data[i + 2] ** 2);
     return { vao, buf, count: data.length / SOLID_STRIDE, r: Math.sqrt(r) };
   }
   private depthTexture(tex: WebGLTexture, size: number) {
@@ -1058,10 +1084,53 @@ export class SunGfx {
     }
     gl.depthRange(0, 1);
   }
+  private depth: { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null;
+  /** The picture's depth, copied where a shader can read it, then the darkening it implies. */
+  private occlude() {
+    const gl = this.gl,
+      r = this.r,
+      T = r.hdrT;
+    if (!T) return;
+    if (this.depth && (this.depth.w !== T.w || this.depth.h !== T.h)) {
+      gl.deleteTexture(this.depth.tex);
+      gl.deleteFramebuffer(this.depth.fb);
+      this.depth = null;
+    }
+    if (!this.depth) {
+      const tex = gl.createTexture()!,
+        fb = gl.createFramebuffer()!;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, T.w, T.h);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+      this.depth = { fb, tex, w: T.w, h: T.h };
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.depth.fb);
+    gl.blitFramebuffer(0, 0, T.w, T.h, 0, 0, T.w, T.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
+    const p = this.p.ao;
+    gl.useProgram(p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.depth.tex);
+    gl.uniform1i(r.u(p, "uDepth"), 0);
+    gl.uniformMatrix4fv(r.u(p, "uInv"), false, this.frame.invVP);
+    gl.uniform2f(r.u(p, "uPx"), 1 / T.w, 1 / T.h);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.enable(gl.DEPTH_TEST);
+  }
   private transparent(ctx: FrameCtx) {
     const gl = this.gl,
       r = this.r,
       f = this.frame;
+    if (this.q.ao) this.occlude();
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.depthRange(0.04, 1);
