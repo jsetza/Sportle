@@ -369,7 +369,7 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] Play From the Ashes from start to finish with the phone only. Note every death that felt unfair.
 - [ ] Steer the Drift Sled and the Sahrakai by leaning. Check for arm fatigue.
 - [ ] Cinematic combat with one hand, seated and standing.
-- [ ] Check frame rate, text size and sound levels on a real TV browser and an older laptop at Automatic and Low.
+- [ ] Check frame rate, text size and sound levels on a real TV browser and an older laptop with built-in graphics: which look does it pick, and what does Auto Optimize settle on? Then Performance Mode.
 - [ ] Listen to every sound. The audio was written without being heard by anyone.
 - [ ] First Lessons with the phone only: every lesson passes without the skip button.
 - [ ] Oath stones: across, down and slanted cuts each part the right stone. Swear a choice with two cuts; no choice is ever sworn by accident.
@@ -386,6 +386,12 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] Walk for five minutes at the default head movement, then with every comfort setting at zero. Which would people keep?
 - [ ] Replay: save a wide and a tall clip in Chrome, Safari and Firefox, and open both on a phone.
 - [ ] Compare the round trip shown on the display with a slow-motion video of hand and screen, on Wi-Fi and cellular.
+- [ ] Film phone and display together at 240 frames a second, on Wi-Fi and cellular. The game's own figures leave out the phone's sensor delay and the screen's.
+- [ ] Vibration at half, normal and one and a half on Android; blade settings changed from the display, then from the phone.
+- [ ] Fullscreen in Chrome, Safari, Firefox, Edge and a TV browser: F, the buttons, Esc, Play and Resume. The mouse stays taken and the phone stays linked. Then an ultrawide screen, 16:10, 4K and an iPad.
+- [ ] A 120 or 144 Hz screen: F3 shows its full rate, movement is as fast as at 60 Hz, a limit of 60 gives an even beat.
+- [ ] Safari on the display: F3 says "open line", and nothing was built late.
+- [ ] An hour of play without a reload: F3's frame time (and memory, in Chrome) at the start and the end.
 - [ ] Shoulder camera against first person: which one do people keep? Does anyone feel sick in either?
 
 ### Sunbound with friends
