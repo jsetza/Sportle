@@ -1,7 +1,7 @@
 // SUNBOUND's before-and-after benchmark. Runs against any checkout, so an old copy and this one are
 // measured the same way on the same machine. Tests only: scripted players, synthetic sensors, the
 // server's test aid (SPORTLE_TEST=1).
-//   node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [root of a checkout] [lag ms]
+//   node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [root of a checkout] [lag ms]   (LOOK=ultra … for another look)
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtemp } from "node:fs/promises";
@@ -43,7 +43,7 @@ let browser, code, key, line;
 const post = (path, k, o) => fetch(`http://127.0.0.1:${port}/api/${path}?room=${code}`, { method: "POST", headers: { "Content-Type": "application/json", ...(k ? { Authorization: "Bearer " + k } : {}) }, body: JSON.stringify(o) }).then((r) => r.json());
 const act = (o) => post("sunbound/act", key, { do: "test", ...o });
 const launch = async (vsync) => (browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--enable-gpu", "--ignore-gpu-blocklist", "--enable-precise-memory-info", ...(process.platform === "darwin" ? ["--use-angle=metal"] : []), ...(vsync ? [] : ["--disable-frame-rate-limit", "--disable-gpu-vsync"])] }));
-async function display(w, h, scale, quality = "high") {
+async function display(w, h, scale, quality = process.env.LOOK || "high") {
   const c = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale });
   await c.addInitScript((q) => localStorage.setItem("pov-quality", q), quality);
   const p = await c.newPage();
