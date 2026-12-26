@@ -57,6 +57,12 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "r_lift.fork": ["Cut straight across the upright wrap", "Cut straight down through the level wrap", "Step on the docking pedal"],
   "r_lift.berth": ["Wait for the jaws to meet", "Lock the fork", "It is down. Look at them"],
 
+  "r_quay.step": ["Wait for the bridge to be tested", "Cross to the quay", "Follow Tavi to the customs shed"],
+  "r_quay.shutters": ["Take the dock baton", "Guard the first blow", "Hold the customs shed", "Cut straight down through the strap", "Go in and see them"],
+  "r_quay.count": ["Release the striped clips", "Pull the bell rope", "Take the other handle of the cart", "Walk with the medic", "Ask for the bell's clapper", "Hang the clapper and ring", "Go back to the bell court", "Remove the cloth at the receiver", "Listen to all three"],
+  "r_quay.stay": ["Keep the receiver connected", "Put the clamp back", "Listen to the receiver"],
+  "r_quay.lift": ["Follow Tavi down to the freight lift", "Step into the lift", "Going down"],
+
   "ashes.fall": ["Brace for impact", "Pull the ballast lever"],
   "ashes.wake": ["Take Mourning Star"],
   "ashes.blade": ["Match your grip"],
@@ -219,6 +225,10 @@ export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** No
     mission: "r_lift", stage: "trim", time: 22,
     lines: [[17.4, "ESKA: That was our berth.", true], [19, "Can you turn us?", true], [20.5, "ESKA: Already did.", true]],
   },
+  // Halfway over: the crossing from outside, with the whole depth of the place under it.
+  "r_quay.look": { mission: "r_quay", stage: "step", time: 6, mid: true },
+  // Behind the shutter somebody laughs. He heard it.
+  "r_quay.face": { mission: "r_quay", stage: "shutters", time: 6, mid: true, lines: [[4.4, "ASSESSOR: Close it.", true]] },
 };
 /** What is said over a picture: when, what, and whether it is said afterwards to someone who didn't watch. */
 export type CueLine = readonly [number, string, true?];

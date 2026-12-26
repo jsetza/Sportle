@@ -1021,6 +1021,8 @@ const gridOf = (p: Stand, name: string, gone: (id: string) => boolean): Grid =>
   keep(GRIDS, name, 24, () => {
     const w = Math.ceil(p.hw * 2) + 9,
       h = Math.ceil(p.hd * 2) + 9,
+      // A place hung over nothing may have a lower tier: only what is under all of it is a fall.
+      least = p.gy + Math.min(0, ...p.floors.map((f) => Math.min(f.y, f.y2))) - 1.5,
       g: Grid = { w, h, x0: p.x - w / 2, z0: p.z - h / 2, y: new Float32Array(w * h), ok: new Uint8Array(w * h) };
     for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) {
@@ -1031,7 +1033,7 @@ const gridOf = (p: Stand, name: string, gone: (id: string) => boolean): Grid =>
           q = { x: x + 0.004, z };
         collide(q, y, 0.42, gone);
         g.y[j * w + i] = y;
-        g.ok[j * w + i] = +(Math.hypot(q.x - x, q.z - z) < 0.02 && (!p.up || y > p.gy - 1.5));
+        g.ok[j * w + i] = +(Math.hypot(q.x - x, q.z - z) < 0.02 && (!p.up || y > least));
       }
     return g;
   });

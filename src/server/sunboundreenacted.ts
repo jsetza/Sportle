@@ -5,10 +5,13 @@
  * on when what it asks for has been done, and what is said is said in between.
  */
 import { clamp, lerp, smooth } from "../shared/sunbound.ts";
-import { HERON, PASS, cageFall, jawAt } from "../shared/sunboundorris.ts";
+import { BELLS_OF, BRIDGE, HERON, PASS, QUAY, along, cageFall, jawAt, pathLength } from "../shared/sunboundorris.ts";
+import { wind } from "./sunboundai.ts";
+import { fell } from "./sunboundfight.ts";
 import { anyPressed, leaning, next, type Scene } from "./sunboundmission.ts";
-import { P, aim, leave, need, open, out, put2, type Cut } from "./sunboundsaga.ts";
-import { event, forwardish, quiet, say, type Sun } from "./sunboundstate.ts";
+import { P, aim, alive, bringIn, close, leave, need, open, out, put2, type Cut, type Spot } from "./sunboundsaga.ts";
+import { offerCue } from "./sunboundreveal.ts";
+import { SPECS, event, foeAlive, forwardish, gapTo, quiet, say, type Sun } from "./sunboundstate.ts";
 
 /** Kept short on the wire: nobody sees a thousandth of a needle. */
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -229,6 +232,280 @@ const LIFT: Record<string, Scene> = {
   },
 };
 
+// ——— Everybody Downstairs ———
+/** Somebody who keeps a few steps ahead, and waits to be caught up with. */
+function lead(g: Sun, key: string, path: readonly (readonly [number, number])[], dt: number) {
+  const s = g.props[key] ?? 0,
+    q = along(path, s);
+  if (s < pathLength(path) && close(g, q) < 6.5) g.props[key] = r3(s + dt * (close(g, q) < 3.5 ? 4.4 : 3));
+  return q;
+}
+/** What the last ticks brought, once each. */
+const fresh = (g: Sun) => {
+  const from = g.props.evAt ?? g.eventId;
+  g.props.evAt = g.eventId;
+  return g.events.filter((e) => e.id > from);
+};
+/** What is in Ren's hands on the quay: nothing, or the baton Tavi slid along the counter. */
+const hold = (g: Sun, on: boolean) => {
+  for (const p of g.party) p.armed = p.drawn = on;
+  g.props.tool = on ? 2 : 0;
+};
+const quayAt = (x: number, z: number, yaw: number, y = 1, baton = true, keep?: (g: Sun) => void) =>
+  open({ tod: 0.4, start: [x, z, yaw, y], keep: (g) => { g.props.bridgegate = 1; g.props.liftdoor = 1; g.props.evAt = g.eventId; if (g.stage !== "step" && g.stage !== "shutters") g.props.shutter = 1; keep?.(g); } }, (g, resumed) => {
+    hold(g, baton);
+    if (resumed) g.foes = [];
+    g.hp = Math.max(g.hp, 60);
+  });
+const rung = (g: Sun) => BELLS_OF.filter((b) => g.props[b.id]).length;
+function ring(g: Sun, i: number) {
+  const b = BELLS_OF[i];
+  g.props[b.id] = r3(g.st || 0.01);
+  g.props.rungAt = r3(g.st);
+  event(g, "cue", [P(g).x + b.at.x, P(g).gy + b.y + 3, P(g).z + b.at.z], 1, b.id);
+  const n = rung(g);
+  const line = ["TAVI, radio: Two strokes. That's the laundry. Forty-one people who don't exist.", "TAVI, radio: One long. Clinic. She let you ring it?", "TAVI, radio: Three. That's my niece. She counts fast."][i];
+  speak(g, [[1.6, line], ...(n === 3 ? [[5.2, "TAVI, radio: That's all of them. Come and see what the desk says."] as [number, string]] : [])]);
+}
+/** Whoever is left on their feet has had enough of this. */
+const standDown = (g: Sun) => g.foes.filter(foeAlive).forEach((f) => fell(g, f));
+
+const DOWNSTAIRS: Record<string, Scene> = {
+  "r_quay.step": {
+    enter: quayAt(QUAY.door.x, QUAY.door.z, 0, 1, false, (g) => { if (g.stage === "step") delete g.props.bridgegate; g.props.tavi = 0; }),
+    step(g, dt) {
+      const p = g.props;
+      once(g, "slide", g.st > 0.4, () => heard(g, "bridge", 0, 1, 74));
+      once(g, "planted", g.st > BRIDGE.feet[0], () => heard(g, "bite", 0, 0, 66));
+      if (!p.bridgegate) {
+        aim(g, { x: 0, z: 79 });
+        if (g.st > BRIDGE.ready) p.bridgegate = 1;
+        return;
+      }
+      const at = P(g).z,
+        q = lead(g, "tavi", QUAY.toShed, dt);
+      once(g, "looked", g.z - at < QUAY.look && g.z - at > QUAY.bridge.z0, () => void offerCue(g, "r_quay.look"));
+      once(g, "kettle", close(g, QUAY.kettle) < 7.5, () => speak(g, [[0.3, "You tie down the kettle?"], [2.4, "TAVI: Last crossing it went through a wall."]]));
+      aim(g, close(g, QUAY.shed) < 16 ? QUAY.shed : q);
+      if (close(g, { x: -12, z: 46 }) < 3.6 && !g.reveal) next(g);
+    },
+  },
+
+  "r_quay.shutters": {
+    enter: quayAt(-10.5, 46, -Math.PI / 2, 1, false, (g) => { g.props.ph = 0; for (const k of ["craft", "crank", "strap", "disarmed", "blow", "laugh", "shut", "seen2"]) delete g.props[k]; if (g.stage === "shutters") delete g.props.shutter; }),
+    step(g, dt) {
+      const p = g.props,
+        now = fresh(g);
+      once(g, "slidin", g.st > 0.5, () => {
+        p.craft = r3(g.st);
+        heard(g, "craft", 0, 6, 46);
+        speak(g, [[3.4, "ASSESSOR: This floor was evacuated at dawn."], [6.4, "TAVI: Maro, what did you have for breakfast?"], [8.8, "MARO: Nothing."], [10.2, "TAVI: You're a terrible witness."]]);
+      });
+      once(g, "laugh", g.st > 12.4, () => {
+        p.laughAt = r3(g.st);
+        heard(g, "laugh", QUAY.shutter.x - 1, 1, QUAY.shutter.z, 0.6);
+        if (p.ph === 0) offerCue(g, "r_quay.face");
+      });
+      once(g, "slidOver", g.st > 15 || (g.st > 4 && p.ph > 0), () => ((p.slid = r3(g.st)), heard(g, "slid", QUAY.baton.x, 1, QUAY.baton.z)));
+      if (p.ph === 0) return aim(g, QUAY.baton);
+      if (p.ph === 1) {
+        const f = g.foes.find((o) => o.tag === "first"),
+          two = g.foes.find((o) => o.tag === "second");
+        if (!f) {
+          // He has already decided. He comes from the street door, and the first thing he does can be seen coming.
+          bringIn(g, [["infantry", -9.6, 45.4, { tag: "first", hp: 34, next: g.time + 1.4 }]]);
+          if (!p.laughAt) say(g, "ASSESSOR: Close it.");
+          return;
+        }
+        aim(g, foeAlive(f) ? { x: f.x - P(g).x, z: f.z - P(g).z } : two && foeAlive(two) ? { x: two.x - P(g).x, z: two.z - P(g).z } : QUAY.shed);
+        if (!p.blow) {
+          f.next = Math.max(f.next, g.time + 0.4);
+          if (gapTo(g, f) < 2.5 && f.s !== "stagger" && f.s !== "broken" && g.time > (p.blowAt ??= g.time + 0.7)) {
+            // One great overhead blow, slow enough to be read by somebody who has never held anything but a brake.
+            p.blow = 1;
+            wind(g, f, { ...SPECS.infantry.attacks[2], wind: g.level === "story" ? 1.7 : 1.35 });
+          }
+        }
+        if (foeAlive(f) && now.some((e) => e.k === "parry")) {
+          p.disarmed = r3(g.st);
+          heard(g, "slid", f.x - P(g).x, 0.4, f.z - P(g).z);
+          fell(g, f);
+        }
+        if (!foeAlive(f) && !p.seen2) {
+          p.seen2 = r3(g.st);
+          speak(g, [[0.3, p.disarmed ? "TAVI: He won't want that back." : "TAVI: That's him sat down."]]);
+          bringIn(g, [["infantry", 6, 47, { tag: "second", hp: 42 }]]);
+        }
+        if (p.seen2 && !alive(g)) {
+          p.ph = 2;
+          p.crank = r3(g.st);
+          heard(g, "crank", QUAY.crank.x, 1, QUAY.crank.z);
+          speak(g, [[0.8, "MARO: It goes up halfway. Then it's the strap."]]);
+        }
+        return;
+      }
+      if (p.ph === 2) {
+        aim(g, QUAY.strap);
+        const o = out(g, QUAY.strap);
+        if (g.st - p.crank > 1.2 && Math.hypot(o.x - g.x, o.z - g.z) < 3) g.prompt = { ...o, y: P(g).gy + 1.5, t: "Cut straight down through the strap", act: "slash" };
+        if (p.strap) {
+          p.ph = 3;
+          p.shutter = 1;
+          p.openAt = r3(g.st);
+          heard(g, "roller", QUAY.shutter.x, 2, QUAY.shutter.z);
+        }
+        return;
+      }
+      // Nobody says anything. They are doing what they were told, three minutes ago, by somebody they had never seen.
+      aim(g, QUAY.shelter);
+      const t = g.st - p.openAt;
+      if (g.x - P(g).x < QUAY.shutter.x - 0.6) p.inAt ??= r3(g.st);
+      once(g, "asked", t > 6 || (p.inAt !== undefined && g.st - p.inAt > 3.2), () => speak(g, [[0.2, "TAVI: You can let go now."], [2.6, "TAVI: They've been told to wait for the one who said it."]]));
+      if (p.asked && quiet(g) && (t > 16 || (p.inAt !== undefined && g.st - p.inAt > 8.5))) next(g);
+      void dt;
+    },
+    things: (g) => ((g.props.ph ?? 0) === 0 && g.st > 2 ? [need(QUAY.baton.x, QUAY.baton.z, "Take the dock baton", 2.4, () => {
+      hold(g, true);
+      g.props.ph = 1;
+      g.queue = [];
+      event(g, "pickup", null, 1, "baton");
+    })(g)] : []),
+  },
+
+  "r_quay.count": {
+    enter: quayAt(-10, 46, Math.PI / 2, 1, true, (g) => { for (const k of ["bell0", "bell1", "bell2", "clip0", "clip1", "cart", "cartOn", "clap", "zero", "cloth", "clothAt", "panel", "sheet"]) delete g.props[k]; }),
+    step(g, dt) {
+      const p = g.props,
+        n = rung(g);
+      once(g, "asked2", g.st > 0.6, () => speak(g, [[0.2, "TAVI: Three blocks, three bells. If it rings, it's lived in. They can't argue with a bell."], [4.6, "ASSESSOR: The register shows zero."]]));
+      g.goal!.n = n + " of 3";
+      // The medic sets the pace; the cart only moves while somebody has the other handle.
+      if (p.cartOn && !p.bell1) {
+        const at = QUAY.cart.x0 - (p.cart ?? 0),
+          close2 = g.party.find((q) => Math.hypot(q.x - P(g).x - at + 1.1, q.z - P(g).z - QUAY.cart.z) < 1.9);
+        const way = QUAY.cart.x0 - QUAY.cart.x1;
+        if (close2 && (p.cart ?? 0) < way) (p.cart = r3(Math.min(way, (p.cart ?? 0) + dt * 0.95))), (p.rolling = r3(g.st));
+        if ((p.cart ?? 0) >= way && !p.reach) (p.reach = r3(g.st)), speak(g, [[0.2, "MEDIC: Brake's on. Let her do it."]]);
+        if (p.reach && g.st - p.reach > 2.2) ring(g, 1);
+      }
+      if (p.clip0 && p.clip1 && !p.sheet) (p.sheet = r3(g.st)), heard(g, "sheets", QUAY.laundry.x + 3, 2, QUAY.laundry.z);
+      // The baton comes back at the top of the school's yard.
+      if (p.clap && p.bell2 && !g.armed && g.st - p.bell2 > 1.6) hold(g, true), speak(g, [[2.8, "TEACHER: Here. We kept it dry."]]);
+      if (n < 3) {
+        const far = (b: (typeof BELLS_OF)[number]) => (p.cartOn && b.id === "bell1" ? 0 : p.clap && b.id === "bell2" ? 0 : Math.hypot(g.x - P(g).x - b.at.x, g.z - P(g).z - b.at.z) + (Math.abs(P(g).gy + b.y - g.y) > 3 ? 46 : 0)),
+          left = BELLS_OF.filter((b) => !p[b.id]).sort((a, b) => far(a) - far(b))[0];
+        const spot: Spot = left.id === "bell0" ? (!p.clip0 ? QUAY.clips[0] : !p.clip1 ? QUAY.clips[1] : QUAY.laundry) : left.id === "bell1" ? { x: QUAY.cart.x0 - (p.cart ?? 0) - 1.1, z: QUAY.cart.z } : p.clap ? QUAY.schoolbell : QUAY.clapper;
+        return aim(g, spot, n + " of 3");
+      }
+      aim(g, QUAY.court);
+      if (!p.zero && g.st - p.rungAt > 2.4 && quiet(g) && close(g, QUAY.court) < 9) {
+        p.zero = r3(g.st);
+        g.queue = [];
+        heard(g, "zero", 0, 2, 22);
+        speak(g, [[0.4, "ASSESSOR: Zero."], [2, "TAVI: Three out of three. Something's eating them. Open the back."]]);
+      }
+      if (p.cloth) {
+        const t = g.st - p.cloth;
+        once(g, "overlap", t > 1.4, () => {
+          BELLS_OF.forEach((b, i) => event(g, "cue", [P(g).x, P(g).gy + 3, P(g).z + 22], 0.7, "bell" + i));
+          speak(g, [[2.2, "MARO: It's been ringing in there all morning."], [5, "TAVI: Sign the correction."], [7, "ASSESSOR: I don't sign corrections. I measure doors."]]);
+        });
+        once(g, "folds", t > 4.4, () => (p.folds = r3(g.st)));
+        if (t > 3 && p.folds && quiet(g)) next(g);
+      }
+    },
+    things(g) {
+      const p = g.props,
+        list = [];
+      if (!p.bell0) {
+        for (const c of QUAY.clips) if (!p[c.id]) list.push(need(c.x, c.z, "Release the striped clip", 2.1, () => ((p[c.id] = 1), heard(g, "clip", c.x, 1.6, c.z)))(g));
+        if (p.sheet && g.st - p.sheet > 1.1) list.push(need(QUAY.laundry.x, QUAY.laundry.z, "Pull the bell rope", 2.4, () => ring(g, 0))(g));
+      }
+      if (!p.bell1 && !p.cartOn) list.push(need(QUAY.cart.x0 - 1.1, QUAY.cart.z, "Take the other handle", 2.2, () => ((p.cartOn = 1), heard(g, "clip", QUAY.cart.x0, 1, QUAY.cart.z), speak(g, [[0.2, "MEDIC: My pace. Not yours."]])))(g));
+      if (!p.bell2 && !p.clap) list.push({ ...need(QUAY.clapper.x, QUAY.clapper.z, "Ask for the bell's clapper", 2.4, () => {
+        p.clap = 1;
+        hold(g, false);
+        speak(g, [[0.2, "TEACHER: That's holding my door. I'll have yours, then, till you bring it back."]]);
+      })(g), y: P(g).gy + QUAY.low + 1 });
+      if (!p.bell2 && p.clap) list.push({ ...need(QUAY.schoolbell.x, QUAY.schoolbell.z, "Hang the clapper and ring", 2.4, () => ring(g, 2))(g), y: P(g).gy + QUAY.low + 1 });
+      if (p.zero && !p.cloth && g.st - p.zero > 1) list.push(need(QUAY.court.x, QUAY.court.z, "Remove the cloth at the receiver", 2.8, () => ((p.cloth = r3(g.st)), heard(g, "sheets", 0, 1.4, 22)))(g));
+      return list;
+    },
+  },
+
+  "r_quay.stay": {
+    enter: quayAt(3.4, 25, -0.6, 1, true, (g) => { for (const k of ["sent", "loose", "team", "done2"]) delete g.props[k]; for (const b of BELLS_OF) g.props[b.id] = -1; g.props.cloth = -1; }),
+    step(g, dt) {
+      const p = g.props;
+      p.sent ??= 0;
+      aim(g, QUAY.court);
+      once(g, "wire", g.st > 0.4, () => speak(g, [[0.1, "TAVI: The archive has to hear it live. Twenty seconds. Don't let them pull the clamps."], [5, "TAVI: The technician at the far end is holding the other one with her hands."]]));
+      once(g, "team1", g.st > 3, () => bringIn(g, [["infantry", -2.6, 57, { hp: 40 }], ["infantry", 2.2, 59, { hp: 40 }]]));
+      once(g, "team2", p.sent > 6.5, () => {
+        bringIn(g, [["infantry", 19, 52, { hp: 40 }], ["infantry", 21, 55, { hp: 40 }], ...(g.party.length > 1 || g.level === "master" ? [["duelist", 20, 58] as ["duelist", number, number]] : [])]);
+        event(g, "alarm", null, 0.5, "far");
+      });
+      if (p.done2 === undefined) {
+        const near = g.foes.filter((f) => foeAlive(f) && f.s !== "broken" && f.s !== "stagger" && Math.hypot(f.x - P(g).x, f.z - P(g).z - 22) < 4.4);
+        // Somebody left alone beside it for long enough has the clamp off.
+        p.fuss = near.length ? r3((p.fuss ?? 0) + dt) : r3(Math.max(0, (p.fuss ?? 0) - dt * 0.5));
+        if (!p.loose && g.st > 5 && ((p.fuss > 4.5 && p.sent - (p.fixAt ?? -9) > 4) || (p.sent > 11 && !p.knocked))) {
+          p.loose = 1 + ((p.knocked ?? 0) % 2);
+          p.knocked = (p.knocked ?? 0) + 1;
+          p.fuss = 0;
+          heard(g, "clampOff", QUAY.clamps[p.loose - 1].x, 1.4, 22);
+          say(g, "TAVI: Clamp's off. Put it back, anyone.");
+        }
+        if (!p.loose && g.st > 1.4) p.sent = r3(Math.min(20, p.sent + dt));
+        if (p.sent >= 20) {
+          p.done2 = r3(g.st);
+          standDown(g);
+          g.queue = [];
+          heard(g, "relayed", 0, 2, 22);
+          speak(g, [[1.2, "TAVI: It's through. They have to file it."], [4.4, "RECEIVER: I have walked the lower streets."], [7.2, "I found no one there."], [8.4, "RECEIVER: I found no one there."], [10.8, "I was twelve when I said that."], [13, "TAVI: Where?"], [14.8, "In a room where we practised telling the truth."]]);
+        }
+        return;
+      }
+      once(g, "throat", g.st - p.done2 > 3.7, () => heard(g, "throat", 0, 2, 22));
+      once(g, "echoed", g.st - p.done2 > 6.6, () => heard(g, "throat", 0.4, 1.6, 24, 0.6));
+      if (g.st - p.done2 > 16 && quiet(g)) next(g);
+    },
+    things(g) {
+      const c = g.props.loose ? QUAY.clamps[g.props.loose - 1] : null;
+      return c ? [need(c.x, c.z, "Put the clamp back", 2.6, () => ((g.props.loose = 0), (g.props.fixAt = g.props.sent), heard(g, "clampOn", c.x, 1.4, c.z)))(g)] : [];
+    },
+  },
+
+  "r_quay.lift": {
+    enter: quayAt(3.4, 20, 0.9, 1, true, (g) => { g.props.tavi = 0; delete g.props.ride; delete g.props.inside; for (const b of BELLS_OF) g.props[b.id] = -1; }),
+    step(g, dt) {
+      const p = g.props;
+      if (p.ride === undefined) {
+        const q = lead(g, "tavi", QUAY.toLift, dt);
+        once(g, "off", g.st > 0.5, () => speak(g, [[0.1, "TAVI: The archive's under the reservoir. The freight lift still goes."], [3.8, "MARO: I'll stay with the receiver. Somebody should."]]));
+        const arrived = close(g, QUAY.lift) < 13;
+        // His own measuring stick, laid between the doors so they can't shut on her. He doesn't wait to be thanked.
+        if (arrived) p.stick ??= r3(g.st);
+        aim(g, arrived ? QUAY.lift : q);
+        // Everybody who can stand is inside before anything shuts.
+        const all = g.party.filter((s) => !s.away && !s.down),
+          aboard2 = (s: Sun) => Math.abs(s.x - P(g).x - QUAY.lift.x) < QUAY.lift.hw - 0.3 && Math.abs(s.z - P(g).z - QUAY.lift.z) < QUAY.lift.hd - 0.5;
+        if (all.every(aboard2) && all.length) {
+          p.ride = r3(g.st);
+          p.tavi = r3(pathLength(QUAY.toLift));
+          delete p.liftdoor;
+          heard(g, "doors", QUAY.lift.x, QUAY.low + 1, QUAY.lift.z + 3);
+          speak(g, [[4.2, "MARO, radio: They're all still sat down. Nobody wants to go first."], [8, "TAVI: Tell them the kettle's on."], [10.6, "MARO, radio: It is?"], [12.2, "TAVI: It's tied down. It's not going anywhere."]]);
+        }
+        return;
+      }
+      const t = g.st - p.ride;
+      aim(g, QUAY.lift);
+      if (t > 15.5 && quiet(g)) leave(g);
+    },
+  },
+};
+
 /** What a blade, a hook or a baton can part here. Only the one being faced, and never two in a stroke. */
 export function orrisCuts(g: Sun): Cut[] {
   if (g.mission === "r_lift" && g.stage === "fork") {
@@ -237,8 +514,9 @@ export function orrisCuts(g: Sun): Cut[] {
     const w = left.sort((a, b) => forwardish(g, out(g, b)) - forwardish(g, out(g, a)))[0];
     return w ? [{ id: w.id, ...out(g, w), y: P(g).gy, half: 0, r: 0.55, line: w.line, go: () => void (g.props.cutAt = r3(g.time)) }] : [];
   }
+  if (g.mission === "r_quay" && g.stage === "shutters" && g.props.ph === 2 && g.st - g.props.crank > 1) return [{ id: "strap", ...out(g, QUAY.strap), y: P(g).gy, half: 0, r: 0.8, line: Math.PI / 2 }];
   return [];
 }
 
-export const REENACTED: Record<string, Scene> = { ...LIFT };
+export const REENACTED: Record<string, Scene> = { ...LIFT, ...DOWNSTAIRS };
 

@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptySave } from "../src/shared/sunboundstory.ts";
-import { HERON, PASS, jawAt } from "../src/shared/sunboundorris.ts";
+import { BELLS_OF, BRIDGE, HERON, PASS, RAILS, jawAt } from "../src/shared/sunboundorris.ts";
+import { ground, standOf } from "../src/shared/sunboundworld.ts";
 import { newSun, sunAct, type Sun } from "../src/server/sunbound.ts";
 import { guide } from "../src/server/sunboundguide.ts";
 import { Player } from "../scripts/sunbound-player.ts";
@@ -93,4 +94,68 @@ test("a missed berth comes round again, slower, and in the end by itself", () =>
   assert.ok(g.props.latched !== undefined && g.props.pass === 3, JSON.stringify(g.props));
   const open = (i: number) => { let n = 0; for (let t = 0; t < PASS[i].half * 2; t += 0.01) if (Math.abs(jawAt(i, t)) < PASS[i].ok) n += 0.01; return n; };
   assert.ok(open(0) > 3 && open(1) > open(0) && open(2) > open(1), [open(0), open(1), open(2)].join());
+});
+
+const quay = (stage: string) => {
+  process.env.SPORTLE_TEST = "1";
+  const g = fresh();
+  sunAct(g, { do: "test", mission: "r_quay", stage });
+  return { g, p: new Player(g), s: standOf("r_quay")! };
+};
+test("Everybody Downstairs is played from the bridge to the lift", () => {
+  const { g, p } = quay("step");
+  const said: string[] = [], at: string[] = [];
+  const done = p.run(420, () => { heard(g, said); if (at.at(-1) !== g.stage) at.push(g.stage); p.follow(); }, () => g.mission !== "r_quay");
+  assert.ok(done, "stuck at " + g.stage + " " + g.st.toFixed(1) + " " + JSON.stringify(g.props));
+  assert.equal(g.mission, "r_witness");
+  assert.deepEqual(at.slice(0, 5), ["step", "shutters", "count", "stay", "lift"]);
+  for (const s of ["You tie down the kettle?", "It goes up halfway", "My pace", "I'll have yours", "ASSESSOR: Zero", "I measure doors", "I was twelve", "telling the truth", "It's tied down"])
+    assert.ok(said.some((l) => l.includes(s)), "never heard: " + s + "\n" + said.join("\n"));
+});
+test("nobody can walk out onto the bridge before its far end is in the stone", () => {
+  const { g, p, s } = quay("step");
+  const mid = () => p.walkTo(s.x, s.z + 72);
+  p.run(BRIDGE.ready - 0.4, mid);
+  assert.ok(g.z - s.z > 79.7, "through the gate at " + (g.z - s.z));
+  p.run(5, mid);
+  assert.ok(g.z - s.z < 75 && Math.abs(g.y - s.gy) < 0.1);
+});
+test("a railing is a railing: leaning on every one of them, nobody goes over", () => {
+  const { g, p, s } = quay("count");
+  for (const [x0, z0, x1, z1, y0, y1] of RAILS) {
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, z1 - z0);
+    for (const side of [1, -1]) {
+      const nx = (-(z1 - z0) / l) * side, nz = ((x1 - x0) / l) * side, x = s.x + mx + nx, z = s.z + mz + nz;
+      if (Math.abs(ground(x, z, s.gy + my + 0.5) - s.gy - my) > 0.4) continue;
+      sunAct(g, { do: "test", at: [x, z, s.gy + my + 0.1] });
+      p.run(1.2, () => { p.faceTo(g.x - nx, g.z - nz); p.mv = [0, 1]; });
+      assert.ok((g.x - s.x - mx) * nx + (g.z - s.z - mz) * nz > 0.1, "over the rail at " + [mx, mz, side]);
+    }
+  }
+});
+test("a parry takes the first inspector's weapon, and he is not killed for it", () => {
+  const { g, p } = quay("shutters");
+  p.run(60, () => p.follow(), () => g.props.ph === 2);
+  assert.equal(g.props.ph, 2);
+  assert.equal(g.props.tool, 2);
+  assert.ok(g.hp > 30);
+});
+test("three bells in any order, and the count survives a wander", () => {
+  const { g, p, s } = quay("count");
+  sunAct(g, { do: "test", at: [s.x + 26.5, s.z - 9, s.gy + 0.1] });
+  const order: string[] = [];
+  p.run(200, () => { for (const b of BELLS_OF) if (g.props[b.id] && !order.includes(b.id)) order.push(b.id); p.follow(); }, () => g.stage === "stay");
+  assert.equal(g.stage, "stay", JSON.stringify(g.props));
+  assert.notEqual(order[0], "bell0");
+  assert.equal(order.length, 3);
+});
+test("a loose clamp stops the clock but loses nothing", () => {
+  const { g, p, s } = quay("stay");
+  p.run(60, () => { g.hp = 100; sunAct(g, { do: "test", at: [s.x + 30, s.z + 6, s.gy + 0.1] }); }, () => g.props.loose > 0);
+  const kept = g.props.sent;
+  assert.ok(kept > 3);
+  p.run(3, () => { g.hp = 100; });
+  assert.equal(g.props.sent, kept);
+  p.run(60, () => { g.hp = 100; p.follow(); }, () => g.props.done2 !== undefined);
+  assert.ok(g.props.done2 !== undefined);
 });

@@ -129,7 +129,7 @@ function choose(g: Sun, f: Foe): Attack {
   const fit = pool.filter((a) => !a.shot || d > 6);
   return fit[Math.floor(random(g) * fit.length)];
 }
-function wind(g: Sun, f: Foe, a: Attack) {
+export function wind(g: Sun, f: Foe, a: Attack) {
   if (together(g) && BOSSES[f.k]) {
     a = grown(g, f, a);
     if (!f.mark) f.turns[g.seat] = (f.turns[g.seat] ?? 0) + 1;

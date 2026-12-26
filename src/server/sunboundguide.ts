@@ -15,7 +15,7 @@ import {
   calmLeft, dryFor, hammerAt, roadPoint, seaAt, walkPoint,
   LANDING,
 } from "../shared/sunboundplaces.ts";
-import { HERON } from "../shared/sunboundorris.ts";
+import { BELLS_OF, HERON, QUAY } from "../shared/sunboundorris.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
@@ -46,6 +46,8 @@ const lead = (g: Sun) => leadOf(g);
 const at = (g: Sun, q: Spot): Spot => ({ x: standOf(g.mission)!.x + q.x, z: standOf(g.mission)!.z + q.z });
 const own = (g: Sun): Spot => ({ x: g.x - standOf(g.mission)!.x, z: g.z - standOf(g.mission)!.z });
 const off = (g: Sun, q: Spot) => gapTo(g, at(g, q));
+/** The height of the quay's lower tier. */
+const low = (g: Sun) => standOf(g.mission)!.gy + QUAY.low;
 /** What was marked last, so two that are as good as each other don't take turns. */
 const HELD = new WeakMap<Sun, { key: string; id: string }>();
 function choose<T extends { id: string } & Spot>(g: Sun, list: readonly T[], key: string, far: (o: T) => number): T | undefined {
@@ -243,6 +245,47 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     return { k: "cut", t: i, what: w.id, spot: at(g, w), lift: 1.35, line: w.line, n: i, of: 2, near: Math.hypot(...Object.values(own(g)).map((v, j) => v - [w.x, w.z][j])) < 3.4 };
   },
   "r_lift.berth": (g) => (g.props.latched !== undefined ? auto(2) : g.props.over ? { k: "act", t: 1, what: "latch", spot: at(g, HERON.jaw), lift: HERON.jaw.y, near: true } : { k: "wait", t: 0, what: "jaw", quiet: true }),
+  "r_quay.step": (g) => {
+    if (!g.props.bridgegate) return { k: "wait", t: 0, what: "bridge", spot: at(g, { x: 0, z: 74 }), near: true };
+    if (off(g, { x: 0, z: 64 }) > 3 && g.z > at(g, { x: 0, z: 64.4 }).z) return { k: "route", t: 1, what: "bridge", spot: at(g, { x: 0, z: 62 }), name: "the far end of the bridge" };
+    return { k: "route", t: 2, what: "shed", spot: at(g, { x: -13, z: 46 }), name: "the customs shed" };
+  },
+  "r_quay.shutters": (g) => {
+    const p = lead(g).props;
+    if (!p.ph) return { k: "act", t: 0, what: "baton", spot: at(g, QUAY.baton), lift: 1.1, name: "the baton on the customs counter" };
+    if (p.ph === 1) return fight(g, p.seen2 ? 2 : 1);
+    if (p.ph === 2) return { k: "cut", t: 3, what: "strap", spot: at(g, QUAY.strap), lift: 1.3, line: Math.PI / 2, near: off(g, QUAY.strap) < 3, name: "the striped strap on the shutter" };
+    return { k: "route", t: 4, what: "shelter", spot: at(g, { x: -27, z: 46 }), name: "the shelter behind the shutter" };
+  },
+  "r_quay.count": (g) => {
+    const p = lead(g).props,
+      n = BELLS_OF.filter((b) => p[b.id]).length,
+      more = { n, of: 3 };
+    if (n >= 3) return p.cloth ? auto(8) : p.zero ? { k: "act", t: 7, what: "cloth", spot: at(g, QUAY.court), lift: 1.4, name: "the receiver in the bell court" } : { k: "route", t: 6, what: "court", spot: at(g, { x: 0, z: 19.6 }), name: "the bell court" };
+    // Whichever is nearest: all three have to be rung, in any order.
+    const b = choose(g, BELLS_OF.filter((o) => !p[o.id]).map((o) => ({ ...o, ...o.at })), "bells", (o) => (p.cartOn && o.id === "bell1" ? 0 : p.clap && o.id === "bell2" ? 0 : off(g, o.at) + (Math.abs(standOf(g.mission)!.gy + o.y - g.y) > 3 ? 46 : 0)))!;
+    if (b.id === "bell0") {
+      const c = QUAY.clips.filter((o) => !p[o.id]).sort((a, d) => off(g, a) - off(g, d))[0];
+      return c ? { k: "act", t: 0, what: c.id, spot: at(g, c), lift: 1.6, ...more, name: "a striped clip in the laundry" } : { k: "act", t: 1, what: "rope", spot: at(g, QUAY.laundry), lift: 1.6, ...more, name: "the laundry's bell rope" };
+    }
+    if (b.id === "bell1") {
+      const s = at(g, { x: QUAY.cart.x0 - (p.cart ?? 0) - 1.1, z: QUAY.cart.z });
+      return p.cartOn ? { k: "hold", t: 3, what: "walk", spot: s, ring: 1.7, near: true, ...more } : { k: "act", t: 2, what: "cart", spot: s, lift: 1, ...more, name: "the oxygen cart at the clinic" };
+    }
+    return p.clap ? { k: "act", t: 5, what: "ring", spot: { ...at(g, QUAY.schoolbell), y: low(g) }, lift: 1.6, ...more, name: "the school bell" } : { k: "act", t: 4, what: "clapper", spot: { ...at(g, QUAY.clapper), y: low(g) }, lift: 0.6, ...more, name: "the doorstop at the school, down the chalked ramp" };
+  },
+  "r_quay.stay": (g) => {
+    const p = lead(g).props;
+    if (p.done2 !== undefined) return auto(2);
+    if (p.loose) return { k: "act", t: 1, what: "clamp" + p.loose, spot: at(g, QUAY.clamps[p.loose - 1]), lift: 1.3, name: "the loose clamp on the receiver" };
+    return { k: "hold", t: 0, what: "receiver", spot: at(g, { x: 0, z: 24.6 }), ring: 6, near: true, pct: Math.min(100, Math.round(((p.sent ?? 0) / 20) * 100)) };
+  },
+  "r_quay.lift": (g) => {
+    const p = lead(g).props;
+    if (p.ride !== undefined) return auto(2);
+    const s = { ...at(g, QUAY.lift), y: low(g) };
+    return off(g, QUAY.lift) < 12 ? { k: "route", t: 1, what: "lift", spot: s, near: true, name: "the freight lift" } : { k: "route", t: 0, what: "way", spot: s, name: "the freight lift, down the chalked ramp and past the school" };
+  },
   "ashes.fall": (g) => (g.st > 17.5 && g.st < 25.5 && !g.props.lever ? { k: "act", t: 1, what: "lever", left: Math.ceil(25.5 - g.st) } : auto()),
   "ashes.wake": (g) => (g.st > 5 ? { k: "act", t: 0, what: "blade", spot: { x: 0.95, z: 3.4, y: WRECK.y }, near: true, name: "Mourning Star, by the console" } : auto("Wake")),
   "ashes.blade": (g) => (g.props.katana ? auto("Match your grip") : { k: "act", t: 0, what: "grip" }),

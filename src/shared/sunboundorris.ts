@@ -5,7 +5,7 @@
  * friend in another seat, a replay and a test all see it in the same place.
  */
 import { clamp, lerp, smooth } from "./sunbound.ts";
-import { box, deck, place, type Place } from "./sunboundplacekit.ts";
+import { box, deck, place, post, type PBox, type Place } from "./sunboundplacekit.ts";
 
 // ——— the Pale Heron, hovering in the well of the city ———
 /** Where things are aboard: the brake on the starboard sill, the two seats, the gallery aft and what is at the end of it. */
@@ -83,5 +83,108 @@ export const jawAt = (pass: number, t: number) => {
 export const landAt = (way: number) => ({ x: lerp(260, 0, smooth(0, 1, way)), y: lerp(-560, -58, smooth(0.05, 1, way) ** 0.8), z: lerp(-3400, 0, smooth(0, 1, way) ** 0.85) });
 export const clampWay = (v: number) => clamp(v, 0, 1);
 
-export const ORRIS_PLACES: Place[] = [heron];
-export const ORRIS_AT: Record<string, string> = { r_lift: "heron" };
+// ——— the Hanging Quay ———
+type XZ = { x: number; z: number };
+/** Where things are on the quay. The upper street is level 0, the school's tier six metres under it. */
+export const QUAY = {
+  low: -6, door: { x: 0, z: 82.6 }, bridge: { z0: 65.5, z1: 80, w: 1.7 }, look: 73.5, kettle: { x: -5, z: 60.4 },
+  shed: { x: -16, z: 46, x0: -24, x1: -8, z0: 39.5, z1: 52.5 }, counter: { x: -16, z: 50.2 }, baton: { x: -14, z: 49.6 }, model: { x: -16.5, z: 41.2 },
+  shutter: { x: -24, z: 46, w: 4 }, strap: { x: -23.6, z: 46 }, crank: { x: -23.3, z: 49.1 }, shelter: { x: -31, z: 46, x0: -37.5, z0: 39, z1: 53 },
+  court: { x: 0, z: 22 }, laundry: { x: -35, z: 6 }, clips: [{ id: "clip0", x: -30, z: 1.4 }, { id: "clip1", x: -30, z: 10.6 }],
+  clinic: { x: 36.6, z: 1 }, cart: { x0: 34, x1: 29, z: 2.4 },
+  school: { x: 0, z: -28 }, clapper: { x: 2.3, z: -23.1 }, schoolbell: { x: -6, z: -18.4 }, steps: { x: 26.5, z: -9 },
+  lift: { x: 9, z: -55, hw: 2.7, hd: 3 }, clamps: [{ x: -1.7, z: 22 }, { x: 1.7, z: 22 }],
+  /** The way Tavi walks, a little ahead: to the shed, and later down to the lift. */
+  toShed: [[1.4, 66.5], [2.6, 61], [-2, 55], [-6.2, 47], [-11.5, 46.4], [-13, 48.2]] as readonly [number, number][],
+  toLift: [[4, 20], [14, 2], [24.5, -8], [26.5, -26], [22, -29], [17.5, -27], [17.5, -12.6], [11, -16], [11, -40], [9.6, -50], [8, -55.6]] as readonly [number, number][],
+} as const;
+/** The three bells: what each is, where its rope hangs, and how it strikes (seconds between strokes). */
+export const BELLS_OF = [
+  { id: "bell0", name: "the laundry", at: { x: -35, z: 6 }, y: 0, beats: [0, 0.32] },
+  { id: "bell1", name: "the clinic", at: { x: 36.6, z: 1 }, y: 0, beats: [0] },
+  { id: "bell2", name: "the school", at: { x: -6, z: -18.4 }, y: -6, beats: [0, 0.2, 0.4] },
+] as const;
+/** Rails you can lean on, each from one end to the other and the height of its feet at both. */
+export const RAILS: readonly (readonly [number, number, number, number, number, number])[] = [
+  [-1.85, 80, -1.85, 65.8, 0, 0], [1.85, 80, 1.85, 65.8, 0, 0],
+  [-40, 66, -1.95, 66, 0, 0], [1.95, 66, 40, 66, 0, 0], [-40, 66, -40, -10, 0, 0], [40, 66, 40, -10, 0, 0], [-40, -10, 22.9, -10, 0, 0], [30.1, -10, 40, -10, 0, 0],
+  [22.9, -10, 22.9, -26, 0, -3], [30.1, -10, 30.1, -32, 0, -3], [14, -26, 14, -32, -3, -3], [14, -32, 30.1, -32, -3, -3], [21.1, -26, 21.1, -11, -3, -6], [21.1, -26, 22.9, -26, -3, -3],
+  [14, -26, 14, -16.4, -3, -5.4],
+  [-26, -11, -26, -60, -6, -6], [-26, -60, 26, -60, -6, -6], [26, -60, 26, -33, -6, -6], [14.2, -33, 26, -33, -6, -6],
+];
+/** A rail is solid where it is drawn: a run of short upright boxes, so a slope has them too. */
+const railBoxes = RAILS.flatMap(([x0, z0, x1, z1, y0, y1]) => {
+  const long = Math.hypot(x1 - x0, z1 - z0),
+    n = y0 === y1 ? 1 : Math.ceil(long / 2.5);
+  return Array.from({ length: n }, (_, i): PBox => {
+    const k = (i + 0.5) / n,
+      y = Math.min(lerp(y0, y1, i / n), lerp(y0, y1, (i + 1) / n));
+    return box(lerp(x0, x1, k), lerp(z0, z1, k), Math.max(0.14, Math.abs(x1 - x0) / n), Math.max(0.14, Math.abs(z1 - z0) / n), 1.08 + Math.abs(y1 - y0) / n, { y, k: "none" });
+  });
+});
+/** Whole houses on the quay: middle, width, depth, height, the height of their feet, and which way their doors look (0 south). */
+export const HOMES: readonly (readonly [number, number, number, number, number, number, number])[] = [
+  [-32, 60, 13, 9, 7, 0, Math.PI / 2], [-15, 33, 13, 7, 6, 0, 0], [-34, 25, 11, 8, 7.5, 0, Math.PI / 2], [-34, 34.5, 11, 6, 5, 0, Math.PI / 2],
+  [34, 20, 11, 11, 7, 0, -Math.PI / 2], [34, 33, 11, 12, 9, 0, -Math.PI / 2], [34, 46.5, 11, 12, 6.5, 0, -Math.PI / 2], [34, 59.5, 11, 11, 8, 0, -Math.PI / 2],
+  [-19, -46, 10, 12, 6, -6, Math.PI / 2], [21, -47, 8, 13, 7, -6, -Math.PI / 2], [-19, -30, 9, 10, 5.4, -6, Math.PI / 2],
+];
+/** Market stalls between the street and the sheltered lane behind their awnings. */
+export const STALLS: readonly (readonly [number, number])[] = [[12.4, 59], [12.4, 50.5], [12.4, 42], [12.4, 33.5]];
+/** Where people sit in the shelter under customs: rows with a way down the middle. */
+export const SEATS: readonly XZ[] = Array.from({ length: 26 }, (_, i) => ({ x: -26.6 - Math.floor(i / 4) * 1.55, z: 46 + (i % 2 ? 1 : -1) * (1.7 + (i % 4 > 1 ? 1.75 : 0)) }));
+const wallN = (x0: number, x1: number, z: number, h: number, y = 0) => box((x0 + x1) / 2, z, Math.abs(x1 - x0), 0.4, h, { y, k: "none" }),
+  wallW = (z0: number, z1: number, x: number, h: number, y = 0, id?: string) => box(x, (z0 + z1) / 2, 0.4, Math.abs(z1 - z0), h, { y, k: "none", id });
+const { shed: SH, shelter: SL, lift: LF } = QUAY;
+const quay = place("quay", 18000, -14000, 0, 1, {
+  up: 1200, hw: 44, hd: 90,
+  boxes: [
+    // The Heron's sill, and the crossing that is shut until its far end has found the stone.
+    box(-1.9, 82, 0.3, 4.4, 3, { k: "none" }), box(1.9, 82, 0.3, 4.4, 3, { k: "none" }), box(0, 84.2, 4, 0.3, 3, { k: "none" }), box(0, 79.7, 3.6, 0.3, 2.4, { k: "none", id: "bridgegate" }),
+    ...railBoxes,
+    // Customs: four walls, a street door and a shutter; a counter; the city in small on its table.
+    wallN(SH.x0, SH.x1, SH.z0, 5), wallN(SH.x0, SH.x1, SH.z1, 5), wallW(SH.z0, 43.4, SH.x1, 5), wallW(48.6, SH.z1, SH.x1, 5), wallW(SH.z0, 44, SH.x0, 5), wallW(48, SH.z1, SH.x0, 5),
+    wallW(44, 48, SH.x0, 4, 0, "shutter"), box(-16, 50.4, 8, 0.8, 1.02, { k: "none" }), box(QUAY.model.x, QUAY.model.z, 4.2, 1.7, 0.92, { k: "none" }),
+    // The shelter behind it.
+    wallN(SL.x0, SH.x0, SL.z0, 3.4), wallN(SL.x0, SH.x0, SL.z1, 3.4), wallW(SL.z0, SL.z1, SL.x0, 3.4),
+    ...HOMES.map(([x, z, w, d, h, y, a]) => (Math.abs(Math.sin(a)) > 0.5 ? box(x, z, d, w, h, { y, k: "none" }) : box(x, z, w, d, h, { y, k: "none" }))),
+    ...STALLS.map(([x, z]) => box(x, z, 2, 4.6, 1.05, { k: "none" })),
+    // The clinic: a ward open to the street, two beds, and the rails the cart runs on.
+    wallN(27, 40, -4, 4.4), wallN(27, 40, 10.6, 4.4), wallW(-4, 10.6, 39.7, 4.4), box(33, 8.6, 2.1, 1, 0.75, { k: "none" }), box(33, -2, 2.1, 1, 0.75, { k: "none" }), box(37.4, 3.6, 1, 2.1, 0.75, { k: "none" }),
+    // The laundry's drying frames.
+    box(-24.6, -4, 5, 0.3, 2.6, { k: "none" }), box(-24.6, 16, 5, 0.3, 2.6, { k: "none" }),
+    // The school: open windows, one doorway, two rows of benches.
+    wallN(-9, 9, -35, 4, -6), wallW(-35, -24, -9, 4, -6), wallW(-35, -24, 9, 4, -6), wallN(-9, 1, -24, 1.1, -6), wallN(3.6, 9, -24, 1.1, -6), box(-3.6, -28.4, 5, 0.6, 0.5, { y: -6, k: "none" }), box(-3.6, -31, 5, 0.6, 0.5, { y: -6, k: "none" }),
+    // The face the upper street shows the lower, and the wall under the landing.
+    box(-2.4, -10.6, 47, 0.8, 6, { y: -6, k: "none" }), box(22, -32.4, 16, 0.4, 3, { y: -6, k: "none" }),
+    // The old freight lift.
+    wallN(LF.x - LF.hw, LF.x + LF.hw, LF.z - LF.hd, 3.2, -6), wallW(LF.z - LF.hd, LF.z + LF.hd, LF.x - LF.hw, 3.2, -6), wallW(LF.z - LF.hd, LF.z + LF.hd, LF.x + LF.hw, 3.2, -6),
+    box(LF.x, LF.z + LF.hd, LF.hw * 2, 0.3, 3.2, { y: -6, k: "none", id: "liftdoor" }),
+  ],
+  floors: [
+    deck(0, 83, 4, 6, 0, "none"), deck(0, 72.7, 3.6, 14.8, 0, "none"), deck(0, 28, 80, 76, 0, "none"),
+    deck(26.5, -18, 7.2, 16, -3, "none", 0), deck(22, -29, 16, 6.02, -3, "none"), deck(17.5, -20, 7.2, 12, -3, "none", -6), deck(17.5, -12.4, 7.2, 3.3, -6, "none"),
+    deck(-6, -35.5, 40, 49, -6, "none"), deck(20, -46.5, 12, 27, -6, "none"),
+  ],
+  // The court's four lamps, and the receiver in the middle of it.
+  posts: [post(-7, 15, 0.3, 5, "wood"), post(7, 15, 0.3, 5, "wood"), post(-7, 29, 0.3, 5, "wood"), post(7, 29, 0.3, 5, "wood"), post(0, 22, 0.75, 2.6, "wood")],
+});
+/** A spot some way along a path (0 to its length in metres), and which way it goes there. */
+export function along(path: readonly (readonly [number, number])[], s: number): XZ & { h: number } {
+  for (let i = 1; i < path.length; i++) {
+    const [ax, az] = path[i - 1],
+      [bx, bz] = path[i],
+      l = Math.hypot(bx - ax, bz - az);
+    if (s <= l || i === path.length - 1) {
+      const k = clamp(s / l, 0, 1);
+      return { x: lerp(ax, bx, k), z: lerp(az, bz, k), h: Math.atan2(bx - ax, -(bz - az)) };
+    }
+    s -= l;
+  }
+  return { x: path[0][0], z: path[0][1], h: 0 };
+}
+export const pathLength = (path: readonly (readonly [number, number])[]) => path.reduce((s, [x, z], i) => (i ? s + Math.hypot(x - path[i - 1][0], z - path[i - 1][1]) : 0), 0);
+/** The bridge, t seconds after the door opens: its three lengths (0..1), its feet, the rail, the boot that tries it, and when it may be crossed. */
+export const BRIDGE = { out: [0.9, 2, 3.1], slide: 0.9, feet: [4.1, 4.5], rail: 4.9, boot: 5.5, ready: 6.6 } as const;
+
+export const ORRIS_PLACES: Place[] = [heron, quay];
+export const ORRIS_AT: Record<string, string> = { r_lift: "heron", r_quay: "quay" };
