@@ -6,6 +6,8 @@
  * path the server resolved, so the TV shows exactly the trajectory that was scored.
  */
 import { Scene, palette } from "./scene.ts";
+import { SURF } from "./surfaces.ts";
+import { derbyMood } from "./looks.ts";
 import type { Lighting } from "./renderer.ts";
 import {
   CATCHER_Y,
@@ -184,8 +186,9 @@ export class DerbyScene extends Scene {
   }
   // ——— Static park ———
   park() {
+    this.dress(derbyMood());
     // Ground beyond everything (foul territory and outside).
-    this.material(0.1, 0);
+    this.surf(SURF.turf, 0.1, 0);
     this.box(0, -0.06, -60, 400, 0.1, 400, [0.07, 0.15, 0.08]);
     // Outfield grass to the wall, mown in bands.
     for (let a = -FOUL_ANGLE - 3; a < FOUL_ANGLE + 3; a += 3) {
@@ -207,6 +210,7 @@ export class DerbyScene extends Scene {
       }
     }
     // Infield: the dirt arc, then the infield grass square on top, the mound and the plate circle.
+    this.surf(SURF.clay, 0.1);
     const up1 = 0.1,
       up2 = 0.2,
       up3 = 0.3;
@@ -222,11 +226,13 @@ export class DerbyScene extends Scene {
       [0, 2 * B],
       [-B, B],
     ].map(([x, y]) => [x * 0.86, y * 0.86 + 2 * B * 0.07]);
+    this.surf(SURF.turf, 0.1);
     this.tri(W(sq[0][0], sq[0][1], up2), W(sq[1][0], sq[1][1], up2), W(sq[2][0], sq[2][1], up2), GRASS);
     this.tri(W(sq[0][0], sq[0][1], up2), W(sq[2][0], sq[2][1], up2), W(sq[3][0], sq[3][1], up2), GRASS);
+    this.surf(SURF.clay, 0.1);
     this.disc(0, 0, 13, up3, DIRT);
     this.disc(0, 60.5, 9, up3, DIRT);
-    this.with([0.2, 0], () => this.blob(...(W(0, 60.5, 0) as [number, number, number]), 9 * FT, 0.25, 9 * FT, DIRT, 0, 4, 12));
+    this.with([0.05, 0, 0, this.rich ? SURF.clay : 0], () => this.blob(...(W(0, 60.5, 0) as [number, number, number]), 9 * FT, 0.25, 9 * FT, DIRT, 0, 4, 12));
     // Bases and the plate.
     this.material(0.4, 0.15);
     for (const [x, y] of [
@@ -255,7 +261,7 @@ export class DerbyScene extends Scene {
       const len = Math.hypot(p1.x - p0.x, p1.y - p0.y) + 0.4;
       const yaw = Math.atan2(p1.y - p0.y, p1.x - p0.x);
       const c = W(mx, my, WALL_H / 2);
-      this.material(0.3, 0);
+      this.surf(SURF.cloth, 0.3, 0);
       this.box(c[0], c[1], c[2], len * FT, WALL_H * FT, 1.2 * FT, WALLC, 0, 0, yaw);
       this.material(0.2, 1.6);
       const t = W(mx, my, WALL_H + 0.25);
@@ -285,7 +291,7 @@ export class DerbyScene extends Scene {
       this.box(f[0], f[1], f[2], 0.06, 30 * FT, 1.1, POLE, 0, 0, s * rad(45));
     }
     // Stands beyond the wall and along the lines, with a scattered crowd.
-    this.material(0.15, 0);
+    this.surf(SURF.wall, 0.15, 0);
     for (let a = -FOUL_ANGLE - 6; a < FOUL_ANGLE + 6; a += 5) {
       for (let row = 0; row < 7; row++) {
         const back = 22 + row * 14;
@@ -367,6 +373,7 @@ export class DerbyScene extends Scene {
   }
   /** Rotate (about the vertical) and move the vertices added since `start`. */
   place(start: number, x: number, h: number, z: number, yaw: number) {
+    this.rich?.stand(x, h, z);
     const v = this.vertices,
       c = Math.cos(yaw),
       s = Math.sin(yaw);

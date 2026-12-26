@@ -3,6 +3,8 @@
 // file only shows them. Objects follow the same analytic paths as on the server, drawn at the
 // moment that matches the cursor readings shown with them.
 import { Scene, camera } from "./scene.ts";
+import { SURF } from "./surfaces.ts";
+import { sliceMood } from "./looks.ts";
 import type { Lighting, Post, ViewDraw } from "./renderer.ts";
 import {
   ARENA,
@@ -269,6 +271,7 @@ export class SliceScene extends Scene {
   }
   /** Rotate (about y) and move everything drawn since `start`. */
   place(start: number, at: V, yaw: number, s = 1) {
+    if (at[1] > -0.2) this.rich?.stand(at[0], 0, at[2]);
     const v = this.vertices,
       c = cos(yaw),
       sn = sin(yaw);
@@ -289,6 +292,8 @@ export class SliceScene extends Scene {
   // ————————————————————————— the lab (static) —————————————————————————
   buildWorld(lanes: number) {
     const look = this.look();
+    this.dress(sliceMood(this.env, look.sky));
+    if (this.rich && this.env === "sunpeak") look.deck = look.deck.map((v) => v * 0.62) as V3; // pale targets stand out
     this.vertices = [];
     this.fxv = [];
     for (let lane = 0; lane < lanes; lane++) this.lab(lane * GAP, look, lane);
@@ -299,14 +304,15 @@ export class SliceScene extends Scene {
     this.mat = [0.15, 0, 0, 0];
   }
   lab(ox: number, look: Look, lane: number) {
-    const env = this.env;
+    const env = this.env,
+      S = (k: number) => (this.rich ? k : 0);
     const deck = look.deck,
       trim = look.trim;
     // The floating platform: top at y = 0 (so the reflective floor mirrors the targets).
-    this.with([0.35, 0, look.refl, 0], () => this.box(ox, -0.4, 0.8, 24, 0.8, 10, deck));
+    this.with([0.35, 0, look.refl, S(SURF.wall)], () => this.box(ox, -0.4, 0.8, 24, 0.8, 10, deck));
     this.with([0.5, 0, 0, 0], () => this.box(ox, -1.1, 0.8, 21, 0.6, 8.6, deck.map((v) => v * 0.7)));
     // Underside cone (floating) and a soft glow ring.
-    this.with([0.3, 0.15, 0, 0], () => this.blob(ox, -1.6, 0.8, 9.5, 1.6, 3.6, deck.map((v) => v * 0.55), 0, 4, 12));
+    this.with([0.3, 0.15, 0, S(SURF.rock)], () => this.blob(ox, -1.6, 0.8, 9.5, 1.6, 3.6, deck.map((v) => v * 0.55), 0, 4, 12));
     this.with([0.2, 2.2, 0, 0], () => {
       this.box(ox, 0.02, 5.78, 23.6, 0.05, 0.08, trim);
       this.box(ox, -0.25, 5.82, 23.6, 0.06, 0.05, trim);
@@ -318,18 +324,19 @@ export class SliceScene extends Scene {
     });
     for (const side of [-1, 1]) {
       const px = ox + side * 10.4;
-      this.with([0.3, 0, 0, 0], () => this.box(px, 0.45, -1.5, 2, 0.9, 2.4, deck.map((v) => v * 0.85)));
+      this.with([0.2, 0, 0, S(SURF.wall)], () => this.box(px, 0.45, -1.5, 2, 0.9, 2.4, deck.map((v) => v * 0.85)));
       for (let k = 0; k < 6; k++) {
         const h = 0.8 + seeded(k + lane * 7, side) * 1.3;
         const leaf = env === "lunar" ? hex("#2f6f78") : env === "caverns" ? hex("#1f7a6a") : env === "greenhouse" ? hex("#2fbf7a") : hex("#3fcf5a");
-        this.with([0.25, 0, 0, 0], () => this.blob(px + (seeded(k, 3) - 0.5) * 1.4, 0.9 + h / 2, -1.5 + (seeded(k, 5) - 0.5) * 1.6, 0.3, h / 2, 0.3, leaf, 0, 3, 6));
+        this.with([0.25, 0, 0, S(SURF.leaves)], () => this.blob(px + (seeded(k, 3) - 0.5) * 1.4, 0.9 + h / 2, -1.5 + (seeded(k, 5) - 0.5) * 1.6, 0.3, h / 2, 0.3, leaf, 0, 3, 6));
       }
       // Lab tubes with glowing sap.
       this.with([0.9, 1.1, 0, 0], () => this.blob(ox + side * 11.5, 2.2, -3.5, 0.32, 1.5, 0.32, trim.map((v) => v * 0.8), 1.4, 6, 10));
     }
     // Backdrops: far away and dimmed by fog, so they never compete with the targets.
     if (env === "sunpeak") {
-      for (let i = 0; i < 26; i++) {
+      // (The richer look has clouds and far hills in its own sky.)
+      for (let i = 0; i < (this.rich ? 0 : 26); i++) {
         const x = ox + (seeded(i, 1) - 0.5) * 140,
           z = -20 - seeded(i, 2) * 70,
           y = -9 + seeded(i, 3) * 7;
@@ -340,13 +347,14 @@ export class SliceScene extends Scene {
           z = -55 - seeded(i, 8) * 25,
           y = 2 + seeded(i, 7) * 10;
         // Floating island: rock cone pointing down, a green top and a waterfall.
-        this.with([0.2, 0, 0, 0], () => {
-          this.blob(x, y - 3, z, 6, 5, 5, hex("#8d7b6a"), 0, 4, 8);
-          this.blob(x, y + 0.6, z, 6.3, 1.2, 5.2, hex("#58c46a"), 0, 3, 10);
-        });
+        const more = this.rich ? 5 : 0,
+          from = this.vertices.length;
+        this.with([0.2, 0, 0, S(SURF.rock)], () => this.blob(x, y - 3, z, 6, 5, 5, hex("#8d7b6a"), 0, 4 + more, 8 + more));
+        this.with([0.2, 0, 0, S(SURF.leaves)], () => this.blob(x, y + 0.6, z, 6.3, 1.2, 5.2, hex("#58c46a"), 0, 3 + more, 10 + more));
+        this.rough(from, 0.5);
         this.with([0.4, 1.2, 0, 0], () => this.box(x + 3.5, y - 9, z + 3, 0.9, 16, 0.4, hex("#bdeaff")));
       }
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < (this.rich ? 0 : 6); i++) {
         const x = ox + (i - 2.5) * 40,
           z = -120;
         this.with([0.1, 0, 0, 0], () => this.blob(x, 6, z, 22, 30, 12, hex("#b7c7e4"), 0, 3, 7));
@@ -370,7 +378,7 @@ export class SliceScene extends Scene {
           z = -70 - seeded(i, 2) * 50,
           h = 14 + seeded(i, 3) * 45,
           w = 6 + seeded(i, 4) * 8;
-        this.with([0.2, 0, 0, 0], () => this.box(x, h / 2 - 12, z, w, h, w, hex("#1c1838")));
+        this.with([0.2, 0, 0, S(SURF.wall)], () => this.box(x, h / 2 - 12, z, w, h, w, hex("#1c1838")));
         this.with([0, 1.6, 0, 0], () => {
           for (let k = 0; k < 6; k++) {
             if (seeded(i, k + 10) < 0.45) continue;
@@ -381,12 +389,14 @@ export class SliceScene extends Scene {
       }
     } else if (env === "lunar") {
       // A big quiet moon and a crater rim, with an orchard round the lab.
-      this.with([0, 1.4, 0, 0], () => this.blob(ox + 38, 48, -150, 20, 20, 2, hex("#f3f1e6"), 0, 6, 18));
-      this.with([0.15, 0, 0, 0], () => {
+      this.with([0, this.rich ? 0.72 : 1.4, 0, 0], () => this.blob(ox + 38, 48, -150, 20, 20, 2, hex("#f3f1e6"), 0, 6, 18));
+      this.with([0.15, 0, 0, S(SURF.rock)], () => {
+        const from = this.vertices.length;
         for (let i = 0; i < 16; i++) {
           const a = (i / 16) * PI;
-          this.blob(ox + cos(a) * -90, -8, -60 - sin(a) * 40, 18, 7 + seeded(i, 2) * 5, 10, hex("#59627a"), 0, 3, 8);
+          this.blob(ox + cos(a) * -90, -8, -60 - sin(a) * 40, 18, 7 + seeded(i, 2) * 5, 10, hex("#59627a"), 0, this.rich ? 8 : 3, this.rich ? 14 : 8);
         }
+        this.rough(from, 0.9);
       });
       for (let i = 0; i < 14; i++) {
         const side = i % 2 ? 1 : -1;
@@ -395,6 +405,7 @@ export class SliceScene extends Scene {
         const start = this.vertices.length;
         this.with([0.2, 0, 0, 0], () => {
           this.box(0, 1, 0, 0.35, 2, 0.35, hex("#5a4a46"));
+          this.mat[3] = S(SURF.leaves);
           this.blob(0, 2.8, 0, 1.6, 1.3, 1.6, hex("#2c5a66"), 0, 3, 7);
         });
         this.with([0.3, 2, 0, 0], () => {
@@ -421,11 +432,13 @@ export class SliceScene extends Scene {
       this.vertices = keep;
     } else {
       // Crystal Caverns: rock walls and big glowing crystals that the floor reflects.
-      this.with([0.2, 0, 0, 0], () => {
+      this.with([0.2, 0, 0, S(SURF.rock)], () => {
+        const from = this.vertices.length;
         for (let i = 0; i < 22; i++) {
           const a = (i / 22) * PI;
-          this.blob(ox + cos(a) * 34, sin(a) * 22 - 4, -26 - sin(a) * 10, 9, 9, 7, hex("#1a2830"), 0, 3, 7);
+          this.blob(ox + cos(a) * 34, sin(a) * 22 - 4, -26 - sin(a) * 10, 9, 9, 7, hex(this.rich ? "#2c414c" : "#1a2830"), 0, this.rich ? 9 : 3, this.rich ? 12 : 7);
         }
+        this.rough(from, 0.8);
       });
       for (let i = 0; i < 18; i++) {
         const side = i % 2 ? 1 : -1;
@@ -869,9 +882,11 @@ export class SliceScene extends Scene {
     const light: Lighting = {
       sky: look.sky,
       fogNear: look.fog[0],
-      fogFar: look.fog[1],
-      sunDir: look.sunDir,
-      sunColor: look.sunCol,
+      fogFar: look.fog[1] * (this.rich ? 2.4 : 1),
+      // These point up at the light; the renderer wants the way it travels. The plain look was
+      // tuned without any sun because of that, so only the richer one has it right.
+      sunDir: this.rich ? (look.sunDir.map((v) => -v / hypot(...look.sunDir)) as V3) : look.sunDir,
+      sunColor: this.rich ? (look.sunCol.map((v) => v * 1.25) as V3) : look.sunCol,
       skyAmb: look.skyAmb,
       groundAmb: look.groundAmb,
       spots: [],

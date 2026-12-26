@@ -3,7 +3,8 @@
  * maths, a sky with a sun, clouds and far hills, haze that takes the sky's colour, water, puddles,
  * soft shade under moving things and light thrown on the ground by flames. Opt-in: a game sets
  * `renderer.hooks = SurfaceLook.make(renderer)`, and only then is any of this compiled. Without
- * WebGL2 `make` gives null and the game keeps the plain look. Sportle Kart is the first to use it.
+ * WebGL2 `make` gives null and the game keeps the plain look. Moods for the games are in
+ * kartlook.ts and looks.ts.
  *
  * A vertex names its surface in the fourth material number (`pattern`), one of SURF. Three sorts:
  * - standing things take their pattern from where they are in the world;
@@ -32,6 +33,15 @@ export const SURF = {
   metal: 18,
   water: 19,
   cloth: 20,
+  toy: 21,
+  acrylic: 22,
+  carpet: 23,
+  brick: 24,
+  turf: 25,
+  felt: 26,
+  canvas: 27,
+  lane: 28,
+  clay: 29,
   // Laid along a road.
   court: 30,
   wet: 31,
@@ -71,7 +81,18 @@ export type Mood = {
   /** Light from glowing barriers on a wet road: left side, right side. */
   edgeL: V3;
   edgeR: V3;
+  /** Indoors: what shiny things see overhead (lamps, a lit ceiling). */
+  room?: V3;
+  /** Plain glossy things (figures, balls, gear) get a sheen, a bright rim and shade underneath. */
+  toys?: boolean;
+  /** Half length and half width of the shade under a body, when it isn't a kart. */
+  foot?: [number, number];
 };
+/** A plain room or a flat sky: no sun disc, clouds or hills. */
+export const calm = (sky: V3, more: Partial<Mood> = {}): Mood => ({
+  zenith: sky, horizon: sky, glow: [0, 0, 0], clouds: 0, cloudLit: sky, cloudShade: sky, stars: 0, sunDisc: 0,
+  ridge: 0, ridgeHigh: 0.1, ridgeCol: sky, dust: [0.2, 0.17, 0.12], dusty: 0, edgeL: [0, 0, 0], edgeR: [0, 0, 0], toys: true, foot: [0.02, 0.02], ...more,
+});
 
 /** Tiling detail, 512²: R broad patches, G fine grain, BA the slope of its bumps. */
 function detail(n = 512) {
@@ -162,7 +183,7 @@ const FS = (direct: boolean) => `
 in vec3 vWorld; in vec3 vNormal; in vec3 vColor; in vec4 vMat; in vec3 vOwn; in float vDepth; out vec4 fragColor;
 uniform vec3 uEye, uSunDir, uSunColor, uSkyAmb, uGroundAmb, uDust, uEdgeL, uEdgeR;
 uniform vec4 uSpotPos[4]; uniform vec4 uSpotDir[4]; uniform vec4 uSpotCol[4]; uniform int uSpotCount;
-uniform vec2 uFog; uniform float uTime, uMode, uMirror, uExposure, uFine, uDusty;
+uniform vec2 uFog, uFoot; uniform float uTime, uMode, uMirror, uExposure, uFine, uDusty, uToys; uniform vec3 uRoom;
 uniform mat4 uLightVP; uniform float uShadowOn, uShadowTexel, uShadowSoft, uShadowBias;
 uniform float uReflOn; uniform vec2 uTargetSize;
 uniform sampler2DShadow uShadow; uniform sampler2D uRefl; uniform sampler2D uDetail;
@@ -179,9 +200,20 @@ float shadowAt(vec3 at, vec3 n, float ndl){
   if (p.x <= 0.0 || p.x >= 1.0 || p.y <= 0.0 || p.y >= 1.0 || p.z >= 1.0) return 1.0;
   vec2 e = min(p.xy, 1.0 - p.xy);
   p.z -= uShadowBias * (1.0 + 3.0 * (1.0 - ndl));
+  if (uMirror > 0.5) return texture(uShadow, p);
   float s = 0.0, r = uShadowTexel * uShadowSoft;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture(uShadow, vec3(p.xy + vec2(float(x), float(y)) * r, p.z));
   return mix(1.0, s / 9.0, smoothstep(0.0, 0.1, min(e.x, e.y)));
+}
+// The detail laid on from the three sides and blended, so no slope of a round thing stretches it
+// (on Low just from the side the face looks to most).
+vec4 around(float k, vec3 an){
+  vec3 p = vWorld * k;
+  ${
+    direct
+      ? "return det(an.y > max(an.x, an.z) ? p.xz : an.x > an.z ? p.zy : p.xy);"
+      : "vec3 w = an * an * an; w /= w.x + w.y + w.z; return det(p.zy) * w.x + det(p.xz + 0.37) * w.y + det(p.xy + 0.71) * w.z;"
+  }
 }
 void main(){
   if (uMirror > 0.5 && vWorld.y < -0.02) discard;
@@ -195,6 +227,8 @@ void main(){
     ${direct ? "fragColor = vec4(toned(col), 1.0);" : "fragColor = vec4(col, 1.0);"}
     return;
   }
+  // Lost in the haze: nothing of the surface shows.
+  if (fog >= 1.0) { col = skyCol(normalize(vec3(look.x, max(look.y, 0.0), look.z))); ${direct ? "fragColor = vec4(toned(col), 1.0);" : "fragColor = vec4(col, 1.0);"} return; }
   vec3 N0 = normalize(vNormal), N = N0, base = vColor;
   int kind = int(vMat.w + 0.5);
   float spec = vMat.x, emit = vMat.y, refl = vMat.z, ao = 1.0, sheer = 0.0, env = spec * 0.15, cap = 0.32;
@@ -205,6 +239,7 @@ void main(){
   vec2 q = up ? vWorld.xz : an.x > an.z ? vWorld.zy : vWorld.xy;
   vec2 slant = vec2(vWorld.x * 0.8 + vWorld.z * 0.6, vWorld.y * 0.9 + vWorld.z * 0.55 - vWorld.x * 0.45);
   vec3 light = vec3(0.0);
+  if (uToys > 0.5) { if (kind == 1) kind = ${SURF.carpet}; else if (kind == 2) kind = ${SURF.acrylic}; else if (kind == 0 && spec > 0.25 && emit < 0.3) kind = ${SURF.toy}; }
   if (kind >= 30 && kind < ${BODY}) {
     float d = vMat.x, s = vMat.y, hw = vMat.z, edge = hw - abs(d);
     spec = 0.2; emit = 0.0; refl = 0.0;
@@ -266,14 +301,14 @@ void main(){
     } else if (kind == ${SURF.asphalt}) {
       base *= (0.60 + 0.80 * a.g) * (0.72 + 0.55 * w.r); base *= 1.0 - 0.35 * max(line(q.x / 6.0, 0.012), line(q.y / 6.0, 0.012)); b = (a.ba - 0.5) * 0.7; spec = 0.10 + 0.35 * smoothstep(0.5, 0.65, w.r);
     } else if (kind == ${SURF.rock}) {
-      vec2 r = slant; vec4 c = det(r * 0.13), g = det(r * 0.47);
+      vec2 r = slant; vec4 c = around(0.13, an), g = around(0.47, an);
       float bed = det(vec2(vWorld.y * 0.075 + c.r * 0.06, 0.37)).r, crack = smoothstep(0.035, 0.0, abs(det(r * 0.06 + 0.2).r - 0.5));
       base *= (0.50 + 0.85 * bed) * (0.62 + 0.75 * g.g) * (0.76 + 0.46 * c.r) * (1.0 - 0.5 * crack); b = (c.ba - 0.5) * 2.2 + (g.ba - 0.5) * 1.2; ao = mix(0.55, 1.0, smoothstep(-0.7, 0.5, N0.y)) * (1.0 - 0.3 * crack); spec = 0.05;
       base = mix(base, uDust * (0.8 + 0.4 * g.g), uDusty * smoothstep(0.55, 0.9, N0.y + 0.4 * (c.r - 0.5)) * 0.65);
     } else if (kind == ${SURF.wood}) {
-      vec4 c = up ? det(q * 0.31) : det(vec2(q.y * 0.9, q.x * 0.07)); base *= (0.60 + 0.72 * c.g) * (0.72 + 0.5 * a.r) * (0.8 + 0.4 * w.r); b = vec2(0.0, (c.a - 0.5) * 0.9); spec = 0.06 + 0.08 * c.r;
+      vec4 c = up ? det(vec2(q.x * 0.045, q.y * 0.8)) : det(vec2(q.y * 0.9, q.x * 0.07)); base *= (0.60 + 0.72 * c.g) * (0.72 + 0.5 * a.r) * (0.8 + 0.4 * w.r); b = vec2(0.0, (c.a - 0.5) * 0.9); spec = 0.06 + 0.08 * c.r;
     } else if (kind == ${SURF.leaves}) {
-      vec4 c = det(slant * 0.30), g = det(slant * 0.95); float clump = c.r * 0.55 + g.r * 0.45;
+      vec4 c = around(0.30, an), g = around(0.95, an); float clump = c.r * 0.55 + g.r * 0.45;
       base *= (0.10 + 1.55 * clump) * (0.62 + 0.8 * g.g) * mix(vec3(0.82, 0.95, 1.05), vec3(1.25, 1.08, 0.72), w.r); b = (c.ba - 0.5) * 3.0 + (g.ba - 0.5) * 2.4; ao = mix(0.30, 1.0, smoothstep(-0.8, 0.7, N0.y)) * (0.55 + 0.6 * clump); sheer = 1.0; spec = 0.07;
     } else if (kind == ${SURF.wall}) {
       // Cast panels, streaks where rain runs, darker towards the street.
@@ -288,6 +323,39 @@ void main(){
     } else if (kind == ${SURF.water}) {
       float t = uTime; vec4 c = det(q * 0.035 + t * vec2(0.006, 0.004)), g = det(q * 0.11 - t * vec2(0.013, 0.009)); b = ((c.ba - 0.5) * 0.9 + (g.ba - 0.5) * 0.7) * smoothstep(170.0, 20.0, dist);
       base *= 0.65 + 0.7 * w.r; float foam = smoothstep(0.80, 0.92, c.r * 0.5 + g.r * 0.5 + 0.12 * g.g); base = mix(base, vec3(0.75, 0.85, 0.88), foam * 0.7); spec = 0.95; env = 0.95; refl = 0.35; cap = 3.0;
+    } else if (kind == ${SURF.toy}) {
+      // Moulded plastic: darker underneath, a sheen from what is overhead, a thin bright rim.
+      ao = mix(0.50, 1.0, smoothstep(-0.95, 0.35, N0.y)); env = 0.10 + 0.40 * spec; cap = 1.3; base *= 0.95 + 0.07 * w.r;
+      float rim = pow(1.0 - max(dot(N0, V), 0.0), 3.0); light += (uSkyAmb * 0.35 + uRoom * 0.30 + uSunColor * 0.12 * toSun) * rim * (0.35 + base) * ao;
+    } else if (kind == ${SURF.acrylic}) {
+      // Painted sport court: gritty, worn paler where feet go, with the odd dark scuff.
+      vec4 c = det(q * 0.13), g = det(q * 1.7); float scuff = smoothstep(0.80, 0.95, det(vec2(q.x * 1.1 + q.y * 0.35, q.y * 0.14)).g) * smoothstep(0.52, 0.72, c.r);
+      base *= (0.86 + 0.24 * g.g) * (0.86 + 0.26 * c.r) * (0.92 + 0.16 * w.r) * (1.0 - 0.30 * scuff); b = (g.ba - 0.5) * 0.16; spec *= 0.75 + 0.5 * c.r; refl *= 0.65 + 0.7 * c.r; env = spec * 0.12;
+    } else if (kind == ${SURF.carpet}) {
+      vec4 g = det(q * 2.3), c = det(q * 0.4); base *= (0.62 + 0.70 * g.g) * (0.86 + 0.28 * c.r) * (0.92 + 0.16 * w.r); b = (g.ba - 0.5) * 0.7; spec = 0.04; sheer = 0.0; env = 0.0;
+      light += base * uSkyAmb * 0.6 * pow(1.0 - max(dot(N0, V), 0.0), 3.0);
+    } else if (kind == ${SURF.brick}) {
+      if (up) { base *= (0.75 + 0.45 * a.g) * (0.8 + 0.35 * w.r); b = (a.ba - 0.5) * 0.6; spec = 0.06; }
+      else {
+        float row = floor(q.y / 0.24); vec2 u = vec2(q.x / 0.62 + 0.5 * mod(row, 2.0), q.y / 0.24); float gone = smoothstep(0.7, 0.25, fwidth(u.y)), tone = mix(0.5, h21(vec2(floor(u.x), row)), gone), joint = max(line(u.x, 0.045), line(u.y, 0.11));
+        base *= (0.72 + 0.52 * tone) * (0.80 + 0.36 * a.g) * (0.80 + 0.36 * w.r) * mix(0.82, 1.0, smoothstep(0.0, 2.2, vWorld.y)); base = mix(base, vec3(0.34, 0.31, 0.27) * (0.7 + 0.5 * a.g), joint * 0.6 * gone); b = (a.ba - 0.5) * 0.7; spec = 0.05;
+      }
+    } else if (kind == ${SURF.turf}) {
+      vec4 g = det(q * 0.9), c = det(q * 0.16); base *= (0.66 + 0.66 * g.g) * (0.86 + 0.28 * c.r) * mix(vec3(0.92, 0.95, 0.9), vec3(1.14, 1.05, 0.96), w.r); b = (g.ba - 0.5) * 0.9; spec = 0.05; sheer = 0.3;
+    } else if (kind == ${SURF.felt}) {
+      vec4 g = det(q * 3.1), c = det(q * 0.7); base *= (0.78 + 0.42 * g.g) * (0.90 + 0.20 * c.r); b = (g.ba - 0.5) * 0.35; spec = 0.03;
+      light += base * (uSkyAmb + uRoom * 0.5) * pow(1.0 - max(dot(N0, V), 0.0), 2.5) * 1.2;
+    } else if (kind == ${SURF.canvas}) {
+      vec4 c = det(q * 0.23), g = det(q * 1.3); float weave = 1.0 - 0.10 * smoothstep(0.02, 0.006, fwidth(q.x)) * (0.5 + 0.5 * sin(q.x * 210.0) * sin(q.y * 210.0));
+      float scuff = smoothstep(0.76, 0.92, det(vec2(q.x * 0.6 + q.y * 0.5, q.y * 0.17 - q.x * 0.1)).g) * smoothstep(0.45, 0.65, c.r);
+      base *= weave * (0.86 + 0.24 * g.g) * (0.82 + 0.32 * c.r) * (1.0 - 0.30 * scuff); b = (c.ba - 0.5) * 0.35 + (g.ba - 0.5) * 0.15; spec = 0.05; env = 0.0;
+    } else if (kind == ${SURF.lane}) {
+      // Narrow maple boards under oil.
+      float x = q.x / 0.0535, id = floor(x), at = q.y / 1.9 + h21(vec2(id, 1.0)), gone = smoothstep(0.8, 0.3, fwidth(x)), tone = mix(0.5, h21(vec2(id, floor(at))), gone); vec4 g = det(vec2(q.x * 2.4, q.y * 0.11 + tone * 5.0));
+      base *= (0.80 + 0.36 * tone) * (0.82 + 0.34 * g.g); base *= 1.0 - 0.42 * gone * max(line(x, 0.07), line(at, 0.005)); b = (w.ba - 0.5) * 0.03; spec = max(spec, 0.7); env = 0.20; cap = 0.55;
+    } else if (kind == ${SURF.clay}) {
+      vec4 c = det(q * 0.12), g = det(q * 1.2); float rake = sin(q.x * 38.0 + c.r * 5.0) * smoothstep(0.05, 0.015, fwidth(q.x)) * smoothstep(0.4, 0.6, c.r);
+      base *= (0.70 + 0.55 * g.g) * (0.78 + 0.42 * c.r) * (0.88 + 0.22 * w.r) * (1.0 + 0.05 * rake); b = (g.ba - 0.5) * 1.0 + vec2(0.10 * rake, 0.0); spec = 0.03;
     } else { // cloth
       float weave = 0.92 + 0.08 * sin(q.x * 160.0) * sin(q.y * 160.0) * smoothstep(0.01, 0.003, fwidth(q.x)); base *= weave * (0.85 + 0.25 * a.r); b = (a.ba - 0.5) * 0.3; spec = 0.04; sheer = 1.2;
     }
@@ -311,13 +379,13 @@ void main(){
   vec3 L = -uSunDir;
   float flat_ = max(dot(N0, L), 0.0), ndl = max(dot(N, L), 0.0), under = 1.0;
   // Things that move: shade on the ground they stand on, and the light of their flames.
-  if (N0.y > 0.5 && kind < ${BODY} && dist < 70.0)
+  if (N0.y > 0.5 && kind < ${BODY} && dist < 70.0 && uMirror < 0.5)
     for (int i = 0; i < ${MAX_BODIES}; i++) {
       if (i >= uBodies) break;
       vec3 r = vWorld - uBodyAt[i].xyz;
       if (dot(r.xz, r.xz) > 20.0 || r.y > 0.4 || r.y < -2.5) continue;
       float c = cos(uBodyAt[i].w), s = sin(uBodyAt[i].w); vec2 o = vec2(r.x * c + r.z * s, r.z * c - r.x * s);
-      vec2 e = abs(o + vec2(0.05, 0.0)) - vec2(0.80, 0.55); float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.15, lift = max(-r.y, 0.0);
+      vec2 e = abs(o + vec2(0.05, 0.0)) - uFoot; float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.15, lift = max(-r.y, 0.0);
       under *= 1.0 - 0.80 * smoothstep(0.42 + lift, -0.35, d) / (1.0 + lift * 2.5);
       vec2 f = o + vec2(1.7, 0.0); light += uBodyGlow[i].rgb * exp(-dot(f, f) * 0.75 - lift) * (0.25 + base * 2.0);
     }
@@ -337,7 +405,7 @@ void main(){
   if (sheer > 0.0) diffuse += uSunColor * vec3(1.05, 1.0, 0.55) * sheer * (0.16 * max(-dot(N, L), 0.0) + 0.30 * pow(toSun, 5.0)) * mix(0.4, 1.0, sh) * ao;
   col = base * diffuse + min(shine, vec3(cap)) + base * emit * 2.6 + light;
   float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  if (env > 0.0) { vec3 R = reflect(-V, N); col += skyCol(vec3(R.x, abs(R.y), R.z)) * env * (0.07 + 0.93 * fres) * mix(0.35, 1.0, ao) * (R.y < 0.0 ? 0.35 : 1.0); }
+  if (env > 0.0) { vec3 R = reflect(-V, N); col += (skyCol(vec3(R.x, abs(R.y), R.z)) + uRoom * smoothstep(0.15, 0.95, R.y)) * env * (0.07 + 0.93 * fres) * mix(0.35, 1.0, ao) * (R.y < 0.0 ? 0.35 : 1.0); }
   // The mirror picture is of the level ground only: a road up in the air has just the sky.
   refl *= smoothstep(0.30, 0.05, abs(vWorld.y));
   if (uReflOn > 0.5 && refl > 0.0 && uMirror < 0.5) {
@@ -409,21 +477,42 @@ export class SurfaceLook implements RenderHooks {
   get scene() {
     return (this.made.scene ??= this.r.program(VS, FS(false)));
   }
-  get direct() {
+  get direct(): WebGLProgram | undefined {
+    if (this.tired && this.mood.toys) return undefined;
     return (this.made.direct ??= this.r.program(VS, FS(true)));
   }
+  /** On Low and still slow: standing surfaces go back to the shared plain shader (roads can't). */
+  struggling() {
+    this.tired = true;
+  }
+  private tired = false;
   skyProg: WebGLProgram;
   noise: WebGLTexture;
   shadowBox = { r: 34, back: 90, far: 190, snap: true, aim: true };
   mood!: Mood;
   bodies: Body[] = [];
+  private stoodAt = -1;
+  private drawn = true;
+  /** Someone stands here this frame: soft shade is drawn on the ground under them. */
+  stand(x: number, y: number, z: number) {
+    if (this.drawn) (this.bodies = []), (this.drawn = false);
+    this.stoodAt = performance.now();
+    if (this.bodies.length < MAX_BODIES && !this.bodies.some((b) => b.x === x && b.z === z)) this.bodies.push({ x, y, z, h: 0, tilt: 0, glow: [0, 0, 0] });
+  }
   private r: Renderer;
   private at = new Float32Array(MAX_BODIES * 4);
   private glow = new Float32Array(MAX_BODIES * 4);
-  /** The richer look for this renderer, or null where the machine can't draw it. */
+  /**
+   * The richer look for this renderer, or null where the machine can't draw it, or would draw it
+   * on the processor because it has no working graphics card: there it is far too slow to play.
+   * (localStorage "pov-look" = "rich" asks for it anyway; scripts/kart-smoke.mjs does.)
+   */
   static make(r: Renderer, mood: Mood): SurfaceLook | null {
     if (!r.webgl2) return null;
     try {
+      const e = r.gl.getExtension("WEBGL_debug_renderer_info"),
+        card = String(r.gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : r.gl.RENDERER));
+      if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card) && localStorage.getItem("pov-look") !== "rich") return null;
       const l = new SurfaceLook(r);
       l.mood = mood;
       return l;
@@ -431,6 +520,17 @@ export class SurfaceLook implements RenderHooks {
       console.warn("Plain surfaces: " + (e as Error).message);
       return null;
     }
+  }
+  /**
+   * Lend these surfaces to a game with its own sky, water and particles: its hooks stay as they
+   * are, and only the shared meshes (banks, trees, figures) are drawn with this shader.
+   */
+  lend(own: RenderHooks) {
+    if (own.shadowBox) this.shadowBox = own.shadowBox as SurfaceLook["shadowBox"];
+    Object.defineProperties(own, { scene: { get: () => this.scene }, direct: { get: () => this.direct } });
+    own.struggling = () => this.struggling();
+    own.sceneUniforms = (p, v, mirror, ctx) => this.sceneUniforms(p, v, mirror, ctx);
+    return own;
   }
   private constructor(r: Renderer) {
     this.r = r;
@@ -463,7 +563,8 @@ export class SurfaceLook implements RenderHooks {
     const gl = this.r.gl,
       u = (n: string) => this.r.u(p, n),
       m = this.mood,
-      n = Math.min(MAX_BODIES, this.bodies.length);
+      n = this.stoodAt >= 0 && performance.now() - this.stoodAt > 250 ? 0 : Math.min(MAX_BODIES, this.bodies.length);
+    this.drawn = true;
     this.bindNoise(p);
     for (let i = 0; i < n; i++) {
       const b = this.bodies[i];
@@ -477,6 +578,9 @@ export class SurfaceLook implements RenderHooks {
     gl.uniform1f(u("uShadowBias"), 0.05 / this.shadowBox.far);
     gl.uniform3fv(u("uDust"), m.dust);
     gl.uniform1f(u("uDusty"), m.dusty);
+    gl.uniform3fv(u("uRoom"), m.room ?? [0, 0, 0]);
+    gl.uniform1f(u("uToys"), m.toys ? 1 : 0);
+    gl.uniform2fv(u("uFoot"), m.foot ?? [0.8, 0.55]);
     gl.uniform3fv(u("uEdgeL"), m.edgeL);
     gl.uniform3fv(u("uEdgeR"), m.edgeR);
   }

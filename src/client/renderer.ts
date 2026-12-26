@@ -102,6 +102,8 @@ export interface RenderHooks {
     /** Look exactly along the light wherever the focus is (without it, only near the origin). */
     aim?: boolean;
   };
+  /** Auto is already on Low and frames are still slow: give up what can be given up. */
+  struggling?(): void;
   /** Skip the planar court reflection pass (no reflective floors). */
   noReflection?: boolean;
 }
@@ -1210,6 +1212,7 @@ export class Renderer {
     else this.fast = 0;
     const order: Quality[] = ["low", "medium", "high"];
     const i = order.indexOf(this.quality);
+    if (this.slow > 150 && !i && this.hooks?.struggling) (this.slow = 0), this.hooks.struggling();
     if (this.slow > 150 && i > 0) {
       this.failed[this.quality] = now;
       this.apply(order[i - 1]);

@@ -411,7 +411,7 @@ Court dimensions, diagonal service, two-bounce restrictions, kitchen volleys/mom
 ```text
 src/client/    Typed DOM menus, phone sensors, WebGL renderer, QR encoder, transport
                (bowling: bowling.ts TV + phone pages, bowlscene.ts lane/pins on the same renderer)
-               (kart: kart.ts TV + phone wheel, kartscene.ts track/karts/split screen, kartlook.ts light per track, surfaces.ts surfaces)
+               (kart: kart.ts TV + phone wheel, kartscene.ts track/karts/split screen, kartlook.ts light per track, surfaces.ts surfaces, shared by most games; looks.ts light and sky for the others)
                (boxing: boxing.ts TV + phone glove, boxscene.ts ring/fighters/split screen)
                (golf: golf.ts TV + phone club, golfscene.ts terrain/flag/golfers/cameras)
 src/shared/    Shared types, motion filter, pure scoring and rule decisions

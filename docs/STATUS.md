@@ -1,5 +1,19 @@
 # Handoff status — 2026-12-26 (Claude session)
 
+## Every other game: the richer look (2026-12-26)
+
+**On the local `kart-look` branch, not pushed, not live.** Asked for by the owner after Kart and SUNBOUND. Judged from pictures of the same moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played these by hand.** Rules, scoring and controls are unchanged.
+
+- **Pickleball, Bowling, Boxing, Golf, Home Run Derby, Poker, Slice, Pulse** now draw with `surfaces.ts`: grass, clay, felt, canvas, oiled lane boards, brick, rock and leaves; skies with clouds, hills or stars; a lower sun; glossy figures; soft shade under them. Moods are in `src/client/looks.ts`, which also picks surfaces for map scenery from its shape and colour (`guessing()` in `scene.ts`). Slice's light used to come from below; the richer look has it right.
+- **Fishing, Rowing, Air Hockey** keep their own sky, water and particles and borrow the surfaces for banks, trees, rocks, docks and figures (`join()` in `scene.ts`). Hockey's first-person view has a dim room round the table.
+- **Sky Aces and Bomber** share a land shader: fields, hedges, crop rows and woods on flat country, grit up close, drifting cloud shade.
+- **Sky Glide** was already at this level and is unchanged.
+- **Menus** have soft shade behind them; small grey text was lost against bright skies.
+- **Cost, ms to draw a frame** (1280×720 at 1.5×, one scene each, before → after): High 1.1–4.5 → 1.9–7.3 (heaviest: Pickleball's New York rooftop, 4.5 → 7.3); Medium 0.7–2.7 → 1.3–4.8; Low 0.3–1.6 → 0.6–2.9. All game pages held 60 frames a second on this Mac.
+- **Slow machines:** when Auto is on Low and still slow, standing surfaces go back to the old plain shader (Low 0.4–1.7 ms). With no working graphics card, games keep the plain look from the start: with the richer one, three browser checks timed out there even when run alone.
+- **Checks:** type check, build, 646 unit tests, all four flicker checks (same report as before), `renderer-same.mjs` identical, every browser check. Those checks draw on the processor, so they cover the plain look; only `kart-smoke.mjs` asks for the richer one. The richer look of the rest was checked with `scripts/dev/look-shots.mjs` and by opening each page on the graphics card.
+- **Not done:** Fishing and Rowing changed least; Boxing's crowd is still simple shapes.
+
 ## Kart: a richer look, and a surface module other games can use (2026-12-26)
 
 **On the local `kart-look` branch (cut from `sunbound-look`), not pushed, not live.** Asked for by the owner: the techniques of [GRAPHICS_NOTES.md](GRAPHICS_NOTES.md) in the other games after SUNBOUND. Kart is the first. Judged from pictures of the same bot-race moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has driven it by hand.** Driving, items and rules are unchanged.

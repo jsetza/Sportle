@@ -1,5 +1,6 @@
 import { surface, wave, colors, fish, angler, lures, type Lake, type Player } from "../shared/fishing.ts";
 import { Scene, camera } from "./scene.ts";
+import { calm, SURF } from "./surfaces.ts";
 import type { Lighting, Spot, ViewDraw } from "./renderer.ts";
 import { FishGfx, moodFor, waveHeight, type Mood, type WaterSetup } from "./fishgfx.ts";
 
@@ -92,7 +93,7 @@ export class FishScene extends Scene {
     super(canvas);
     cancelAnimationFrame(this.raf);
     this.gfx = new FishGfx(this.gl);
-    if (this.gfx.ok) this.gl.hooks = this.gfx.hooks();
+    if (this.gfx.ok) this.join(this.gfx.hooks(), calm(this.mood.horizon));
     this.gl.lightFocus = [0, 0, -5];
     this.render();
   }
@@ -427,9 +428,11 @@ export class FishScene extends Scene {
         if (pts.every((p) => p[1] < -0.9)) continue;
         const hAvg = (pts[0][1] + pts[3][1]) / 2;
         const c = colorAt(hAvg, pts[0][0], pts[0][2]);
+        this.surf(ice || hAvg > 22 ? SURF.snow : hAvg < 0.35 || (sea && hAvg < 1) ? SURF.sand : hAvg > 9 ? SURF.rock : SURF.grass, 0.1);
         this.tri(pts[0], pts[2], pts[1], c);
         this.tri(pts[1], pts[2], pts[3], c.map((v) => v * 0.97));
       }
+    this.mat = [0.1, 0, 0, 0];
     // Trees: a ring round the water, skipping the view down the dock.
     const snow = ice;
     for (let k = 0; k < 150; k++) {
@@ -491,17 +494,26 @@ export class FishScene extends Scene {
     this.fxv = [];
   }
   pine(x: number, y: number, z: number, s: number, snow: boolean) {
+    this.surf(SURF.wood, 0.1);
     this.box(x, y + 0.6 * s, z, 0.3 * s, 1.2 * s, 0.3 * s, [0.36, 0.24, 0.16]);
+    this.surf(SURF.leaves, 0.1);
+    const from = this.vertices.length;
     const green = snow ? [0.18, 0.36, 0.3] : [0.13, 0.4 + hash(x, z) * 0.1, 0.27];
     for (let j = 0; j < 4; j++) {
       const r = (1.6 - j * 0.33) * s,
         yy = y + (1.0 + j * 0.85) * s;
-      this.cone(x, yy, z, r, 1.5 * s, green, 8, hash(x, j) * 3);
+      this.cone(x, yy, z, r, 1.5 * s, green, this.rich ? 12 : 8, hash(x, j) * 3);
       if (snow) this.cone(x, yy + 0.9 * s, z, r * 0.42, 0.62 * s, [0.95, 0.97, 1], 8, hash(x, j) * 3);
     }
+    this.rough(from, 0.13 * s);
+    this.mat = [0.1, 0, 0, 0];
   }
   leafy(x: number, y: number, z: number, s: number, hour: number) {
+    this.surf(SURF.wood, 0.1);
     this.box(x, y + 0.9 * s, z, 0.3 * s, 1.8 * s, 0.3 * s, [0.4, 0.27, 0.18]);
+    this.surf(SURF.leaves, 0.1);
+    const from = this.vertices.length,
+      more = this.rich ? 3 : 0;
     const warm = hour === 2 ? [0.55, 0.6, 0.22] : [0.3, 0.6, 0.27];
     for (let j = 0; j < 3; j++)
       this.blob(
@@ -513,14 +525,20 @@ export class FishScene extends Scene {
         1.1 * s,
         mix(warm, [0.2, 0.45, 0.22], j * 0.25),
         0,
-        4,
-        7,
+        4 + more,
+        7 + more,
       );
+    this.rough(from, 0.14 * s);
+    this.mat = [0.1, 0, 0, 0];
   }
   rock(x: number, y: number, z: number, s: number, col: V) {
-    const start = this.vertices.length;
-    this.blob(0, 0, 0, 1 * s, 0.6 * s, 0.8 * s, col.map((v) => v * (0.9 + hash(x, z) * 0.2)), 0, 4, 6);
-    this.blob(0.3 * s, 0.25 * s, 0.1 * s, 0.5 * s, 0.4 * s, 0.45 * s, col.map((v) => v * 1.08), 0, 3, 5);
+    const start = this.vertices.length,
+      more = this.rich ? 4 : 0;
+    this.surf(SURF.rock, 0.1);
+    this.blob(0, 0, 0, 1 * s, 0.6 * s, 0.8 * s, col.map((v) => v * (0.9 + hash(x, z) * 0.2)), 0, 4 + more, 6 + more);
+    this.blob(0.3 * s, 0.25 * s, 0.1 * s, 0.5 * s, 0.4 * s, 0.45 * s, col.map((v) => v * 1.08), 0, 3 + more, 5 + more);
+    this.rough(start, 0.09 * s);
+    this.mat = [0.1, 0, 0, 0];
     this.place(start, [x, y, z], hash(z, x) * 6);
   }
   flower(x: number, y: number, z: number, j: number) {
@@ -543,6 +561,7 @@ export class FishScene extends Scene {
   dock(spot: number, night: boolean) {
     const sea = spot === 2;
     const n = sea ? 34 : 16;
+    this.surf(SURF.wood, 0.1);
     for (let j = 0; j < n; j++) {
       const shade = 0.9 + hash(j, 41) * 0.18;
       this.box(0, surface.dockY, j * 0.48 - 0.28, 11 - (j % 2) * 0.06, surface.dockThickness, 0.44, [0.6 * shade, 0.39 * shade, 0.25 * shade]);
@@ -553,6 +572,7 @@ export class FishScene extends Scene {
       for (let z = 0; z < n * 0.48; z += 3.4) this.box(x, -0.4, z, 0.3, sea ? 2.4 : 1.9, 0.3, [0.33, 0.21, 0.14]);
     // Lantern posts at the front corners.
     for (const x of [-5.25, 5.25]) {
+      this.surf(SURF.wood, 0.1);
       this.box(x, 0.9, 0, 0.16, 1.3, 0.16, [0.3, 0.2, 0.13]);
       this.box(x, 1.6, 0, 0.32, 0.06, 0.32, [0.15, 0.15, 0.17]);
       this.with([0.3, night ? 1.6 : 0.3, 0, 0], () => this.blob(x, 1.75, 0, 0.13, 0.17, 0.13, [1, 0.8, 0.45], 0, 4, 8));
@@ -577,9 +597,14 @@ export class FishScene extends Scene {
   island(night: boolean) {
     const x = 70,
       z = -165;
-    this.blob(x, -2, z, 34, 12, 20, [0.32, 0.5, 0.3], 0, 6, 14);
-    this.blob(x - 12, 2, z + 4, 18, 9, 12, [0.4, 0.55, 0.32], 0, 5, 10);
-    this.blob(-90, -3, -190, 40, 9, 18, [0.34, 0.48, 0.36], 0, 5, 12);
+    const from = this.vertices.length,
+      more = this.rich ? 6 : 0;
+    this.surf(SURF.leaves, 0.1);
+    this.blob(x, -2, z, 34, 12, 20, [0.32, 0.5, 0.3], 0, 6 + more, 14 + more);
+    this.blob(x - 12, 2, z + 4, 18, 9, 12, [0.4, 0.55, 0.32], 0, 5 + more, 10 + more);
+    this.blob(-90, -3, -190, 40, 9, 18, [0.34, 0.48, 0.36], 0, 5 + more, 12 + more);
+    this.rough(from, 0.9);
+    this.mat = [0.1, 0, 0, 0];
     // Lighthouse: white tower with red bands.
     for (let k = 0; k < 6; k++) this.box(x + 8, 10 + k * 1.4, z, 2.4 - k * 0.15, 1.4, 2.4 - k * 0.15, k % 2 ? [0.85, 0.2, 0.2] : [0.96, 0.96, 0.94]);
     this.with([0.3, night ? 2 : 0.5, 0, 0], () => this.dot(x + 8, 19, z, 1.1, [1, 0.9, 0.6], 4, 8));
@@ -596,7 +621,9 @@ export class FishScene extends Scene {
       [-25, -30, [0.3, 0.65, 0.4]],
     ];
     for (const [x, z, c] of list) {
+      this.surf(SURF.wood, 0.1);
       this.box(x, 1.1, z, 2.6, 2.2, 2.2, c);
+      this.mat = [0.1, 0, 0, 0];
       this.box(x - 0.7, 1.4, z + 2.21 * 0 + 1.11, 0.6, 1.4, 0.04, mix(c, [0, 0, 0], 0.45));
       this.box(x, 2.45, z - 0.55, 2.9, 0.12, 1.4, [0.96, 0.97, 1], 0.42);
       this.box(x, 2.45, z + 0.55, 2.9, 0.12, 1.4, [0.96, 0.97, 1], -0.42);
@@ -931,6 +958,7 @@ export class FishScene extends Scene {
       this.parts = [];
     }
     const mood = (this.mood = moodFor(spot, hour, weather));
+    if (this.rich) (this.rich.mood.horizon = mood.horizon), (this.rich.mood.zenith = mood.zenith);
     const gfx = this.gfx;
     if (gfx) {
       gfx.mood = mood;

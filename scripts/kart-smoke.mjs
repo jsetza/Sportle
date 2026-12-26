@@ -48,6 +48,9 @@ try {
   );
   const errors = [];
   const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // These checks draw on the processor, where games keep their plain look: ask for the richer one here,
+  // so that its shaders are built and drawn with in every run.
+  await tv.addInitScript(() => localStorage.setItem("pov-look", "rich"));
   // Phones in landscape, like a steering wheel.
   const ctxA = await browser.newContext({ viewport: { width: 844, height: 390 } }),
     ctxB = await browser.newContext({ viewport: { width: 844, height: 390 } });

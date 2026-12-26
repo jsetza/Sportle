@@ -14,7 +14,7 @@ import { DRIFT_LEVELS, boardWidth, cameraReach, driftLevel, ledSize, pointAt, ro
 import type { Kart, Racer, Shot, Track, TrackId } from "../shared/kart.ts";
 import { PADDLES, clamp } from "../shared/types.ts";
 import { SnapClock } from "./snapclock.ts";
-import { SURF, SurfaceLook, bodySurf } from "./surfaces.ts";
+import { SURF, bodySurf } from "./surfaces.ts";
 import type { Body } from "./surfaces.ts";
 import { KART_LOOKS, kartLight } from "./kartlook.ts";
 
@@ -147,31 +147,13 @@ export class KartScene extends Scene {
     this.map = t.def.light;
     // The richer look is made once and kept by the renderer; without it everything stays plain.
     const mood = KART_LOOKS[t.def.id];
-    if (this.rich) this.rich.mood = mood;
-    else this.gl.hooks = SurfaceLook.make(this.gl, mood);
+    this.dress(mood, { r: 34, back: 90, far: 190, snap: true, aim: true });
     this.trackMesh(t);
     this.scenery(t);
     this.gl.setStatic(new Float32Array(this.vertices));
     this.vertices = [];
     this.gl.setStaticFx(new Float32Array(0));
     this.mat = [0.15, 0, 0, 0];
-  }
-  get rich(): SurfaceLook | null {
-    return this.gl?.hooks instanceof SurfaceLook ? this.gl.hooks : null;
-  }
-  /** A surface for what is built next, if this machine draws them. */
-  surf(k: number, spec = 0.15, emit = 0, refl = 0) {
-    this.material(spec, emit, refl, this.rich ? k : 0);
-  }
-  /** Shift the points of a round shape in and out so it reads as leaves, rock or snow, not a ball. */
-  rough(from: number, by: number) {
-    if (!this.rich) return;
-    const v = this.vertices;
-    for (let k = from; k < v.length; k += 13) {
-      const s = Math.sin(Math.round(v[k] * 50) * 12.9898 + Math.round(v[k + 1] * 50) * 78.233 + Math.round(v[k + 2] * 50) * 37.719) * 43758.5453,
-        d = (s - Math.floor(s) - 0.5) * 2 * by;
-      for (let j = 0; j < 3; j++) v[k + j] += v[k + 3 + j] * d;
-    }
   }
   /** A road strip whose points know where on the road they are (see SURF in surfaces.ts). */
   lay(t: Track, kind: number, over: number, col: (i: number) => V, skip: (i: number) => boolean) {
