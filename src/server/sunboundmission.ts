@@ -15,6 +15,7 @@ import { MORE } from "./sunboundscenes.ts";
 import { FIELD_SCENES } from "./sunboundlight.ts";
 import { SAGA, stepSaga } from "./sunboundsaga.ts";
 import { REENACTED } from "./sunboundreenacted.ts";
+import { AFTER_SCENES } from "./sunboundafter.ts";
 import { callbacks } from "./sunboundcallbacks.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
@@ -147,7 +148,7 @@ function enter(g: Sun, s: string, resumed: boolean) {
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
 export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
 /** Missions live in several files; which one makes no difference to play. */
-const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage] ?? REENACTED[g.mission + "." + g.stage];
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage] ?? REENACTED[g.mission + "." + g.stage] ?? AFTER_SCENES[g.mission + "." + g.stage];
 export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
 export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>

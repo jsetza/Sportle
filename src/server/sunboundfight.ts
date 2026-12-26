@@ -747,7 +747,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       if (f || eye || g.cinema) g.pitch += (want - g.pitch) * Math.min(1, dt * (gun && g.cinema ? 8 : 2));
     }
     const wish = Math.hypot(mv[0], mv[1]),
-      moon = g.mission === "moon";
+      moon = g.mission === "moon" || (g.mission === "r_return" && g.stage === "cross");
     const jump = pressed(g, "dodge");
     if (jump && g.stun <= 0 && !g.dodge && g.floor) {
       if (moon && wish > 0.25) {

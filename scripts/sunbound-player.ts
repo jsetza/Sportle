@@ -401,9 +401,10 @@ export class Player {
     this.mv = [0, 0];
     this.arm = 0;
     if (g.phase !== "play" || !s) return;
-    if (g.prompt?.act === "interact" && !g.prompt.t.startsWith("Read the echo") && !(s.k === "steer" && g.mission === "r_witness")) {
+    const dials = (g.mission === "r_witness" && g.stage === "compare") || (g.mission === "r_market" && g.stage === "audit");
+    if (g.prompt?.act === "interact" && !g.prompt.t.startsWith("Read the echo") && !(s.k === "steer" && dials)) {
       // A wheel is taken and let go with the same button: once is enough.
-      if (g.mission !== "r_witness" || g.stage !== "compare" || g.time - this.last > 0.5) (this.last = g.stage === "compare" ? g.time : this.last), this.press("interact");
+      if (!dials || g.time - this.last > 0.5) (this.last = dials ? g.time : this.last), this.press("interact");
     }
     const run = (near = 1) => {
       if (!s.at) return true;
@@ -414,7 +415,7 @@ export class Player {
       this.sprint = d > 5 && g.sta > 25 && !s.quiet;
       return d <= near && Math.abs(e) < 0.3;
     };
-    if (s.k === "steer" && g.mission === "r_witness") return void (this.mv = [Math.sign(s.lean ?? 0), 0]);
+    if (s.k === "steer" && dials) return void (this.mv = [Math.sign(s.lean ?? 0), 0]);
     if (s.k === "steer") {
       this.mv = [Math.max(-1, Math.min(1, ((s.lean ?? 0) - (g.ride?.vOff ?? 0) * 0.9) / 22)), 1];
       if (g.mode === "sled" && s.at) this.mv = [Math.max(-1, Math.min(1, wrap(yawTo(g.x, g.z, s.at[0], s.at[2]) - g.sled!.h) * 2.4)), 1];
@@ -468,7 +469,8 @@ export class Player {
       if (run(g.stage === "cut" ? 2 : g.mission === "sovereign" ? 1 : 1.9)) this.chop(Math.cos(line) * (s.lean || 1), Math.sin(line));
       return;
     }
-    const edge = g.mission === "moon" && s.to === "to the next shard";
+    if (s.k === "hold" && s.id === "r_return.refuse:pulse") return void (run(5) && (this.guard = (s.pct ?? 0) > 92));
+    const edge = s.to === "to the next shard" || s.to === "to the next platform";
     run(s.k === "aim" ? 1.6 : 0.5);
     if (edge) this.press("dodge");
   }

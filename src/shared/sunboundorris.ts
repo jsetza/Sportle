@@ -6,6 +6,7 @@
  */
 import { clamp, lerp, smooth } from "./sunbound.ts";
 import { box, deck, place, post, type PBox, type Place } from "./sunboundplacekit.ts";
+import { AFTER_PLACES, LAND_BOXES, LAND_FLOORS, LAND_POSTS } from "./sunboundafter.ts";
 
 // ——— the Pale Heron, hovering in the well of the city ———
 /** Where things are aboard: the brake on the starboard sill, the two seats, the gallery aft and what is at the end of it. */
@@ -230,5 +231,7 @@ const archive = place("archive", 20000, -14000, 0, 1, {
   ],
 });
 
-export const ORRIS_PLACES: Place[] = [heron, quay, archive];
-export const ORRIS_AT: Record<string, string> = { r_lift: "heron", r_quay: "quay", r_witness: "archive" };
+/** The same quay a year on, and the ground it is let down to. */
+const year: Place = { ...quay, id: "year", x: 26000, hd: 200, boxes: [...quay.boxes, ...LAND_BOXES], floors: [...quay.floors, ...LAND_FLOORS], posts: [...quay.posts, ...LAND_POSTS] };
+export const ORRIS_PLACES: Place[] = [heron, quay, archive, year, ...AFTER_PLACES];
+export const ORRIS_AT: Record<string, string> = { r_lift: "heron", r_quay: "quay", r_witness: "archive", r_market: "market", r_return: "dock", r_line: "year" };

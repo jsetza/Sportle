@@ -111,6 +111,10 @@ const TALK: Record<string, (w: Past) => string[]> = {
     ...(witness(w) === "public" ? ["GLAZIER: I painted my number out. Anyone who wants me can use my name."] : witness(w) === "sealed" ? ["GLAZIER: I asked to hear what they've got locked up. They stamped my own letter and sent it back."] : [])],
   // The taught answer, started and stopped; then one that nobody wrote for them.
   own: () => ["THE STONES: Who taught you?", "I am the lawful heir of the Order of the— No.", "Somebody who made me do it again until she was the one who was tired."],
+  // The eighth line: what is said once Ren has done the one thing each ending leaves to do.
+  mapheld: () => ["CLERK: That isn't what it's for.", "TAVI: It is now. Hold still, I'm drawing the road."],
+  copied: () => ["A CHILD: Like this?", "You don't have to do it because I did.", "A CHILD: …Like this?"],
+  folded: () => ["It's the same cloth.", "TAVI: Somebody keeps folding it. Every morning. I've asked who."],
   // He knows the paper. He would like somebody else to say what he should have done about it.
   receipt: (w) => (heardOf(w, "r_witness") ? ["GOVERNOR VASHKAR: That receipt. I was told the witness had been there.", "GOVERNOR VASHKAR: You. Any of you. Was I meant to go and look?"] : []),
   window: () => ["Used to?", "NAHL SEFANE: They moved us when they shut the water off."],
