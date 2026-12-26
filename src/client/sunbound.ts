@@ -8,6 +8,8 @@ import { LEVELS, type Level } from "../shared/sunboundwar.ts";
 import { AWAY, ROAD, WALK, placeOf } from "../shared/sunboundplaces.ts";
 import { courseOf, RIDE, SITES, height, ridePoint, standOf } from "../shared/sunboundworld.ts";
 import { Connection } from "./net.ts";
+import { Line } from "./sunboundline.ts";
+import { Unpack } from "../shared/sunbounddelta.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
 import { Warnings, sign, tellColour } from "./sunboundwarn.ts";
@@ -16,6 +18,9 @@ import { Controls } from "./sunboundinput.ts";
 import { ACTIONS, Bindings, GROUPS, nameOf, usable, words, type Action } from "./sunboundkeys.ts";
 import { VIEWS, type View } from "./sunboundcine.ts";
 import { SunScene } from "./sunboundscene.ts";
+import { Screen } from "./sunboundscreen.ts";
+import { report } from "./sunboundperf.ts";
+import { PRESETS, PRESET_NAME, cleanOver, isPreset, type Gfx, type Preset } from "./sunboundquality.ts";
 import { Studio } from "./sunboundstudio.ts";
 import { phonePage } from "./sunboundphone.ts";
 import { clock, spoils, warMap } from "./sunboundwarmap.ts";
@@ -53,7 +58,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; sand: number; often: number; cloth: boolean; blur: number; auto: boolean };
+type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -70,7 +75,16 @@ function display() {
     return;
   }
   if (new URLSearchParams(location.search).has("debug")) (window as unknown as { sun: unknown }).sun = { scene, audio };
-  const net = new Connection();
+  const net = new Connection(),
+    line = new Line(net);
+  net.ask = "&delta=1";
+  net.reader = () => {
+    const u = new Unpack();
+    return (m) => u.take(m);
+  };
+  // The phone's own movement comes ahead of the world's pictures.
+  net.onNote = (k, d) => k === "b" && scene.held2(d);
+  line.onClear = () => send();
   let v: SunView | null = null;
   let screen = "title";
   let origin = "",
@@ -95,7 +109,8 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, sand: 1, often: gentle ? 0 : 1, cloth: true, blur: 0, auto: false };
+  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false };
+  const usual = { ...opt };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
     for (const k of Object.keys(opt) as (keyof Options)[]) if (typeof o[k] === typeof opt[k]) (opt as Record<string, unknown>)[k] = o[k];
@@ -109,10 +124,12 @@ function display() {
     o.textContent = l.name;
     $("optLevel").append(o);
   }
+  const rebinds: (() => unknown)[] = [];
   const bind = (id: string, k: keyof Options) => {
-    const e = $<HTMLInputElement>(id);
-    if (e.type === "checkbox") e.checked = opt[k] as boolean;
-    else e.value = String(opt[k]);
+    const e = $<HTMLInputElement>(id),
+      put = () => (e.type === "checkbox" ? (e.checked = opt[k] as boolean) : (e.value = String(opt[k])));
+    put();
+    rebinds.push(put);
     e.oninput = () => {
       (opt as Record<string, unknown>)[k] = e.type === "checkbox" ? e.checked : typeof opt[k] === "number" ? Number(e.value) : e.value;
       store.set("sunbound-options", JSON.stringify(opt));
@@ -133,25 +150,27 @@ function display() {
     scene.opt.widen = opt.widen;
     scene.opt.view = VIEWS.some((o) => o.id === opt.view) ? (opt.view as View) : "first";
     scene.opt.often = opt.often;
-    scene.opt.cloth = opt.cloth;
     scene.opt.blur = opt.calm ? 0 : clamp(opt.blur, 0, 1);
     scene.opt.warn = opt.warn;
     scene.opt.palette = opt.palette;
     Object.assign(scene.opt.move, { bob: opt.bob, breath: opt.breath, sway: opt.sway, landing: opt.landing, rush: opt.rush, tilt: opt.tilt });
-    scene.opt.sand = clamp(opt.sand, 0.25, 1);
+    Object.assign(scene.opt, { cine: clamp(opt.cine, 0, 1), smooth: clamp(opt.smooth, 0, 1), steadyWorm: clamp(opt.steadyWorm, 0, 1), steadySled: clamp(opt.steadySled, 0, 1) });
+    scene.gfx.bright = clamp(opt.bright, 0.5, 2);
+    scene.gfx.gamma = clamp(opt.gamma, 0.6, 1.6);
     drawSigns();
     text("levelNote", LEVELS[opt.level as Level]?.note ?? "");
     audio.levels(opt.sfx, opt.music);
     $("diag").hidden = !opt.diag;
   };
   const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand, level: opt.level, assist: opt.assist, auto: opt.auto });
-  bind("optOften", "often"), bind("optCloth", "cloth"), bind("optBlur", "blur"), bind("optAuto", "auto");
+  bind("optOften", "often"), bind("optBlur", "blur"), bind("optAutoFull", "autoFull"), bind("optBright", "bright"), bind("optGamma", "gamma"), bind("optImmersive", "immersive");
+  bind("optCine", "cine"), bind("optSmooth", "smooth"), bind("optSteadyWorm", "steadyWorm"), bind("optSteadySled", "steadySled"), bind("optAuto", "auto");
   bind("optMode", "mode"), bind("optHand", "hand"), bind("optFov", "fov"), bind("optMouse", "mouse"), bind("optInvert", "invert"), bind("optCalm", "calm");
   bind("optLevel", "level"), bind("optView", "view"), bind("optShake", "shake"), bind("optFlash", "flash"), bind("optWiden", "widen");
   bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optDiag", "diag");
   bind("optAim", "aimSpeed"), bind("optRaw", "raw"), bind("optSprint", "sprintTap"), bind("optGuard", "guardTap"), bind("optDraw", "draw"), bind("optTips", "tips");
   bind("optWarn", "warn"), bind("optTiming", "timing"), bind("optPalette", "palette"), bind("optAssist", "assist");
-  bind("optBob", "bob"), bind("optBreath", "breath"), bind("optSway", "sway"), bind("optLanding", "landing"), bind("optRush", "rush"), bind("optTilt", "tilt"), bind("optSand", "sand");
+  bind("optBob", "bob"), bind("optBreath", "breath"), bind("optSway", "sway"), bind("optLanding", "landing"), bind("optRush", "rush"), bind("optTilt", "tilt");
   // What each signal means, drawn exactly as it is in a fight.
   const MEANS = ["Guard, parry or dodge", "Heavy: parry it as it falls", "No guard holds: dodge", "Not the usual way: a feint, a shot or a shock through the ground"];
   const drawSigns = () => {
@@ -171,9 +190,128 @@ function display() {
       }),
     );
   };
-  const quality = $<HTMLSelectElement>("optQuality");
-  quality.value = scene.r.pref;
-  quality.onchange = () => scene.setQuality(quality.value as "auto");
+  const saveOptions = () => store.set("sunbound-options", JSON.stringify(opt));
+  // ——— how much is drawn ———
+  /** A first guess from what the browser says of the graphics card. Auto Optimize corrects it. */
+  const guess = (): Preset => {
+    const gl = scene.gfx.gl,
+      e = gl.getExtension("WEBGL_debug_renderer_info"),
+      card = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    if (/swiftshader|llvmpipe|software|basic render/i.test(card)) return "performance";
+    if (/mali-[gt]\d{2}\b|adreno.*\b[3-5]\d{2}\b|intel.*(hd|uhd) graphics/i.test(card)) return "low";
+    if (/intel|adreno|mali|powervr/i.test(card)) return "medium";
+    return "high";
+  };
+  if (!isPreset(opt.preset)) {
+    // The setting this page had before had three steps and "auto".
+    const old = scene.r.pref;
+    opt.preset = old === "auto" ? guess() : old;
+    if (old !== "auto") opt.ease = false;
+  }
+  const quality = $<HTMLSelectElement>("optQuality"),
+    parts: { k: keyof Gfx; e: HTMLSelectElement }[] = [];
+  for (const [k, n] of Object.entries(PRESET_NAME)) quality.append(new Option(n, k));
+  const OFF = ["Off", "Some", "Full"];
+  const PARTS: [keyof Gfx, string, [string, number | boolean][]][] = [
+    ["scale", "Sharpness of the picture", [["50%", 0.5], ["60%", 0.6], ["67%", 0.67], ["75%", 0.75], ["85%", 0.85], ["100%", 1]]],
+    ["surface", "Texture of sand, stone and metal", [["Plain", 0], ["Near you", 1], ["Everywhere", 2]]],
+    ["shadow", "Shadows", [["Off", 0], ["Minimal", 1], ["Low", 2], ["High", 3], ["Ultra", 4]]],
+    ["draw", "How far things are drawn", [["Near", 0.6], ["Shorter", 0.75], ["Nearly all", 0.9], ["As designed", 1], ["Farther", 1.35]]],
+    ["sand", "Sand thrown up", [["A little", 0.35], ["Some", 0.5], ["Most", 0.8], ["Full", 1], ["More", 1.25]]],
+    ["motes", "Particles at once", [["380", 380], ["650", 650], ["1200", 1200], ["1900", 1900], ["2350", 2350]]],
+    ["detail", "Fineness of the dunes and stones", [["Coarse", 0], ["Low", 1], ["Medium", 2], ["High", 3]]],
+    ["reflect", "Reflections", [["Off", 0], ["The sky", 1], ["Sky, suns and storm", 2]]],
+    ["aa", "Smooth edges", [["Off", false], ["On", true]]],
+    ["ao", "Soft shadow where things meet", [["Off", false], ["On", true]]],
+    ["bloom", "Glow of bright things", OFF.map((n, i) => [n, i])],
+    ["air", "Heat, haze and running sand", OFF.map((n, i) => [n, i])],
+    ["cloth", "Cloaks that move", [["Hanging", 0], ["Near you", 1], ["All", 2]]],
+    ["people", "Movement of far-off people", [["Half as often", 0], ["Half as often, far off", 1], ["Every frame", 2]]],
+    ["vehicle", "Wakes, dust and tracks of the sled and the creature", [["Few", 0.4], ["Some", 0.6], ["Most", 0.8], ["Full", 1], ["More", 1.25]]],
+  ];
+  const lookNow = () => ({ ...PRESETS[opt.preset as Preset], ...cleanOver(opt.over) });
+  for (const [k, name, picks] of PARTS) {
+    const l = document.createElement("label"),
+      e = document.createElement("select");
+    l.append(name, e);
+    for (const [n, v] of picks) e.append(new Option(n, String(v)));
+    e.onchange = () => {
+      const v = picks[e.selectedIndex][1];
+      if (PRESETS[opt.preset as Preset][k] === v) delete opt.over[k];
+      else opt.over[k] = v;
+      applyLook();
+    };
+    parts.push({ k, e });
+    $("gfxList").append(l);
+  }
+  let before: string = opt.preset === "performance" ? guess() : opt.preset;
+  function applyLook(first = false) {
+    const over = cleanOver(opt.over),
+      g = lookNow();
+    opt.over = over;
+    scene.setLook({ preset: opt.preset as Preset, over, auto: opt.ease, limit: opt.limit });
+    quality.value = opt.preset;
+    $<HTMLInputElement>("optPerf").checked = opt.preset === "performance";
+    $<HTMLInputElement>("optEase").checked = opt.ease;
+    $<HTMLSelectElement>("optLimit").value = String(opt.limit);
+    for (const { k, e } of parts) {
+      const i = PARTS.find((p) => p[0] === k)![2].findIndex((p) => p[1] === g[k]);
+      e.selectedIndex = i;
+    }
+    if (!first) saveOptions();
+    lookNote();
+  }
+  function lookNote() {
+    const g = scene.governor,
+      n = Object.keys(opt.over).length;
+    text("easeNote", (n ? n + (n === 1 ? " part is" : " parts are") + " set by you. " : "") + (opt.ease && (g.level || g.pace === 2) ? "Easing now: " + (g.level ? "step " + g.level + " of 8" : "") + (g.pace === 2 ? (g.level ? ", " : "") + "every second refresh" : "") + "." : ""));
+    const shown = 1000 / g.want();
+    text("limitNote", opt.limit && Math.abs(shown - opt.limit) > 2 ? `This screen refreshes ${g.rate} times a second, so the nearest even beat is ${Math.round(shown)}.` : "");
+  }
+  const pick = (p: string) => {
+    if (p === "performance" && opt.preset !== p) before = opt.preset;
+    opt.preset = p;
+    opt.over = {};
+    applyLook();
+  };
+  quality.onchange = () => pick(quality.value);
+  $("optPerf").onchange = () => pick($<HTMLInputElement>("optPerf").checked ? "performance" : before === "performance" ? "medium" : before);
+  $("optEase").onchange = () => ((opt.ease = $<HTMLInputElement>("optEase").checked), applyLook());
+  $("optLimit").onchange = () => ((opt.limit = Number($<HTMLSelectElement>("optLimit").value)), applyLook());
+  setInterval(() => screen === "options" && lookNote(), 700);
+  applyLook(true);
+  $("optReset").onclick = () => {
+    const keep = opt.full;
+    Object.assign(opt, usual, { over: {}, preset: guess(), full: keep });
+    tips.forget();
+    saveOptions();
+    for (const f of rebinds) f();
+    applyOptions();
+    applyLook();
+    if (net.credential) sendOptions().catch(fail);
+    text("optReset", "Defaults restored");
+    setTimeout(() => text("optReset", "Restore defaults"), 2500);
+  };
+  // ——— the whole screen ———
+  const whole = new Screen(opt.full, (on) => {
+    opt.full = on;
+    saveOptions();
+  });
+  const showFull = () => {
+    document.documentElement.classList.toggle("filled", whole.on);
+    document.querySelectorAll<HTMLElement>("[data-full]").forEach((b) => {
+      b.hidden = !whole.able;
+      b.firstElementChild!.textContent = whole.on ? "Leave fullscreen" : "Fullscreen";
+    });
+    text("fullNote", whole.able ? "" : "This browser can’t give a page the whole screen. The game fills its window instead.");
+  };
+  whole.onChange = showFull;
+  showFull();
+  document.querySelectorAll<HTMLElement>("[data-full]").forEach((b) => (b.onclick = () => void whole.toggle()));
+  /** At a click that starts or resumes play. */
+  const fill = () => {
+    if (whole.wanted || opt.autoFull) void whole.enter();
+  };
   applyOptions();
 
   // ——— screens ———
@@ -326,7 +464,7 @@ function display() {
       const s = await net.api("state");
       if (s.state.phase === "play" && !s.state.paused && !s.state.seat) await net.api("pause", {});
       attach({ code: old.room, publicOrigin: d.publicOrigin, home: d.home, state: s.state, serverTime: s.serverTime });
-      if (s.state.phase !== "menu") for (const _ of scene.warm(s.state.mission)) void _;
+      if (s.state.phase !== "menu") await scene.load(s.state.mission);
     } catch {
       net.room = net.credential = "";
       sessionStorage.removeItem("sunbound-host");
@@ -486,20 +624,73 @@ function display() {
     await resume();
   });
 
+  // ——— getting ready ———
+  const HINTS = ["A dodge at the last moment opens a counter. Cut straight away.", "Stone leaves no tracks, and hides none.", "Hold guard as a gold blow falls to turn it aside.", "Red means no guard will hold. Move.", "Stand still and gather light: the next strike lands harder.", "A cut across the line of a guard goes through it.", "The creature answers the hand that is calm. Lean, don’t pull.", "A Sinkstone pulls them together. Then one cut is enough.", "Small wrist cuts are as quick as big ones, and kinder to the lamp.", "Small, sharp turns of the phone are read best. It feels turning, not distance.", "F fills the screen. Escape gives it back.", "Friends can lift you when you fall. So can the end of the fight.", "If the blade on the screen has wandered, press Recentre while you hold it still."];
+  let hint = Math.floor(Math.random() * HINTS.length),
+    closing = 0;
+  function loading(mission: string) {
+    const m = missionOf(mission),
+      e = $("loading");
+    clearTimeout(closing);
+    e.className = "";
+    e.hidden = false;
+    text("ldAct", m?.act ?? "");
+    text("ldName", m?.name ?? "SUNBOUND");
+    text("ldTip", HINTS[hint++ % HINTS.length]);
+    text("ldHand", v?.phone === "ready" ? "Your phone is the katana." : v?.phone === "setup" ? "The katana is being set up on the phone." : v?.phone === "away" ? "The katana’s phone isn’t answering. Keyboard and mouse work." : "Playing with keyboard and mouse.");
+    loaded(0, "");
+  }
+  function loaded(k: number, step: string) {
+    ($("ldBar").firstElementChild as HTMLElement).style.transform = `scaleX(${clamp(k, 0, 1)})`;
+    $("ldBar").setAttribute("aria-valuenow", String(Math.round(k * 100)));
+    text("ldStep", step ? step + "  " + Math.round(k * 100) + "%" : "");
+  }
+  function loadingOver() {
+    const e = $("loading");
+    if (e.hidden) return;
+    e.classList.add("going");
+    clearTimeout(closing);
+    closing = window.setTimeout(() => (e.hidden = true), 620);
+  }
+  /** Two pictures of the new place, drawn behind the cover. */
+  const drawnTwice = () => Promise.race([new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r())))), new Promise<void>((r) => setTimeout(r, 400))]);
+  /** The host is about to start something: get it ready here too. */
+  let readyFor = "";
+  async function prepare(mission: string) {
+    readyFor = mission;
+    loading(mission);
+    await scene.load(mission, (n, of) => loaded((n / of) * 0.95, "Raising the world"));
+    if (readyFor !== mission) return;
+    loaded(1, "Ready. Waiting for the others");
+    await net.api("sunbound/act", { do: "ready", mission }).catch(() => {});
+  }
+
   // ——— starting ———
   async function begin(act: Record<string, unknown>, mission: string) {
-    $("loading").hidden = false;
-    text("loading", "Raising the sand…");
-    await new Promise((r) => setTimeout(r, 30));
+    // Straight from the click, or the browser won't allow it.
+    fill();
+    loading(mission);
+    if (v?.phone !== "ready") lockMouse();
     try {
       await room();
-      let n = 0;
-      for (const _ of scene.warm(mission)) if (++n % 6 === 0) await new Promise((r) => setTimeout(r, 0));
+      const many = !!v && v.crew.length > 1;
+      if (many) await net.api("sunbound/act", { do: "prepare", mission });
+      await scene.load(mission, (n, of) => loaded((n / of) * (many ? 0.8 : 0.95), n < of ? "Raising " + (n < of / 2 ? "the world" : "the sand") : ""));
+      // Nobody is left behind in a world that has already begun, but nobody can hold it up for long.
+      for (let i = 0; many && i < 100 && v!.crew.some((c) => c.seat && !c.away && !c.set); i++) {
+        loaded(0.9, "Waiting for " + v!.crew.filter((c) => c.seat && !c.away && !c.set).map((c) => c.n).join(", "));
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      loaded(1, "Drawing the blade");
+      $("loading").classList.add("dark");
+      await new Promise((r) => setTimeout(r, 180));
       await net.api("sunbound/act", act);
+      for (let i = 0; i < 60 && !(v?.phase === "play" && v.mission === mission); i++) await new Promise((r) => setTimeout(r, 16));
+      await drawnTwice();
       show("");
-      if (v?.phone !== "ready") lockMouse();
+      if (v?.phone !== "ready" && !document.pointerLockElement) lockMouse();
     } finally {
-      $("loading").hidden = true;
+      loadingOver();
     }
   }
   const start = (mission: string) => begin({ do: "start", mission, save }, mission);
@@ -549,6 +740,7 @@ function display() {
     return n ? start(n.id) : toMenu();
   });
   async function resume() {
+    fill();
     aside = false;
     if (guest()) {
       show(home());
@@ -570,6 +762,28 @@ function display() {
     if (v?.phase === "play" && !v.paused) await net.api("pause", {}).catch(fail);
   }
 
+  // ——— the phone's settings, from here ———
+  const TN = [["tnSens", "sens"], ["tnSmooth", "smooth"], ["tnSlash", "slash"], ["tnBuzz", "buzz"]] as const;
+  let tuneAt = 0;
+  for (const [id, k] of TN)
+    $(id).oninput = () => {
+      clearTimeout(tuneAt);
+      tuneAt = window.setTimeout(() => {
+        tuneAt = 0;
+        void net.api("sunbound/act", { do: "tune", [k]: Number($<HTMLInputElement>(id).value) }).catch(fail);
+      }, 120);
+    };
+  click("tnAgain", () => net.api("sunbound/act", { do: "tune", again: true }));
+  function tuneState(s: SunView, was: SunView | null) {
+    const linked = s.phone === "ready" || s.phone === "setup";
+    if (was && was.tune.n === s.tune.n && was.phone === s.phone && Math.abs(was.lag - s.lag) < 8 && Math.abs(was.hz - s.hz) < 5) return;
+    $("tuneBox").hidden = !linked;
+    text("tuneNote", linked ? `Linked${s.lag ? ": " + s.lag + " ms there and back" + (s.lag > 140 ? ", slow. Move the phone nearer the Wi-Fi" : "") : ""}. ${s.hz ? s.hz + " motion readings a second." : "No motion readings yet."}` : "Connect a phone to set how its blade feels.");
+    if (!tuneAt) for (const [id, k] of TN) if (document.activeElement !== $(id)) $<HTMLInputElement>(id).value = String(s.tune[k]);
+  }
+  text("tuneNote", "Connect a phone to set how its blade feels.");
+  $("tuneBox").hidden = true;
+
   // ——— snapshots ———
   let goalAt = 0,
     goalKey = "";
@@ -577,7 +791,14 @@ function display() {
     const was = v;
     v = s;
     if (!again) scene.push(s, at);
-    if (s.seat && s.phase !== "menu" && was?.mission !== s.mission) void warmUp(s.mission);
+    if (s.seat) {
+      if (s.soon && s.soon !== readyFor) void prepare(s.soon);
+      else if (!s.soon && readyFor) {
+        readyFor = "";
+        void drawnTwice().then(loadingOver);
+      } else if (s.phase !== "menu" && was?.mission !== s.mission) void scene.load(s.mission);
+    }
+    tuneState(s, was);
     if (s.phase !== "play") aside = false;
     if (was?.seat !== s.seat || was?.open !== s.open || was?.phase !== s.phase || JSON.stringify(was?.crew) !== JSON.stringify(s.crew)) partyState();
     const mark = s.save.split("|", 1)[0];
@@ -644,7 +865,6 @@ function display() {
   // ——— keyboard and mouse ———
   let seq = 0,
     lastT = 0,
-    busy = 0,
     sentAt = 0,
     device: "keys" | "phone" = "keys";
   const playing = () => !!v && v.phase === "play" && !v.paused && !screen;
@@ -655,6 +875,7 @@ function display() {
   const controls = new Controls(
     {
       canvas, opt, playing,
+      turning: () => performance.now() - whole.turnedAt < 1200,
       view: () => v,
       turn: (x, y) => {
         scene.look[0] += x;
@@ -689,22 +910,29 @@ function display() {
   function send(now = false) {
     if (!net.credential || !v || v.phase === "menu" || v.phase === "done") return;
     const t = performance.now();
-    if (!now && (busy >= 4 || t - sentAt < 15)) return;
+    if (!now && t - sentAt < 15) return;
     const stamp = Math.max(lastT + 1, Math.round(Date.now() + net.offset));
     lastT = stamp;
     sentAt = t;
-    busy++;
-    void net
-      .api("sunbound/input", { seq: ++seq, t: stamp, look: scene.look.map((n) => Math.round(n * 1e5) / 1e5), ready: true, view: Math.round(scene.shownAt * 1e3) / 1e3, ...controls.packet(seq) })
-      .catch(() => {})
-      .finally(() => busy--);
+    line.send({ seq: ++seq, t: stamp, look: scene.look.map((n) => Math.round(n * 1e5) / 1e5), ready: true, view: Math.round(scene.shownAt * 1e3) / 1e3, ...controls.packet(seq) }, now);
   }
   setInterval(() => send(), 1000 / 60);
   addEventListener("keydown", (e) => {
     audio.wake();
+    if (e.code === "F3") {
+      e.preventDefault();
+      if (!e.repeat) (opt.diag = !opt.diag), ($<HTMLInputElement>("optDiag").checked = opt.diag), saveOptions(), applyOptions();
+      return;
+    }
     if (studio.key(e, true)) return;
     if (!e.shiftKey) keys.learn(e.code, e.key);
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).matches?.("input:not([type=checkbox]):not([type=range]), textarea")) return;
+    // The same key everywhere, except where a key is being chosen.
+    if (keys.of(e.code) === "full" && !listening) {
+      e.preventDefault();
+      if (!e.repeat) void whole.toggle();
+      return;
+    }
     if (screen && screen !== "mapScreen") {
       if (e.code === "Escape") {
         if (leaving) stopAgain = true;
@@ -778,7 +1006,7 @@ function display() {
       [n("blade", "glass", "noon"), "Sword, Sandglass, Long Noon"], [n("reload"), "Refill the Sandglass"],
       [n("throw"), "Throw gear; " + n("nextGear") + " changes it"], [n("drink"), "Drink"],
       [n("ability"), "Discipline; " + n("nextAbility") + " changes it"], [n("lock"), "Lock on"],
-      [n("interact"), "Act"], [n("map"), "Map and mission"], [n("poses") + ", held", "Poses"], [n("camera"), "Change camera"], [n("photo"), "Photo mode"],
+      [n("interact"), "Act"], [n("map"), "Map and mission"], [n("full"), "Fullscreen"], ["F3", "Frame times"], [n("poses") + ", held", "Poses"], [n("camera"), "Change camera"], [n("photo"), "Photo mode"],
       [n("cutLeft", "cutDown", "cutRight", "cutUp"), "Cut by key"], ["Esc", "Pause"],
     ];
     $("keyList").textContent = "";
@@ -1083,6 +1311,7 @@ function display() {
     pen.lineTo(w / 2 + o.x * 0.8 * u, cy + o.y * 0.8 * u);
     pen.stroke();
   };
+  let chipUntil = 0;
   function paint(dt: number) {
     const w = innerWidth,
       h = innerHeight,
@@ -1109,7 +1338,12 @@ function display() {
     if (tips.save() !== tipMark) store.set("sunbound-tips", (tipMark = tips.save()));
     $("freeMouse").hidden = busyNow || !controls.freeSince || !!phone;
     // How the katana is linked: always in sight while a phone is paired.
-    const chip = !!s && s.phone !== "none" && s.phase !== "menu" && !screen;
+    // In sight while something is wrong, and for a few seconds after it is put right.
+    const fine = !!s && s.phone === "ready" && !s.lost && s.lag <= 140 && s.hz >= 25;
+    if (!fine) chipUntil = t + 5000;
+    const chip = !!s && s.phone !== "none" && s.phase !== "menu" && !screen && (!opt.immersive || t < chipUntil);
+    // Well linked, only its light stays; the words come back when something is wrong.
+    $("linkChip").classList.toggle("quiet", t >= chipUntil);
     $("linkChip").hidden = !chip;
     if (chip && s && performance.now() > chipAt) {
       chipAt = performance.now() + 400;
@@ -1146,7 +1380,9 @@ function display() {
         $("card").append(e);
       });
     }
+    hud.style.opacity = busyNow ? "0" : "1";
     if (busyNow || !s) return;
+    const plain = !opt.immersive;
     kitHud.scorch(pencil, s, dt, t);
     const foes = s.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy");
     // ——— what you may do here ———
@@ -1239,7 +1475,7 @@ function display() {
     // ——— body: shown only while it matters ———
     shown.hp += (s.hp - shown.hp) * (1 - Math.exp(-dt * 9));
     shown.sta += (s.sta - shown.sta) * (1 - Math.exp(-dt * 14));
-    const matters = foes.length > 0 || s.hp < 99 || s.sta < 80;
+    const matters = plain ? foes.length > 0 || s.hp < 99 || s.sta < 80 : s.hp < 60 || s.sta < 30;
     shown.vit += ((matters && !s.sled ? 1 : 0) - shown.vit) * (1 - Math.exp(-dt * (matters ? 9 : 1.4)));
     const lx = 42 * u,
       ly = h - 46 * u;
@@ -1250,8 +1486,8 @@ function display() {
     }
     if (!s.sled && !s.ride) warnings.ready(pencil, s, lx + 252 * u, ly + 6 * u, shown.vit, t);
     const fight = foes.length > 0 || s.mission === "training" || s.stage === "still" || s.focus > 0.05;
-    const armed = !s.sled && !s.choice && kitHud.weapons(pencil, s, phone ? null : keys, w - 42 * u, ly, dt, t, foes.length > 0);
-    shown.ab += ((fight && !s.sled && !s.ride && s.drawn && !armed ? 1 : 0) - shown.ab) * (1 - Math.exp(-dt * (armed ? 20 : 4)));
+    const armed = plain && !s.sled && !s.choice && kitHud.weapons(pencil, s, phone ? null : keys, w - 42 * u, ly, dt, t, foes.length > 0);
+    shown.ab += ((plain && fight && !s.sled && !s.ride && s.drawn && !armed ? 1 : 0) - shown.ab) * (1 - Math.exp(-dt * (armed ? 20 : 4)));
     if (shown.ab > 0.02) {
       const d = DISCIPLINES[s.ab],
         cool = s.cool[s.ab] ?? 0,
@@ -1330,7 +1566,7 @@ function display() {
         pen.lineWidth = 2;
         pen.strokeRect(x - 5 * u, y - 5 * u, 10 * u, 10 * u);
       }
-      if (!BOSS_BAR[f.k] && f.k !== "dummy" && f.hp < 1) bar(x - r * 0.5, y - r * 1.5, r, f.hp, "#e9d3ab", 0.85, 2.5);
+      if (plain && !BOSS_BAR[f.k] && f.k !== "dummy" && f.hp < 1) bar(x - r * 0.5, y - r * 1.5, r, f.hp, "#e9d3ab", 0.85, 2.5);
     }
     warnings.draw(pencil, s, (x, y, z) => scene.project(x, y, z), scene.yaw, opt, phone ? null : keys, t);
     for (const a of s.allies) {
@@ -1362,12 +1598,12 @@ function display() {
     // ——— where to go: strong when it changes, then a small mark ———
     if (s.goal && s.bars < 0.4) {
       const age = (t - goalAt) / 1000,
-        strong = clamp(7 - age, 0, 1);
+        strong = clamp((plain ? 7 : 4) - age, 0, 1);
       const words = s.goal.t + (s.goal.n ? "  " + s.goal.n : "");
-      const keep = s.choice ? 0 : strong || (s.goal.n || s.sled || s.ride ? 0.85 : 0);
+      const keep = s.choice ? 0 : strong || (plain && (s.goal.n || s.sled || s.ride) ? 0.85 : 0);
       if (keep) label(words, w / 2, (boss ? 104 : 58) * u, 20 * u, keep);
       const d = Math.hypot(s.goal.x - s.x, s.goal.z - s.z);
-      if (!foes.length && d > 5 && !s.ride) {
+      if ((plain || strong) && !foes.length && d > 5 && !s.ride) {
         const p = scene.project(s.goal.x, height(s.goal.x, s.goal.z) + 3 + d * 0.012, s.goal.z);
         if (p && p.x > 0.03 && p.x < 0.97) {
           const x = p.x * w,
@@ -1426,9 +1662,11 @@ function display() {
   });
   function frame(now: number) {
     requestAnimationFrame(frame);
-    const dt = clamp((now - last) / 1000, 0.001, 0.1);
-    last = now;
     if (document.hidden) return;
+    if (!scene.due(now)) return;
+    const began = performance.now(),
+      dt = clamp((now - last) / 1000, 0.001, 0.1);
+    last = now;
     controls.frame(performance.now(), dt);
     const shot = controls.trigger(performance.now());
     if (shot) {
@@ -1439,28 +1677,37 @@ function display() {
     scene.arc = controls.throwing || (!!v && v.input === "phone" && v.kit.arc);
     if (!v?.down) scene.watch = null;
     studio.step(dt);
+    scene.feet = controls.walking(line.ping);
     scene.frame(now);
     studio.after();
     studio.copy?.();
     paint(dt);
     audio.update(v, { x: scene.eye[0], y: scene.eye[1] - 1.6, z: scene.eye[2], yaw: scene.yaw }, scene.windNow, dt);
+    scene.gfx.timer.every = opt.diag;
     if (opt.diag && now - diagAt > 250) {
       diagAt = now;
-      const s = [...scene.times.slice(-240)].sort((a, b) => a - b);
-      text("diag", [
-        `${scene.fps.toFixed(0)} fps   ${scene.ms.toFixed(1)} ms (worst 1%: ${(s[Math.floor(s.length * 0.99)] ?? 0).toFixed(1)} ms)`,
-        `${scene.w}×${scene.h}  ${scene.r.quality}${scene.step ? " step " + scene.step : ""}`,
-        `server ${net.latency} ms round trip   stream ${net.mode} ${link || "off"}   buffer ${scene.clock.delay.toFixed(0)} ms`,
-        v ? `katana ${v.phone}   ${v.hz} readings/s   tip ${v.tip.toFixed(1)} rad/s   last ${v.lastDir || "–"}` : "no room yet",
-      ].join("\n"));
+      const heap = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+      text("diag", report({
+        times: scene.times, gap: scene.ms, cpu: scene.work, gpu: scene.gfx.timer.ms, gpuAble: scene.gfx.timer.able, calls: scene.gfx.count.calls, tris: scene.gfx.count.tris, motes: scene.motes.n, foes: v ? v.foes.filter((f) => f.s !== "dead").length : 0,
+        w: scene.w, h: scene.h, share: scene.w / Math.max(1, canvas.clientWidth * (devicePixelRatio || 1)), look: PRESET_NAME[opt.preset as Preset], level: scene.governor.level, why: scene.governor.why,
+        ping: line.ping, jitter: line.jitter, buffer: Math.max(21, scene.clock.delay), road: line.up ? "open line" : net.credential ? "a request each time" : "no room yet", stream: link ? net.mode + ", " + link.toLowerCase() : "no stream yet",
+        lag: v?.lag ?? 0, hz: v?.hz ?? 0, age: scene.handAge, phone: v?.phone ?? "none", tip: v?.tip ?? 0, missed: scene.missed.length, heap: heap ? heap.usedJSHeapSize / 1048576 : null,
+      }));
     }
-  }
-  async function warmUp(mission: string) {
-    let n = 0;
-    for (const _ of scene.warm(mission)) if (++n % 6 === 0) await new Promise((r) => setTimeout(r, 0));
+    // Its own work only: the wait for the next refresh isn't in it.
+    const took = performance.now() - began;
+    scene.work += (took - scene.work) * 0.12;
   }
   show("title");
-  requestAnimationFrame(frame);
+  // The dunes behind the title come up when they are ready; the menu can be used at once.
+  canvas.style.opacity = "0";
+  canvas.style.transition = "opacity 0.5s";
+  void Promise.race([scene.load("title", undefined, false), new Promise((r) => setTimeout(r, 6000))]).then(() => {
+    requestAnimationFrame(frame);
+    canvas.style.opacity = "1";
+    // While the player looks at the menu, what every mission shares is made ready.
+    void scene.load("land");
+  });
   void reattach().then(() => {
     // An invite link: straight to the door, with the code already in.
     const code = new URLSearchParams(location.search).get("join");

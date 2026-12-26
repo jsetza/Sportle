@@ -176,6 +176,8 @@ try {
     return s.fallback && !s.waiting;
   });
   if ((await st()).practiceLeft > 0) await tv.locator("#skipPractice").click();
+  // The click returns before the server answers: until then a practice pitch may still be in the air.
+  await until("practice over", async () => (await st()).practiceLeft === 0);
 
   // ——— The round: keyboard swings timed by the server's shot planner ———
   const wants = ["miss", "foul", "inplay", "hr", "target", "space", "button"];

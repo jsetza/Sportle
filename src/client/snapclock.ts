@@ -20,6 +20,15 @@ export type Bracket<S> = {
 };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/**
+ * The same clock with an even beat. The base above steps a few ms whenever a quicker snapshot than any
+ * before arrives, which at speed is seen as a twitch: here what is shown leans towards it instead.
+ */
+export const lean = (shown: number, want: number, gap: number) => {
+  const next = shown + gap,
+    off = want - next;
+  return Math.abs(off) > 250 ? want : next + off * (1 - Math.exp(-gap / 400));
+};
 export class SnapClock<S> {
   snaps: { s: S; st: number; at: number }[] = [];
   /** Arrival (performance.now) minus server time, at its smallest: the least-delayed snapshot. */

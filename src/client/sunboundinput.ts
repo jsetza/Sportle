@@ -28,6 +28,8 @@ type Host = {
   opt: HandOptions;
   view: () => SunView | null;
   playing: () => boolean;
+  /** The screen is just now going into or out of fullscreen by the player's own key or button. */
+  turning: () => boolean;
   turn: (dx: number, dy: number) => void;
   send: () => void;
   skip: () => void;
@@ -144,6 +146,12 @@ export class Controls {
     this.line = k === "thrust" ? null : { dx: dx / l, dy: dy / l, t };
     this.arm = null;
     this.host.send();
+  }
+  /** What the feet are being asked, for the picture to set off with at once. */
+  walking(lag: number) {
+    const live = this.host.playing(),
+      o = this.host.opt;
+    return { mv: live ? this.feet() : ([0, 0] as [number, number]), sprint: live && (o.sprintTap ? this.sprintOn : this.on("sprint")), guard: live && (o.guardTap ? this.guardOn : this.on("guard")), lag };
   }
   private feet(): [number, number] {
     return [(this.on("right") ? 1 : 0) - (this.on("left") ? 1 : 0), (this.on("forward") ? 1 : 0) - (this.on("back") ? 1 : 0)];
@@ -453,6 +461,9 @@ export class Controls {
       this.lockFails = 0;
       this.freeSince = 0;
       this.hand.clear();
+    } else if (had && this.host.turning()) {
+      // Going into or out of fullscreen can drop the mouse: that is no wish to stop. Take it back.
+      this.lock();
     } else if (had && this.host.playing() && document.hasFocus()) {
       // Escape while the mouse is taken only gives it back, so pause here.
       this.host.pause();

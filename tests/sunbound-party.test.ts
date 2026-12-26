@@ -213,7 +213,7 @@ test("a friend's katana dropping out doesn't stop the world", () => {
 });
 test("what a friend's screen may ask for is short, and difficulty stays the host's", () => {
   const { g, f } = field();
-  assert.deepEqual([...FRIEND_ACTS], ["options", "retry", "regroup"]);
+  assert.deepEqual([...FRIEND_ACTS], ["options", "retry", "regroup", "ready", "tune"]);
   const level = g.level;
   sunAct(f, { do: "options", level: level === "story" ? "warrior" : "story", cinema: true, hand: "left" });
   assert.equal(g.level, level);

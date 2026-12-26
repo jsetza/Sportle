@@ -37,6 +37,7 @@
           <button id="lessons">Learn the blade<small id="lessonState">About three minutes</small></button>
           <button id="training">Training grounds</button>
           <button id="settings">Settings</button>
+          <button data-full><span>Fullscreen</span><small><kbd>F</kbd></small></button>
           <a id="moved" hidden>SUNBOUND has its own address<small id="movedTo"></small></a>
           <a id="leave" href="/unlimited">Leave to Sportle</a>
         </nav>
@@ -87,6 +88,7 @@
           <button id="partyPair" class="line">Connect your katana</button>
           <button id="partyClose" class="line">Close to new friends</button>
         </div>
+        <button data-full class="line"><span>Fullscreen</span></button>
         <button id="partyLeave" class="back" hidden>Leave the party</button>
         <button id="partyBack" class="back" data-back>Back</button>
       </section>
@@ -102,7 +104,7 @@
         </div>
         <p id="pairStatus" role="status"></p>
         <p id="pairNote" class="fine"></p>
-        <div class="row"><button id="pairNew">New code</button><button class="back" data-back>Back</button></div>
+        <div class="row"><button id="pairNew">New code</button><button data-full><span>Fullscreen</span></button><button class="back" data-back>Back</button></div>
       </section>
 
       <section id="options" class="screen side" hidden>
@@ -134,13 +136,28 @@
           <h3>View</h3>
           <label>Camera<select id="optView"><option value="first">Your own eyes</option><option value="shoulder">Behind the shoulder</option><option value="follow">Following</option><option value="wide">Wide</option></select></label>
           <label>Camera shots of its own<select id="optOften"><option value="0">Never</option><option value="1">Finishing blows and poses</option><option value="2">Often</option></select></label>
-          <label class="check"><input id="optCloth" type="checkbox" /> Cloaks move with the body and the wind</label>
-          <label>Graphics<select id="optQuality"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
-          <label>Motion blur when you turn<input id="optBlur" type="range" min="0" max="1" step="0.1" /></label>
-          <label>Sand in the air and underfoot<select id="optSand"><option value="1">Full</option><option value="0.6">Some</option><option value="0.25">A little</option></select></label>
+          <label>Drama of dodges, cuts and narrow escapes<input id="optCine" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Ease the view as it turns<input id="optSmooth" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Steadier on the sled and in the ship<input id="optSteadySled" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Steadier on the sandworm<input id="optSteadyWorm" type="range" min="0" max="1" step="0.05" /></label>
           <label>Field of view<input id="optFov" type="range" min="48" max="80" step="1" /></label>
+          <h3>Screen</h3>
+          <div class="field"><button data-full class="line"><span>Fullscreen</span></button><span id="fullNote" class="fine"></span></div>
+          <label class="check"><input id="optAutoFull" type="checkbox" /> Go fullscreen when play starts</label>
+          <label>Frames a second, at most<select id="optLimit"><option value="0">As many as the screen shows</option><option value="30">30</option><option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="144">144</option></select></label>
+          <p id="limitNote" class="fine"></p>
+          <label>Brightness<input id="optBright" type="range" min="0.6" max="1.6" step="0.02" /></label>
+          <label>Gamma<input id="optGamma" type="range" min="0.75" max="1.35" step="0.01" /></label>
+          <label class="check"><input id="optImmersive" type="checkbox" /> Immersive: only warnings, health in danger and what you can do here</label>
           <label class="check"><input id="optHud" type="checkbox" /> Hide the on-screen display</label>
           <label class="check"><input id="optSubs" type="checkbox" /> Subtitles</label>
+          <h3>Graphics</h3>
+          <label class="check"><input id="optEase" type="checkbox" /> Auto Optimize: give up a little detail while frames run long, and take it back</label>
+          <p id="easeNote" class="fine" role="status"></p>
+          <label class="check"><input id="optPerf" type="checkbox" /> Performance Mode, for a computer that struggles</label>
+          <label>Quality<select id="optQuality"></select></label>
+          <details id="gfxMore"><summary>Each part by itself</summary><div id="gfxList"></div></details>
+          <label>Motion blur when you turn<input id="optBlur" type="range" min="0" max="1" step="0.1" /></label>
           <h3>Keyboard and mouse</h3>
           <button id="optKeys" class="line">Change keys</button>
           <label>Mouse speed<input id="optMouse" type="range" min="0.3" max="2.5" step="0.05" /></label>
@@ -154,9 +171,21 @@
           <h3>Sound</h3>
           <label>Effects<input id="optSfx" type="range" min="0" max="1" step="0.05" /></label>
           <label>Music and wind<input id="optMusic" type="range" min="0" max="1" step="0.05" /></label>
-          <h3>Diagnostics</h3>
-          <label class="check"><input id="optDiag" type="checkbox" /> Show frame time, latency and katana readings</label>
-          <p class="fine">Blade sensitivity, smoothing, dead zone and vibration are set on the phone.</p>
+          <h3>Katana</h3>
+          <p id="tuneNote" class="fine" role="status"></p>
+          <div id="tuneBox">
+          <label>Blade follows the hand<input id="tnSens" type="range" min="0.6" max="2" step="0.05" /></label>
+          <label>Smoothing<input id="tnSmooth" type="range" min="0.3" max="3" step="0.1" /></label>
+          <label>Speed needed for a cut<input id="tnSlash" type="range" min="0.5" max="2" step="0.05" /></label>
+          <label>Vibration<input id="tnBuzz" type="range" min="0" max="1.5" step="0.1" /></label>
+          <button id="tnAgain" class="line">Match the blade again</button>
+          </div>
+          <p class="fine">Dead zone, thrusts and the buttons are set on the phone, under Pause.</p>
+          <h3>Performance display</h3>
+          <label class="check"><input id="optDiag" type="checkbox" /> Show frame times, delays and katana readings (F3)</label>
+          <h3>Start over</h3>
+          <button id="optReset" class="line">Restore defaults</button>
+          <p class="fine">Puts every setting on this page back. Your keys and your campaign are kept.</p>
         </div>
         <button class="back" data-back>Done</button>
       </section>
@@ -207,6 +236,7 @@
           <button id="regroup" hidden>Return to the others</button>
           <button id="pausePair">Connect controller</button>
           <button id="pauseSettings">Settings</button>
+          <button data-full><span>Fullscreen</span><small><kbd>F</kbd></small></button>
           <button id="pausePhoto">Photo mode</button>
           <button id="pauseReplay">Replay the last moments</button>
           <button id="restart">Restart mission</button>
@@ -247,7 +277,17 @@
       <p id="freeMouse" hidden>Click to take the mouse</p>
       <p id="subtitle" hidden aria-live="polite"></p>
       <pre id="diag" hidden></pre>
-      <p id="loading" hidden></p>
+      <section id="loading" hidden aria-label="Loading">
+        <svg id="ldMark" viewBox="0 0 100 100" aria-hidden="true"><path d="M72 22A36 36 0 1 1 55 14.500" pathLength="100" /><path d="M50 30V84M44 40L50 30L56 40" /></svg>
+        <div id="ldText">
+          <small id="ldAct"></small>
+          <h2 id="ldName"></h2>
+          <p id="ldTip"></p>
+          <div id="ldBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <p id="ldStep" role="status"></p>
+          <p id="ldHand"></p>
+        </div>
+      </section>
     </div>
 
     <!-- The phone -->
@@ -313,6 +353,7 @@
       <section id="pPause" hidden>
         <h1 id="pPauseTitle">Paused</h1>
         <button id="pResume" class="go">Resume</button>
+        <button id="pFull" class="plain" hidden>Fill this phone’s screen</button>
         <button id="pRedo" class="plain">Match the blade again</button>
         <p id="pStats" role="status"></p>
         <label>Play style<select id="pMode"><option value="full">Full motion adventure</option><option value="cinema">Cinematic, one-handed</option></select></label>
@@ -326,7 +367,7 @@
         <label>Dodge button<select id="pDodgeAt"><option value="bar">Along the bottom</option><option value="right">Under the look pad</option><option value="left">Under the stick</option></select></label>
         <label>Dodge button size<input id="pDodgeSize" type="range" min="64" max="190" step="6" /></label>
         <label>Look speed<input id="pLookSpeed" type="range" min="0.4" max="2.5" step="0.05" /></label>
-        <label class="check"><input id="pHaptic" type="checkbox" /> Vibrate, where the phone can</label>
+        <label>Vibration, where the phone can<input id="pBuzz" type="range" min="0" max="1.5" step="0.1" /></label>
         <label class="check"><input id="pClick" type="checkbox" /> Sounds from the phone</label>
       </section>
       <p id="pFlash" aria-hidden="true"></p>

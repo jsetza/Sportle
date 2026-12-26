@@ -1,5 +1,5 @@
 /** SUNBOUND on the server: the game's state and the small helpers every part of it uses. */
-import { NEUTRAL, REST, TUNING as C, clamp, forward, type DodgeKind, type FoeKind, type FoeState, type Q4, type RideView, type SledView, type Slash, type SunEvent, type SwingStyle, type V3, type PoseKind } from "../shared/sunbound.ts";
+import { NEUTRAL, REST, TUNING as C, clamp, forward, type DodgeKind, type FoeKind, type FoeState, type Q4, type Tune, type RideView, type SledView, type Slash, type SunEvent, type SwingStyle, type V3, type PoseKind } from "../shared/sunbound.ts";
 import { BOSS_BAR, readSave, type Save } from "../shared/sunboundstory.ts";
 import { FLASK, GEAR, GUN, type ArmId, type GearId, type GunId } from "../shared/sunboundarms.ts";
 import { LEVELS, bladeOf, has, type Level, type SkillId } from "../shared/sunboundwar.ts";
@@ -447,6 +447,10 @@ export type Sun = {
   floor: boolean;
   fallFrom: number;
   bq: Q4;
+  tune: Tune;
+  /** The mission about to start, while pages get ready, and the one this player's page is ready for. */
+  soon: string;
+  ready: string;
   bp: V3;
   base: Q4;
   hp: number;
@@ -545,6 +549,7 @@ export function newSun(save: unknown, seed: number): Sun {
     party: [], open: false, seat: 0, id: "ren", name: "Ren", down: 0, viewed: 0, away: false,
     phase: "menu", paused: false, lost: false, time: 0, mission: "", stage: "", st: 0, mode: "still", run: 0, deaths: 0,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, floor: true, fallFrom: 0,
+    tune: { n: 0, by: "", sens: 1.15, smooth: 1, slash: 1, buzz: 1, again: 0 }, soon: "", ready: "",
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     guard: false, guardAt: -9, guardLine: null, pose: null, iai: 0, poseAsk: 0, auto: false, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
     lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
@@ -561,7 +566,7 @@ export function newSun(save: unknown, seed: number): Sun {
  * player works on any of them, and playing alone is exactly what it was.
  */
 const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
-  "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
+  "tune", "ready", "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
   "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "stepFoot", "buzz", "saves", "kit",
 ]);
 export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {

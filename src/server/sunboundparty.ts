@@ -112,7 +112,7 @@ export function lift(g: Sun, p: Sun) {
 const r2 = (v: number) => Math.round(v * 100) / 100,
   r3 = (v: number) => Math.round(v * 1000) / 1000;
 export const phoneState = (g: Sun, now: number): CrewView["phone"] => (!g.phoneSeen ? "none" : now - g.phone.seen > C.timeout ? "away" : g.phone.ready ? "ready" : "setup");
-export const crewOf = (g: Sun, now: number): CrewView[] => g.party.map((p) => ({ seat: p.seat, n: p.name, phone: phoneState(p, now), away: p.away }));
+export const crewOf = (g: Sun, now: number): CrewView[] => g.party.map((p) => ({ seat: p.seat, n: p.name, phone: phoneState(p, now), away: p.away, ...(g.soon ? { set: p.ready === g.soon } : {}) }));
 export const poseOf = (g: Sun): SunView["pose"] => (g.pose ? { k: g.pose.k, t: r2(g.pose.t) } : null);
 export const dodgeOf = (g: Sun): SunView["dodge"] => (g.dodge ? { k: g.dodge.k, f: r3(Math.min(1, g.dodge.t / g.dodge.dur)), x: r3(g.dodge.x), z: r3(g.dodge.z), clean: g.dodge.clean && g.evade > 0 } : null);
 export const friendsOf = (g: Sun): FriendView[] =>

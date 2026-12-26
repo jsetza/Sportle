@@ -226,6 +226,12 @@ Places and numbers are in `src/shared/sunboundplaces.ts`, scenes in `src/server/
 - **HUD:** minimal and contextual; can be mostly hidden. Location cards such as `VEYRA / THE SOUTHERN SAND OCEAN / 17 DAYS AFTER THE FALL`.
 - **Audio:** synthesised. Deep drums, strings, breath flute, low synths; near silence when exploring; rumble for creatures; music that builds in combat; spatial sound; sharp, heavy blade clashes.
 
+### Keeping it quick
+- A snapshot's `serverTime` is the moment the world stands at, never the time of sending: the difference shows as jitter in everything that moves.
+- A model a mission can show belongs in the scene's `needs()` list, or in `LAND` if it stands in the desert. `scripts/dev/sunbound-late.mjs` finds what is missing.
+- What the player does is shown at once and corrected quietly (`sunboundstep.ts` for walking, `handNow()` for the blade). The server alone decides damage, dodges and hits.
+- A look may take away detail, never anything a player needs to see.
+
 ## 9. Milestones
 
 | # | Milestone | Built |
@@ -290,6 +296,14 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/client/sunboundphone.ts` | Phone page |
 | `src/client/sunboundscene.ts` | Interpolation, cameras, what to draw |
 | `src/client/sunboundgfx.ts` | Shaders and passes (only the scene imports it) |
+| `src/client/sunboundquality.ts` | Looks, their parts, Auto Optimize, the frame limit. No DOM |
+| `src/client/sunboundmake.ts`, `sunboundworks.ts` | A model by its name; the worker that builds them away from the page |
+| `src/client/sunboundmotes.ts` | The one fixed pool of particles |
+| `src/client/sunboundstep.ts` | Your own steps, shown before the server answers |
+| `src/client/sunboundscreen.ts` | Fullscreen and its fallback |
+| `src/client/sunboundperf.ts` | Graphics timer and the F3 display |
+| `src/client/sunboundline.ts`, `src/server/wire.ts` | The open line (WebSocket) for input, and the server's end of it; HTTP when it can't be had |
+| `src/shared/sunbounddelta.ts` | Only what changed, for the pictures of the world |
 | `src/client/sunboundmesh.ts` | Models |
 | `src/client/sunboundgunmesh.ts`, `sunboundgunview.ts` | Models of guns and gear; how they are held, and the light they leave |
 | `src/client/sunboundfieldmesh.ts`, `sunboundfieldview.ts` | The tower, its eye and the mirrors; the light, its shade and its scars |

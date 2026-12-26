@@ -73,6 +73,8 @@ export interface FrameCtx {
   lightVP: number[];
 }
 export interface RenderHooks {
+  /** This game chooses its own quality (and adjusts it itself) instead of using the shared levels. */
+  settings?: RenderSettings;
   /** Extra shadow casters (the depth program is bound; draw positions only). */
   shadow?(lightVP: number[]): void;
   /** Per view, right after its area is cleared (a sky). */
@@ -389,17 +391,17 @@ type Target = {
   h: number;
 };
 
-const SETTINGS: Record<
-  Quality,
-  {
-    shadow: number;
-    reflect: boolean;
-    bloomLevels: number;
-    post: boolean;
-    scale: number;
-    soft: number;
-  }
-> = {
+export type RenderSettings = {
+  shadow: number;
+  reflect: boolean;
+  bloomLevels: number;
+  post: boolean;
+  scale: number;
+  soft: number;
+  /** false: the finished picture goes to the canvas without edge smoothing. */
+  aa?: boolean;
+};
+const SETTINGS: Record<Quality, RenderSettings> = {
   high: {
     shadow: 2048,
     reflect: true,
@@ -434,6 +436,10 @@ export class Renderer {
   hdr = false;
   pref: QualityPref = "auto";
   quality: Quality = "high";
+  /** What to draw with now: a game's own numbers if it has them, else the chosen level's. */
+  get cfg(): RenderSettings {
+    return this.hooks?.settings ?? SETTINGS[this.quality];
+  }
   /** Why the renderer is running below the chosen quality, if it is. */
   note = "";
   scene!: WebGLProgram;
@@ -712,10 +718,10 @@ export class Renderer {
   }
   /** Glossy court reflection is on at this quality? (Scene uses it to skip fake shadows.) */
   get shadows() {
-    return this.webgl2 && SETTINGS[this.quality].shadow > 0;
+    return this.webgl2 && this.cfg.shadow > 0;
   }
   get scale() {
-    return Math.min(devicePixelRatio || 1, SETTINGS[this.quality].scale);
+    return Math.min(devicePixelRatio || 1, this.cfg.scale);
   }
   dropTargets() {
     const gl = this.gl;
@@ -785,7 +791,7 @@ export class Renderer {
   }
   ensure(w: number, h: number) {
     if (!this.webgl2) return;
-    const s = SETTINGS[this.quality];
+    const s = this.cfg;
     if (this.hdrT && this.hdrT.w === w && this.hdrT.h === h) return;
     this.dropTargets();
     const gl = this.gl as WebGL2RenderingContext;
@@ -934,7 +940,7 @@ export class Renderer {
     gl.uniform1f(this.u(p, "uTime"), time);
     gl.uniform1f(this.u(p, "uExposure"), light.exposure);
     gl.uniformMatrix4fv(this.u(p, "uLightVP"), false, this.lightVP);
-    const s = SETTINGS[this.quality];
+    const s = this.cfg;
     gl.uniform1f(this.u(p, "uShadowOn"), this.shadow ? 1 : 0);
     gl.uniform1f(this.u(p, "uShadowTexel"), this.shadow ? 1 / this.shadow.size : 0);
     gl.uniform1f(this.u(p, "uShadowSoft"), s.soft);
@@ -960,7 +966,7 @@ export class Renderer {
       this.quality = "low";
       this.dropTargets();
     }
-    const s = SETTINGS[this.quality];
+    const s = this.cfg;
     const post2 = this.webgl2 && s.post && !!this.hdrT;
     if (this.webgl2) (gl as WebGL2RenderingContext).bindVertexArray(this.vao!);
     gl.enable(gl.DEPTH_TEST);
@@ -1084,7 +1090,7 @@ export class Renderer {
     }
     g.disable(g.BLEND);
     // ——— composite: tone map, vignette, RGB split, speed lines ———
-    g.bindFramebuffer(g.FRAMEBUFFER, this.ldrT!.fb);
+    g.bindFramebuffer(g.FRAMEBUFFER, s.aa === false ? null : this.ldrT!.fb);
     g.viewport(0, 0, w, h);
     const c = this.hooks?.composite ?? this.composite!;
     g.useProgram(c);
@@ -1106,6 +1112,7 @@ export class Renderer {
     g.uniform2f(this.u(c, "uAspect"), w / h, 1);
     if (ctx) this.hooks!.compositeUniforms?.(c, ctx);
     this.quadDraw();
+    if (s.aa === false) return void g.enable(g.DEPTH_TEST);
     // ——— FXAA to the canvas ———
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.viewport(0, 0, w, h);
@@ -1168,7 +1175,7 @@ export class Renderer {
     this.lastFrame = now;
     // Very long frames mean the tab was throttled (hidden, covered, backgrounded), not that
     // the GPU is struggling, so they don't count either way.
-    if (this.pref !== "auto" || dt > 70 || document.hidden) return;
+    if (this.pref !== "auto" || this.hooks?.settings || dt > 70 || document.hidden) return;
     if (dt > 24) this.slow++;
     else this.slow = Math.max(0, this.slow - 0.5);
     // Smoothed frame time; "fast" = seconds spent comfortably above ~55 fps.

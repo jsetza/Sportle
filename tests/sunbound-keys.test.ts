@@ -28,7 +28,7 @@ function desk(o: { opt?: Partial<HandOptions>; keys?: Bindings; mission?: string
   let v: SunView = sunView(g),
     now = 1_700_000_000_000,
     seq = 0;
-  const state = { playing: true, asked: 0, paused: 0, map: 0, look: [0, 0] as [number, number] };
+  const state = { playing: true, turning: false, asked: 0, paused: 0, map: 0, look: [0, 0] as [number, number] };
   const canvas = { requestPointerLock: () => (state.asked++, Promise.resolve()) } as unknown as HTMLCanvasElement;
   page.pointerLockElement = o.locked === false ? null : canvas;
   // A slow line or a slow computer: `late` ms go by between doing something and seeing it.
@@ -42,7 +42,7 @@ function desk(o: { opt?: Partial<HandOptions>; keys?: Bindings; mission?: string
   };
   const c: Controls = new Controls(
     {
-      canvas, opt: { ...USUAL, ...o.opt }, view: () => v, playing: () => state.playing,
+      canvas, opt: { ...USUAL, ...o.opt }, view: () => v, playing: () => state.playing, turning: () => state.turning,
       turn: (x, y) => {
         state.look[0] += x;
         state.look[1] += y;

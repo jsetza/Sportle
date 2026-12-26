@@ -601,7 +601,8 @@ Shields and mirrors stop glass. Skilled fighters turn shots aside until they are
 | Drink, refill | **Drink**, **Refill** | H, R |
 | Move, look | Stick, look pad | W A S D, mouse or arrow keys |
 | Dodge, sprint, act | Buttons; the stick picks the side | Space with a direction (standing still it jumps), Shift, E |
-| Lock on, discipline | **Lock on**, **Focus** | Q, F; T changes it (Fractured Sight, Sunstep, Resonance) |
+| Lock on, discipline | **Lock on**, **Focus** | Q, T; 5 changes it (Fractured Sight, Sunstep, Resonance) |
+| Fill the screen, frame times | **Fill this phone’s screen** on the pause page, where the phone can | F, F3 |
 | Answer a question | Cut left or right, then the same way again | ← or →, then Enter |
 | Steer the creature or sled | Lean the blade | A and D, W and S |
 | Recentre, sheathe, map, pause | **Recentre**, **Sheathe**, –, **Pause** | R with the sword out, X, M or Tab, Esc |
@@ -617,9 +618,15 @@ The phone shows a button only once you own what it is for.
 
 **Play style** (Settings, or the phone's pause page): *Full motion adventure* gives the thumbs movement and looking; *Cinematic combat* walks and faces the enemy for you, so one hand is enough. It never attacks or guards for you. Moving the katana never turns the camera. Without motion the phone still works: it shows cut and guard buttons.
 
-The phone's pause page has blade sensitivity, smoothing, dead zone, the speed needed for a cut and a thrust, look speed, sword hand, vibration and sounds. The display has difficulty (Story, Warrior, Master), screen shake and flashes down to none, a view that widens in crowded fights (or doesn't), your own eyes or a camera behind the shoulder, graphics quality, field of view, mouse speed, reduced camera motion, subtitles, sound levels, a hidden HUD and optional diagnostics (frame time, latency, sensor rate, tip speed).
+The phone's pause page has blade sensitivity, smoothing, dead zone, the speed needed for a cut and a thrust, look speed, sword hand, vibration and sounds. The display has difficulty (Story, Warrior, Master), screen shake and flashes down to none, a view that widens in crowded fights (or doesn't), your own eyes or a camera behind the shoulder, field of view, mouse speed, reduced camera motion, how film-like dodges and cuts are, easing of the view, a steadier picture on the sled and the creature, subtitles, sound levels and a hidden HUD. While a phone is linked, its sensitivity, smoothing, cut speed and vibration can be set from either screen. **Restore defaults** puts every setting back but keeps your keys and campaign.
 
-**Link status.** While a phone is paired, the top right of the display shows whether the katana is linked, the round trip in milliseconds and the motion readings a second. The phone shows the same. Over 140 ms it says the link is slow. The figure is network time only, not the full delay from hand to screen.
+**Fullscreen.** F, or the button in the main menu, the friends and pairing pages, Settings and Pause. Going in or out never pauses, restarts or unlinks anything. By default the game also goes fullscreen when you press Play or Resume (Settings, *Screen*). Esc leaves, as browsers insist. A browser that can't do it gets the game filling its window instead.
+
+**Graphics.** Five looks, Performance, Low, Medium, High and Ultra, with fifteen parts that can be set one by one. **Auto Optimize** is on by default: when frames run long for a while it gives up a little detail, step by step, and takes it back when there is room. **Performance Mode** is for a computer that struggles. No look changes an enemy, a rule or a wall. Frames can be limited to 30, 60, 90, 120 or 144 a second, rounded to an even beat of your screen. Smooth edges are one kind only (FXAA), on or off. **Immersive** hides everything but warnings, health in danger, and what you can do where you stand.
+
+**F3** shows the frame rate, its average and slowest 1%, the page's and the graphics card's time, triangles, particles, resolution, the trip to the server and the katana's. Every figure is measured; what a browser won't tell is said to be unknown.
+
+**Link status.** While a phone is paired, a small light at the top right of the display says the katana is linked. For a few seconds after linking, and whenever something is wrong, it adds the round trip in milliseconds and the motion readings a second. The phone shows the same. Over 140 ms it says the link is slow. The figure is network time only, not the full delay from hand to screen.
 
 ### How it reads the phone
 
@@ -632,9 +639,9 @@ Orientation becomes a quaternion, and the blade is the phone's long axis. A cut 
 - **The blade points the wrong way:** hold the neutral pose and press **Recentre**, or **Match the blade again** on the phone's pause page.
 - **The mouse is loose:** click the picture to give it to the game, Esc to take it back. If your browser won't hand it over, the game plays with the cursor and keys.
 - **The katana slipped away:** the phone slept or lost its connection. The game waits. Wake the phone, or press Resume and use the keyboard.
-- **Slow:** Settings, Graphics. *Automatic* also lowers the resolution by itself when frames run long.
+- **Slow:** Settings, *Graphics*: leave **Auto Optimize** on and turn on **Performance Mode**. F3 shows whether the page, the graphics card or the line is slow. Check that the browser uses hardware acceleration.
 - **iPhone does not vibrate:** Safari has no vibration; the screen flashes and clicks instead.
 
 ### Tests
 
-`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players; `node scripts/dev/sunbound-phone-shots.mjs <folder>` pictures the phone page at ten sizes and fails if a button is off the screen, too small or too narrow for its words. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).
+`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players; `node scripts/dev/sunbound-phone-shots.mjs <folder>` pictures the phone page at ten sizes and fails if a button is off the screen, too small or too narrow for its words. `node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [checkout] [delay ms]` measures one thing at a time, on this checkout or an older one ([results](docs/SUNBOUND_PERFORMANCE.md)); `node scripts/dev/sunbound-late.mjs [0|1|2]` visits every stage of a third of the missions and lists models that weren't ready. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).

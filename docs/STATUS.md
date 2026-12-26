@@ -1,8 +1,22 @@
 # Handoff status — 2026-11-22 (Claude session)
 
+## SUNBOUND: performance, fullscreen, settings (2026-12-22)
+
+**On the `sunbound` branch, committed, not pushed, not live.** Measured before and after on one Mac with scripted players: [SUNBOUND_PERFORMANCE.md](SUNBOUND_PERFORMANCE.md). No real phone, no other computer, no high-refresh screen, only Chrome.
+
+- **Drawing** takes about 40% less time for the same picture. Models are built in a worker behind a loading screen with true progress; none is built during play.
+- **Movement** is even: snapshots carry the world's own moment. Your own steps show at once (`sunboundstep.ts`); the server still decides where you are.
+- **Phone:** input goes over a WebSocket (`wire.ts`, HTTP when it can't be had), poses go straight on to the display, and the newest replaces older ones still waiting.
+- **Network:** displays are sent only what changed, about a seventh of the traffic alone and a third with four players.
+- **Fullscreen** (F, buttons, or at Play and Resume), with a window-filling fallback. F used to use a discipline: that is now T, and 5 changes it. Keys a player had changed stay as they were.
+- **Settings:** five looks, fifteen single parts, Auto Optimize (on by default), Performance Mode, frame limit, brightness, gamma, camera comfort, blade settings from either screen, Immersive, Restore defaults. **F3** shows measured figures only.
+- **Partly done:** smooth edges are one kind (FXAA); vibration strength is pulse length, and iPhones have none; changing the look by hand can cost two or three frames; a sandstorm's or a boss's lights are not limited separately from the look.
+- **Tests:** type check, build and 646 of 646 unit tests pass, and so does every browser check on this Mac. Sky Aces' failed once with several others running at the same time and passed when run again. New: `tests/sunbound-speed.test.ts`, `scripts/sunbound-screen-smoke.mjs`.
+- **Next:** the "Still to test by hand" list in the report.
+
 ## SUNBOUND: the whole campaign, and the gameplay overhaul (2026-12-22)
 
-**On the `sunbound` branch, in the open pull request, not merged, not live.** Asked for by the owner: at least ten more missions, and a long list of changes to combat, movement, sand, multiplayer and cameras. **Tested only with synthetic sensors, scripted players and real browser pages on one Mac.** Nobody has played the new missions by hand, no phone has been tried, nobody has heard a sound, and no two computers have shared a world.
+**Merged to main and live.** Asked for by the owner: at least ten more missions, and a long list of changes to combat, movement, sand, multiplayer and cameras. **Tested only with synthetic sensors, scripted players and real browser pages on one Mac.** Nobody has played the new missions by hand, no phone has been tried, nobody has heard a sound, and no two computers have shared a world.
 
 **Twelve new missions** (the campaign now has nineteen, and an end): Into the Black Storm, Beneath the Sleeping City, The Iron Caravan, The Siege of Veyra, The First Fleet, The Furnace King, A Kingdom Beneath Water, The Garden of Forgotten Names, A Thousand Blades, The Broken Moon, The Golden Descent, The Last Sovereign. Each has one idea of its own, a place built for it, checkpoints, its own light, air and sounds. New bosses, five more decisions, four endings, two skills, three blades. A scripted player finishes every one alone, and scripted parties of two and four finish them too. Every stage was pictured and looked at.
 

@@ -32,6 +32,19 @@ let serverErr = "";
 child.stderr.on("data", (d) => (serverErr += d));
 let browser;
 const BASE = `http://127.0.0.1:${PORT}`;
+/**
+ * Two pilots who always turn towards each other can end up on one perfect circle for ever, neither
+ * able to hit (about one scripted duel in twenty). So after ten seconds of game time without a hit
+ * the scripted pilot flies straight out and up for four, as a person would, and comes in afresh.
+ */
+const stale = { hits: "", since: 0, until: 0 };
+function duelGoal(j, t, round, clock) {
+  const hits = [round, Math.round(j.damage), Math.round(t.damage)].join();
+  if (hits !== stale.hits || clock < stale.since - 5) Object.assign(stale, { hits, since: clock, until: 0 });
+  if (clock - stale.since > 10) Object.assign(stale, { since: clock + 4, until: clock + 4 });
+  if (clock < stale.until) return { x: j.x + Math.cos(j.h) * 800, y: j.y + 250, z: j.z + Math.sin(j.h) * 800 };
+  return { x: t.x + Math.cos(t.h) * t.v * 0.4, y: t.y, z: t.z + Math.sin(t.h) * t.v * 0.4 };
+}
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -170,7 +183,7 @@ try {
     if (mode[name] === "duel") {
       const t = s.jets.find((q) => q.id !== j.id && !q.down && !q.out);
       if (!t) return null;
-      return { j, g: { x: t.x + Math.cos(t.h) * t.v * 0.4, y: t.y, z: t.z + Math.sin(t.h) * t.v * 0.4 } };
+      return { j, g: duelGoal(j, t, s.round, s.clock) };
     }
     return null;
   };
