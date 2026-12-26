@@ -221,6 +221,9 @@ export class PlacesView {
       const cold = v.stage === "choir" ? smooth(0, 7, v.st) : (v.props.quenched ?? 0) > c.time ? 0.65 : 0;
       put("kingFire", QI, rel(0, 0, 0), 1, { glow: Math.max(0.03, (0.55 + 0.06 * Math.sin(T * 1.7)) * (1 - cold)), shadow: false });
       if (cold < 1) for (const [lx, lz] of [[0, -58], [-12, -64], [12, -52]]) lamp(lx, 0.7, lz, (5 + 0.5 * Math.sin(T * 3 + lx)) * (1 - cold));
+      // Steam finds the outline of him before the light does.
+      const king = v.stage === "king" && v.st < 3.6 ? b.foes.find((f) => f.k === "furnace" && f.s !== "dead") : undefined;
+      if (king) for (let i = 0; i < c.dt * (c.low ? 30 : 90); i++) { const a = Math.random() * 6.283; c.puff({ x: king.x + Math.cos(a) * 1.1, y: king.y + Math.random() * 3.2, z: king.z + Math.sin(a) * 1.1, vx: Math.cos(a) * 0.5, vy: 0.8, vz: Math.sin(a) * 0.5, life: 1.1, s0: 0.3, s1: 0.9, r: 0.62, g: 0.5, b: 0.44, a: 0.24, drag: 0.8, fall: 0 }); }
       for (const q of PIPES) {
         const at = v.props[q.id + "At"];
         if (v.props[q.id] && at !== undefined && v.st - at < 4.5) for (let i = 0; i < c.dt * 70; i++) c.puff({ x: p.x + q.x, y: p.gy + 2.2, z: p.z + q.z, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 3, vz: (Math.random() - 0.5) * 6, life: 1.6, s0: 0.5, s1: 3, r: 0.75, g: 0.75, b: 0.76, a: 0.3, drag: 0.8 });

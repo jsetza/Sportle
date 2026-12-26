@@ -28,7 +28,7 @@ test("every mission opens on somebody, then the land, then what to do", () => {
       { time } = REVEALS[m.id];
     assert.ok(l, m.id + " has no people");
     // Nobody has lived on the Broken Moon since it broke; its receivers are still on.
-    assert.ok(l!.things.length && (l!.souls.length || m.id === "moon" || m.id === "sovereign"), m.id);
+    assert.ok(l!.things.length && (l!.souls.length || m.id === "moon"), m.id);
     assert.ok(l!.shots.length >= 3, m.id + " has " + l!.shots.length + " pictures");
     let t = 0;
     for (const [i, s] of l!.shots.entries()) {

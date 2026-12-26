@@ -456,6 +456,18 @@ export class SunAudio {
         this.drum(self, 38, e.t === "off" ? 0.35 : 0.75 + p * 0.5, 0, 0.5); if (e.t !== "off") this.rumble(0.35, 1); break;
       case "anchor": this.steel(self, 200, 0.8, 0.8, 5); this.drum(self, 48, 0.8); this.voice(self, 0.25); break;
       case "pickup": this.burst(self, { f: 1400, q: 0.8, t: 0.14, g: 0.22, rise: 0.04 }); this.tone(self, { f: 440, t: 0.5, g: 0.06 }); break;
+      case "cue": {
+        const to = here(30);
+        if (e.t === "chain") { for (const at of [0, 0.06, 0.13, 0.24]) this.tone(to, { f: 900 + at * 900, t: 0.3, g: 0.16 * 0.5, type: "triangle", at: at }); this.tone(to, { f: 1760, t: 0.9, g: 0.05, at: 0.35 }); }
+        if (e.t === "tap") { for (let i = 0; i < 5; i++) this.tone(to, { f: 1500, t: 0.08, g: 0.08 * 0.5, type: "triangle", at: 0.4 + i * 0.16 }); this.burst(to, { f: 2400, f1: 1500, q: 0.7, t: 2.6, g: 0.1, rise: 0.5, at: 1.2 }); }
+        if (e.t === "keys") for (let i = 0; i < 7; i++) this.tone(to, { f: 1900 + (i % 3) * 420, t: 0.25, g: 0.1 * 0.5, type: "triangle", at: 0.3 + i * 0.09 });
+        if (e.t === "pins") for (let i = 0; i < 4; i++) this.tone(to, { f: 640 + (i % 2) * 90, t: 0.3, g: 0.18 * 0.5, type: "triangle", at: 0.3 + i * 0.32 });
+        if (e.t === "dough") for (let i = 0; i < 3; i++) this.burst(to, { f: 260, f1: 110, q: 1, t: 0.16, g: 0.5, at: 0.3 + i * 0.5 });
+        if (e.t === "stool") for (let i = 0; i < 4; i++) this.burst(to, { f: 520 + (i % 2) * 160, f1: 380, q: 5, t: 0.14, g: 0.3, at: 0.3 + i * 0.22 });
+        if (e.t === "breath") { this.burst(to, { f: 620, f1: 900, q: 0.8, t: 1.6, g: 0.16, rise: 1, at: 0.3 }); this.burst(to, { f: 800, f1: 380, q: 0.8, t: 2.2, g: 0.2, rise: 0.3, at: 2 }); }
+        if (e.t === "knock") for (const at of [0, 0.3, 0.6]) this.burst(to, { f: 300, f1: 130, q: 1.6, t: 0.12, g: 0.9, at });
+        break;
+      }
       case "echo": [0, 3, 1].forEach((n, i) => this.flute(SCALE[n] + 24, 1.6, i * 0.7, 0.13)); break;
       case "checkpoint": this.drum(self, 55, 0.5); this.tone(self, { f: ROOT * 4, t: 2.2, g: 0.06, rise: 0.3 }); this.tone(self, { f: ROOT * 6, t: 2.2, g: 0.04, rise: 0.5 }); break;
       case "gate": if (p > 0.5) { this.tone(self, { f: ROOT * 6, t: 0.5, g: 0.1 }); this.tone(self, { f: ROOT * 9, t: 0.6, g: 0.07, at: 0.08 }); } else this.tone(self, { f: 160, f1: 110, t: 0.4, g: 0.2, type: "triangle" }); break;

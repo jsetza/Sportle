@@ -510,7 +510,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   "sovereign.seals": (g) => {
     const n = 3 - left(g, DOORS).length,
       d = DOORS[n];
-    return d ? { k: "cut", t: 0, what: d.id, spot: at(g, { x: 0, z: d.z + 1.2 }), lift: 1.7, line: d.line, n, of: 3, name: ["the outer door", "the second door", "the last door"][n] } : { k: "route", t: 1, what: "hall", spot: at(g, { x: 0, z: -18 }), name: "the hall" };
+    return d ? { k: "cut", t: 0, what: d.id, spot: at(g, { x: 0, z: d.z + 1.2 }), lift: 1.7, line: d.line, n, of: 3, name: ["the outer door", "the second door", "the last door"][n] } : g.st < 1 ? auto() : { k: "route", t: 1, what: "hall", spot: at(g, { x: 0, z: -18 }), name: "the hall" };
   },
   "sovereign.throne": (g) => {
     const f = g.foes.find((q) => q.k === "sovereign" && foeAlive(q));

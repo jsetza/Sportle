@@ -10,7 +10,7 @@
 import { clamp, lerp, qmul, smooth, type Q4, type SunView, type V3 } from "../shared/sunbound.ts";
 import { CART, GREAT, WAGONS, cartRun } from "../shared/sunboundfield.ts";
 import { COURT, HELM, DOORS, VALVES, seaAt } from "../shared/sunboundplaces.ts";
-import { FLATS, GATES, LINE, MESAS, SAEL, SLABS, SLED_START, TOLL, THAL, YARD, ground, height, ridePoint, siteAt, standOf } from "../shared/sunboundworld.ts";
+import { BANNERS, FLATS, GATES, LINE, MESAS, SAEL, SLABS, SLED_START, TOLL, THAL, YARD, ground, height, ridePoint, siteAt, standOf } from "../shared/sunboundworld.ts";
 import { ALCOVES, PADS, SPINDLES } from "./sunboundlivesmesh.ts";
 import { rx, ry, rz, type Body } from "./sunboundpose.ts";
 import { dawn, dawnShot, knows } from "./sunbounddawn.ts";
@@ -252,6 +252,7 @@ const LIFE: Record<string, () => Life> = {
         { mesh: "washing", at: [SAEL.x - 50, 0, SAEL.z + 18], face: 80, r: 4, max: 600, when: on },
         { mesh: "ropeLift", at: [SAEL.x + 20, 0, SAEL.z - 52], face: 200, r: 9, max: 900, when: on },
         { mesh: "halfHouse", at: [SAEL.x + 50, 0, SAEL.z - 20], face: 250, r: 6, max: 900, sand: 0.1, when: on },
+        { mesh: "stool", at: [BANNERS[0].x + 1.1, 0, BANNERS[0].z + 0.8], r: 0.5, max: 120, when: (v) => v.stage === "second" },
         { mesh: "nook", at: [SAEL.x - 16, 0, SAEL.z + 5.3], face: 110, s: 0.95, r: 4, max: 300, when: (v) => ["marshal", "garrison"].includes(v.stage) },
       { mesh: "markedDoor", at: [SAEL.x - 14, 0, SAEL.z + 6], face: 110, r: 2, max: 300, when: (v) => ["marshal", "garrison"].includes(v.stage) },
         { mesh: "paintedOver", at: [SAEL.x - 14, 0, SAEL.z + 6], face: 110, r: 2, max: 200, when: (v) => v.stage === "garrison" && v.props.answer === 1 && since(v, "sworn") > 4.6 },
@@ -263,6 +264,8 @@ const LIFE: Record<string, () => Life> = {
         { style: "folk2", at: [SAEL.x - 43.6, 0, SAEL.z + 28.6], face: 250, act: "work", when: on },
         { style: "folk", at: [SAEL.x + 47, 0, SAEL.z - 21], face: 70, act: "carry", when: on },
         { style: "folk", at: [SAEL.x + 18, 0, SAEL.z - 49], face: 160, act: "pull", when: on },
+        // With Nahl's people that is Nahl's to put right; under orders, somebody does it alone.
+        ...(["nahl", "ally"] as const).map((style): Soul => ({ style, at: [BANNERS[0].x + 0.7, 0, BANNERS[0].z + 0.5], face: 305, act: "pull", when: (v) => v.stage === "second" && knows(v, "oath=claim") === (style === "ally") })),
         { style: "infantry", at: [SAEL.x - 12.6, 0, SAEL.z + 6.4], face: 290, act: "bow", when: (v) => v.stage === "garrison" && !(since(v, "sworn") > 4.6 && v.props.answer === 0) },
         { style: "infantry", at: [SAEL.x - 12.6, 0, SAEL.z + 6.4], face: 60, act: "wave", when: (v) => v.stage === "garrison" && since(v, "sworn") > 4.6 && v.props.answer === 0 },
         { style: "folk", at: R(9.6, 36, 0), face: deg - 90, act: "carry", shot: true },
@@ -331,6 +334,8 @@ const LIFE: Record<string, () => Life> = {
       Z = -14;
     return {
       things: [
+        // The glazier got this far.
+        { mesh: "cart", at: [9.5, 0, 121], face: 300, r: 2.4, max: 260, sand: 0.1, when: (v) => knows(v, "mirrors") },
         { mesh: "spindleRow", at: [X, 0, Z], face: 270, r: 54, max: 1800, far: true, sand: 0.3 },
         // Each family's can goes up as the hauler comes level with it.
         ...SPINDLES.map(([sx, sy], i): Thing => ({ mesh: "can", at: [X - 2.7, 1.4, Z + sx + 2], s: 1.5, r: 1, max: 900, far: true, move: ({ v }) => { const near = (v.props.haul ?? 0) - (40 + (SPINDLES.length - 1 - i) * 19); return { y: (sy - 3.2) * smooth(0, 14, near) }; } })),
@@ -352,6 +357,7 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "nook", at: [-36.4, 0, 65.4], face: 60, s: 0.95, r: 4, max: 200, sand: 0.1 },
       { mesh: "rod", at: [-32.12, 0, 63.29], face: 60, r: 1, max: 120, when: after(["field"]), move: ({ r }) => ({ y: 0.55 * smooth(0.3, 1.3, r), tip: -0.12 }) },
       { mesh: "stool", at: [-32.8, 0, 65.8], r: 0.5, max: 90 },
+      { mesh: "paintedOver", at: [-34, 0, 64], face: 60, r: 2, max: 160, when: (v) => knows(v, "garrison=fear") },
       { mesh: "crates", at: [COURT.x + 3.7, 0, COURT.z - 1.3], face: 262, s: 0.5, r: 2, max: 90, when: after(["verdict"]) },
       { mesh: "ledgerBoard", at: [COURT.x + 3.85, 1.02, COURT.z - 1.25], face: 262, r: 0.5, max: 60, when: after(["verdict"]), move: ({ v }) => (v.props.answer === 1 ? { roll: Math.PI * 2 * smooth(0.6, 1.6, since(v, "sworn")) } : {}) },
       { mesh: "stool", at: [COURT.x + 4.6, 0, COURT.z + 0.4], r: 0.5, max: 90, move: ({ v }) => (v.stage === "verdict" && v.props.answer === 0 ? { x: 1.6 * (1 - smooth(0.4, 1.8, since(v, "sworn"))) } : null) },
@@ -359,6 +365,9 @@ const LIFE: Record<string, () => Life> = {
     souls: [
       { style: "folk", at: [-31.7, 0, 63.2], face: 230, act: "carry", when: after(["field"]) },
       { style: "folk2", at: [-33.2, 0, 66.6], face: 100, act: "sit", when: after(["field", "winches"]) },
+      // One of the soldiers who was let go, showing them which doors are homes; or a family in front of its own number.
+      { style: "infantry", at: [-30.4, 0, 65.6], face: 290, act: "wave", when: (v) => ["field", "winches"].includes(v.stage) && knows(v, "garrison=mercy") },
+      { style: "folk", at: [-33.1, 0, 64.6], face: 60, act: "shield", when: (v) => ["field", "winches"].includes(v.stage) && knows(v, "garrison=fear") },
       // The clerk is already writing.
       { style: "folk", at: [COURT.x + 4.4, 0, COURT.z - 1.2], face: 262, act: "work", when: after(["verdict"]) },
       { style: "folk2", at: [COURT.x + 5, 0, COURT.z + 1.6], face: 262, act: "bow", when: (v) => v.stage === "verdict" && knows(v, "governor=trial") },
@@ -529,6 +538,8 @@ function yard(): Life {
     things: [
       { mesh: "sailcloth", at: at(-3, 0, 17.6), face: 0, r: 5, max: 400, when: on },
       { mesh: "sailcloth", at: at(-12.4, 0, 14.8), face: 38, r: 5, max: 400, when: on },
+      // Two fingers raised. Nobody is standing there.
+      { mesh: "sailShadow", at: at(-3, 0.2, 17.42), face: 0, s: 1.1, r: 1.6, max: 120, when: (v) => v.mission === "training" && knows(v, "blades") },
       { mesh: "teachRail", at: at(-15.6, 0, 4), face: 90, r: 2, max: 200, when: on },
       { mesh: "waterBowl", at: at(8.2, 0, 12), r: 0.7, max: 90, when: on },
       { mesh: "woodSword", at: at(9.1, 0.05, 12.2), roll: 0.3, tip: -0.1, r: 1, max: 60, when: (v) => v.mission === "training" },

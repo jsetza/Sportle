@@ -434,6 +434,8 @@ export const MORE: Record<string, Scene> = {
       const k = 3 - left.length;
       if (k > (g.props.freed ?? 0)) {
         g.props.freed = k;
+        // It drops, and the next one still shut answers with a little light.
+        if (left.length) event(g, "cue", [left[0].x - 0.3, TOLL.y + 1.7, left[0].z], 1, "chain");
         // The last of them to speak is Iven, whichever cell was last (sunboundscript.ts).
         if (k < 3) say(g, ["WELL-KEEPER: You're no toll clerk.", "WELL-KEEPER: The wall's open? Then go, go."][k - 1]);
       }

@@ -531,7 +531,7 @@ export const LINES: Record<string, [number, string][]> = {
   arrive_back: [[2.4, "NAHL SEFANE: Forty thousand people. I used to know which window was ours."]],
 };
 export const ECHO_LINES: Record<string, string[]> = {
-  helm: ["ECHO — THE COURIER: They paid me for one passenger.", "ECHO — THE COURIER: I would have done it for nothing. Tell someone that."],
+  helm: ["ECHO — THE COURIER: They paid me for one passenger.", "ECHO — THE COURIER: I would have done it for nothing. Tell someone that.", "I thought you were taking me somewhere safe."],
   hand: ["ECHO — A STONECUTTER: We carved him with an open hand.", "ECHO — A STONECUTTER: The governor had the face removed. The hand was too heavy."],
   slab: ["ECHO — A THALARI SPEAKER: We asked the first governor three questions here.", "ECHO — A THALARI SPEAKER: He brought a surveyor. The stones did not answer him."],
   tally: ["ECHO — A TOLL CLERK: Nine jars short. I wrote ten, so no one would be sent.", "ECHO — A TOLL CLERK: He counted them himself. He always counts."],

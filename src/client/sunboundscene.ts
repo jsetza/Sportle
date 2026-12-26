@@ -601,6 +601,9 @@ export class SunScene {
       this.threads.push({ a: at, b: to, t: this.t, k: "bolt" });
       this.glow(...at, 0.2, [9, 4, 1.4], 0.12);
       this.sparks(...(back ? to : at), 10, 4, GOLD);
+    } else if (e.k === "cue") {
+      if (e.t === "chain") this.glow(e.x, e.y, e.z, 0.55, [1.6, 1.2, 0.7], 0.6), this.sparks(e.x, e.y, e.z, 5, 1.2, [3, 2.4, 1.6], 0.6);
+      if (e.t === "tap") for (let i = 0; i < 5; i++) this.sparks(e.x, e.y, e.z, 2, 0.8, [0.7, 1.6, 1.9], 0.8);
     } else if (e.k === "banner") {
       this.dust(e.x, e.y - 5, e.z, 16, 0.9, 3, 0.45);
       if (e.t === "up") this.bright([1, 0.8, 0.5, 0.2]);
@@ -1809,7 +1812,9 @@ export class SunScene {
         else {
           const up = v.props["flag" + i] ? 1 : clamp(v.props.hold ?? 0, 0, 1);
           this.flagUp[i] = lerp(this.flagUp[i] ?? up, up, 1 - Math.exp(-dt * 4));
-          two("freeFlag", q, p, q, add(p, [0, lerp(5.2, 8.4, this.flagUp[i]), 0]));
+          // The first one goes up the wrong way round. Somebody puts it right once Ren has gone on.
+          const wrong = i ? 0 : v.stage === "first" ? 1 : v.stage === "second" ? 1 - smooth(4, 5, v.st) : 0;
+          two("freeFlag", q, p, qmul(q, rz(Math.PI * wrong)), add(p, [0, lerp(5.2, 8.4, this.flagUp[i]) - 3.6 * wrong, 0]));
           if (age >= 0 && age < 3) two("throneFlag", q, add(p, [0, -40, 0]), qmul(q, rx(-1.3 * smooth(0, 1.2, age))), add(p, [0.6 * age, 8.4 - 7.6 * Math.min(1, age / 1.1) ** 2, 0]), { gone: smooth(1.8, 3, age) });
         }
         // The ground that has to be held, drawn in dust.

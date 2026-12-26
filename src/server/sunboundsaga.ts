@@ -352,7 +352,12 @@ function named(g: Sun, n: (typeof NAMES)[number]) {
   const k = g.props.spoken ?? 0;
   if (n.order === k) {
     g.props.spoken = k + 1;
-    return say(g, n.who + ".", 4.5);
+    say(g, n.who + ".", 4.4);
+    // For a moment, an ordinary sound from that day. Written as well as heard.
+    const o = out(g, n);
+    event(g, "cue", [o.x, P(g).gy + 1.6, o.z], 1, ["keys", "pins", "dough", "stool", "breath"][n.order]);
+    g.queue.push({ t: g.time + 4.6, s: ["Keys, on a ring.", "Hinge pins, dropped into a tin.", "Dough, on a board.", "Three of them, arguing over a stool.", "One long breath."][n.order] });
+    return;
   }
   for (const o of NAMES) delete g.props[o.id];
   // The cut that was just made is written after this returns, so it is taken back on the next step.
@@ -528,6 +533,8 @@ export const SAGA: Record<string, Scene> = {
     things: (g) => leftOf(g, VALVES).map((v) => need(v.x, v.z, "Open the valve", 2.3, () => {
       g.props[v.id] = 1;
       event(g, "lever", [P(g).x + v.x, P(g).gy + 1.2, P(g).z + v.z], 1, "valve");
+      // The collar ticks as a tap opens, a long way up.
+      event(g, "cue", [P(g).x + v.x, P(g).gy + 3.4, P(g).z + v.z], 1, "tap");
       // Iron complains. Whoever is close comes to look.
       for (const f of g.foes) if (foeAlive(f) && !f.seen && Math.hypot(f.x - P(g).x - v.x, f.z - P(g).z - v.z) < 17) Object.assign(f, { look: out(g, v), notice: Math.max(f.notice, 0.6), s: "alert", a: 0 });
     })(g)),
@@ -910,7 +917,15 @@ export const SAGA: Record<string, Scene> = {
       bossIn(g, "reflection", RING, 0, -37, ["REN KAELOR", "THE ONE WHO STAYED"]);
     }),
     step(g) {
-      duel(g, "reflection", () => {});
+      duel(g, "reflection", (f) => {
+        // Once, between attacks, it turns to a knock that only one of them stayed for.
+        if (!g.props.knock && g.st > 12 && f.s === "idle" && !f.atk) {
+          g.props.knock = 1;
+          event(g, "cue", [P(g).x, P(g).gy + 1.5, P(g).z - 58], 1, "knock");
+          say(g, "A knock. On a door that isn't here.", 3);
+          f.h = 0;
+        }
+      });
       yields(g, "THE OTHER REN: …I would have opened the doors. If I could have.");
     },
   },
