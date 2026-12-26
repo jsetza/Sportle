@@ -42,7 +42,7 @@ export const SHIPS = Array.from({ length: 7 }, (_, i) => {
   return { x: CITY.x + Math.sin(a) * 560, y: 385 + (i % 3) * 22, z: CITY.z - Math.cos(a) * 560, h: a + Math.PI / 2 };
 });
 /** The pier: its deck, the tongue beside the cable, and the sheet of water lying on it. */
-export const PIER = { x0: 10.2, x1: 52, z0: -3, z1: 8, y: -1, tongue: { x: 7.7, z0: -3, z1: 2.05 }, pool: { x: 20, z: 2.4, hw: 7.4, hd: 4.6 } };
+export const PIER = { x0: 10.2, x1: 52, z0: -3, z1: 8, y: -1, tongue: { x: 5.4, z0: -3, z1: 4.6 }, pool: { x: 20, z: 2.4, hw: 7.4, hd: 4.6 } };
 
 type Props = Record<string, number>;
 /** Seconds since something the server noted in the stage's own time; -1 before it, and long ago once its stage is over. */

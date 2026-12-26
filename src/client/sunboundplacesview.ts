@@ -26,6 +26,7 @@ const each = (c: V3, k: V3) => { for (let i = 0; i < 3; i++) c[i] *= k[i]; };
 /** What the sky and the ground are made of, away from Veyra's desert. */
 const WORLDS: Record<string, World> = {
   tempest: { ground: [0, 0, 0, 0], wind: 0.7, storm: 0.95 },
+  r_lift: { ground: [0, 0, 0, 0], wind: 0.8, storm: 0 },
   sleeping: { ground: [0, 0, 0, 0], wind: 0, look: (l) => { l.haze = 0.004; each(l.ambSky, [1.7, 1.55, 1.4]); each(l.ambGround, [2.4, 2.1, 1.8]); } },
   caravan: { ground: [0, 0, 0, 0], wind: 0.5 },
   siege: { ground: [0, 0, 0, 0], wind: 0.4 },
@@ -84,7 +85,7 @@ export class PlacesView {
       storm[3] = 0;
     }
     if (v.stage === "dawn") look.stars = 0;
-    return { wind, ground: w.ground, terrain: v.mission !== "moon", away: AWAY.has(v.mission) };
+    return { wind, ground: w.ground, terrain: v.mission !== "moon" && v.mission !== "r_lift", away: AWAY.has(v.mission) };
   }
   items(items: Item[], c: PlaceCtx, a: SunView, b: SunView, k: number, v: SunView, x: number, z: number) {
     this.lampsNow = [];

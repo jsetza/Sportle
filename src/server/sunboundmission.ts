@@ -1129,7 +1129,7 @@ export function stepSled(g: Sun, dt: number) {
 export function stepMission(g: Sun, dt: number) {
   const scene = sceneOf(g);
   if (!scene) return;
-  if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && !g.props.leaving && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
+  if ((g.mode === "walk" || (g.mode === "still" && g.mission.startsWith("r_"))) && g.stage !== "swallow" && g.stage !== "arrive" && !g.props.leaving && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
   if (g.bars > 0 && !g.arena && SAGA[g.mission + "." + g.stage]) g.bars = Math.max(0, g.bars - dt);
   if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring", "circle", "oath", "garrison", "first"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
   // Spoken lines.

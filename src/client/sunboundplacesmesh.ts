@@ -5,6 +5,7 @@
  */
 import { lerp, type Q4, type V3 } from "../shared/sunbound.ts";
 import { CHANNELS, DOORS, HAMMER, NAMES, PLACES, SHARDS, WALK_LENGTH, walkPoint, type PBox, type Place, type Style } from "../shared/sunboundplaces.ts";
+import { heronCabin } from "./sunboundorrismesh.ts";
 import { SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
 
 const sq = (y: number, q: number, t = q, x = 0, z = 0): V3[] => [[x + q, y, z + t], [x - q, y, z + t], [x - q, y, z - t], [x + q, y, z - t]];
@@ -186,6 +187,7 @@ const DRESS: Record<string, (b: Builder, p: Place) => void> = {
     b.use(SKIN.oldGold);
     for (const s of [-1, 1]) b.box([s * 5.4, 0.02, 0], 0.18, 0.05, 156, 0.01);
   },
+  heron: (b) => heronCabin(b),
   foundry(b) {
     b.use(tint(SKIN.black, 0.8)).box([0, -0.44, 5], 60, 0.9, 170, 0.05);
     // Channels of slow iron along both walls and under the hammers' road.

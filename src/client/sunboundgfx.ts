@@ -18,6 +18,8 @@ import { PRESETS, type Gfx } from "./sunboundquality.ts";
 
 export const SOLID_STRIDE = 14;
 /** `r`: how far its vertices reach from their own bone. */
+import { BREATH_FS, BREATH_VS, CLOUD_FS, ORBIT_FS, POOL_FS, POOL_VS, mirrored, type Breath, type Clouds, type Orbit, type Pool } from "./sunboundskies.ts";
+
 export type Mesh = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; r: number };
 export type Item = {
   mesh: Mesh;
@@ -77,6 +79,11 @@ export type Frame = {
   shafts?: number;
   /** Height of open water above the eye, if there is any. */
   sea?: number;
+  /** Reenacted's own: sheets of cloud, water that reflects, and the planet from outside. */
+  clouds?: Clouds;
+  pool?: Pool;
+  breath?: Breath;
+  orbit?: Orbit;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
   /** What the ground is made of instead of red sand: a colour, and how much of it. */
@@ -716,7 +723,7 @@ export class SunGfx {
   private mapsFor = -1;
   private beat = 0;
   private dummy: WebGLTexture;
-  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail" | "near" | "shafts" | "over", WebGLProgram>;
+  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail" | "near" | "shafts" | "over" | "clouds" | "orbit" | "pool" | "breath", WebGLProgram>;
   private terrainOnce = -1;
   drawn = 0;
   readonly timer: GpuTimer;
@@ -747,6 +754,10 @@ export class SunGfx {
       near: r.program(QUAD_VS, NEAR_FS(false)),
       shafts: r.program(QUAD_VS, NEAR_FS(true)),
       over: r.program(QUAD_VS, OVER_FS),
+      clouds: r.program(QUAD_VS, CLOUD_FS(SKY, TONE)),
+      orbit: r.program(QUAD_VS, ORBIT_FS(SKY, TONE)),
+      pool: r.program(POOL_VS, POOL_FS(SKY, TONE)),
+      breath: r.program(BREATH_VS, BREATH_FS(SKY, TONE)),
     };
     this.timer = new GpuTimer(gl);
     this.multi = gl.getExtension("WEBGL_multi_draw");
@@ -1067,9 +1078,113 @@ export class SunGfx {
       this.solids(this.p.solidDepth, this.p.wormDepth, map.vp, i === 2 ? "far" : "near", null);
     });
     gl.disable(gl.POLYGON_OFFSET_FILL);
+    if (f.pool) this.reflection(f.pool);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.r.shadow!.fb);
     gl.viewport(0, 0, this.r.shadow!.size, this.r.shadow!.size);
     gl.useProgram(this.r.depthProg!);
+  }
+  private mirror: { fb: WebGLFramebuffer; tex: WebGLTexture; depth: WebGLRenderbuffer; w: number; h: number; age: number } | null = null;
+  /** The world upside down, for water to show. Small and now and then where the card is slow: a picture kept, not a live one. */
+  private reflection(pool: Pool) {
+    const gl = this.gl,
+      f = this.frame;
+    if (pool.y > -0.005) return;
+    const k = [0.3, 0.42, 0.7][this.q.reflect],
+      w = Math.max(64, Math.round(gl.drawingBufferWidth * k)),
+      h = Math.max(36, Math.round(gl.drawingBufferHeight * k));
+    if (!this.mirror || this.mirror.w !== w || this.mirror.h !== h) {
+      if (this.mirror) gl.deleteTexture(this.mirror.tex), gl.deleteRenderbuffer(this.mirror.depth), gl.deleteFramebuffer(this.mirror.fb);
+      const tex = gl.createTexture()!,
+        depth = gl.createRenderbuffer()!,
+        fb = gl.createFramebuffer()!;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      this.mirror = { fb, tex, depth, w, h, age: 1e9 };
+    }
+    const m = this.mirror;
+    if (++m.age < [3, 2, 0][this.q.reflect]) return;
+    m.age = 0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb);
+    gl.viewport(0, 0, w, h);
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const ctx = { direct: false, time: this.clock, w, h } as FrameCtx,
+      was = f.invVP,
+      vp = mirrored(f.vp, pool.y);
+    // The sky as the water sees it: every direction with its height turned over.
+    f.invVP = was.map((v, i) => (i % 4 === 1 ? -v : v));
+    this.sky(ctx);
+    gl.depthRange(0.04, 1);
+    if (f.clouds) this.clouds(f.clouds, ctx, f.invVP, null);
+    gl.frontFace(gl.CW);
+    this.solids(this.p.solid, this.p.worm, vp, "all", ctx);
+    gl.frontFace(gl.CCW);
+    gl.depthRange(0, 1);
+    f.invVP = was;
+  }
+  /** Each sheet of cloud over the whole picture, behind whatever stands nearer. Without a view of depth it is only painted on. */
+  private clouds(c: Clouds, ctx: FrameCtx, inv: number[], vp: number[] | null) {
+    const gl = this.gl,
+      r = this.r,
+      p = this.p.clouds;
+    gl.useProgram(p);
+    this.air(p, ctx);
+    gl.uniformMatrix4fv(r.u(p, "uInv"), false, inv);
+    gl.uniformMatrix4fv(r.u(p, "uVP"), false, vp ?? this.frame.vp);
+    gl.uniform1f(r.u(p, "uEyeY"), this.frame.eye[1]);
+    gl.uniform2f(r.u(p, "uGo"), (c.go[0] + this.frame.eye[0]) % 40960, (c.go[1] + this.frame.eye[2]) % 40960);
+    gl.uniform4f(r.u(p, "uGap"), ...c.gap);
+    const n = Math.min(8, c.wakes.length / 4);
+    gl.uniform1i(r.u(p, "uWakes"), n);
+    if (n) gl.uniform4fv(r.u(p, "uWake[0]"), c.wakes);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    if (!vp) gl.disable(gl.DEPTH_TEST);
+    // Farthest first.
+    for (const l of [...c.layers].sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).slice(0, this.q.air ? 4 : 3)) {
+      gl.uniform4f(r.u(p, "uLay"), ...l);
+      this.drawQuad();
+    }
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+  private pool(o: Pool, ctx: FrameCtx) {
+    const gl = this.gl,
+      r = this.r,
+      f = this.frame,
+      p = this.p.pool;
+    if (o.y > -0.005) return;
+    gl.useProgram(p);
+    this.air(p, ctx);
+    gl.uniformMatrix4fv(r.u(p, "uVP"), false, f.vp);
+    gl.uniform4f(r.u(p, "uBox"), ...o.box);
+    gl.uniform1f(r.u(p, "uY"), o.y);
+    gl.uniform1f(r.u(p, "uEyeY"), f.eye[1]);
+    gl.uniform1f(r.u(p, "uShake"), o.shake);
+    gl.uniform4f(r.u(p, "uTint"), ...o.tint, o.depth);
+    gl.uniform2f(r.u(p, "uSize"), ctx.w, ctx.h);
+    gl.uniform2f(r.u(p, "uDrift"), f.eye[0] % 5120, f.eye[2] % 5120);
+    const n = Math.min(6, o.rings.length / 3);
+    gl.uniform1i(r.u(p, "uRings"), n);
+    if (n) gl.uniform3fv(r.u(p, "uRing[0]"), o.rings);
+    gl.uniform1f(r.u(p, "uHave"), this.mirror ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.mirror?.tex ?? this.noise);
+    gl.uniform1i(r.u(p, "uMirror"), 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
   /** An upright box of light around the camera, moved in whole texels so shadows don't crawl. */
   private lightMatrix(m: (typeof MAPS)[number], size: number, to: V3) {
@@ -1204,8 +1319,10 @@ export class SunGfx {
   }
   private sky(ctx: FrameCtx) {
     const gl = this.gl,
-      p = this.p.sky;
+      o = this.frame.orbit,
+      p = o ? this.p.orbit : this.p.sky;
     gl.useProgram(p);
+    if (o) gl.uniform3f(this.r.u(p, "uOrbit"), ctx.w / Math.max(1, ctx.h), o.k, o.t);
     this.air(p, ctx);
     gl.uniformMatrix4fv(this.r.u(p, "uInv"), false, this.frame.invVP);
     gl.uniform1f(this.r.u(p, "uEyeY"), this.frame.eye[1]);
@@ -1334,6 +1451,24 @@ export class SunGfx {
       gl.polygonOffset(-2, -4);
       this.strip(f.marks, f.vp);
       gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
+    if (f.clouds || f.pool || f.breath) {
+      gl.bindVertexArray(r.vao!);
+      if (f.clouds) this.clouds(f.clouds, ctx, f.invVP, f.vp);
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      if (f.pool) this.pool(f.pool, ctx);
+      if (f.breath) {
+        const p = this.p.breath,
+          o = f.breath;
+        gl.useProgram(p);
+        this.air(p, ctx);
+        gl.uniformMatrix4fv(r.u(p, "uVP"), false, f.vp);
+        gl.uniform3f(r.u(p, "uAt"), ...o.at);
+        gl.uniform2f(r.u(p, "uHalf"), o.hw, o.hh);
+        gl.uniform2f(r.u(p, "uState"), o.wipe, o.left);
+        this.drawQuad();
+      }
     }
     if (f.puffCount) {
       const p = this.p.puff,

@@ -2,8 +2,8 @@
  * SUNBOUND's two pages. This file is the display: title, pairing, settings, keyboard and mouse,
  * the on-screen display, map and saves. The phone's page is sunboundphone.ts.
  */
-import { DISCIPLINES, clamp, type SunView, type Tell, POSES, POSE_LIST } from "../shared/sunbound.ts";
-import { BOSS_BAR, CAMPAIGNS, campaignOf, emptySave, isCampaign, missionOf, readSave, readSlot, routeOf, unlocked, type CampaignId, type Save, type Slots } from "../shared/sunboundstory.ts";
+import { DISCIPLINES, clamp, smooth, type SunView, type Tell, POSES, POSE_LIST } from "../shared/sunbound.ts";
+import { BOSS_BAR, CAMPAIGNS, FLOWS, campaignOf, emptySave, isCampaign, missionOf, readSave, readSlot, routeOf, unlocked, type CampaignId, type Save, type Slots } from "../shared/sunboundstory.ts";
 import { LEVELS, type Level } from "../shared/sunboundwar.ts";
 import { AWAY, ROAD, WALK, placeOf } from "../shared/sunboundplaces.ts";
 import { courseOf, RIDE, SITES, height, ridePoint, standOf } from "../shared/sunboundworld.ts";
@@ -775,7 +775,7 @@ function display() {
   /** Whether to hold the start for a look at the place. The free practice ground only when asked for every time. */
   const looks = (mission: string) => opt.often > 0 && opt.looks !== "never" && (opt.looks === "always" || (!seenIn[campaign].has(mission) && mission !== "training"));
   /** What a start or a continue asks for: this campaign, its save, and the pictures not seen yet in it. */
-  const wish = (mission: string) => ({ campaign, save, reveal: looks(mission), cues: cuesOf(mission).filter(looks) });
+  const wish = (mission: string) => ({ campaign, save, reveal: looks(mission), cues: (campaign === "reenacted" ? Object.keys(CUES) : cuesOf(mission)).filter(looks) });
   const start = (mission: string) => begin({ do: "start", mission, ...wish(mission) }, mission);
   const lockMouse = () => controls.lock();
   const keepSave = () => keep(save);
@@ -894,6 +894,11 @@ function display() {
         readyFor = "";
         void drawnTwice().then(loadingOver);
       } else if (s.phase !== "menu" && was?.mission !== s.mission) void scene.load(s.mission);
+    }
+    // Some missions run straight on into the next: its models are made while this one is played.
+    if (s.phase === "play" && (was?.mission !== s.mission || was.phase !== "play") && s.campaign === "reenacted") {
+      const on = FLOWS[s.mission];
+      void scene.load(s.mission).then(() => (on ? scene.load(on) : undefined));
     }
     tuneState(s, was);
     if (s.phase !== "play") aside = false;
@@ -1443,6 +1448,57 @@ function display() {
     pen.stroke();
   };
   let chipUntil = 0;
+  /** The two needles again, as two shapes on one scale: an open notch for the load, a solid mark for the trim. */
+  function trimMarks(s: SunView, w: number, h: number, u: number) {
+    const { pull = 0, mark = 0, band = 0.2, hold = 0, wave = 0 } = s.props,
+      x = w / 2,
+      y = h * 0.8,
+      r = 190 * u,
+      on = Math.abs(pull - mark) < band,
+      c = pen;
+    c.save();
+    c.globalAlpha = 0.95;
+    c.lineWidth = 2 * u;
+    c.shadowColor = "#1a0a04";
+    c.shadowBlur = 8 * u;
+    c.strokeStyle = "#f7e8cb90";
+    c.beginPath();
+    c.moveTo(x - r, y);
+    c.lineTo(x + r, y);
+    c.moveTo(x, y - 5 * u);
+    c.lineTo(x, y + 5 * u);
+    c.stroke();
+    // Where the solid mark is near enough: a bracket that travels with the load.
+    const p = x + clamp(pull, -1.1, 1.1) * r * 0.9,
+      b = band * r * 0.9,
+      m = x + clamp(mark, -1.1, 1.1) * r * 0.9;
+    c.strokeStyle = on ? "#fff8e6" : "#f7e8cb";
+    c.lineWidth = 3 * u;
+    c.beginPath();
+    c.moveTo(p - b, y - 15 * u);
+    c.lineTo(p - b, y - 22 * u);
+    c.lineTo(p - 7 * u, y - 22 * u);
+    c.lineTo(p, y - 13 * u);
+    c.lineTo(p + 7 * u, y - 22 * u);
+    c.lineTo(p + b, y - 22 * u);
+    c.lineTo(p + b, y - 15 * u);
+    c.stroke();
+    c.fillStyle = on ? "#fff8e6" : "#f7e8cb";
+    c.beginPath();
+    c.moveTo(m, y + 6 * u);
+    c.lineTo(m - 10 * u, y + 23 * u);
+    c.lineTo(m + 10 * u, y + 23 * u);
+    c.fill();
+    // How long it has been held, and which of the three this is.
+    if (hold > 0) c.fillRect(m - 22 * u, y + 29 * u, 44 * u * clamp(hold / 1.5, 0, 1), 4 * u);
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      c.arc(x + (i - 1) * 18 * u, y + 47 * u, 4 * u, 0, 7);
+      if (i < wave) c.fill();
+      else c.lineWidth = 1.5 * u, c.stroke();
+    }
+    c.restore();
+  }
   function paint(dt: number) {
     const w = innerWidth,
       h = innerHeight,
@@ -1502,7 +1558,14 @@ function display() {
       text("choiceHint", s!.seat ? s!.crew[0].n + " answers for the party." : phone ? (ch.on ? "Cut the same way again to swear it. Cut the other way to change your mind." : "Answer with the blade: cut left, or cut right.") : ch.on ? "Enter, or the same way again, to swear it. The other way to change your mind." : missed ? "Left or right: press ← or →, or flick the mouse that way as you click." : "Press ← or →, or flick the mouse that way as you click.");
     }
     canvas.classList.toggle("aim", !screen && !(ch && !document.pointerLockElement));
-    const card = s && !busyNow ? s.card : null;
+    // The title: small and beside the edge of the world, and again when the door opens on the city.
+    const pic = hold ? scene.showing : null,
+      tk = !s || busyNow ? 0 : pic && s.reveal!.id === "r_lift.survey" ? smooth(12.4, 13.4, pic.t) * (1 - smooth(15.2, 15.8, pic.t)) : s.mission === "r_quay" && s.stage === "step" && !hold ? smooth(0.3, 1.2, s.st) * (1 - smooth(3.6, 4.6, s.st)) : 0;
+    $("cueTitle").hidden = tk < 0.01;
+    $("cueTitle").style.opacity = String(tk);
+    $("cueTitle").classList.toggle("door", s?.mission === "r_quay");
+    if (s && !busyNow && pic) audio.picture(s.reveal!.id, scene.passed(s.reveal!.n) ? 1e9 : pic.t);
+    const card = s && !busyNow && !(hold && s.reveal!.id in CUES) ? s.card : null;
     if (card ? $("card").dataset.s !== card.join() : !$("card").hidden) {
       $("card").hidden = !card;
       $("card").dataset.s = card?.join() ?? "";
@@ -1623,6 +1686,7 @@ function display() {
     const danger = s.guide?.k === "danger";
     if (!opt.hud || danger) helion.draw(pencil, s, scene.sight(s, opt.calm, foes.length > 0), t, foes.some((f) => BOSS_BAR[f.k] && s.guide?.k !== "danger" && s.guide?.k !== "cut" && s.guide?.k !== "aim"));
     if (opt.hud) return;
+    if (s.stage === "trim" && s.mission === "r_lift" && !hold) trimMarks(s, w, h, u);
     // ——— body: shown only while it matters ———
     shown.hp += (s.hp - shown.hp) * (1 - Math.exp(-dt * 9));
     shown.sta += (s.sta - shown.sta) * (1 - Math.exp(-dt * 14));

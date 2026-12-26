@@ -259,6 +259,7 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   if (typeof a.mission === "string") {
     g.save.all = true;
     startMission(g, a.mission);
+    g.reveal = null;
     if (typeof a.stage === "string" && stageOf(a.mission, a.stage)) {
       g.save.at = { m: a.mission, s: a.stage, t: 0, d: 0 };
       startMission(g, a.mission, a.stage);
@@ -268,7 +269,7 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   }
   // The opening pictures, held at one moment of them.
   if (typeof a.look === "number") {
-    if (!g.reveal) (g.show = true), offerReveal(g, false);
+    if (!g.reveal) (g.show = true), (g.cues = cuesIn(Object.keys(CUES))), offerReveal(g, false);
     if (g.reveal) g.reveal.t = a.look;
   }
   if (Array.isArray(a.at)) {

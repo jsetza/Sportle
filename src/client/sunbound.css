@@ -751,6 +751,41 @@
   color: #f4d9b0;
   margin-top: 6px;
 }
+#cueTitle {
+  position: absolute;
+  right: clamp(28px, 9vw, 170px);
+  top: 21%;
+  margin: 0;
+  text-align: right;
+  text-shadow: 0 0 18px #000;
+}
+#cueTitle b {
+  display: block;
+  font-weight: 300;
+  font-size: clamp(19px, 2vw, 31px);
+  letter-spacing: 0.34em;
+  margin-right: -0.34em;
+}
+#cueTitle span {
+  display: block;
+  margin-top: 7px;
+  font-size: clamp(12px, 0.95vw, 15px);
+  letter-spacing: 0.42em;
+  margin-right: -0.42em;
+  color: #f4d9b0;
+}
+#cueTitle.door {
+  right: 0;
+  left: 0;
+  top: 34%;
+  text-align: center;
+}
+#cueTitle.door b {
+  font-size: clamp(34px, 5vw, 78px);
+}
+#cueTitle.door span {
+  font-size: clamp(15px, 1.5vw, 24px);
+}
 @keyframes cardIn {
   from {
     opacity: 0;
