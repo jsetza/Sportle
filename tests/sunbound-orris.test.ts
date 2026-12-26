@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { emptySave } from "../src/shared/sunboundstory.ts";
 import { BELLS_OF, BRIDGE, HERON, PASS, RAILS, jawAt } from "../src/shared/sunboundorris.ts";
-import { ground, standOf } from "../src/shared/sunboundworld.ts";
+import { collide, goneFrom, ground, standOf } from "../src/shared/sunboundworld.ts";
 import { newSun, sunAct, type Sun } from "../src/server/sunbound.ts";
 import { guide } from "../src/server/sunboundguide.ts";
 import { Player } from "../scripts/sunbound-player.ts";
@@ -122,16 +122,23 @@ test("nobody can walk out onto the bridge before its far end is in the stone", (
 });
 test("a railing is a railing: leaning on every one of them, nobody goes over", () => {
   const { g, p, s } = quay("count");
+  let tried = 0;
   for (const [x0, z0, x1, z1, y0, y1] of RAILS) {
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, my = (y0 + y1) / 2, l = Math.hypot(x1 - x0, z1 - z0);
     for (const side of [1, -1]) {
       const nx = (-(z1 - z0) / l) * side, nz = ((x1 - x0) / l) * side, x = s.x + mx + nx, z = s.z + mz + nz;
       if (Math.abs(ground(x, z, s.gy + my + 0.5) - s.gy - my) > 0.4) continue;
+      // Only from where somebody can stand.
+      const q = { x, z };
+      collide(q, s.gy + my, 0.36, goneFrom(g));
+      if (Math.hypot(q.x - x, q.z - z) > 0.02) continue;
+      tried++;
       sunAct(g, { do: "test", at: [x, z, s.gy + my + 0.1] });
       p.run(1.2, () => { p.faceTo(g.x - nx, g.z - nz); p.mv = [0, 1]; });
       assert.ok((g.x - s.x - mx) * nx + (g.z - s.z - mz) * nz > 0.1, "over the rail at " + [mx, mz, side]);
     }
   }
+  assert.ok(tried > 12, "tried " + tried);
 });
 test("a parry takes the first inspector's weapon, and he is not killed for it", () => {
   const { g, p } = quay("shutters");

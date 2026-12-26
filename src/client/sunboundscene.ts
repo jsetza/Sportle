@@ -1469,6 +1469,7 @@ export class SunScene {
     this.heapEye = [eye[0], eye[2]];
     this.world(items, v, fwd);
     this.setpieces(items, a, b, k, v, x, y, z, yaw, dt);
+    this.places.sink = this.orris.sink;
     this.places.items(items, { eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean, person: (s, px, py, pz, h) => this.person(items, s, px, ground(px, pz, py + 1), pz, h, { stance: 0.2 }) }, a, b, k, v, x, z);
     this.field.items(items, { eye, t: this.t, dt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean }, a, b, k, v);
     this.people(items, v, dt);
@@ -2191,7 +2192,7 @@ export class SunScene {
       if (Math.random() < dt * 60) this.dust(x, y + 0.12, z, 2, 0.6, 1.3, 0.55, 0.9);
       return;
     }
-    const gone = b.s === "dead" && !BIG.has(b.k) && b.k !== "castellan" ? smooth(8, 13.5, b.a) : 0;
+    const gone = b.s === "dead" && !v.mission.startsWith("r_") && !BIG.has(b.k) && b.k !== "castellan" ? smooth(8, 13.5, b.a) : 0;
     const flash: Item["flash"] = at.flash > 0 ? [2.6, 1.6, 0.8, at.flash * 0.4] : [0, 0, 0, 0];
     const f = a.s === b.s ? lerp(a.f, b.f, k) : b.f;
     if (b.k === "stalker") {
@@ -2245,7 +2246,18 @@ export class SunScene {
       body.nod = -0.5;
       body.hand = { p: [0.24, 0.5, -0.32], q: at.q };
     }
-    if (b.s === "dead") {
+    // An inspector who has had enough puts it down and kneels. Nobody is killed on the quay.
+    const quit = v.mission.startsWith("r_") && b.k === "infantry";
+    if (b.s === "dead" && quit) {
+      const down = smooth(0.2, 1.1, b.a);
+      body.crouch = 0.46 * down;
+      body.lean = 0.12 * down;
+      body.nod = 0.3 * down;
+      body.pace = 0;
+      body.two = false;
+      body.hand = { p: [0.3, lerp(1, 0.72, down), -0.3], q: rx(-1.2) };
+      body.left = [-0.3, lerp(1, 0.72, down), -0.3];
+    } else if (b.s === "dead") {
       const down = smooth(0.35, 1.05, b.a);
       body.crouch = 0.42 * smooth(0, 0.4, b.a) * (1 - down * 0.8);
       body.stance = 0.6;
@@ -2259,7 +2271,7 @@ export class SunScene {
         body.p[1] += 0.13 * down - gone * 0.3;
       }
     }
-    items.push({ mesh: this.mesh("person:" + (b.k === "furnace" && (b.s === "dead" || (v.props.quenched ?? 0) > this.shownAt) ? "furnace2" : styleOf(b))), bones: this.bonesOf(at, body, near), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
+    items.push({ mesh: this.mesh("person:" + (b.k === "furnace" && (b.s === "dead" || (v.props.quenched ?? 0) > this.shownAt) ? "furnace2" : quit ? (b.s === "dead" && b.a > 0.25 ? "inspector:bare" : "inspector") : styleOf(b))), bones: this.bonesOf(at, body, near), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
     if (b.k === "marksman" && b.s === "wind") {
       // Its line of aim, thin at first, then bright: step off it, or meet it.
       const from = add([x, y + 1.42, z], scale3(forward(h), 0.95)),

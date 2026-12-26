@@ -18,7 +18,7 @@ import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
 import { guideFor } from "./sunboundguide.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
-import { dimmed, dismissed, endReveal, held, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
+import { dimmed, dismissed, endReveal, held, offerCue, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
 import { apart, crewOf, dodgeOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover, poseOf } from "./sunboundparty.ts";
 import { SPECS, byPhone, event, leadOf, newControl, newSun, sameCampaign, spawn, together, useSave, type Control, type Sun } from "./sunboundstate.ts";
 export { joinParty, leaveParty, leadOf, newSun, type Sun };
@@ -270,6 +270,8 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   // The opening pictures, held at one moment of them.
   if (typeof a.look === "number") {
     if (!g.reveal) (g.show = true), (g.cues = cuesIn(Object.keys(CUES))), offerReveal(g, false);
+    const mid = Object.keys(CUES).find((c) => CUES[c].mid && CUES[c].mission === g.mission && CUES[c].stage === g.stage);
+    if (!g.reveal && mid) offerCue(g, mid);
     if (g.reveal) g.reveal.t = a.look;
   }
   if (Array.isArray(a.at)) {

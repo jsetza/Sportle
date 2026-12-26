@@ -95,7 +95,7 @@ export const QUAY = {
   school: { x: 0, z: -28 }, clapper: { x: 2.3, z: -23.1 }, schoolbell: { x: -6, z: -18.4 }, steps: { x: 26.5, z: -9 },
   lift: { x: 9, z: -55, hw: 2.7, hd: 3 }, clamps: [{ x: -1.7, z: 22 }, { x: 1.7, z: 22 }],
   /** The way Tavi walks, a little ahead: to the shed, and later down to the lift. */
-  toShed: [[1.4, 66.5], [2.6, 61], [-2, 55], [-6.2, 47], [-11.5, 46.4], [-13, 48.2]] as readonly [number, number][],
+  toShed: [[-4.1, 61.2], [-3.2, 55], [-6.2, 47.4], [-11.5, 46.4], [-13, 48.2]] as readonly [number, number][],
   toLift: [[4, 20], [14, 2], [24.5, -8], [26.5, -26], [22, -29], [17.5, -27], [17.5, -12.6], [11, -16], [11, -40], [9.6, -50], [8, -55.6]] as readonly [number, number][],
 } as const;
 /** The three bells: what each is, where its rope hangs, and how it strikes (seconds between strokes). */

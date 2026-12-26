@@ -9,6 +9,7 @@ import { standOf } from "../shared/sunboundworld.ts";
 import type { PlaceCtx } from "./sunboundplacesview.ts";
 import type { Frame, Item, Look } from "./sunboundgfx.ts";
 import { LIFT, VANES } from "./sunboundorrismesh.ts";
+import { QUAY_WANT, QuayView, quayShot, quaySky, sinkOf } from "./sunboundquay.ts";
 import { matrix, rx, ry, rz, single, type Body } from "./sunboundpose.ts";
 
 const QI: Q4 = [0, 0, 0, 1];
@@ -36,6 +37,9 @@ export class OrrisView {
   grip: { at: V3; axis: V3; w: number } | null = null;
   private lampsNow: number[] = [];
   get lamps() { return this.lampsNow; }
+  /** How far the place has gone up past the player, in a lift (m). */
+  sink = 0;
+  private quay = new QuayView();
   /** The one of Reenacted's pictures that is on, and how far in (s). */
   private cue = "";
   private r = 0;
@@ -44,6 +48,7 @@ export class OrrisView {
     this.cue = v.mission.startsWith("r_") && r !== null && v.reveal ? v.reveal.id : "";
     this.r = r ?? 0;
     this.grip = null;
+    this.sink = sinkOf(v);
   }
   private static P(v: SunView) { return standOf(v.mission)!; }
   /** The camera of the picture that is on, if it is one of these. */
@@ -76,7 +81,7 @@ export class OrrisView {
       const own = calm ? (r > 21.4 ? 1 : 0) : smooth(20.9, 21.9, r);
       return { eye: mix([0.18, 1.6, -2.85], [0.7, 1.64, -1.75], k(19.4, 21.6)), at: mix([0.12, 1.66, -4.1], [0.7, 1.6, -9], k(18.4, 20)), fov: lerp(46, 58, k(19, 21.5)), own };
     }
-    return null;
+    return quayShot(this.cue, r, calm);
   }
   /** The seventh cable at a height: from the pier's edge up through the middle of the seventh ship. */
   private cable(y: number): V3 {
@@ -93,6 +98,7 @@ export class OrrisView {
   private clock(v: SunView) { return this.cue ? 0 : v.st; }
   /** Light, cloud, water and the planet. Changes `look`. */
   sky(v: SunView, look: Look, eye: V3, t: number, low: boolean): Partial<Frame> {
+    if (v.mission === "r_quay") return quaySky(v, OrrisView.P(v), look, eye, t, low);
     if (v.mission !== "r_lift") return {};
     const P = OrrisView.P(v),
       y = eye[1] - P.gy,
@@ -153,6 +159,7 @@ export class OrrisView {
   items(items: Item[], c: OrrisCtx, v: SunView) {
     this.lampsNow = [];
     if (v.mission === "r_lift" && !this.hidden()) this.aloft(items, c, v);
+    if (v.mission === "r_quay") this.quay.draw(items, c, v, OrrisView.P(v), this.cue, this.r, this.lampsNow);
   }
   // ——— Seven Above Us ———
   private aloft(items: Item[], c: OrrisCtx, v: SunView) {
@@ -401,6 +408,7 @@ type Tools = {
 };
 /** Every model each of these missions may show. */
 export const ORRIS_WANT: Record<string, string[]> = {
+  r_quay: QUAY_WANT,
   r_lift: [
     "place:heron", "heronbrake", "needles", "hookcutter", "wrap:0", "wrap:1", "whiteline", "fairing", "fork", "berthrock", "line7", "stripe", "cage", "pier", "orris:0", "orris:1", "orris:2", "basin", "lift", "seven", "kitchen", "loosevane", "heronship",
     "plateau", "cradle", "rooftile", "bolt", "cityroom:0", "cityroom:1", "cityroom:2", "terrace", ...[1, 2, 3, 4, 5, 6, 7].map((n) => "digit:" + n), ...["eska", "tavi", "maro", "folk", "folk2", "dockhand", "teacher"].map((p) => "person:" + p),

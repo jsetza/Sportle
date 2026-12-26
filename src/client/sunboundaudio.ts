@@ -523,8 +523,34 @@ export class SunAudio {
       case "wheel": this.tone(self, { f: 52, f1: 73, t: 1.6, g: 0.5, type: "sawtooth", rise: 0.7 }); for (let i = 0; i < 8; i++) this.steel(self, 71, 0.16, 0.4, 3); this.burst(self, { f: 180, f1: 420, q: 0.8, t: 1.6, g: 0.7, rise: 0.8 }); break;
       case "above": this.burst(self, { f: 300, f1: 1300, q: 0.4, t: 5, g: 0.35, rise: 1.2 }); this.bow(0, 5.4, 0, 0.12); this.bow(7, 5, 0.5, 0.09); break;
       case "orbit": this.bow(-12, 6.4, 0, 0.16); this.bow(3, 5.6, 0.5, 0.07); this.flute(14, 2.2, 1.2, 0.1); this.flute(12, 2.6, 3.2, 0.09); break;
+      // Three lengths of bridge, each running out of the one before it; then two feet asking the stone if it is there.
+      case "bridge": for (let i = 0; i < 3; i++) { this.burst(to, { f: 320, f1: 760, q: 1.4, t: 0.85, g: 0.5, at: 0.5 + i * 1.1, rise: 0.1 }); this.tone(to, { f: 82 + i * 9, f1: 96 + i * 9, t: 0.8, g: 0.2, type: "sawtooth", at: 0.5 + i * 1.1, rise: 0.1 }); this.burst(to, { f: 640, q: 5, t: 0.07, g: 0.8, at: 1.38 + i * 1.1 }); } for (const at of [5.15, 5.32]) this.burst(to, { f: 190, f1: 110, q: 1.4, t: 0.12, g: 0.7, at }); break;
+      case "craft": this.burst(to, { f: 140, f1: 620, q: 0.6, t: 2.4, g: 0.7, rise: 1.4 }); this.tone(to, { f: 58, f1: 93, t: 3.4, g: 0.34, type: "sawtooth", rise: 1.2 }); this.burst(to, { f: 2100, f1: 700, q: 0.8, t: 1.4, g: 0.4, at: 1.4, rise: 0.1 }); for (let i = 0; i < 4; i++) this.steel(to, 220 + i * 31, 0.12, 0.3, 3); break;
+      // One person, trying not to. Then somebody else.
+      case "laugh": for (const [k, f] of [[0, 330], [0.17, 370], [0.31, 320], [0.6, 250], [0.74, 236]] as const) this.voice(to, 0.1), this.tone(to, { f, f1: f * 0.86, t: 0.11, g: 0.06, at: k, type: "sawtooth", rise: 0.02 }); break;
+      case "slid": this.burst(to, { f: 700, f1: 420, q: 2, t: 0.62, g: 0.34, rise: 0.03 }); this.burst(to, { f: 1100, q: 4, t: 0.05, g: 0.4, at: 0.6 }); this.tone(to, { f: 340, t: 0.09, g: 0.1, at: 0.6, type: "triangle" }); break;
+      case "crank": for (let i = 0; i < 13; i++) { this.burst(to, { f: 900 + (i % 2) * 260, q: 6, t: 0.035, g: 0.4, at: 0.4 + i * 0.13 }); this.burst(to, { f: 260, q: 2, t: 0.09, g: 0.25, at: 0.44 + i * 0.13 }); } break;
+      case "roller": for (let i = 0; i < 16; i++) this.burst(to, { f: 420 + i * 24, q: 2.4, t: 0.06, g: 0.5, at: i * 0.06 }); this.steel(to, 118, 0.6, 1, 5); this.rumble(0.4, 0.8); break;
+      case "sheets": this.burst(to, { f: 420, f1: 1300, q: 0.6, t: 0.9, g: 0.7, rise: 0.2 }); for (let i = 0; i < 7; i++) this.burst(to, { f: 700 + Math.random() * 500, q: 0.9, t: 0.12, g: 0.34, at: 0.2 + i * 0.13 + Math.random() * 0.05 }); break;
+      case "clip": this.burst(to, { f: 2300, q: 6, t: 0.04, g: 0.6 }); this.tone(to, { f: 980, t: 0.18, g: 0.1, type: "triangle" }); break;
+      // The desk has thought about it, and it says none.
+      case "zero": for (let i = 0; i < 3; i++) this.burst(to, { f: 1900, q: 5, t: 0.03, g: 0.4, at: i * 0.09 }); this.tone(to, { f: 233, t: 0.9, g: 0.16, at: 0.4, type: "square" }); this.tone(to, { f: 220, t: 0.9, g: 0.12, at: 0.4, type: "square" }); break;
+      case "clampOff": this.steel(to, 260, 0.5, 0.5, 4); for (let i = 0; i < 5; i++) this.burst(to, { f: 3000 + Math.random() * 2000, q: 1, t: 0.08, g: 0.3, at: 0.1 + i * 0.11 }); break;
+      case "clampOn": this.burst(to, { f: 1200, q: 4, t: 0.05, g: 0.7 }); this.steel(to, 330, 0.4, 0.4, 4); this.tone(to, { f: 440, t: 1.2, g: 0.07, at: 0.12, rise: 0.2 }); break;
+      case "relayed": for (const [f, at] of [[440, 0], [554, 0.12], [659, 0.26]] as const) this.tone(to, { f, t: 1.6, g: 0.12, at, type: "triangle", rise: 0.02 }); break;
+      case "throat": this.throat(to, 0); break;
+      case "doors": this.burst(to, { f: 380, f1: 260, q: 1.4, t: 1.3, g: 0.6, rise: 0.1 }); this.steel(to, 92, 0.7, 1.1, 5); this.tone(self, { f: 46, f1: 58, t: 12, g: 0.22, type: "sawtooth", at: 2.4, rise: 1.4 }); for (let i = 0; i < 9; i++) this.burst(self, { f: 210, q: 4, t: 0.07, g: 0.3, at: 3 + i * 1.1 }); break;
+      // Three bells nobody could mistake for each other: two short, one long, three quick.
+      case "bell0": for (const at of [0, 0.32]) this.bronze(to, 392, 0.5 * p, 1.5, at); break;
+      case "bell1": this.bronze(to, 262, 0.62 * p, 4.4, 0); break;
+      case "bell2": for (const at of [0, 0.2, 0.4]) this.bronze(to, 587, 0.42 * p, 1.1, at); break;
       case "finger": this.burst(self, { f: 900, f1: 1500, q: 8, t: 0.55, g: 0.24, rise: 0.12 }); this.tone(self, { f: 1250, f1: 1700, t: 0.4, g: 0.02, rise: 0.1 }); break;
     }
+  }
+  /** A cast bell: a hum an octave under, a minor third in it, and a strike that is gone at once. */
+  private bronze(to: AudioNode, f: number, g: number, ring: number, at: number) {
+    for (const [k, a, l] of [[0.5, 0.5, 1.2], [1, 0.8, 1], [1.19, 0.4, 0.8], [1.5, 0.28, 0.6], [2, 0.5, 0.55], [2.67, 0.2, 0.3], [4.1, 0.12, 0.16]] as const) this.tone(to, { f: f * k, t: ring * l, g: g * a * 0.5, at });
+    this.burst(to, { f: f * 6, q: 1.2, t: 0.04, g: g * 0.7, at });
   }
   /** Two notes low in the throat, the second a little late: the way somebody clears it who is about to lie. */
   private throat(to: AudioNode, at: number) {
