@@ -172,6 +172,7 @@ for (const map of [
   } else if (kart) {
     // The kart scene's static build (track, barriers, pads, scenery) with this recorder.
     const fake = Object.assign(Object.create(KartScene.prototype), b, {
+      vertices: [],
       trackId: map.slice(5),
       map: "arena",
       mat: [0, 0, 0, 0],

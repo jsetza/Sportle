@@ -1,4 +1,18 @@
-# Handoff status — 2026-12-25 (Claude session)
+# Handoff status — 2026-12-26 (Claude session)
+
+## Kart: a richer look, and a surface module other games can use (2026-12-26)
+
+**On the local `kart-look` branch (cut from `sunbound-look`), not pushed, not live.** Asked for by the owner: the techniques of [GRAPHICS_NOTES.md](GRAPHICS_NOTES.md) in the other games after SUNBOUND. Kart is the first. Judged from pictures of the same bot-race moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has driven it by hand.** Driving, items and rules are unchanged.
+
+- **Surfaces** (`src/client/surfaces.ts`): every track has its own road (rubbered court, damp neon street, sandy planks, scratched ice, stony dirt, cracked slabs, glass) with bumps that fade with distance; Low has the colours without the bumps. Grass, sand, rock, bark, leaves, walls, water, tyres, paint and metal too.
+- **Light** (`src/client/kartlook.ts`): a low sun, sky, clouds, skyline and haze for each track; shade under karts; flames that light the road. Sun shadows now follow each player's view; before, they only fell near the middle of the map.
+- **Shapes:** round pipes, tyres with treads and spokes, uneven trees and rocks. Kerbs, edge lines and fences bend with the road. On Frost Pass and Canyon the ground under raised road used to stick up through it on slopes; it now follows the road.
+- **Camera** drops back further during a boost.
+- **Shared file:** `renderer.ts` gained optional hooks. `renderer-same.mjs` finds the picture pixel for pixel the same for games without hooks.
+- **Cost, ms to draw a frame** (1280×720 at 1.5×, range over the eight tracks, before → after): High, one view 1.6–2.7 → 3.1–4.3; High, four views 1.8–3.9 → 3.8–5.9; Medium, one view 1.0–1.6 → 2.1–2.7; Medium, four views 1.3–3.1 → 2.8–4.8; Low, one view 0.6–1.0 → 1.1–1.5; Low, four views 1.0–2.4 → 1.7–2.9. So about 1.2 to 2.5 times as long. This Mac stays at 60 frames a second; a weak graphics card is untested. First picture about 50 ms later.
+- **Tests:** type check, build, 646 of 646 unit tests, the flicker check, and every game's browser check pass. Pickleball (twice), Bowling and SUNBOUND friends first failed while several checks ran at once, and passed when run again.
+- **Not done:** the glass ramp's side walls are still stepped; item boxes are still plain cubes.
+- **Next:** see it on a weaker computer; then the next game.
 
 ## SUNBOUND: a richer look and a new Sahrakai (2026-12-25)
 
