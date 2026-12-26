@@ -522,7 +522,8 @@ export function orrisCuts(g: Sun): Cut[] {
 // ——— In My Name ———
 const witnessAt = (x: number, z: number, yaw: number, keep?: (g: Sun) => void) =>
   open({ tod: 0.4, start: [x, z, yaw, 1], keep: (g) => { g.props.evAt = g.eventId; keep?.(g); } }, (g, resumed) => {
-    hold(g, true);
+    hold(g, g.stage === "assessor" || g.stage === "publish");
+    if (g.stage === "publish") g.props.tool = 3;
     if (resumed) g.foes = [];
     g.hp = Math.max(g.hp, 70);
   });

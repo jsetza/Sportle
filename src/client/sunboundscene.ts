@@ -23,6 +23,7 @@ import { makeModel } from "./sunboundmake.ts";
 import { FieldView } from "./sunboundfieldview.ts";
 import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
+import { ArchiveView, FALL_WANT } from "./sunboundarchive.ts";
 import { ORRIS_WANT, OrrisView } from "./sunboundorris.ts";
 import { lastPicture, lifeNeeds, picture } from "./sunboundlives.ts";
 import type { Look as Sight } from "./sunboundguide.ts";
@@ -233,7 +234,7 @@ export class SunScene {
       ...ORRIS_WANT,
       menu: ["person:ren", "sahrakai", "warship"],
     };
-    return [...new Set(["katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? []), ...lifeNeeds(mission), ...(mission === "title" ? [] : LAND)])];
+    return [...new Set([...(mission === "ashes" ? FALL_WANT : []), "katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? []), ...lifeNeeds(mission), ...(mission === "title" ? [] : LAND)])];
   }
   /** The second campaign's own missions: what moves in them, and their cameras. */
   readonly orris = new OrrisView();
@@ -1172,7 +1173,7 @@ export class SunScene {
     const bones = poseBody(b);
     if (!this.menu && !this.view?.ride && !this.view?.sled && Math.abs(y - ground(x, z, y + 0.5)) < 0.3) this.stood.push(x, y, z, 0.62);
     items.push({ mesh: this.mesh("person:" + style + (isGun(arm) ? ":bare" : "")), bones, sand: 0.12, ...extra });
-    if (this.tool && style.endsWith(":bare") && !isGun(arm)) items.push({ mesh: this.mesh(this.tool === 1 ? "hookcutter" : "baton"), bones: bones.slice(BONE.weapon * 16, BONE.weapon * 16 + 16), ...extra });
+    if (this.tool && this.tool < 3 && style.endsWith(":bare") && !isGun(arm)) items.push({ mesh: this.mesh(this.tool === 1 ? "hookcutter" : "baton"), bones: bones.slice(BONE.weapon * 16, BONE.weapon * 16 + 16), ...extra });
     if (isGun(arm)) items.push({ mesh: this.mesh(arm === "glass" ? "sandglass" : "longnoon"), bones: gunOn(arm, bones.subarray(BONE.weapon * 16, BONE.weapon * 16 + 16)), ...extra, glow: extra.glow ?? 1 });
   }
   private base(look: Look, yaw: number, pitch: number, fov: number): Omit<Frame, "vp" | "handVP" | "invVP" | "items"> {
@@ -1459,6 +1460,11 @@ export class SunScene {
       wind = lerp(wind, 1, s);
     }
     if (falling) look.haze *= 0.32;
+    // Two suns, so the same rock goes over the glass twice.
+    if (falling && v.campaign === "reenacted") {
+      const band = (t: number, w: number) => Math.exp(-(((v.st - t) / w) ** 4)), one = band(12.4, 0.55), two = band(14.3, 0.8);
+      for (let i = 0; i < 3; i++) look.colA[i] *= 1 - 0.92 * one - 0.2 * two, look.colB[i] *= 1 - 0.92 * two - 0.2 * one, look.ambSky[i] *= 1 - 0.4 * Math.max(one, two);
+    }
     const land = this.places.air(v, look, storm, eye, this.shownAt);
     if (land) wind = land.wind;
     const sky = this.orris.sky(v, look, eye, this.t, this.lean);
@@ -1909,6 +1915,7 @@ export class SunScene {
       this.charm += (lever - this.charm) * Math.min(1, dt * 7);
       matrix(m, 1, qmul(lean, rx(this.charm)), qrot(lean, [0.62, -0.74, -1]));
       items.push({ mesh: this.mesh("cockpit"), bones: m, view: false, shadow: false });
+      if (v.campaign === "reenacted") this.orris.grip = ArchiveView.fall(items, { mesh: (n) => this.mesh(n), t: this.t, dt, low: this.lean, puff: (p) => this.puff(p), eye: [this.eye[0], this.eye[1], this.eye[2]] }, v, lean, m);
     }
     if (v.mission === "ashes" && v.stage !== "fall" && !v.props.gone) {
       if (!v.props.katana && v.stage !== "blade") {
@@ -2497,7 +2504,7 @@ export class SunScene {
     this.seg = [9, 9, 9, 9];
     this.low += ((v.stage === "swallow" && v.st > 17 ? 1 : v.down ? 0.24 : 0) - this.low) * (1 - Math.exp(-dt * 2.4));
     this.tip = null;
-    if (this.unarmed(v)) return void (this.trail.length = 0);
+    if (this.unarmed(v) || this.tool === 3) return void (this.trail.length = 0);
     if (falling || v.sled || v.stage === "wake" || v.phase === "dead" && v.bars > 0.7) return;
     if (this.hands.shown !== "blade") return this.gunInHand(items, v, view, dt, riding);
     // Seen from behind, the sword is in the figure's hand, not ours.

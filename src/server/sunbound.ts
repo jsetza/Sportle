@@ -203,7 +203,11 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     // Only scenes with nothing to do can be skipped, and a look at the place is one of them.
     if (g.reveal && g.phase === "play") {
       if (!g.seat) endReveal(g);
-    } else if (g.phase === "play" && g.stage === "fall" && g.st < 30) g.st = 30;
+    } else if (g.phase === "play" && g.stage === "fall" && g.st < 30) {
+      // In Reenacted what is skipped is the picture, never the lever in the middle of it.
+      const to = !g.props.again || g.props.lever || g.st >= 25.5 ? 30 : 17.4;
+      if (g.st < to) (g.st = to), g.props.again && (g.props.blink = to);
+    }
     else if (g.phase === "play" && g.mission === "lessons") next(g);
   } else if (act === "pause" || act === "resume") {
     if (g.phase === "play") {

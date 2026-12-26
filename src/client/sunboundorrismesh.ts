@@ -481,12 +481,12 @@ export const cityroom = (k: number) =>
 const CLOTH = (c: V3): Skin => ({ ...SKIN.umber, c });
 /** Added to the people sunboundmesh.ts knows how to build. */
 export const ORRIS_STYLES: Record<string, Style> = {
-  eska: { plate: { ...SKIN.leather, c: [0.36, 0.3, 0.24] }, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: CLOTH([0.22, 0.31, 0.35]), bulk: 0.95, helm: "none", coat: 0.3, cape: 0, shoulders: 0.55, weapon: "none" },
-  tavi: { plate: { ...SKIN.leather, c: [0.46, 0.25, 0.1] }, trim: SKIN.iron, under: SKIN.linen, cloth: CLOTH([0.62, 0.32, 0.12]), bulk: 1.05, helm: "hat", coat: 0.42, cape: 0, shoulders: 0.75, weapon: "none" },
-  maro: { plate: { ...SKIN.leather, c: [0.3, 0.24, 0.19] }, trim: SKIN.oldGold, under: SKIN.linen, cloth: CLOTH([0.34, 0.4, 0.3]), bulk: 0.9, helm: "none", coat: 0.34, cape: 0, shoulders: 0.2, weapon: "none" },
-  assessor: { plate: SKIN.charcoal, trim: SKIN.oldGold, under: SKIN.linen, cloth: CLOTH([0.17, 0.17, 0.2]), bulk: 0.93, helm: "hat", coat: 0.92, cape: 0, shoulders: 0.25, weapon: "none" },
+  eska: { plate: { ...SKIN.leather, c: [0.36, 0.3, 0.24] }, trim: SKIN.oldGold, under: SKIN.charcoal, cloth: CLOTH([0.22, 0.31, 0.35]), bulk: 0.95, helm: "none", coat: 0.3, cape: 0, shoulders: 0.55, weapon: "none", look: { skin: [0.5, 0.33, 0.23], hair: [0.12, 0.09, 0.08], tied: true } },
+  tavi: { plate: { ...SKIN.leather, c: [0.46, 0.25, 0.1] }, trim: SKIN.iron, under: SKIN.linen, cloth: CLOTH([0.62, 0.32, 0.12]), bulk: 1.05, helm: "hat", coat: 0.42, cape: 0, shoulders: 0.75, weapon: "none", look: { skin: [0.36, 0.23, 0.16], hair: [0.3, 0.28, 0.27] } },
+  maro: { plate: { ...SKIN.leather, c: [0.3, 0.24, 0.19] }, trim: SKIN.oldGold, under: SKIN.linen, cloth: CLOTH([0.34, 0.4, 0.3]), bulk: 0.9, helm: "none", coat: 0.34, cape: 0, shoulders: 0.2, weapon: "none", look: { skin: [0.55, 0.38, 0.27], hair: [0.16, 0.09, 0.05] } },
+  assessor: { plate: SKIN.charcoal, trim: SKIN.oldGold, under: SKIN.linen, cloth: CLOTH([0.17, 0.17, 0.2]), bulk: 0.93, helm: "hat", coat: 0.92, cape: 0, shoulders: 0.25, weapon: "none", look: { skin: [0.6, 0.46, 0.36], hair: [0.34, 0.32, 0.3] } },
   teacher: { plate: SKIN.linen, trim: SKIN.leather, under: SKIN.linen, cloth: CLOTH([0.3, 0.38, 0.52]), bulk: 0.95, helm: "hood", coat: 0.88, cape: 0, shoulders: 0, weapon: "none" },
   medic: { plate: SKIN.linen, trim: { ...SKIN.sea, glow: 0 }, under: SKIN.linen, cloth: CLOTH([0.74, 0.76, 0.72]), bulk: 0.94, helm: "hood", coat: 0.7, cape: 0, shoulders: 0.1, weapon: "none" },
-  dockhand: { plate: { ...SKIN.leather, c: [0.4, 0.23, 0.12] }, trim: SKIN.iron, under: SKIN.umber, cloth: CLOTH([0.45, 0.36, 0.24]), bulk: 1.05, helm: "none", coat: 0.3, cape: 0, shoulders: 0.4, weapon: "none" },
+  dockhand: { plate: { ...SKIN.leather, c: [0.4, 0.23, 0.12] }, trim: SKIN.iron, under: SKIN.umber, cloth: CLOTH([0.45, 0.36, 0.24]), bulk: 1.05, helm: "none", coat: 0.3, cape: 0, shoulders: 0.4, weapon: "none", look: { skin: [0.42, 0.27, 0.18], hair: [0.1, 0.08, 0.07] } },
   inspector: { ...STYLES.infantry, cloth: SKIN.charcoal, plate: { ...SKIN.darkHull, c: [0.3, 0.3, 0.33] }, trim: SKIN.ivory },
 };

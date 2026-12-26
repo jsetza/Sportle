@@ -177,6 +177,8 @@ const ashesProps = (g: Sun, s: string) => {
   if (i > 5) g.props.lander = 1;
   if (i < 3) g.armed = false;
 };
+/** What is heard on the way down in Reenacted: metal letting go, a buckle, a clasp, and the case. */
+const FALLING = [["peel", 0.5], ["buckle", 5], ["buckle2", 8.4], ["clasp", 11.2], ["crest", 25.6], ["crack", 26.4], ["grit", 31.3]] as const;
 const SCENES: Record<string, Scene> = {
   "ashes.fall": {
     enter(g) {
@@ -186,13 +188,19 @@ const SCENES: Record<string, Scene> = {
       g.yaw = 0.18;
       g.pitch = -0.25;
       [g.x, g.y, g.z] = fallAt(0);
+      // In Reenacted nobody has just woken up in it: the picture goes straight on from the door.
+      if (campaignOf(g.save) === "reenacted") g.props.again = 1;
     },
     step(g, dt) {
       [g.x, g.y, g.z] = fallAt(g.st);
       const ahead = fallAt(g.st + 0.4);
       const yaw = yawTo(g.x, g.z, ahead[0], ahead[2]);
       g.yaw += wrap(yaw - g.yaw) * Math.min(1, dt * 0.6);
-      g.fade = 1 - smooth(0, 2.5, g.st) + smooth(30.4, 31, g.st);
+      const again = !!g.props.again;
+      g.fade = (again ? 0 : 1 - smooth(0, 2.5, g.st)) + smooth(again ? 30.7 : 30.4, 31, g.st);
+      // Somebody who skips the picture still gets the lever, after a blink.
+      if (g.props.blink !== undefined) g.fade = Math.max(g.fade, 1 - smooth(0.1, 0.7, g.st - g.props.blink));
+      if (again) for (const [id, t] of FALLING) if (g.st > t && !g.props["_" + id]) (g.props["_" + id] = 1), event(g, "cue", null, 0.8, id);
       g.bars = 0.6;
       if (g.st > 17.5 && g.st < 25.5 && !g.props.lever) g.prompt = { x: g.x, y: g.y + 1, z: g.z - 1, t: "Pull the ballast lever", act: "interact" };
       else g.prompt = null;
@@ -206,7 +214,8 @@ const SCENES: Record<string, Scene> = {
       if (g.prompt && anyPressed(g, "interact")) {
         g.props.lever = 1;
         event(g, "lever");
-        say(g, "PALE HERON: Nose rising. That may be enough.");
+        if (g.props.again) event(g, "cue", null, 1, "clunk");
+        else say(g, "PALE HERON: Nose rising. That may be enough.");
       }
       if (g.st >= 31 && !g.props.crashed) {
         g.props.crashed = 1;

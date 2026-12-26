@@ -12,8 +12,9 @@ import * as PLACED from "./sunboundplacesmesh.ts";
 import * as LIVED from "./sunboundlivesmesh.ts";
 import * as ORRIS from "./sunboundorrismesh.ts";
 import * as ON_QUAY from "./sunboundquaymesh.ts";
+import * as IN_ARCHIVE from "./sunboundarchivemesh.ts";
 Object.assign(BODIES.STYLES, ORRIS.ORRIS_STYLES);
-const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED, ...LIVED, ...ORRIS, ...ON_QUAY, sahrakai };
+const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED, ...LIVED, ...ORRIS, ...ON_QUAY, ...IN_ARCHIVE, sahrakai };
 const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
 function made(name: string): Float32Array {
   const [k, v, w] = name.split(":");

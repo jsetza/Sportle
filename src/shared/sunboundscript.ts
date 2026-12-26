@@ -3,16 +3,18 @@
  * a reading of the save (finished missions, answers, echoes): nothing new is stored, and whatever
  * was never played has a neutral line or none. Lines without a name are Ren's.
  */
-import { LINES, type Save } from "./sunboundstory.ts";
+import { LINES, campaignOf, type Save } from "./sunboundstory.ts";
 
-export type Past = Pick<Save, "done" | "picks" | "echoes">;
+export type Past = Pick<Save, "done" | "picks" | "echoes" | "c">;
 export type Line = [number, string];
 /** How long a line needs on the screen: a second to notice it, and one for every three words. */
 export const reading = (s: string) => 1 + s.replace(/^[^:]{2,40}: /, "").split(/\s+/).length / 3;
 
 const met = (w: Past, mission: string) => !!w.done[mission];
 /** Stages whose lines depend on what came before. Seconds from the stage's start, as in LINES. */
+const again = (w: Past) => campaignOf(w) === "reenacted";
 const STAGED: Record<string, (w: Past) => Line[]> = {
+  "ashes.fall": (w) => (again(w) ? [[1.2, "PALE HERON: Forward cabin lost."], [6.4, "PALE HERON: One survivor aboard."], [11.6, "Eska?"], [17.6, "PALE HERON: Pull the ballast lever."]] : LINES.fall),
   "ashes.swallow": (w) => (w.echoes.includes("helm") ? [...LINES.swallow.slice(0, -1), [32, "I'll tell them you came back for me."]] : LINES.swallow),
   "shadow.mark": (w) => [
     [0.2, met(w, "horizon") ? "IVEN, WELL-KEEPER: Seli still saves me a cup? …Dray's on the terrace." : "IVEN, WELL-KEEPER: I'm Iven. Dray's on the terrace."],
