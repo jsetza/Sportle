@@ -432,3 +432,45 @@ export const sailcloth = () => build((b) => { b.use(SKIN.wood); for (const x of 
 /** A bowl of water on a block, a wooden sword laid beside it. */
 export const waterBowl = () => build((b) => { b.use(SKIN.sandstone).box([0, 0.3, 0], 0.8, 0.6, 0.8, 0.05); b.use(sk([0.46, 0.28, 0.19], 0.7, 0, KIND.plain)).at([0, 0.6, 0], null, () => b.lathe([[0, 0.12], [0.04, 0.18], [0.14, 0.26], [0.15, 0.245], [0.05, 0.16]], 20)); b.use(SKIN.water).at([0, 0.72, 0], null, () => b.lathe([[0, 0.23], [0.002, 0.01]], 20, false, false)); });
 export const woodSword = () => build((b) => void b.use(SKIN.wood).tube([[0, 0, 0], [0, 0.28, 0], [0.01, 0.7, 0], [0.04, 1.02, 0]], (k) => 0.019 - 0.006 * k, 7));
+
+// ——— what the story leaves lying about ———
+/** The courier's empty seat: one harness hanging, the other done up round a parcel. */
+export const emptySeat = () =>
+  build((b) => {
+    b.use(SKIN.leather).box([0, 0.46, 0], 0.56, 0.12, 0.52, 0.04).box([0, 0.86, 0.26], 0.56, 0.86, 0.1, 0.04);
+    b.use(SKIN.iron).box([0, 0.2, 0], 0.3, 0.4, 0.3, 0.02);
+    b.use(SKIN.linen).box([0, 0.66, 0.02], 0.32, 0.28, 0.24, 0.05);
+    b.use(tint(SKIN.leather, 0.6)).box([0, 0.66, -0.105], 0.06, 0.29, 0.012, 0.003).box([0, 0.7, -0.106], 0.33, 0.05, 0.012, 0.003);
+    b.tube([[-0.24, 1.2, 0.2], [-0.27, 0.9, 0.08], [-0.33, 0.62, -0.04], [-0.31, 0.42, -0.1]], 0.02, 5);
+  });
+export const nameplate = () => build((b) => { b.use(SKIN.oldGold).box([0, 0, 0], 0.17, 0.05, 0.008, 0.003); b.use(DARK); for (let i = 0; i < 5; i++) b.box([-0.055 + i * 0.026, 0, -0.0045], 0.014, 0.018, 0.001, 0.0003); });
+/** A strip of the blue cloth from Teshin, tied round an arm. */
+export const armCloth = () => build((b) => { b.use(BLUE).lathe([[-0.035, 0.074], [0, 0.08], [0.035, 0.074]], 12, false, true); b.drape([[-0.02, -0.02, -0.078], [0.01, -0.02, -0.08], [0.04, -0.02, -0.076]], [[-0.03, -0.24, -0.1], [0.01, -0.27, -0.1], [0.04, -0.22, -0.09]], 4, 0.6); });
+/** One of the three wires over the canyon that Nahl's street raced home by. */
+export const wire = () => build((b) => void b.use(sk([0.5, 0.48, 0.46], 0.4, 0.7, KIND.plain)).tube(Array.from({ length: 25 }, (_, i) => { const k = i / 24; return [-70 + 140 * k, -7 * Math.sin(k * Math.PI), 0] as V3; }), 0.05, 4));
+/** A grate up to somebody's kitchen: bars, a lit wall, a basin. */
+export const grate = () =>
+  build((b) => {
+    b.use(tint(SKIN.sandstone, 0.7)).box([0, 0, 0.1], 1.5, 1.1, 0.12, 0.02);
+    b.use(lit(0.5)).box([0, 0.02, 0.03], 1.24, 0.84, 0.02, 0.004);
+    b.use(DARK).box([0, -0.27, 0], 0.62, 0.14, 0.05, 0.01).box([0.36, 0.2, 0.01], 0.05, 0.3, 0.03, 0.006).box([0.27, 0.33, 0.01], 0.2, 0.04, 0.03, 0.006);
+    b.use(SKIN.iron);
+    for (let i = 0; i < 7; i++) b.box([-0.54 + i * 0.18, 0.02, -0.05], 0.025, 0.9, 0.025, 0.004);
+  });
+/** Water falling into that basin. */
+export const stream = () => build((b) => void b.use(sk([0.6, 0.82, 0.86], 0.1, 0.1, KIND.plain, 0.7)).tube([[0.18, 0.31, 0], [0.18, 0.05, 0], [0.18, -0.2, 0]], 0.022, 6));
+export const wetRag = () => build((b) => void b.use(SKIN.linen).drape([[-0.4, 0.38, -0.01], [-0.26, 0.375, -0.01], [-0.12, 0.38, -0.01]], [[-0.4, 0.02, -0.02], [-0.26, -0.02, -0.02], [-0.12, 0.03, -0.02]], 4, 0.6));
+/** The key that shut the doors. */
+export const oldKey = () => build((b) => { b.use(SKIN.oldGold).tube([[0, 0.012, 0], [0, 0.012, 0.2]], 0.011, 7); b.tube(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [Math.sin(a) * 0.045, 0.012, 0.245 + Math.cos(a) * 0.045] as V3; }), 0.009, 6); b.box([0.032, 0.012, 0.03], 0.055, 0.018, 0.02, 0.002).box([0.027, 0.012, 0.065], 0.045, 0.018, 0.02, 0.002); });
+/** A clerk's board, with the page being written. */
+export const ledgerBoard = () => build((b) => { b.use(SKIN.wood).box([0, 0, 0], 0.4, 0.02, 0.52, 0.005); b.use(SKIN.linen).box([0, 0.013, 0], 0.34, 0.006, 0.46, 0.001); b.use(DARK); for (let i = 0; i < 7; i++) b.box([-0.03 - (i % 3) * 0.02, 0.017, -0.18 + i * 0.05], 0.24 - (i % 3) * 0.05, 0.002, 0.008, 0.0004); });
+/** Whitewash drawn over a name. */
+export const paintedOver = () => build((b) => { b.use(sk([0.86, 0.84, 0.78], 0.9, 0, KIND.plain)); for (let i = 0; i < 5; i++) b.box([(i % 2) * 0.05 - 0.02, 1.0 + i * 0.13, -0.17], 0.62 - (i % 3) * 0.08, 0.14, 0.006, 0.002); });
+/** Two fingers raised, on the sail: nobody is standing there. */
+export const sailShadow = () => build((b) => { b.use(sk([0.36, 0.33, 0.3], 1, 0, KIND.plain)); const s = (x: number, y: number, w: number, h: number, t = 0) => b.box([x, y, 0], w, h, 0.004, 0.002, turnZ(t)); s(0, 0.75, 0.5, 1.5); s(0, 1.68, 0.27, 0.32); s(0.36, 1.36, 0.5, 0.13, 0.5); s(0.6, 1.66, 0.12, 0.42, -0.1); s(0.57, 1.94, 0.035, 0.2, 0.06); s(0.635, 1.94, 0.035, 0.2, -0.1); });
+/** One of five streets, seen as a slice: wall, window, sill. The shutter is its own. */
+export const streetSlice = () => build((b) => { b.use(LIME).box([-1.05, 1.5, 0], 0.9, 3, 0.4, 0.04).box([1.05, 1.5, 0], 0.9, 3, 0.4, 0.04).box([0, 0.45, 0], 1.3, 0.9, 0.4, 0.04).box([0, 2.6, 0], 1.3, 0.8, 0.4, 0.04); b.use(lit(1.1)).box([0, 1.55, 0.16], 1.24, 1.32, 0.03, 0.005); b.use(SKIN.wood).box([0, 0.93, -0.24], 1.4, 0.06, 0.2, 0.01); });
+/** Four bolts through the feet of the chair, and the floor. */
+export const chairBolts = () => build((b) => { b.use(SKIN.iron); for (const [x, z] of [[-1.05, -0.9], [1.05, -0.9], [-1.05, 0.9], [1.05, 0.9]]) b.at([x, 0, z], null, () => { b.box([0, 0.03, 0], 0.5, 0.06, 0.5, 0.01); b.lathe([[0.06, 0.12], [0.17, 0.11]], 6); }); });
+/** Five points of light over a wall of receivers. */
+export const pinpoint = () => build((b) => void b.use(lit(5)).ball([0, 0, 0], 0.045, 6));

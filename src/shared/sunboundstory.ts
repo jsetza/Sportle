@@ -442,7 +442,6 @@ export const LINES: Record<string, [number, string][]> = {
   ],
   mount: [[1, "CARAVAN MASTER: The well at Teshin has nine days of fever and no healer."], [6, "CARAVAN MASTER: Lean, don't pull. She drifts when you ask her nicely."]],
   run: [[0.5, "CARAVAN MASTER: Follow the lamps. The storm eats the slow."]],
-  arrive_horizon: [[0.8, "WELL-KEEPER: You came through that? For us?"], [4.4, "WELL-KEEPER: My mother held this well with a lens and a steady hand. Take it."], [30, "WELL-KEEPER: The Thalari will want to meet whoever does such things."]],
   stones: [[1, "THE STONES, in an old hand: Come as you are. Leave as you answered."], [6.5, "Each stone wants a cut along its own line."]],
   circle: [[0.8, "NAHL SEFANE: Three stones, three answers. Someone taught you well."], [6, "NAHL SEFANE: Then they died, and you did not. Come and tell me why."]],
   nahl: [[1.2, "NAHL SEFANE: No armour. No army. Only what your hands know."]],
@@ -529,7 +528,7 @@ export const LINES: Record<string, [number, string][]> = {
   crown: [[0.8,"It is only a chair."]],
   people: [[0.8,"The doors are open. All of them are looking in."]],
   marshal: [[1.4, "MARSHAL ORUNE: Forty years I have held gates. You are the first to come from underneath."]],
-  arrive_back: [[1, "NAHL SEFANE: Sael Ombra. Forty thousand people who still believe you are dead."], [7, "NAHL SEFANE: Shall we correct them?"]],
+  arrive_back: [[2.4, "NAHL SEFANE: Forty thousand people. I used to know which window was ours."]],
 };
 export const ECHO_LINES: Record<string, string[]> = {
   helm: ["ECHO — THE COURIER: They paid me for one passenger.", "ECHO — THE COURIER: I would have done it for nothing. Tell someone that."],

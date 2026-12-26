@@ -23,7 +23,7 @@ import { makeModel } from "./sunboundmake.ts";
 import { FieldView } from "./sunboundfieldview.ts";
 import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
-import { lifeNeeds, picture } from "./sunboundlives.ts";
+import { lastPicture, lifeNeeds, picture } from "./sunboundlives.ts";
 import type { Look as Sight } from "./sunboundguide.ts";
 import { GunHand, LASTS, PARTS, Strips, gunBones, gunHold, gunOn, poseOf, tumble, type Thread } from "./sunboundgunview.ts";
 import { BONE, BONES } from "./sunboundmesh.ts";
@@ -225,7 +225,7 @@ export class SunScene {
       training: ["yard", "dummy", "person:partner", "sandglass", "longnoon", "sinkstone", "seed", "flask", "disc", "jar", "jarBroken"],
       lessons: ["yard", "dummy", "person:partner"],
       master: ["yard", "thalStones", "slab:0", "slab:1", "slab:2", "sinkstone", "person:nahlduel", "person:folk", "person:folk2", "person:ally"],
-      shadow: ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken", "toll", "lantern", "cell", "person:infantry", "person:warden", "person:marksman", "person:castellan", "person:duelist", "person:folk", "person:folk2"],
+      shadow: ["armCloth", "sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken", "toll", "lantern", "cell", "person:infantry", "person:warden", "person:marksman", "person:castellan", "person:duelist", "person:folk", "person:folk2"],
       banners: ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken", "sahrakai", "anchor", "line", "lineWeak", "pylon", "sael", "throneFlag", "freeFlag", "person:ally", "person:ally2", "person:nahl", "person:infantry", "person:warden", "person:marksman", "person:duelist", "person:sentinel", "person:marshal", "person:marshal2", "city", "warship"],
       mirrors: ["sunTower", "sunEye", "sunRing", "mirrors", "mirrorTeeth", "greatMirror", "burntWagon", "sandglass", "longnoon", "sinkstone", "seed", "flask", "person:infantry", "person:marksman", "person:mirror", "person:mirror2", "person:warden", "person:duelist", "person:ally", "person:ally2"],
       ...PLACE_WANT,
@@ -1546,6 +1546,8 @@ export class SunScene {
     }
     const first = this.opening(v, me);
     if (first) return first;
+    const last = lastPicture(v);
+    if (last) return { shot: aim(last.eye, last.at, last.fov), w: 1, set: true };
     for (const f of v.foes)
       if (f.fin && !this.ended.has(f.id)) {
         this.ended.add(f.id);
@@ -1773,7 +1775,9 @@ export class SunScene {
         two("cell", q, add(p, sub(hinge, qrot(q, hinge))), qmul(q, rz(0)), add(p, [-0.25 * e, -2.4 * smooth(0, 0.5, age < 0 ? 0 : age), 0]), { glow: age < 0 ? 1 : 0.1, gone: age > 0 ? smooth(4, 6, age) : 0 });
         // Whoever is inside waits, then goes the way you came.
         if (age > 26) return;
-        const run = Math.max(0, age - 1.1) * 3.1,
+        // Iven, the last one out, turns to the next chain first, finds nobody left on it, and then runs.
+        const iven = i === 2,
+          run = Math.max(0, age - (iven ? 3.6 : 1.1)) * 3.1,
           legs: V3[] = [[c.x + 5, 0, c.z], [c.x - 2.4, 0, c.z], [TOLL.x + 18.4, 0, TOLL.z + 5], [TOLL.x + 38, 0, TOLL.z + 5.6], [TOLL.x + 70, 0, TOLL.z + 26]];
         let left = run,
           at = legs[0],
@@ -1786,7 +1790,12 @@ export class SunScene {
           left -= l;
         }
         const going = run > 0 ? 1 : 0;
-        this.person(items, i === 1 ? "folk2" : "folk", at[0], ground(at[0], at[2], TOLL.y + 1), at[2], going ? h : -Math.PI / 2, going ? { pace: 1.3, phase: this.t * 8 + i, lean: 0.2 } : { crouch: 0.34, lean: 0.3, nod: age < 0 ? -0.3 : 0.1 });
+        const look = -Math.PI / 2 + (iven && age > 0 ? 1.9 * smooth(1, 1.7, age) : 0),
+          facing = going ? h : look,
+          gy = ground(at[0], at[2], TOLL.y + 1);
+        // A strip of the blue cloth from Teshin, on the arm.
+        if (iven) items.push({ mesh: this.mesh("armCloth"), bones: single(ry(-facing), this.rel(at[0] - Math.cos(facing) * 0.24 + (going ? Math.sin(facing) * 0.1 : 0), gy + (going ? 1.28 : 1.0), at[2] - Math.sin(facing) * 0.24 - (going ? Math.cos(facing) * 0.1 : 0)), 1) });
+        this.person(items, i === 1 ? "folk2" : "folk", at[0], gy, at[2], facing, going ? { pace: 1.3, phase: this.t * 8 + i, lean: 0.2 } : { crouch: 0.34, lean: 0.3, nod: age < 0 ? -0.3 : 0.1 });
       });
     }
     if (v.mission === "banners" && v.stage !== "saddle") {

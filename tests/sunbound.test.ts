@@ -583,6 +583,8 @@ test("a choice is cut twice: once to pick, once to swear", () => {
   sunAct(g, { do: "continue" });
   const p = new Player(g);
   p.run(1.8);
+  assert.ok(!g.choice && g.sub, "what is said first is heard first");
+  p.run(12, undefined, () => !!g.choice);
   assert.ok(g.choice);
   p.cut(1, 0);
   p.run(1);
@@ -594,7 +596,7 @@ test("a choice is cut twice: once to pick, once to swear", () => {
   p.cut(-1, 0);
   p.run(1);
   assert.equal(g.save.picks?.oath, "return");
-  p.run(12, undefined, () => g.phase === "done");
+  p.run(16, undefined, () => g.phase === "done");
   assert.equal(g.phase, "done");
 });
 test("a hurried answer picks at once, and never swears by accident", () => {
@@ -602,7 +604,9 @@ test("a hurried answer picks at once, and never swears by accident", () => {
     const g = newSun(all(), 7);
     g.save.at = { m: "master", s: "oath", t: 0, d: 0 };
     sunAct(g, { do: "continue" });
-    return { g, p: new Player(g) };
+    const p = new Player(g);
+    p.run(12, undefined, () => !!g.choice);
+    return { g, p };
   };
   // Still cutting from the fight when the question comes, and going on cutting.
   const { g, p } = ask();

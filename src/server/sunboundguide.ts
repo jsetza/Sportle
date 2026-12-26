@@ -13,6 +13,7 @@ import { FIELD, TIES } from "../shared/sunboundfield.ts";
 import {
   BARS, BELLOWS, BELLS, DOORS, ENGINES, GUST, HAMMERS, HAUL, HELM, HOLLOW, MASTS, NAMES, PIPES, PITS, RELAYS, SANCTUM, SHARDS, STEPS, TERRACES, VALVES, WALK_LENGTH, WINCHES,
   calmLeft, dryFor, hammerAt, roadPoint, seaAt, walkPoint,
+  LANDING,
 } from "../shared/sunboundplaces.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
@@ -71,6 +72,8 @@ const fight = (g: Sun, t: number | string, ok?: (f: Foe) => boolean, more: Parti
 const reach = (g: Sun, f: Spot & { y: number }) => (g.mission === "shadow" ? wayTo(g.x, g.y, g.z, f.x, f.y, f.z)[0] === f.x : !standOf(g.mission) || clearWay(g.x, g.y, g.z, f.x, f.z, goneFrom(g)));
 const duel = (g: Sun): Step => ({ k: "duel", t: 0 });
 const choice = (): Step => ({ k: "choice", t: 0 });
+/** The question once it has been put; until then, and after, nothing is asked. */
+const answer = (g: Sun): Step => (g.choice ? choice() : auto(g.props.sworn ? "It is done" : "Listen"));
 const auto = (t: number | string = 0): Step => ({ k: "auto", t });
 
 // ——— riding and gliding ———
@@ -268,7 +271,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     return d > 19 ? { k: "route", t: 0, what: "ring", spot: { x: THAL.x + clamp(g.x - THAL.x, -6, 6), z: THAL.z + 14 }, to: "to the entrance", name: "Nahl's ring" } : { k: "route", t: 0, what: "ring", spot: { x: THAL.x, z: THAL.z + 6, y: THAL.y }, name: "the middle of the ring" };
   },
   "master.nahl": duel,
-  "master.oath": choice,
+  "master.oath": answer,
 
   "shadow.watch": (g) => ({ k: "route", t: 0, what: "gap", spot: AT_TOLL(28, 5.5), quiet: true, name: "the broken east wall", ...(g.drawn && !alive(g, (f) => f.seen) ? { why: "Sheathe with {sheathe}: a bare blade is seen" } : {}) }),
   "shadow.cells": (g) => {
@@ -344,7 +347,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   "banners.second": (g) => banner(g, 1),
   "banners.third": (g) => banner(g, 2),
   "banners.marshal": duel,
-  "banners.garrison": (g) => (g.choice || g.st < 3 ? choice() : auto("It is done")),
+  "banners.garrison": answer,
 
   "tempest.shelter": (g) => storm(g, { x: -8, z: 11 }, { k: "route", t: 1, what: "rib", spot: at(g, { x: -8, z: 11 }), name: "the last rib before the masts", left: Math.ceil(calmLeft(g.time)) || undefined }, 0),
   "tempest.masts": (g) => {
@@ -380,7 +383,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     // Up behind them, not at them.
     return { k: "aim", t: 0, what: "captain", spot: { x: f.x - Math.sin(f.h) * 1.8, z: f.z + Math.cos(f.h) * 1.8, y: f.y }, lift: gapTo(g, f) < 9 ? SPECS[f.k].h : 0.9, quiet: true, name: "the captain's round, by the north wall", ...(gapTo(g, f) < 9 && !g.drawn ? { why: "From behind: one cut" } : {}) };
   },
-  "sleeping.stair": (g) => (g.props.leaving ? auto(1) : { k: "route", t: 0, what: "stair", spot: at(g, { x: 20, z: -33 }), quiet: true, name: "the exit stair" }),
+  "sleeping.stair": (g) => (g.props.leaving ? auto(1) : g.props.landing ? { k: "route", t: 0, what: "door", spot: at(g, { ...LANDING.door, y: LANDING.y }), name: "the way out", quiet: true } : { k: "route", t: 0, what: "stair", spot: at(g, off(g, { x: 20, z: -33 }) < 3.5 || g.y > standOf(g.mission)!.gy + 0.4 ? LANDING : { x: 20, z: -33 }), quiet: true, name: "the exit stair" }),
 
   "caravan.depart": (g) => ({ k: "route", t: 0, what: "board", spot: flank(g, 0), name: "the running board" }),
   "caravan.haul": (g) => {
@@ -408,7 +411,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     return { ...fight(g, 1), ...wave(g, 3) };
   },
   "siege.vashkar": (g) => ({ ...duel(g), why: alive(g, (f) => f.tag !== "boss") ? "His guards are only in the way" : undefined }),
-  "siege.verdict": (g) => (g.choice || g.st < 2.2 ? choice() : auto("It is done")),
+  "siege.verdict": answer,
 
   "fleet.boarding": (g) => (g.props.held && alive(g) ? { ...fight(g, 1), why: alive(g) + " left" } : { k: "route", t: g.props.held ? 1 : 0, what: "mark", spot: at(g, { x: -7, z: 32 }), name: "the painted mark on the port side" }),
   "fleet.engines": (g) => cutStep(g, ENGINES, 0, { left: Math.max(0, Math.ceil(g.props.clock ?? 0)), name: "the next engine, out on the wing" }) ?? auto("She is falling quiet"),
@@ -473,7 +476,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     return { k: "cut", t: who.startsWith("the ") ? "Trace the three children's carving" : "Trace the carving for " + who, what: n.id, spot: at(g, n), lift: 1.5, line: n.line, n: k, of: NAMES.length, clue: true, why: alive(g) ? "Something is in the mist" : undefined, name: "the stone of " + who };
   },
   "garden.self": duel,
-  "garden.lanterns": (g) => (g.choice || g.st < 2.2 ? choice() : auto("It is done")),
+  "garden.lanterns": answer,
 
   "blades.pair": (g) => bout(g, 0, 1),
   "blades.shields": (g) => bout(g, 0, 1),
@@ -484,7 +487,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     return off(g, PITS) > edge - 1.8 ? { k: "danger", t: 0, what: "fire", spot: at(g, PITS), ring: edge, to: "to safe ground" } : { ...bout(g, 1, 2), ring: Math.round(edge * 10) / 10 };
   },
   "blades.teacher": duel,
-  "blades.debt": (g) => (g.choice || g.st < 2.2 ? choice() : auto("It is done")),
+  "blades.debt": answer,
 
   "moon.drift": (g) => leaps(g, { x: 0, z: 8 }, { k: "route", t: 2, what: "hub", spot: at(g, { x: 0, z: 8 }), name: "the hub, by the beacon" }, 0, 1),
   "moon.relays": (g) => {
@@ -515,8 +518,8 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     const c = pillar(g, f);
     return { k: "danger", t: 1, what: "edict", left: Math.max(1, Math.ceil(g.props.edict - g.st)), ...(c ? { spot: c, near: true, to: "to cover" } : {}) };
   },
-  "sovereign.crown": (g) => (g.choice || g.st < 3 ? choice() : auto("Let it land")),
-  "sovereign.people": (g) => (g.choice || g.st < 3 ? choice() : auto("Let it land")),
+  "sovereign.crown": answer,
+  "sovereign.people": answer,
   "sovereign.dawn": () => auto(),
 
   // ——— the training grounds ———

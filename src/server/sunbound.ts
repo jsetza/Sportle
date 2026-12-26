@@ -236,6 +236,9 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
 }
 /** Tests and screenshots only (SPORTLE_TEST=1): jump to a stage, or set a few numbers. */
 function testAid(g: Sun, a: Record<string, unknown>) {
+  // What the run is to remember, before the mission reads it.
+  if (a.picks && typeof a.picks === "object") g.save.picks = { ...(a.picks as Record<string, string>) };
+  if (Array.isArray(a.done)) g.save.done = Object.fromEntries((a.done as string[]).map((m) => [m, g.save.done[m] ?? { t: 1, d: 0 }])) as Sun["save"]["done"];
   if (typeof a.mission === "string") {
     g.save.all = true;
     startMission(g, a.mission);
@@ -377,7 +380,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
-    cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), hand: g.hand, tod: r4(g.tod), count: g.deaths, hz: Math.round(g.phone.hz), tip: r2(g.phone.tip),
+    cinema: g.cinema, phone, input: byPhone(g, now) ? "phone" : "keys", lastDir: g.lastDir, save: g.saves + "|" + JSON.stringify(g.save), past: pastOf(leadOf(g)), hand: g.hand, tod: r4(g.tod), count: g.deaths, hz: Math.round(g.phone.hz), tip: r2(g.phone.tip),
     soon: g.soon, tune: g.tune, seat: g.seat, open: g.open, down: r2(g.down), crew: g.open || many ? crewOf(g, now) : [], friends: many && g.phase !== "menu" ? friendsOf(g) : [],
     kit: kitView(g), pools: g.pools.map((p) => ({ id: p.id, x: r2(p.x), y: r2(p.y), z: r2(p.z), f: r3(1 - p.t / POOL.life) })),
     blasts: g.blasts.filter((b) => b.t > 0 && !b.done).map((b) => ({ id: b.id, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.r), f: r3(Math.min(1, b.t / BLAST.wait)) })),
@@ -386,6 +389,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit,
   };
 }
+const pastOf = (g: Sun) => [...Object.keys(g.save.done), ...Object.entries(g.save.picks ?? {}).map(([k, v]) => k + "=" + v)].join();
 const ahead = (g: Sun) => { const to = guideFor(g)?.at; return to ? { to: to.map(r2) as [number, number, number] } : null; };
 const near = (g: Sun) => { const at = held(g) ? null : guideFor(g)?.at; return !!at && Math.hypot(at[0] - g.x, at[2] - g.z) < 4; };
 /** The next step on a phone's small screen: the words and the count. */

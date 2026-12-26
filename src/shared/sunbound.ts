@@ -590,6 +590,8 @@ export type SunView = {
   input: "phone" | "keys";
   lastDir: string;
   save: string;
+  /** What the leader's run remembers: missions finished and answers given, as "horizon,shadow,oath=claim". */
+  past: string;
   hand: 1 | -1;
   tod: number;
   count: number;

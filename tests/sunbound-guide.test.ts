@@ -129,7 +129,9 @@ test("falling and danger come before any errand; a question has no mark", () => 
   g.down = 5;
   assert.equal(guide(g)!.k, "down");
   g.down = 0;
-  const q = put("master", "oath").g;
+  const { g: q, p } = put("master", "oath");
+  assert.equal(guide(q)!.k, "auto", "nothing is asked while they are still talking");
+  p.run(12, undefined, () => !!q.choice);
   assert.equal(guide(q)!.k, "choice");
 });
 test("two players each have their own way, and the same count", () => {

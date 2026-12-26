@@ -7,7 +7,7 @@ import { leanOf } from "../shared/sunboundblade.ts";
 import {
   DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine, SADDLE, collide, goneFrom, onBack,
 } from "../shared/sunboundworld.ts";
-import { ECHO_LINES, LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
+import { ECHO_LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt, rise } from "./sunboundfight.ts";
 import { refill } from "./sunboundguns.ts";
 import { bossPhase } from "./sunboundai.ts";
@@ -16,7 +16,8 @@ import { FIELD_SCENES } from "./sunboundlight.ts";
 import { SAGA, stepSaga } from "./sunboundsaga.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
-import { SPECS, byPhone, event, foeAlive, gapTo, leadOf, nearest, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
+import { stageLines } from "../shared/sunboundscript.ts";
+import { SPECS, converse, byPhone, event, foeAlive, gapTo, leadOf, nearest, quiet, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
 export const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
   g.x = x;
@@ -508,29 +509,31 @@ const SCENES: Record<string, Scene> = {
       if (!g.props.given) return;
       const t = g.st - g.props.given,
         left = JUGS.flatMap((_, i) => (g.props["jug" + i] ? [] : [i]));
-      if (t > 8.5 && !g.props.noon) {
+      if (t > 11 && !g.props.noon) {
         g.props.noon = 1;
         event(g, "pickup", [g.x, g.y + 1.1, g.z], 1, "Long Noon");
         showCard(g, ["LONG NOON", "THREE MIDDAYS IN A LENS. THE SUNS REFILL IT."], 5);
-        say(g, "WELL-KEEPER: Three jugs, out past the wall. {noon} takes it out, {guard} steadies it.", 8);
+        say(g, "SELI: Three jugs, out past the wall. {noon} takes it out, {guard} steadies it.", 8);
       }
       if (!g.props.noon) return;
       Object.assign(g.goal!, { t: "Try the Long Noon", n: JUGS.length - left.length + " of " + JUGS.length, x: JUGS[left[0] ?? 2][0], z: JUGS[left[0] ?? 2][2] });
       if (!left.length && !g.props.shot) {
         g.props.shot = g.st;
-        say(g, "WELL-KEEPER: My mother needed five for that. It is yours.", 4);
+        say(g, "SELI: My mother needed five for that. It is yours.", 4);
       }
-      if ((g.props.shot && g.st - g.props.shot > 4) || t > 100) next(g);
+      // The one cup still turned over. She says whose it is when there is room to say it.
+      if (!g.props.cup && (t > 19.5 || g.props.shot)) (g.props.cup = 1), converse(g, "cup");
+      if ((g.props.shot && g.st - g.props.shot > 4 && quiet(g)) || t > 100) next(g);
     },
     things: (g) => {
       const w = siteAt("well");
-      if (g.props.noon) return g.st - g.props.given > 12.5 && !g.props.shot ? [thing(w.x, w.z, "Say goodbye", 4.2, () => next(g))] : [];
+      if (g.props.noon) return g.st - g.props.given > 14.5 ? [thing(w.x, w.z, "Say goodbye", 4.2, () => next(g))] : [];
       return g.props.given
         ? []
         : [thing(w.x, w.z, "Give the medicine", 4.2, () => {
             g.props.given = g.st;
             event(g, "pickup", [w.x, height(w.x, w.z) + 1, w.z], 1, "Delivered");
-            LINES.arrive_horizon.forEach(([t, s]) => g.queue.push({ t: g.time + t, s }));
+            converse(g, "handoff", 0.8);
           })];
     },
   },
@@ -613,7 +616,7 @@ const SCENES: Record<string, Scene> = {
   "back.arrive": {
     enter(g) {
       showCard(g, ["SAEL OMBRA", "THE CITY UNDER THE THRONE", "40,000 SOULS"], 9);
-      LINES.arrive_back.forEach(([t, s]) => g.queue.push({ t: g.time + t, s }));
+      stageLines("back", "arrive_back", g.save).forEach(([t, s]) => g.queue.push({ t: g.time + t, s }));
     },
     step(g, dt) {
       if (g.st < 9) {
@@ -635,8 +638,9 @@ const SCENES: Record<string, Scene> = {
       // It sinks away, unhurried.
       if (g.worm) g.worm = g.worm.map((q) => [q[0], q[1] - dt * 2.4, q[2]] as V3);
       g.bars = 0.6;
-      g.fade = smooth(17, 19.5, g.st);
-      if (g.st > 20) next(g);
+      if (!g.props.spoke) (g.props.spoke = 1), converse(g, "window", 1.2), converse(g, "afraid", 0.8);
+      g.fade = smooth(21.5, 24, g.st);
+      if (g.st > 24.5) next(g);
     },
   },
 };
@@ -1125,7 +1129,7 @@ export function stepMission(g: Sun, dt: number) {
   if (g.bars > 0 && !g.arena && SAGA[g.mission + "." + g.stage]) g.bars = Math.max(0, g.bars - dt);
   if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring", "circle", "oath", "garrison", "first"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
   // Spoken lines.
-  const lines = LINES[g.stage] ?? [];
+  const lines = stageLines(g.mission, g.stage, g.save);
   while (g.line < lines.length && g.st >= lines[g.line][0]) say(g, lines[g.line++][1]);
   if (g.queue.length > 1) g.queue.sort((a, b) => a.t - b.t);
   if (g.queue.length && g.time >= g.queue[0].t) say(g, g.queue.shift()!.s);

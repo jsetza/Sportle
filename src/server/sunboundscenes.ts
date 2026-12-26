@@ -9,7 +9,7 @@ import type { ChoiceId } from "../shared/sunboundwar.ts";
 import { bossPhase } from "./sunboundai.ts";
 import { die } from "./sunboundfight.ts";
 import { at, echoes, next, put, rideFrom, stepRide, thing, type Scene } from "./sunboundmission.ts";
-import { SPECS, byPhone, event, foeAlive, gapTo, nearest, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
+import { SPECS, converse, byPhone, event, foeAlive, gapTo, nearest, quiet, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
 // ——— lessons ———
 /** What to do, for a phone and for keys. */
@@ -59,9 +59,10 @@ function lesson(id: string, set: (g: Sun) => void, count: (g: Sun, fresh: Sun["e
       if (n >= LESSON_NEED[id] && !g.props.over) {
         g.props.over = g.st;
         event(g, "lesson");
-        say(g, id === "still" ? "That is all of it. The rest is practice, and people trying to kill you." : PRAISE[at(g, g.stage) % 3], 2.2);
+        if (id === "still") (g.sub = ""), converse(g, "elbow");
+        else say(g, PRAISE[at(g, g.stage) % 3], 2.2);
       }
-      if (g.props.over && g.st - g.props.over > (id === "still" ? 3.4 : 1.5)) next(g);
+      if (g.props.over && g.st - g.props.over > 1.5 && (id !== "still" || quiet(g))) next(g);
     },
   };
 }
@@ -90,7 +91,7 @@ export function ask(g: Sun, c: Ask) {
 }
 const OATH: Ask = {
   id: "oath", q: "Nahl Sefane kneels. Her blade lies between you.", a: "Return it", an: "The Thalari are your friends. One more of them fights beside you.", b: "Claim the ring", bn: "Yours by right: one more skill point. Fewer will follow you.",
-  values: ["return", "claim"], said: ["NAHL SEFANE: Then you are not what they said. Come. There is a tollhouse you should see.", "NAHL SEFANE: So be it, master of an empty ring. There is a tollhouse. Start there."],
+  values: ["return", "claim"], said: ["NAHL SEFANE: Then tomorrow you teach. You are not what they said. There is a tollhouse you should see.", "NAHL SEFANE: Then tomorrow you teach yourself, master of an empty ring. There is a tollhouse. Start there."],
 };
 const WATER: Ask = {
   id: "water", q: "The keys to nine wells. Someone has to hold them.", a: "The Thalari", an: "They share it. One more Thalari fighter answers your call.", b: "The Iron Caravan", bn: "They sell it, fairly. Their healers follow your banner.",
@@ -387,17 +388,19 @@ export const MORE: Record<string, Scene> = {
     step(g) {
       const f = g.foes.find((q) => q.k === "nahl");
       if (f) Object.assign(g.goal!, { x: f.x, z: f.z });
+      if (!g.props.talked) (g.props.talked = 1), converse(g, "taught", 0.5);
+      if (!g.choice && !g.props.sworn && !quiet(g)) return;
       const t = ask(g, OATH);
-      if (t > 5 && !g.props.sinks) {
+      if (t > 6.6 && !g.props.sinks) {
         g.props.sinks = 1;
         event(g, "pickup", [g.x, g.y + 1, g.z], 1, "Sinkstones");
         say(g, "NAHL SEFANE: And carry these. Where one lands, the sand forgets how to hold a man up.", 5);
       }
-      if (t > 9) {
+      if (t > 11) {
         g.props.leaving = 1;
-        g.fade = smooth(9, 10.7, t);
+        g.fade = smooth(11, 12.7, t);
       }
-      if (t > 11.1) next(g);
+      if (t > 13.1) next(g);
     },
   },
 
@@ -431,7 +434,8 @@ export const MORE: Record<string, Scene> = {
       const k = 3 - left.length;
       if (k > (g.props.freed ?? 0)) {
         g.props.freed = k;
-        say(g, ["WELL-KEEPER: You're no toll clerk.", "WELL-KEEPER: The wall's open? Then go, go.", "WELL-KEEPER: Dray counted us every night. He'll be on the terrace now."][k - 1]);
+        // The last of them to speak is Iven, whichever cell was last (sunboundscript.ts).
+        if (k < 3) say(g, ["WELL-KEEPER: You're no toll clerk.", "WELL-KEEPER: The wall's open? Then go, go."][k - 1]);
       }
       if (!left.length) next(g);
     },
@@ -473,7 +477,9 @@ export const MORE: Record<string, Scene> = {
       g.goal!.t = "Answer with the blade";
       // The keys come after the name has had time to land.
       if (t < 12.5) return;
-      if (ask(g, WATER) > 3.2) next(g);
+      const s = ask(g, WATER);
+      if (s && !g.props.talked) (g.props.talked = 1), converse(g, "signed", 3.6);
+      if (s > 3.6 && quiet(g)) next(g);
     },
     things: (g) => [
       ...(g.props.mirage ? [] : [{ x: TERRACE.x - 1.5, y: TOLL.y + TOLL.terrace + 1, z: TERRACE.z - 3.2, t: "Take the Mirage seeds", r: 2, go: () => {
@@ -595,13 +601,15 @@ export const MORE: Record<string, Scene> = {
       say(g, "It is quiet enough to hear the banners.", 3);
     },
     step(g) {
-      if (g.st < 3) return;
+      // First the sergeant finds his own door; then the question.
+      if (g.st < 6.8) return;
       const t = ask(g, GARRISON);
-      if (t > 5) {
+      if (t && !g.props.talked) (g.props.talked = 1), converse(g, "doors", 5);
+      if (t > 9.4) {
         g.props.leaving = 1;
-        g.fade = smooth(5, 7, t);
+        g.fade = smooth(9.4, 11.4, t);
       }
-      if (t > 7.4) next(g);
+      if (t > 11.8) next(g);
     },
   },
 };

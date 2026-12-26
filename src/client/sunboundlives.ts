@@ -8,15 +8,18 @@
  * own place; for the first ones x and z are the world's and `up` is above the sand there.
  */
 import { clamp, lerp, qmul, smooth, type Q4, type SunView, type V3 } from "../shared/sunbound.ts";
-import { GREAT, WAGONS } from "../shared/sunboundfield.ts";
-import { DOORS, VALVES, seaAt } from "../shared/sunboundplaces.ts";
+import { CART, GREAT, WAGONS, cartRun } from "../shared/sunboundfield.ts";
+import { COURT, HELM, DOORS, VALVES, seaAt } from "../shared/sunboundplaces.ts";
 import { FLATS, GATES, LINE, MESAS, SAEL, SLABS, SLED_START, TOLL, THAL, YARD, ground, height, ridePoint, siteAt, standOf } from "../shared/sunboundworld.ts";
 import { ALCOVES, PADS, SPINDLES } from "./sunboundlivesmesh.ts";
 import { rx, ry, rz, type Body } from "./sunboundpose.ts";
+import { dawn, dawnShot, knows } from "./sunbounddawn.ts";
 
 /** What a thing is told when it moves: the page's clock, how long since the reveal began (99 without one), the game. */
 export type Now = { t: number; r: number; v: SunView; age: (id: string) => number };
-type Shift = { x?: number; y?: number; z?: number; turn?: number; tip?: number; roll?: number; s?: number };
+type Shift = { x?: number; y?: number; z?: number; turn?: number; tip?: number; roll?: number; s?: number;
+  /** Where the right hand is, for the few who do something exact with it. */
+  hand?: V3 };
 export type Thing = {
   mesh: string;
   at: V3;
@@ -77,11 +80,15 @@ export function doing(act: Act, t: number): Partial<Body> {
 
 const REN: Shot3 = { till: 99, ren: true };
 const after = (s: string[]) => (v: SunView) => s.includes(v.stage);
+/** Seconds since a moment the server keeps in the stage's own time; -1 before it. */
+const since = (v: SunView, prop: string) => (v.props[prop] ? v.st - v.props[prop] : -1);
 const LIFE: Record<string, () => Life> = {
   ashes: () => ({
     things: [
       { mesh: "shelves", at: [-95, 8, -120], face: 142, r: 100, max: 2600, far: true, sand: 0.5, when: (v) => v.stage !== "fall" },
       { mesh: "signalFlag", at: [-63, 28.8, -89], face: 60, r: 3, max: 900, when: (v) => v.stage !== "fall", move: ({ v }) => ({ y: v.stage === "supplies" ? 0 : -5 * smooth(0, 5, v.st) }) },
+      { mesh: "emptySeat", at: [1.85, 0.12, 3.4], face: 270, r: 1, max: 60, when: (v) => ["wake", "blade", "cut", "supplies"].includes(v.stage) },
+      { mesh: "nameplate", at: [1.98, 1.2, 3.4], face: 270, r: 0.3, max: 30, when: (v) => ["wake", "blade", "cut", "supplies"].includes(v.stage) && !v.props.echo_helm },
       { mesh: "strap", at: [0.55, 3, -7.2], face: 0, r: 1, max: 80, sand: 0, when: (v) => ["blade", "cut", "supplies"].includes(v.stage), move: ({ r, t }) => ({ tip: r < 1.2 ? 0.5 * Math.exp(-r * 2.2) * Math.cos(r * 13) : 0.04 * Math.sin(t) }) },
     ],
     souls: [
@@ -106,6 +113,7 @@ const LIFE: Record<string, () => Life> = {
         { mesh: "cupTable", at: [w.x - 5.2, 0, w.z - 4.4], face: 300, r: 1.5, max: 220, sand: 0.1 },
         // Turned over on the blue cloth: before the sled leaves, by a hand; at the end, for whoever has come.
         { mesh: "cup", at: [w.x - 5.06, 0.45, w.z - 4.64], r: 0.4, max: 70, move: ({ r, v }) => { const k = v.stage === "mount" ? smooth(0.5, 1.2, r) : v.stage === "arrive" && v.props.given ? 1 - smooth(1.5, 2.3, v.st - v.props.given) : 1; return { roll: Math.PI * k, y: 0.075 * k + 0.12 * Math.sin(k * Math.PI) }; } },
+        { mesh: "cupDown", at: [w.x - 4.72, 0.45, w.z - 4.84], r: 0.4, max: 70 },
         { mesh: "blueCloth", at: [c.x + 0.62, 1.15, c.z + 0.5], face: 200, r: 1, max: 90, when: after(["mount"]) },
       ],
       souls: [
@@ -130,6 +138,8 @@ const LIFE: Record<string, () => Life> = {
       ],
       souls: [
         { style: "folk", at: [s.x + 1.7, 0, s.z + 0.8], face: 262, act: "sweep", when: (v) => v.stage === "stones" && !v.props.slab0, move: ({ v }) => (v.reveal ? {} : { x: 3.4, z: -2.6, turn: -0.8 }) },
+        { style: "folk", at: [SLABS[2].x + 4.4, 0, SLABS[2].z + 2.2], face: 300, act: "sweep", s: 0.7, when: (v) => v.stage === "stones" && !!v.props[SLABS[2].id] },
+        { style: "nahl", at: [SLABS[2].x + 5.3, 0, SLABS[2].z + 2.6], face: 285, act: "reach", when: (v) => v.stage === "stones" && !!v.props[SLABS[2].id] },
         { style: "folk2", at: [-2116, 7.1, 694.2], face: 180, act: "practice", far: true, when: (v) => !!v.props.slab0 || v.stage !== "stones" },
         { style: "folk", at: [-2086, 7.1, 693.6], face: 180, act: "sweep", far: true },
         { style: "folk2", at: [-2140, 1, 695], face: 150, act: "sit", far: true },
@@ -150,7 +160,7 @@ const LIFE: Record<string, () => Life> = {
       things: [
         { mesh: "gorgeHomes", at: [x, 0, z], face: 0, r: 64, max: 1800, far: true, sand: 0.3 },
         // The lamps people eat by: pinched out one after another when the bell goes.
-        ...ALCOVES.map(([ax, ay], i): Thing => ({ mesh: "homeLamp", at: [x + ax + 0.2, ay + 0.25, z - 4.4], r: 1, max: 1200, far: true, move: ({ v }) => ((v.props.alarm ?? 0) * 9 > i * 0.6 + 1 ? null : {}) })),
+        ...ALCOVES.map(([ax, ay], i): Thing => ({ mesh: "homeLamp", at: [x + ax + 0.2, ay + 0.25, z - 4.4], r: 1, max: 1200, far: true, move: ({ v, age }) => (v.props.alarm && (age("alarm") < 0 || age("alarm") > i * 0.45 + 0.6) ? null : {}) })),
         { mesh: "scales", at: [x - 6, TOLL.y * 0 + 2.4, TOLL.z - 14.4], face: 180, r: 3, max: 300, when: (v) => v.mission === "shadow" },
         { mesh: "nook", at: [x + 3, 0, z - 17], face: 180, s: 2.4, r: 9, max: 400, shot: true },
         { mesh: "washing", at: [x + 3, 7.5, z - 17.4], face: 0, r: 4, max: 300, shot: true },
@@ -172,18 +182,22 @@ const LIFE: Record<string, () => Life> = {
     const X = FLATS.x,
       Z = FLATS.z,
       wg = WAGONS[1],
-      gr = GREAT[0];
+      gr = GREAT[0],
+      over = (v: SunView) => cartRun(v.st);
     return {
       things: [
         { mesh: "lowKiln", at: [X + 40, 10, Z - 330], face: 180, s: 1.6, r: 92, max: 3000, far: true, sand: 0.35, when: (v) => v.mission === "mirrors" },
         { mesh: "sunCoin", at: [X + wg[0] - 0.6, 0.35, Z + wg[1] + 1.5], face: 180, r: 0.4, max: 60, shot: true, move: ({ r }) => ({ x: 0.5 * r, y: 0.42 * r }) },
-        { mesh: "cart", at: [X - 26, 0, Z + 163], face: 60, r: 2.4, max: 500, sand: 0.15, when: (v) => v.mission === "mirrors", move: ({ v }) => (v.stage === "dusk" ? { x: 9 * smooth(1, 14, v.st), z: -14 * smooth(1, 14, v.st), turn: -0.5 * smooth(1, 6, v.st) } : {}) },
+        { mesh: "cart", at: [X - 26, 0, Z + 163], face: 60, r: 2.4, max: 500, sand: 0.15, when: (v) => v.mission === "mirrors" && v.stage !== "dusk" },
+        { mesh: "cart", at: [X + CART.x, 0, Z + CART.z], face: -31, r: 2.4, max: 500, sand: 0.15, when: (v) => v.mission === "mirrors" && v.stage === "dusk" && v.st > 6, move: ({ v }) => ({ x: -9 * over(v), z: -15 * over(v) }) },
       ],
       souls: [
         { style: "folk2", at: [X - 27.6, 0, Z + 164.2], face: 40, act: "lean", when: (v) => v.mission === "mirrors" && v.stage !== "dusk" },
         { style: "folk", at: [X - 24.4, 0, Z + 164.8], face: 20, act: "stand", s: 0.72, when: (v) => v.mission === "mirrors" && v.stage !== "dusk" },
-        { style: "folk2", at: [X - 26.6, 0, Z + 164.6], face: 40, act: "carry", when: (v) => v.mission === "mirrors" && v.stage === "dusk", move: ({ v }) => ({ x: 9 * smooth(1, 14, v.st), z: -14 * smooth(1, 14, v.st) }) },
-        { style: "folk", at: [X - 23.6, 0, Z + 163.6], face: 40, act: "carry", s: 0.72, when: (v) => v.mission === "mirrors" && v.stage === "dusk", move: ({ v }) => ({ x: 11 * smooth(0.6, 11, v.st), z: -17 * smooth(0.6, 11, v.st) }) },
+        // Across the field by daylight, ahead of where Ren stands. She runs on; he starts to call her
+        // back, sees what he is doing, and lets the hand down.
+        ...(["wave", "carry"] as const).map((act, i): Soul => ({ style: "folk2", at: [X + 13.4, 0, Z - 3.4], face: -31, act, when: (v) => v.mission === "mirrors" && v.stage === "dusk" && v.st > 6 && (v.st > 16 && v.st < 22) === !i, move: ({ v }) => ({ x: -9 * over(v), z: -15 * over(v) }) })),
+        { style: "folk", at: [X + 11.4, 0, Z - 4.6], face: -31, act: "stand", s: 0.72, when: (v) => v.mission === "mirrors" && v.stage === "dusk" && v.st > 6, move: ({ v }) => ({ x: -4 * smooth(12, 16, v.st) - 6 * smooth(22, 28, v.st), z: -7 * smooth(12, 16, v.st) - 10 * smooth(22, 28, v.st), turn: 2.8 * smooth(16, 16.8, v.st) * (1 - smooth(21.6, 22.4, v.st)) }) },
       ],
       shots: [
         { till: 1.5, from: [X + wg[0] + 1.4, 0.95, Z + wg[1] + 5.2], at: [X + wg[0], 0.75, Z + wg[1]], from2: [X + wg[0] + 1, 1.05, Z + wg[1] + 4.6], fov: 44 },
@@ -238,6 +252,9 @@ const LIFE: Record<string, () => Life> = {
         { mesh: "washing", at: [SAEL.x - 50, 0, SAEL.z + 18], face: 80, r: 4, max: 600, when: on },
         { mesh: "ropeLift", at: [SAEL.x + 20, 0, SAEL.z - 52], face: 200, r: 9, max: 900, when: on },
         { mesh: "halfHouse", at: [SAEL.x + 50, 0, SAEL.z - 20], face: 250, r: 6, max: 900, sand: 0.1, when: on },
+        { mesh: "nook", at: [SAEL.x - 16, 0, SAEL.z + 5.3], face: 110, s: 0.95, r: 4, max: 300, when: (v) => ["marshal", "garrison"].includes(v.stage) },
+      { mesh: "markedDoor", at: [SAEL.x - 14, 0, SAEL.z + 6], face: 110, r: 2, max: 300, when: (v) => ["marshal", "garrison"].includes(v.stage) },
+        { mesh: "paintedOver", at: [SAEL.x - 14, 0, SAEL.z + 6], face: 110, r: 2, max: 200, when: (v) => v.stage === "garrison" && v.props.answer === 1 && since(v, "sworn") > 4.6 },
         { mesh: "signalFlag", at: R(2.4, 34, 12.6), face: deg - 90, s: 1.6, r: 4, max: 900, shot: true },
         { mesh: "crates", at: R(8.4, 33.4, 0), face: deg, r: 3, max: 300, shot: true },
         { mesh: "washing", at: R(11, 42, 0), face: deg + 200, r: 4, max: 300, shot: true },
@@ -246,6 +263,8 @@ const LIFE: Record<string, () => Life> = {
         { style: "folk2", at: [SAEL.x - 43.6, 0, SAEL.z + 28.6], face: 250, act: "work", when: on },
         { style: "folk", at: [SAEL.x + 47, 0, SAEL.z - 21], face: 70, act: "carry", when: on },
         { style: "folk", at: [SAEL.x + 18, 0, SAEL.z - 49], face: 160, act: "pull", when: on },
+        { style: "infantry", at: [SAEL.x - 12.6, 0, SAEL.z + 6.4], face: 290, act: "bow", when: (v) => v.stage === "garrison" && !(since(v, "sworn") > 4.6 && v.props.answer === 0) },
+        { style: "infantry", at: [SAEL.x - 12.6, 0, SAEL.z + 6.4], face: 60, act: "wave", when: (v) => v.stage === "garrison" && since(v, "sworn") > 4.6 && v.props.answer === 0 },
         { style: "folk", at: R(9.6, 36, 0), face: deg - 90, act: "carry", shot: true },
         { style: "folk2", at: R(9.4, 37.6, 0), face: deg + 90, act: "reach", shot: true },
         { style: "folk", at: R(10.6, 35.2, 0), face: deg - 40, act: "lean", s: 0.68, shot: true },
@@ -266,6 +285,7 @@ const LIFE: Record<string, () => Life> = {
         { mesh: "woolPad", at: [76 - 3.6, py, 10 + px], face: 270, r: 1, max: 500, far: true, move: ({ v }) => (v.stage === "clearing" ? { x: 1.4 * smooth(1 + i * 0.35, 2 + i * 0.35, v.st), s: 1 - 0.6 * smooth(1 + i * 0.35, 2 + i * 0.35, v.st) } : {}) },
         { mesh: "woolPad", at: [-76 + 3.6, py, -24 - px], face: 90, r: 1, max: 500, far: true, move: ({ v }) => (v.stage === "clearing" ? { x: -1.4 * smooth(1.2 + i * 0.35, 2.2 + i * 0.35, v.st), s: 1 - 0.6 * smooth(1.2 + i * 0.35, 2.2 + i * 0.35, v.st) } : {}) },
       ]),
+      ...[0, 1, 2].map((i): Thing => ({ mesh: "wire", at: [0, 25 + i * 2.6, 4 - i * 5], r: 72, max: 600, far: true, move: ({ t, v }) => { const still = v.props["mast" + i] || v.props.calmed; return { y: still ? 0 : (0.34 - i * 0.07) * Math.sin(t * (31 + i * 9)) }; } })),
       { mesh: "woolStrip", at: [1.2, 2.5, 74.95], face: 180, r: 1, max: 60, move: ({ t, v }) => ({ tip: v.reveal ? 0.02 * Math.sin(t) : 0.12 * Math.sin(t * 2) }) },
     ],
     souls: [
@@ -283,10 +303,20 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "nook", at: [70, 1.9, 44], face: 180, r: 4, max: 200, shot: true },
       { mesh: "tap", at: [70, 1.9, 42.8], face: 180, r: 1.4, max: 200, shot: true },
       ...VALVES.map((q, i): Thing => ({ mesh: ["collarHand", "collarGrain", "collarFish"][i], at: [q.x - Math.sign(q.x) * -2.6, 2.5, q.z], face: q.x < 0 ? 90 : 270, r: 0.7, max: 70 })),
-      // By the way out: the household that has been waiting for it to run.
-      { mesh: "tap", at: [23.6, 0, -29.6], face: 180, r: 1.4, max: 90 },
+      // Over each wheel, a grate up to one of the kitchens it feeds.
+      ...VALVES.flatMap((q, i): Thing[] => {
+        const e = Math.sign(q.x),
+          at: V3 = [q.x + e * 3.42, 3.5, q.z + 2.1],
+          face = e < 0 ? 90 : 270;
+        return [{ mesh: "grate", at, face, r: 1, max: 90 }, { mesh: "stream", at, face, r: 1, max: 60, move: ({ v, t }) => (v.props[q.id] && v.stage !== "descend" ? { s: 1 + 0.02 * Math.sin(t * 40), y: 0 } : null) }, ...(i === 1 ? [{ mesh: "wetRag", at, face, r: 1, max: 60, when: (v: SunView) => !!v.props[q.id] }] : [])];
+      }),
+      // The third kitchen, across from the top of the stair.
+      { mesh: "nook", at: [27.4, 2.4, -40.4], face: 270, r: 4, max: 120, when: (v) => ["captain", "stair"].includes(v.stage) },
+      { mesh: "tap", at: [28.6, 2.4, -39.2], face: 270, r: 1.4, max: 90, when: (v) => ["captain", "stair"].includes(v.stage) },
     ],
     souls: [
+      { style: "nahl", at: [21.7, 2.4, -39.4], face: 80, act: "stand", when: after(["stair"]) },
+      { style: "folk2", at: [27, 2.4, -41.2], face: 200, act: "bow", when: after(["stair"]) },
       { style: "folk", at: [70.9, 1.9, 44], face: 312, act: "reach", s: 0.68, shot: true },
       { style: "folk2", at: [69, 1.9, 43.7], face: 50, act: "work", shot: true },
     ],
@@ -322,10 +352,16 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "nook", at: [-36.4, 0, 65.4], face: 60, s: 0.95, r: 4, max: 200, sand: 0.1 },
       { mesh: "rod", at: [-32.12, 0, 63.29], face: 60, r: 1, max: 120, when: after(["field"]), move: ({ r }) => ({ y: 0.55 * smooth(0.3, 1.3, r), tip: -0.12 }) },
       { mesh: "stool", at: [-32.8, 0, 65.8], r: 0.5, max: 90 },
+      { mesh: "crates", at: [COURT.x + 3.7, 0, COURT.z - 1.3], face: 262, s: 0.5, r: 2, max: 90, when: after(["verdict"]) },
+      { mesh: "ledgerBoard", at: [COURT.x + 3.85, 1.02, COURT.z - 1.25], face: 262, r: 0.5, max: 60, when: after(["verdict"]), move: ({ v }) => (v.props.answer === 1 ? { roll: Math.PI * 2 * smooth(0.6, 1.6, since(v, "sworn")) } : {}) },
+      { mesh: "stool", at: [COURT.x + 4.6, 0, COURT.z + 0.4], r: 0.5, max: 90, move: ({ v }) => (v.stage === "verdict" && v.props.answer === 0 ? { x: 1.6 * (1 - smooth(0.4, 1.8, since(v, "sworn"))) } : null) },
     ],
     souls: [
       { style: "folk", at: [-31.7, 0, 63.2], face: 230, act: "carry", when: after(["field"]) },
-      { style: "folk2", at: [-33.2, 0, 66.6], face: 100, act: "sit", when: after(["field", "gate"]) },
+      { style: "folk2", at: [-33.2, 0, 66.6], face: 100, act: "sit", when: after(["field", "winches"]) },
+      // The clerk is already writing.
+      { style: "folk", at: [COURT.x + 4.4, 0, COURT.z - 1.2], face: 262, act: "work", when: after(["verdict"]) },
+      { style: "folk2", at: [COURT.x + 5, 0, COURT.z + 1.6], face: 262, act: "bow", when: (v) => v.stage === "verdict" && knows(v, "governor=trial") },
       ...[-1, 1].map((s): Soul => ({ style: s < 0 ? "ally" : "ally2", at: [s * 2.6, 0, 80], face: 0, act: "stand", shot: true, move: ({ r }) => ({ z: -2.2 * clamp(r - 5, 0, 3) }) })),
     ],
     shots: [
@@ -341,11 +377,15 @@ const LIFE: Record<string, () => Life> = {
         { mesh: "galleyLamp", at: [2.6 - i * 2.6, 4.5, 50], s: 0.55, r: 1, max: 500, when: (v) => !v.props["eng" + i] },
         { mesh: "galleyAmber", at: [2.6 - i * 2.6, 4.5, 50], s: 0.55, r: 1, max: 500, when: (v) => !!v.props["eng" + i] },
       ]),
+      { mesh: "heronMark", at: [HELM.x, 1.42, HELM.z + 0.62], face: 180, r: 0.4, max: 40, when: after(["bridge", "helm"]) },
       { mesh: "sheet", at: [0.6, 3.8, 51.05], face: 180, r: 1, max: 60, shot: true, move: ({ r }) => { const k = smooth(0.1, 0.7, r); return { x: 3.4 * (1 - k), y: -1.4 * (1 - k) + 1.4 * smooth(1.3, 1.6, r), z: 4 * (1 - k), roll: 1.7 * (1 - k) + 0.05 * Math.sin(r * 24), tip: 0.9 * (1 - k) }; } },
     ],
     souls: [
       { style: "folk", at: [-1.8, 3.05, 49.6], face: 180, act: "work", s: 0.62 },
       { style: "folk2", at: [1.7, 3.05, 49.6], face: 170, act: "work", s: 0.62 },
+      // Whoever is standing holds on to someone who isn't.
+      { style: "folk", at: [-5.6, 0, -66], face: 60, act: "carry", when: after(["helm"]), move: ({ v }) => ({ roll: 0, y: v.props.turned ? -0.1 : 0 }) },
+      { style: "folk2", at: [-5, 0, -65.5], face: 240, act: "kneel", when: after(["helm"]) },
     ],
     shots: [
       { till: 1.5, from: [1.8, 4, 55.6], at: [0.4, 3.8, 51], from2: [1.4, 3.95, 54.4], fov: 46 },
@@ -358,6 +398,10 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "rimTown", at: [92, 0, 0], face: 270, r: 118, max: 2400, far: true },
       { mesh: "rimTown", at: [-92, 0, -14], face: 90, r: 118, max: 2400, far: true },
       { mesh: "kitchenBell", at: [-3.9, 2.4, 84.4], r: 0.4, max: 60 },
+      // It will not lie flat while the floor shakes. Then it does.
+      { mesh: "hinge", at: [-4.1, 1.02, 85.4], face: 120, r: 0.4, max: 60, when: after(["hammers"]), move: ({ t }) => ({ y: 0.05 * Math.abs(Math.sin(t * 9)), tip: 0.22 * Math.sin(t * 17), roll: 0.2 * Math.sin(t * 13) }) },
+      { mesh: "bench", at: [2.1, 0, -53.6], face: 20, r: 1.6, max: 90, when: after(["choir"]) },
+      { mesh: "hinge", at: [2, 0.49, -53.5], face: 160, r: 0.4, max: 60, when: after(["choir"]) },
     ],
     souls: [
       { style: "folk2", at: [3.6, 0, 84.8], face: 235, act: "shield", when: after(["hammers"]) },
@@ -374,10 +418,13 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "roofStreet", at: [-66, 0.4, 14], face: 90, r: 62, max: 2200, far: true },
       { mesh: "roofStreet", at: [70, 0.4, -14], face: 270, r: 62, max: 2200, far: true },
       ...([[-54, 1.2, 40], [58, 1, 12], [-54, 1.2, -16]] as V3[]).map((at, i): Thing => ({ mesh: "drownedLights", at: [at[0], at[1] - 2.4, at[2]], face: at[0] < 0 ? 90 : 270, r: 24, max: 600, far: true, when: (v) => !!v.props["bell" + i] })),
+      { mesh: "kitchenBell", at: [-61.4, 5.6, 7.4], s: 2.2, r: 1, max: 400, far: true, move: ({ v, age, t }) => (v.props.bell1 && age("bell1") > 1 && age("bell1") < 9 ? { roll: 0.7 * Math.sin(t * 11) } : {}) },
+      // The bakery, down in the drowned street, still says so.
+      { mesh: "loaf", at: [-15.7, 3.3, -29], face: 90, s: 2.4, r: 0.8, max: 200 },
       { mesh: "doorFrame", at: [-7, 0, 62], face: 30, r: 1.6, max: 90 },
       ...[0, 1, 2].map((i): Thing => ({ mesh: "littleFish", at: [-7, 0.8 + i * 0.16, 62], r: 0.5, max: 30, move: ({ r, t, v }) => { const s = v.reveal ? r * 1.6 - 1.2 - i * 0.5 : ((t * 0.5 + i) % 9) - 4.5; return seaAt(v.time) < 1.1 ? null : { x: Math.sin(s + i) * 0.25 - 0.5 * s, z: 0.87 * s, turn: Math.PI + 0.52 + 0.3 * Math.cos(t * 9 + i) }; } })),
     ],
-    souls: [0, 1, 2, 3].map((i): Soul => ({ style: i % 2 ? "folk" : "folk2", at: [-62, 3.6, 40 - i * 17], face: 80, act: (["lean", "work", "stand", "pull"] as const)[i], far: true })),
+    souls: [...[0, 1, 2, 3].map((i): Soul => ({ style: i % 2 ? "folk" : "folk2", at: [-62, 3.6, 40 - i * 17], face: 80, act: (["lean", "work", "stand", "pull"] as const)[i], far: true })), { style: "folk2", at: [-4.4, 3, -65.4], face: 40, act: "lean", when: after(["surface"]) }],
     shots: [
       { till: 1.5, from: [-5.4, 0.62, 66], at: [-7, 1.1, 61.5], from2: [-6, 0.6, 64.6], at2: [-7.6, 1.9, 60], fov: 58 },
       { till: 4.5, from: [20, 2, 56], at: [13, 3.2, 47], from2: [24, 9, 62], at2: [-40, 2, 20], fov: 56 },
@@ -390,7 +437,7 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "stiltHouses", at: [-74, 0, 18], face: 90, r: 44, max: 500, far: true },
       { mesh: "stiltHouses", at: [76, 0, -6], face: 270, r: 44, max: 500, far: true },
       // Curtains drawn one at a time as the night goes on.
-      ...[0, 1, 2, 3, 4, 5, 6].flatMap((i): Thing[] => { const x = -39 + i * 13, y = 6.3 + ((i * 5) % 3) * 0.8, gone = (n: Now) => (["path"].includes(n.v.stage) ? n.v.st > 14 + i * 9 : i < 5 ? true : n.v.stage === "last" || n.v.stage === "reflection"); return [{ mesh: "curtainLamp", at: [-71.2, y, 18 + x], face: 90, r: 1, max: 400, far: true, move: (n) => (gone(n) ? null : {}) }, { mesh: "curtainLamp", at: [73.2, y, -6 - x], face: 270, r: 1, max: 400, far: true, move: (n) => (gone(n) ? null : {}) }]; }),
+      ...[0, 1, 2, 3, 4, 5, 6].flatMap((i): Thing[] => { const x = -39 + i * 13, y = 6.3 + ((i * 5) % 3) * 0.8, gone = (n: Now) => (["path"].includes(n.v.stage) ? n.v.st > 14 + i * 9 : i < 5 ? true : n.v.stage === "self" || n.v.stage === "lanterns"); return [{ mesh: "curtainLamp", at: [-71.2, y, 18 + x], face: 90, r: 1, max: 400, far: true, move: (n) => (gone(n) ? null : {}) }, { mesh: "curtainLamp", at: [73.2, y, -6 - x], face: 270, r: 1, max: 400, far: true, move: (n) => (gone(n) ? null : {}) }]; }),
       { mesh: "bowls", at: [13.6, 0.03, -36.9], r: 0.4, max: 60 },
       { mesh: "moth", at: [-2.6, 1.7, 77.8], s: 1.8, r: 0.3, max: 20, move: ({ t }) => ({ x: 0.34 * Math.sin(t * 2.7), y: 0.14 * Math.sin(t * 4.1), z: 0.34 * Math.cos(t * 2.7), turn: -t * 2.7, roll: 0.5 * Math.sin(t * 40) }) },
     ],
@@ -405,6 +452,8 @@ const LIFE: Record<string, () => Life> = {
     things: [
       { mesh: "galleries", at: [0, 0, 0], r: 110, max: 2400, far: true },
       { mesh: "bench", at: [9.6, 0, 16.6], face: 210, r: 1.4, max: 120 },
+      // Set down, or let fall.
+      { mesh: "oldKey", at: [0.7, 0, -0.2], face: 30, r: 0.4, max: 60, when: (v) => v.stage === "debt" && !!v.props.sworn, move: ({ v }) => { const s = since(v, "sworn"); return v.props.answer === 1 ? { y: Math.max(0.01, 0.9 - 4.9 * Math.max(0, s - 0.5) ** 2), roll: s < 0.93 ? s * 5 : 0.3 } : { y: 0.9 * (1 - smooth(0.6, 1.8, s)) + 0.01 }; } },
     ],
     souls: [
       { style: "folk2", at: [9.4, 0, 16.2], face: 215, act: "wrap", when: after(["pair"]) },
@@ -422,6 +471,8 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "receivers", at: [11, 0.4, -15.6], face: 180, r: 2.6, max: 260 },
       // A quarter of the pictures clears with each tower that stops.
       ...Array.from({ length: 12 }, (_, i) => i).flatMap((i): Thing[] => { const at: V3 = [11 + 1.6 - (i % 4) * 1.06, 0.4 + 0.42 + Math.floor(i / 4) * 0.68, -15.44], on = (v: SunView) => (v.props["rel" + (i % 3)] ?? 0) > 0; return [{ mesh: "receiverOn", at, face: 180, r: 0.5, max: 160, when: on }, { mesh: "receiverOff", at, face: 180, r: 0.5, max: 160, when: (v) => !on(v), move: ({ t }) => ({ x: 0.006 * Math.sin(t * 61 + i * 7) }) }]; }),
+      // The five, crossing the last lit screen, or staying.
+      ...[0, 1, 2, 3, 4].map((i): Thing => ({ mesh: "pinpoint", at: [9.9 + i * 0.55, 1.5 + 0.2 * (i % 2), -15.1], s: 2.6, r: 0.3, max: 120, when: (v) => v.stage === "answer" && v.st > 10 && (knows(v, "names=release") || knows(v, "names=keep")), move: ({ v }) => (knows(v, "names=release") ? { x: -2.2 + 1.1 * (v.st - 10) * 0.5, y: 0.12 * Math.sin(v.st * 1.4 + i * 1.3) } : {}) })),
       { mesh: "axlePin", at: [0.6, 1.9, 88.4], r: 0.4, max: 60, shot: true, move: ({ r }) => ({ x: -0.3 * r, y: 0.05 * r, z: -1.1 * Math.max(0, r - 1.2), turn: r * 0.8, roll: r * 1.3 }) },
     ],
     souls: [],
@@ -437,9 +488,16 @@ const LIFE: Record<string, () => Life> = {
       { mesh: "lowerQuarter", at: [-110, 30, -170], face: 200, r: 120, max: 6000, far: true },
       { mesh: "sideGate", at: [86, 0, 4], face: 270, r: 3, max: 500 },
       { mesh: "markedDoor", at: [88, 0, -6], face: 270, r: 2, max: 300 },
+      { mesh: "hinge", at: [85.2, 0.02, 3.2], face: 200, r: 0.4, max: 60 },
+      // The same leaf, wedged under a side gate by the palace door.
+      { mesh: "sideGate", at: [18, 0, -40], face: 270, r: 3, max: 300, when: (v) => ["steps", "threshold"].includes(v.stage) },
+      { mesh: "hinge", at: [17.3, 0.02, -41.5], face: 200, s: 1.6, r: 0.5, max: 80, when: (v) => ["steps", "threshold"].includes(v.stage) },
     ],
     souls: [
       { style: "folk", at: [84.2, 0, 2.6], face: 80, act: "kneel" }, { style: "folk2", at: [83.6, 0, 5.4], face: 100, act: "reach" }, { style: "ally", at: [82.4, 0, 4.2], face: 90, act: "carry" }, { style: "folk", at: [83, 0, 0.4], face: 60, act: "stand", s: 0.72 }, { style: "folk2", at: [81.4, 0, 6.8], face: 95, act: "carry" },
+      // Civilians first, before anybody with a spear.
+      ...[0, 1, 2, 3, 4, 5].map((i): Soul => ({ style: i % 2 ? "folk" : "folk2", at: [12.6 + (i % 2) * 0.7, 0, -29], face: 0, act: "carry", s: i === 3 ? 0.7 : 1, when: after(["threshold"]), move: ({ v }) => { const k = v.st * 1.5 - i * 1.6; return k < 0 || k > 25 ? null : { z: -Math.min(11 + (i % 2) * 0.5, k), x: Math.max(0, k - 11), turn: 1.57 * smooth(10, 12, k) }; } })),
+      { style: "nahl", at: [9.6, 0, -33.4], face: 60, act: "wave", when: after(["threshold"]) },
     ],
     shots: [
       { till: 1.75, from: [174, 62, -30], at: [200, 58, -26], from2: [96, 66, -6], at2: [200, 54, -30], fov: 54 },
@@ -451,8 +509,9 @@ const LIFE: Record<string, () => Life> = {
     things: [
       { mesh: "handMarks", at: [0, 0.35, DOORS[2].z - 0.5], face: 0, r: 1.4, max: 60 },
       { mesh: "lowerQuarter", at: [0, 30, 260], face: 0, r: 120, max: 3000, far: true },
+      ...dawn().things,
     ],
-    souls: [],
+    souls: dawn().souls,
     shots: [
       { till: 1.5, from: [1.5, 2.1, DOORS[2].z - 4.2], at: [0, 1.7, DOORS[2].z - 0.5], from2: [0.6, 1.9, DOORS[2].z - 3.2], fov: 44 },
       ...[2, 1, 0].map((i, j): Shot3 => ({ till: 2.5 + j, from: [0, 2.2, DOORS[i].z + 6], at: [0, 2.6, DOORS[i].z], from2: [0, 2.3, DOORS[i].z + 7.4], fov: 46 })),
@@ -495,6 +554,11 @@ export const lifeNeeds = (mission: string): string[] => {
   const l = lifeOf(mission);
   return l ? [...new Set([...l.things.map((t) => t.mesh), ...l.souls.map((s) => "person:" + s.style)])] : [];
 };
+/** The last cup, when the ending has one to show. */
+export function lastPicture(v: SunView): { eye: V3; at: V3; fov: number } | null {
+  const s = v.stage === "dawn" ? dawnShot(v) : null;
+  return s && { eye: spot(v.mission, s.from!), at: spot(v.mission, s.at!), fov: s.fov! };
+}
 /** The picture at `r` seconds of `of`, in the world: eye, what it looks at, how wide; or that it is Ren's own. */
 export function picture(mission: string, r: number, still = false): { n: number; eye: V3; at: V3; fov: number } | { n: number; ren: true; k: number; since: number; fov?: number } | { n: number; ride: true; eye: V3; at: V3; fov: number } | null {
   const l = lifeOf(mission);

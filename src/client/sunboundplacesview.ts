@@ -8,6 +8,8 @@ import {
   AWAY, BARS, BELLOWS, BELLS, DOORS, ENGINES, HAMMERS, HOLLOW, MASTS, NAMES, PIPES, RELAYS, RING, SHARDS, VALVES, WINCHES,
   gustAt, hammerAt, placeOf, roadPoint, seaAt, walkPoint,
 } from "../shared/sunboundplaces.ts";
+import { DAWN } from "../shared/sunbounddawn.ts";
+import { knows } from "./sunbounddawn.ts";
 import { standOf, type Stand } from "../shared/sunboundworld.ts";
 import type { FieldCtx } from "./sunboundfieldview.ts";
 import type { Frame, Item, Look } from "./sunboundgfx.ts";
@@ -38,13 +40,11 @@ const WORLDS: Record<string, World> = {
 };
 /** People who are only there to be seen: how far along, which stage, where, and who. */
 const FOLK: Record<string, [number, number, string][]> = {
-  "sleeping.stair": [[17.5, -30, "folk"], [22, -29.4, "folk2"], [20.6, -28, "folk"]],
   "caravan.depart": [[4.5, 129, "folk2"], [6, 124, "folk"], [-5, 126, "folk"]],
-  "furnace.choir": [[-6, -47, "folk2"], [5.6, -46, "folk"], [9, -51, "folk2"], [-10, -52, "folk"], [1.5, -44, "folk2"]],
+  "furnace.choir": [[-6, -57, "folk2"], [7.6, -57, "folk"], [9, -61, "folk2"], [-10, -62, "folk"], [2.4, -54.6, "folk2"]],
   "tide.surface": [[-6, -62, "folk"], [5, -60, "folk2"], [8, -64, "folk"], [-9, -58, "folk2"]],
   "sovereign.people": [[-3, -22, "ally"], [3, -23, "folk"], [-6, -20, "folk2"], [6, -19, "ally2"], [0, -18, "nahl"], [-2, -13, "folk"], [2.4, -12, "folk2"], [-4, -9, "ally"], [4.6, -8, "folk"], [0, -6, "ally2"]],
 };
-FOLK["sovereign.dawn"] = FOLK["sovereign.people"].map(([x, z, s]) => [x < 0 ? x - 5 : x + 5, z + 4, s]);
 
 export class PlacesView {
   private turned: number[] = [];
@@ -314,10 +314,13 @@ export class PlacesView {
         if (age < 0) lamp(0, 3.4, d.z + 2, 2.4);
       });
       const broke = v.stage === "crown" && v.props.sworn !== undefined && !v.props.answer ? Math.max(0, v.st - v.props.sworn) : -1;
-      this.broken = v.stage === "crown" ? broke >= 0 : ["people", "dawn"].includes(v.stage) ? this.broken : false;
+      this.broken = v.stage === "crown" ? broke >= 0 : ["people", "dawn"].includes(v.stage) ? knows(v, "crown=break") : false;
       const e = this.broken ? (broke >= 0 && v.stage === "crown" ? fall(broke, 0.9) : 1) : 0;
-      two("throne", QI, rel(0, 0, -56.5), qmul(rz(-1.3 * e), rx(0.2 * e)), rel(0.7 * e, 0.1 * e, -56.5), { glow: 1 });
+      // Ren tries to bring it down to them. It gives a hand's breadth, three times, and no more.
+      const tug = v.stage === "dawn" && v.props.pulling ? DAWN.pull.reduce((a, t0) => a + 0.09 * Math.max(0, Math.sin(Math.PI * clamp((v.st - t0) / 0.5, 0, 1))), 0) : 0;
+      two("throne", QI, rel(0, 0, -56.5 + tug), qmul(rz(-1.3 * e), rx(0.2 * e)), rel(0.7 * e, 0.1 * e, -56.5 + tug), { glow: 1 });
       lamp(0, 8, -52, 5);
+      if (v.stage === "dawn" && v.st > DAWN.insert - 1 && knows(v, "crown=take") && knows(v, "people=bind")) this.lampsNow.unshift(...rel(-5.1, 1.5, -43.2), 1.6);
       const f = b.foes.find((q) => q.k === "sovereign" && q.s !== "dead");
       if (f && v.props.lifting) {
         // His hand is up: the light gathers where everybody can see it.

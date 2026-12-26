@@ -346,7 +346,8 @@ test("however late the picture is, a click uses what was asked for last", () => 
   d.tap("Digit3");
   assert.equal(d.c.holding, "blade");
   const q = desk({ mission: "master", stage: "oath", late: 900 });
-  q.wait(2600);
+  for (let i = 0; i < 12 && !q.g.choice; i++) q.wait(1000);
+  q.wait(1400);
   q.tap("ArrowLeft", 20);
   q.tap("Enter", 40);
   q.wait(2400);
@@ -500,7 +501,8 @@ test("a press while the browser is still answering about the mouse counts, and n
 
 test("a question is answered by a flick, by the arrow keys, or by the feet, never by accident", () => {
   const d = desk({ mission: "master", stage: "oath" });
-  d.wait(1200);
+  for (let i = 0; i < 12 && !d.g.choice; i++) d.wait(1000);
+  d.wait(300);
   const on = () => sunView(d.g).choice?.on;
   assert.equal(on(), 0, "it is asked");
   assert.equal(d.c.holding, "blade");
@@ -534,7 +536,8 @@ test("a question is answered by a flick, by the arrow keys, or by the feet, neve
   assert.equal(d.g.save.picks?.oath, "return", "Enter swears to what is picked");
   // All of it in a hurry: the pick, and Enter over and over straight after.
   const h = desk({ mission: "master", stage: "oath" });
-  h.wait(1200);
+  for (let i = 0; i < 12 && !h.g.choice; i++) h.wait(1000);
+  h.wait(200);
   h.tap("ArrowRight", 20);
   for (let i = 0; i < 6; i++) h.tap("Enter", 40), h.wait(60);
   h.wait(700);
