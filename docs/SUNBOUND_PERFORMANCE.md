@@ -81,6 +81,31 @@ Working out what changed costs the server a little more time.
 
 After 32 missions in one page: 7.7 MB of scripts, steady (7.1 after 8; before: 8.1 to 8.5). Page nodes, listeners and models did not grow in either version.
 
+## The new look and the new Sahrakai (2026-12-25)
+
+What the richer surfaces, light and creature cost, against the version before them (`a296ec5`). Same Mac (Apple M5), same script (`sunbound-bench.mjs gpu`), one look at a time, nothing else running. Median ms for a frame, before → after, in a 2560×1440 window; the lighter looks draw fewer pixels.
+
+| Place | Performance | Low | Medium | High | Ultra |
+| --- | --- | --- | --- | --- | --- |
+| Open desert | 2.2 → 2.3 | 2.9 → 3.1 | 4.5 → 4.7 | 6.4 → 6.6 | 8.6 → 7.8 |
+| Temple fight | 2.3 → 2.3 | 2.6 → 2.8 | 3.3 → 3.8 | 4.8 → 5.4 | 7.3 → 6.6 |
+| Sandworm ride | 2.3 → 2.2 | 2.5 → 2.7 | 3.5 → 3.7 | 4.8 → 5.4 | 7.3 → 6.8 |
+| Sandstorm | 2.2 → 2.3 | 2.7 → 3.0 | 3.7 → 4.0 | 5.2 → 5.8 | 7.6 → 7.1 |
+| Sled | 2.2 → 2.1 | 2.7 → 2.7 | 3.8 → 3.9 | 5.5 → 5.5 | 8.2 → 6.8 |
+| Banner battle | 2.3 → 2.6 | 2.9 → 3.2 | 4.2 → 4.5 | 6.2 → 6.4 | 8.3 → 7.7 |
+| Garden | 2.5 → 2.4 | 2.9 → 2.9 | 4.1 → 4.2 | 5.9 → 6.2 | 8.3 → 7.4 |
+| Throne boss | 2.3 → 2.2 | 2.3 → 2.6 | 3.2 → 3.7 | 4.6 → 5.9 | 8.2 → 6.9 |
+
+- **Performance and Low** cost up to 0.3 ms more, **Medium** up to 0.5.
+- **High** costs 0 to 1.3 ms more, most in the throne room, which has shafts of light now. Its longest 99th percentile is 7.9 ms.
+- **High** costs 0.1 to 1.5 ms more, most in the throne room, which has shafts of light now. Its longest 99th percentile is 8.8 ms.
+- **Ultra** is faster: its soft shadow where things meet is worked out at half size now, in the same pass as the shafts.
+- That soft shadow was tried on High and left out. It cost about 1 ms, and High has the kind baked into the models.
+- Baking the shade adds up to about 135 ms for the largest model, in the worker, behind the loading screen. No model is built during play (`sunbound-late.mjs`, all missions).
+- Time spent by the page's own scripts did not change (1.1 to 1.2 ms).
+- **Without a graphics card** (drawn in software, as GitHub does it; also the nearest thing here to a very weak computer), at Low: the menu 73 → 77 ms a frame, the training ring 97 → 108. The first picture of the menu took 2.4 s before and 3.3 s after, because the surface shaders are longer to prepare.
+- That made one browser check too slow for its limit: a third page opened while two others were being drawn took 24.5 s before and 29 s after, against 30 allowed. That one page load now gets 60 s.
+
 ## Still to test by hand
 
 - Any phone: hand-to-screen delay filmed in slow motion, on Wi-Fi and cellular; vibration; Safari's use of the WebSocket line and the worker.

@@ -12,7 +12,7 @@ const V = 14,
   BONE_AT = 13;
 /** Most boxes along one side, and most triangles that splitting may add to a model. */
 const SIDE = 88,
-  EXTRA = 3500;
+  EXTRA = 1200;
 
 type Grid = { cell: number; o: number[]; n: number[]; d: Float32Array };
 /** Surface per box, blurred: 1 where one whole flat sheet passes through. */
@@ -120,8 +120,12 @@ export function shade(m: Float32Array, { foot = false, cut = false } = {}): Floa
   const whole = Math.max(...hi0.map((v, k) => v - lo0[k]));
   if (cut) {
     let most = Math.max(0.5, whole / 60);
-    while (added(m, most) > Math.min(EXTRA, 900 + m.length / 42 / 4)) most *= 1.25;
-    m = split(m, most);
+    const room = Math.min(EXTRA, m.length / 84);
+    while (added(m, most) > room) most *= 1.25;
+    // What is reckoned is on the low side, so count.
+    let more = split(m, most);
+    while (more.length - m.length > room * 42) more = split(m, (most *= 1.3));
+    m = more;
   } else m = m.slice();
   // Each bone's part keeps its own measure: they only come together when it is posed.
   const parts = new Map<number, number[]>();

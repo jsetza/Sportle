@@ -1,8 +1,21 @@
-# Handoff status — 2026-11-22 (Claude session)
+# Handoff status — 2026-12-25 (Claude session)
+
+## SUNBOUND: a richer look and a new Sahrakai (2026-12-25)
+
+**On the local `sunbound-look` branch, committed, not pushed, not live.** Asked for by the owner: the techniques of the graphics notes, and the sandworm rebuilt after a picture. Compared by eye at fixed cameras, before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played it by hand.**
+
+- **Surfaces:** bumps from the same pattern as the seams on stone, rock, hull, wood, shell and cloth; rust, bare steel, lacquer and dust shine differently. Every model carries baked shade in its corners and at its foot; people near the camera have a soft patch under them.
+- **Light:** cloth glows with a sun behind it, banners have torn edges, haze thickens toward the suns, the hottest fire is white at the middle. Faint shafts of light in the wreck, the cistern, the foundry and the throne room, on High and Ultra only. Patterns of light under the drowned city's water.
+- **The Sahrakai** is round, ringed and half buried, with one great mouth that opens and closes and black-glass blades spiralling into a glowing throat. The mouth is deliberately not the one in the picture, which is a fan model of a creature from another work. Rings ripple, sand pours off its back, its head rears when seen from outside. Riders, friends and anchors stand on the new back; the server and the picture share its shape.
+- **Not done:** the creature leaves rocks whole; there is no soft screen-space shadow on High (it cost too much); movement was judged from short runs of consecutive pictures, not by watching it; computers without a real graphics card draw about a tenth slower.
+- **Frame times** at every look: [SUNBOUND_PERFORMANCE.md](SUNBOUND_PERFORMANCE.md).
+- **Tests:** type check, build and 646 of 646 unit tests; the phone, keyboard, friends and screen browser checks pass; no model is built during play. The friends check failed several times on the way. Two things in it were changed: 60 s instead of 30 for its third page (see the report), and it now ignores the WebSocket error of its made-up address, which was a race before this work too.
+- **Shared files:** none touched (`renderer.ts` is as it was), so the other games draw as before; their browser checks were not run.
+- **Next:** see it on other computers and on a real phone's display, above all Low and Medium on weak graphics.
 
 ## SUNBOUND: performance, fullscreen, settings (2026-12-22)
 
-**On the `sunbound` branch, committed, not pushed, not live.** Measured before and after on one Mac with scripted players: [SUNBOUND_PERFORMANCE.md](SUNBOUND_PERFORMANCE.md). No real phone, no other computer, no high-refresh screen, only Chrome.
+**Merged to main on 2026-12-26 (UTC).** Measured before and after on one Mac with scripted players: [SUNBOUND_PERFORMANCE.md](SUNBOUND_PERFORMANCE.md). No real phone, no other computer, no high-refresh screen, only Chrome.
 
 - **Drawing** takes about 40% less time for the same picture. Models are built in a worker behind a loading screen with true progress; none is built during play.
 - **Movement** is even: snapshots carry the world's own moment. Your own steps show at once (`sunboundstep.ts`); the server still decides where you are.

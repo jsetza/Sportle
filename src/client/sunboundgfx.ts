@@ -365,10 +365,20 @@ const HIDE = `  float ang = atan(vO.x,vO.y), z = vO.z, worn = 0.0, px = fwidth(z
     burn = vec3(1.0,0.40,0.09); emit *= 0.75+0.25*sin(uClock*1.7+z*0.35);
   }
   if(uFine.x>0.5) N = bent(N,h*(uFine.x>1.5?1.0:smoothstep(60.0,30.0,dist)));`;
+/**
+ * The card blends the noise table in 256 steps. As a colour nobody sees them, but a bump is a slope,
+ * and close to the eye the steps became stairs: there the four corners are blended exactly. Only for
+ * broad bumps: every use makes the shader longer to prepare.
+ */
+const CLOSE = `
+bool exact = false;
+float vq(vec2 p){ if(!exact) return vn(p); vec2 i=floor(p), g=p-i; g=g*g*(3.0-2.0*g); ivec2 a=ivec2(i)&255, b=(a+1)&255;
+  return mix(mix(texelFetch(uNoise,a,0).r,texelFetch(uNoise,ivec2(b.x,a.y),0).r,g.x),mix(texelFetch(uNoise,ivec2(a.x,b.y),0).r,texelFetch(uNoise,b,0).r,g.x),g.y); }
+`;
 /** A pattern round the body, `k` patches to a radian, that meets itself underneath without a join. */
 const WRAP = `
 float turn, join;
-float W(float k, float y, float o){ float a = vn(vec2(turn*k+o,y)); return join>0.0 ? mix(a,vn(vec2((turn-6.28319*sign(turn))*k+o,y)),join) : a; }
+float W(float k, float y, float o){ float a = vq(vec2(turn*k+o,y)); return join>0.0 ? mix(a,vn(vec2((turn-6.28319*sign(turn))*k+o,y)),join) : a; }
 `;
 // Light gathered by moving water, on whatever lies under it.
 const CAUSTIC = `
@@ -386,7 +396,7 @@ float caustic(vec2 p, float deep){ float t = uClock*0.55; vec2 q = p*0.62+0.35*v
 const SOLID_FS = (gone: boolean, worm = false) => `
 in vec3 vRel; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vO; in float vCloth; out vec4 fragColor;
 uniform float uSand, uGlow, uGone, uEyeY, uSea; uniform vec4 uFlash;
-${SKY}${TONE}${SHADOW}${CAUSTIC}${worm ? WRAP : ""}
+${SKY}${TONE}${SHADOW}${CAUSTIC}${CLOSE}${worm ? WRAP : ""}
 vec2 face(vec3 p, vec3 n){ vec3 a = abs(n); return a.y>a.x&&a.y>a.z ? p.xz : a.x>a.z ? p.zy : p.xy; }
 float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(L+V); float a=r*r, a2=a*a, d=max(dot(N,H),0.0); d=d*d*(a2-1.0)+1.0;
   float k=(r+1.0)*(r+1.0)/8.0, nl=max(dot(N,L),0.0), nv=max(dot(N,V),0.001);
@@ -399,7 +409,7 @@ vec3 bent(vec3 N, float h){
   return normalize(abs(d)*N-g);
 }
 void main(){
-  vec3 N = normalize(vN); float dist = length(vRel); vec3 V = -vRel/dist;
+  vec3 N = normalize(vN); float dist = length(vRel); vec3 V = -vRel/dist; exact = dist<14.0 && uFine.x>0.5;
   if(!gl_FrontFacing) N = -N;
 ${gone ? "  float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.1-0.05) discard;\n" : ""}  vec3 base = vC; float rough = vM.x, metal = vM.y, emit = vM.z; int kind = int(vM.w+0.02);
   // How open the spot is to the sky, worked out when the model was made (the fraction of its kind).
@@ -441,7 +451,7 @@ ${
     h = (metal>0.6?0.0011:0.0003)*beat*smoothstep(0.010,0.003,fwidth(q.x)+fwidth(q.y))+0.0015*vn(q*8.0);
     base *= 0.78+0.32*wear+0.10*beat; rough = clamp(rough+0.30*(wear-0.5)+0.22*dust,0.09,1.0); metal *= 1.0-0.25*dust;
   } else if(kind==7){ // living rock: beds, cracks, dark varnish
-    float warp = vn(q*0.33)*1.6, bed = vn(vec2(vO.y*1.1+warp,3.5)), thin = vn(vec2(vO.y*4.7+warp*3.0,q.x*0.25)), crack = smoothstep(0.0,0.07,abs(vn(q*0.62+9.0)-0.5)), rub = vn(q*3.7)*0.6+vn(q*11.0)*0.4;
+    float warp = vq(q*0.33)*1.6, bed = vq(vec2(vO.y*1.1+warp,3.5)), thin = vn(vec2(vO.y*4.7+warp*3.0,q.x*0.25)), crack = smoothstep(0.0,0.07,abs(vn(q*0.62+9.0)-0.5)), rub = vn(q*3.7)*0.6+vn(q*11.0)*0.4;
     h = 0.24*bed+0.07*thin+0.07*crack+0.08*rub;
     base *= (0.62+0.42*bed+0.26*thin)*(0.72+0.46*rub)*mix(0.45,1.0,crack); base = mix(base,base*vec3(0.52,0.46,0.46),smoothstep(0.5,0.8,vn(q*0.21+3.0))*0.6); ao *= mix(0.55,1.0,crack);
   } else if(kind==8){ // wood: gentle, or it turns to stripes
@@ -538,7 +548,7 @@ void main(){
   float r = dot(vQ,vQ); if(r>1.0) discard;
   float a = (1.0-r); a *= a; vec3 c = vC.rgb;
   if(vC.a>0.0){ a *= vC.a*(0.45+0.9*vn(vQ*1.7+vK*37.0+vRel.xz*0.05)); a *= smoothstep(0.25,1.6,length(vRel)); c *= uAmbSky*1.2+uColA*0.45+uColB*0.25; if(uDirect>0.5) c=pow(tone(c*uExpo),vec3(1.0/2.2)); fragColor = vec4(c*a,a); }
-  else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.90,0.74)*hot*1.15,smoothstep(0.45,0.95,a)*smoothstep(1.6,4.5,hot)*0.85); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
+  else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.86,0.62)*hot,smoothstep(0.55,1.0,a)*smoothstep(2.2,6.0,hot)*0.5); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
 }`;
 const TRAIL_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aC; uniform mat4 uVP; out vec4 vC;
