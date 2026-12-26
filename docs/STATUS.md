@@ -2,7 +2,7 @@
 
 ## SUNBOUND: The empty cup, a campaign revision (2026-12-26)
 
-**On the `sunbound-empty-cup` branch, on this Mac only: not pushed, not merged, not live.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_EMPTY_CUP.md](prompts/SUNBOUND_EMPTY_CUP.md). Compared with `7eb95b7`, the version that is live. **No person has played it, no real phone was used and nobody has heard the sounds.**
+**On the `sunbound-empty-cup` branch, in an open pull request: not merged, not live.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_EMPTY_CUP.md](prompts/SUNBOUND_EMPTY_CUP.md). Compared with `7eb95b7`, the version that is live. **No person has played it, no real phone was used and nobody has heard the sounds.**
 
 - **A crystal shows the next step** in all 100 stages, lessons and practice included: a mark in the world, one line of words, the count, and why it is waiting when it is. Guided, Subtle (short reminders, clues before answers) or Off, and a key that asks for it now. Off the screen it goes to the edge. It never points through a wall on foot, never at either answer to a question, and only reads the game (`src/server/sunboundguide.ts`).
 - **Every mission opens on three pictures:** something small and human, then the land, then Ren's own view of the first thing to do. The world is held still while they run, any deliberate step or cut ends them, and what follows is the same whether they were watched or skipped. With reduced motion they are still pictures.
