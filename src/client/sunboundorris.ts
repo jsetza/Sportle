@@ -410,6 +410,14 @@ type Tools = {
   mist: (x: number, y: number, z: number, vx: number, vy: number, vz: number, s: number, a: number, life?: number) => void;
   rel: (x: number, y: number, z: number) => V3;
 };
+/** Seven as she flies herself, vanes held out: for pictures where nothing pulls on her. */
+export function flying(q: Q4, at: V3, s: number) {
+  const m = new Float32Array(160);
+  matrix(m, 0, q, at, s);
+  for (const [vz, side, bone] of VANES) matrix(m, bone, qmul(q, rz(side * -0.35)), add(at, qrot(q, [side * 11.2 * s, 3.4 * s, vz * s])), s);
+  matrix(m, 9, q, add(at, qrot(q, [LIFT.pulley[0] * s, LIFT.pulley[1] * s, LIFT.pulley[2] * s])), s);
+  return m;
+}
 /** Every model each of these missions may show. */
 export const ORRIS_WANT: Record<string, string[]> = {
   r_quay: QUAY_WANT,

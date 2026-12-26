@@ -234,3 +234,38 @@ test("sealed or public: it is the save that remembers, and the old game never as
   assert.equal(g.save.picks?.witness, "sealed");
   assert.equal(g.props.sealed, 1);
 });
+
+// ——— the fall, as the second campaign has it ———
+const falling = (c?: "reenacted") => {
+  const g = newSun(c ? { ...emptySave(c), done: { r_lift: { t: 1, d: 0 }, r_quay: { t: 1, d: 0 }, r_witness: { t: 1, d: 0 } } } : emptySave(), 5, c);
+  sunAct(g, { do: "start", mission: "ashes", ...(c ? { campaign: c } : {}) });
+  return { g, p: new Player(g) };
+};
+test("in the new fall a skip stops at the lever, and the lever still decides 80 or 55", () => {
+  for (const pull of [true, false]) {
+    const { g, p } = falling("reenacted");
+    assert.equal(g.mission + "." + g.stage, "ashes.fall");
+    p.run(2);
+    sunAct(g, { do: "skip" });
+    assert.ok(g.st > 17 && g.st < 17.5, "stopped at " + g.st);
+    p.run(1);
+    if (pull) p.press("interact"), p.run(0.5);
+    assert.equal(!!g.props.lever, pull);
+    // Before the window has shut, and nothing pulled, a second skip can't jump it either.
+    if (!pull) { sunAct(g, { do: "skip" }); assert.ok(g.st < 25.5); }
+    const said: string[] = [], cues = new Map<string, number>();
+    p.run(30, () => { heard(g, said); for (const e of g.events) if (e.k === "cue") cues.set(String(e.t) + e.id, e.id); }, () => g.stage === "wake");
+    assert.equal(g.stage, "wake");
+    assert.equal(g.hp, pull ? 80 : 55);
+    assert.ok(!said.some((l) => /honour to carry/.test(l)), "no line from the old fall");
+  }
+});
+test("the original fall is as it was: its words, its skip to the end, its health", () => {
+  const { g, p } = falling(), said: string[] = [];
+  p.run(12, () => heard(g, said));
+  assert.ok(said.some((l) => /Hull breach/.test(l)) && !g.props.again);
+  sunAct(g, { do: "skip" });
+  assert.equal(g.st, 30);
+  p.run(8, undefined, () => g.stage === "wake");
+  assert.equal(g.hp, 55);
+});

@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { standOf } from "../../src/shared/sunboundworld.ts";
+import { height, standOf } from "../../src/shared/sunboundworld.ts";
 import { MOMENTS } from "./sunbound-reenacted-moments.mjs";
 const [out = "reenacted", only = "", quality = "high"] = process.argv.slice(2);
 const list = only ? only.split(",") : Object.keys(MOMENTS);
@@ -35,7 +35,7 @@ try {
     await sleep(700);
     for (const name of mine) {
       const { m, stage, look, st = [], x, z, y = 0.05, yaw, pitch, props, more, wait = 1200, done = [], picks = {} } = MOMENTS[name],
-        p = standOf(m);
+        p = standOf(m) ?? { x: 0, z: 0, gy: x === undefined ? 0 : height(x, z) };
       await page.evaluate((m) => window.sun.scene.load(m), m);
       await act({ campaign: "reenacted", mission: m, stage, picks, done, ...(look ? { look: 0 } : {}) });
       await page.waitForFunction(([m, s]) => window.sun.scene.view?.mission === m && window.sun.scene.view.stage === s, [m, stage]);

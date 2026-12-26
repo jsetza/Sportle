@@ -548,6 +548,12 @@ export class SunAudio {
       case "bell0": for (const at of [0, 0.32]) this.bronze(to, 392, 0.5 * p, 1.5, at); break;
       case "bell1": this.bronze(to, 262, 0.62 * p, 4.4, 0); break;
       case "bell2": for (const at of [0, 0.2, 0.4]) this.bronze(to, 587, 0.42 * p, 1.1, at); break;
+      // ——— what comes back in the nineteen after ———
+      // Half a sentence, let out of a mast by somebody cutting its stays: a voice's shape and none of its words.
+      case "fragment0": case "fragment1": case "fragment2": { const i0 = +n.at(-1)!, f = [150, 205, 176][i0]; for (let i = 0; i < 9; i++) { const at = 0.1 + i * 0.21 + (i % 3) * 0.05; this.tone(to, { f: f * [1, 1.12, 0.94, 1.06, 0.9][(i + i0) % 5], f1: f * 0.92, t: 0.17, g: 0.2 * (1 - i / 13), type: "sawtooth", at, rise: 0.02 }); this.burst(to, { f: 900 + ((i * 37) % 5) * 260, q: 5, t: 0.13, g: 0.3 * (1 - i / 13), at }); } this.burst(to, { f: 3000, f1: 160, q: 1, t: 0.25, g: 0.4, at: 2.1 }); break; }
+      case "breathclean": this.burst(to, { f: 700, f1: 1000, q: 0.9, t: 1.3, g: 0.3, rise: 0.8 }); this.burst(to, { f: 2600, q: 1.2, t: 1.4, g: 0.04 }); break;
+      case "breathrag": for (const [at, d, a] of [[0, 0.4, 0.4], [0.46, 0.22, 0.3], [0.74, 0.7, 0.42], [1.7, 1.5, 0.34]]) this.burst(to, { f: at > 1.5 ? 760 : 560, f1: at > 1.5 ? 340 : 980, q: 0.7, t: d, g: a, rise: d * 0.4, at }); break;
+      case "cylout": this.steel(to, 420, 0.4, 0.3, 0); this.burst(to, { f: 1500, f1: 300, q: 2, t: 0.5, g: 0.4, at: 0.1 }); this.burst(to, { f: 240, q: 2, t: 0.12, g: 0.8, at: 1.5 }); break;
       // ——— the archive ———
       case "cylinder": this.tone(to, { f: 86, f1: 118, t: 2.2, g: 0.3, type: "sawtooth", rise: 0.8 }); this.burst(to, { f: 2400, q: 1.2, t: 10, g: 0.05, rise: 0.4 }); for (let i = 0; i < 16; i++) this.burst(to, { f: 3100, q: 7, t: 0.02, g: 0.09, at: 0.6 + i * 0.6 }); break;
       case "chair": this.burst(to, { f: 760, f1: 520, q: 4, t: 0.42, g: 0.6, rise: 0.03 }); this.burst(to, { f: 1900, f1: 1500, q: 7, t: 0.36, g: 0.22, at: 0.04, rise: 0.03 }); this.burst(to, { f: 190, q: 2, t: 0.09, g: 0.4, at: 0.44 }); break;

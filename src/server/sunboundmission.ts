@@ -7,7 +7,7 @@ import { leanOf } from "../shared/sunboundblade.ts";
 import {
   DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine, SADDLE, collide, goneFrom, onBack,
 } from "../shared/sunboundworld.ts";
-import { ECHO_LINES, FLOWS, campaignOf, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
+import { FLOWS, campaignOf, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt, rise } from "./sunboundfight.ts";
 import { refill } from "./sunboundguns.ts";
 import { bossPhase } from "./sunboundai.ts";
@@ -15,9 +15,10 @@ import { MORE } from "./sunboundscenes.ts";
 import { FIELD_SCENES } from "./sunboundlight.ts";
 import { SAGA, stepSaga } from "./sunboundsaga.ts";
 import { REENACTED } from "./sunboundreenacted.ts";
+import { callbacks } from "./sunboundcallbacks.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
-import { stageLines } from "../shared/sunboundscript.ts";
+import { echoLines, stageLines } from "../shared/sunboundscript.ts";
 import { SPECS, converse, byPhone, event, foeAlive, gapTo, leadOf, nearest, quiet, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
 export const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
@@ -158,7 +159,7 @@ export const echoes = (g: Sun, ids: string[]): Thing[] =>
           p.saves++;
         }
       event(g, "echo", [e.x, height(e.x, e.z) + 1, e.z], 1, e.id);
-      ECHO_LINES[e.id].forEach((s, i) => g.queue.push({ t: g.time + 0.5 + i * 5, s }));
+      echoLines(e.id, g.save).forEach((s, i) => g.queue.push({ t: g.time + 0.5 + i * 5, s }));
     }, e.id === "sun" ? TEMPLE.y - siteAt("temple").level + 1 : 0.9),
   );
 
@@ -1159,7 +1160,9 @@ export function stepMission(g: Sun, dt: number) {
   stepSaga(g, dt);
   if (g.stage !== stage || g.phase !== phase) return;
   scene.step?.(g, dt);
-  if (!together(g) || g.stage !== stage) return;
+  if (g.stage !== stage) return;
+  callbacks(g);
+  if (!together(g)) return;
   // What the scene asks of the leader, it asks of anyone standing in the same place.
   if (g.prompt) for (const p of g.party) if (p !== g && !p.prompt && !p.down && (g.mode !== "walk" || gapTo(p, g.prompt) < 4)) p.prompt = g.prompt;
 }

@@ -14,6 +14,8 @@ import { ground, pathTo, standOf, type Stand, goneFrom } from "../shared/sunboun
 import { missionOf } from "../shared/sunboundstory.ts";
 import { breakFoe, die, fell, hurt } from "./sunboundfight.ts";
 import { at, next, put, sledFrom, stepSled, type Scene } from "./sunboundmission.ts";
+import { longer } from "./sunboundcallbacks.ts";
+import { talk } from "../shared/sunboundscript.ts";
 import { ask, duel, lifts, muster, type Ask } from "./sunboundscenes.ts";
 import { SPECS, converse, event, foeAlive, gapTo, nearest, quiet, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
@@ -116,8 +118,9 @@ function kneels(g: Sun, k: FoeKind, x: number, z: number) {
 const asks = (c: Ask, o: { first?: string; from?: number; then?: string } = {}): Scene["step"] => (g) => {
   const f = g.foes.find((q) => q.tag === "boss");
   if (f) Object.assign(g.goal!, { x: f.x, z: f.z, n: "" });
-  if (o.first && !g.props.asking && g.st > (o.from ?? 0.6)) (g.props.asking = 1), converse(g, o.first);
-  if (g.st < 2.2 || (o.first && !g.choice && !g.props.sworn && !(g.props.asking && quiet(g)))) return;
+  const first = o.first && talk(o.first, g.save).length > 0;
+  if (first && !g.props.asking && g.st > (o.from ?? 0.6)) (g.props.asking = 1), converse(g, o.first!);
+  if (g.st < 2.2 || (first && !g.choice && !g.props.sworn && !(g.props.asking && quiet(g)))) return;
   const t = ask(g, c);
   if (t && o.then && !g.props.told) (g.props.told = 1), converse(g, o.then, 5);
   if (t > 6 && (g.props.leaving || !o.then || quiet(g))) leave(g);
@@ -695,7 +698,7 @@ export const SAGA: Record<string, Scene> = {
   },
   "siege.verdict": {
     enter: open({ tod: 0.38, start: [0, -28, 0], keep: (g) => already(g, "winches", ["obolGate", ...WINCHES.map((w) => w.id)]) }, (g) => kneels(g, "governor", 0, -32)),
-    step: asks(VERDICT, { then: "record" }),
+    step: asks(VERDICT, { first: "receipt", then: "record" }),
   },
 
   // ——— The First Fleet ———
@@ -806,7 +809,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.76, start: [0, -50, 0], keep: (g) => already(g, "bellows", ["kdoor", ...BELLOWS.map((b) => b.id)]) }, (g) => { g.goal!.n = ""; Object.assign(g.props, { ashes: 1 }); }),
     step(g) {
       aim(g, { x: 0, z: -58 });
-      if (g.st > 20) leave(g);
+      if (g.st > 20 + longer(g, 13, "r_witness")) leave(g);
     },
   },
 
@@ -993,7 +996,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.95, start: [0, 8, 0], keep: (g) => { already(g, "relays", RELAYS.map((r) => r.id)); g.props.call = 1; } }, (g) => void (g.goal!.n = "")),
     step(g) {
       aim(g, { x: 0, z: 5 });
-      if (g.st > 13) leave(g);
+      if (g.st > 13 + longer(g, 6, "r_lift")) leave(g);
     },
   },
 
@@ -1072,7 +1075,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.7, start: [0, -46, 0], keep: (g) => { already(g, "seals", DOORS.map((d) => d.id)); delete g.props.edict; } }, (g) => { g.foes = g.foes.filter((f) => !foeAlive(f)); aim(g, { x: 0, z: -54 }); }),
     step: (g) => {
       // The third stone's question first, and a breath after it.
-      if (g.st > 14.4 && ask(g, CROWN) > 5) next(g);
+      if (g.st > 14.4 + longer(g, 9.4, "r_witness") && ask(g, CROWN) > 5) next(g);
     },
   },
   "sovereign.people": {

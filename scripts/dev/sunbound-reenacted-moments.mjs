@@ -1,5 +1,9 @@
 /** Where to stop, for sunbound-reenacted.mjs. `look`: seconds into the stage's picture; `st`: seconds into the stage. */
+import { BANNERS, ECHOES, FLATS, TERRACE, TOLL, siteAt } from "../../src/shared/sunboundworld.ts";
 const L = "r_lift";
+/** A run that has done everything before it, and kept the recording open or shut. */
+const all = [L, "r_quay", "r_witness", "horizon", "shadow", "mirrors", "back", "banners", "furnace", "tide", "garden"],
+  open = { done: all, picks: { witness: "public" } }, shut = { done: all, picks: { witness: "sealed" } };
 export const MOMENTS = {
   open1: { m: L, stage: "brake", look: [1.2, 3.2, 5, 5.9] },
   open2: { m: L, stage: "brake", look: [7, 8.4, 9.9, 10.6] },
@@ -54,5 +58,22 @@ export const MOMENTS = {
   launch2: { m: "r_witness", stage: "depart", look: [9.8, 11, 13, 15], props: { launch: 1, lock0: 1, lock1: 1, pdoor: 1 } },
   launch3: { m: "r_witness", stage: "depart", look: [15.8, 17, 18.7, 22.8, 28], props: { launch: 1, lock0: 1, lock1: 1, pdoor: 1 } },
   fall: { m: "ashes", stage: "fall", st: [1.6, 4, 8, 13, 20, 28] },
+  glove: { m: "ashes", stage: "supplies", ...open, x: ECHOES[0].x + 1.2, z: ECHOES[0].z + 1.5, yaw: -0.6, pitch: -0.75, st: [3] },
+  strap: { m: "horizon", stage: "arrive", ...open, x: siteAt("well").x - 4.1, z: siteAt("well").z - 3.8, yaw: -0.85, pitch: -0.75, props: { given: 0.1 }, st: [3, 6] },
+  order: { m: "shadow", stage: "ledger", ...open, x: TERRACE.x + 6.6, z: TERRACE.z - 1.9, y: TOLL.terrace + 0.05, yaw: 0, pitch: -0.75, st: [3] },
+  plate: { m: "mirrors", stage: "ridge", ...open, x: FLATS.x - 23, z: FLATS.z + 161.4, yaw: -2.6, pitch: -0.2, st: [6] },
+  letter: { m: "mirrors", stage: "ridge", ...shut, x: FLATS.x - 23, z: FLATS.z + 161.4, yaw: -2.2, pitch: -0.1, st: [6] },
+  salute: { m: "banners", stage: "first", ...shut, x: BANNERS[0].x + 8, z: BANNERS[0].z + 9, yaw: -0.8, st: [8] },
+  wait: { m: "sleeping", stage: "stair", ...open, x: 21.6, z: -39.6, y: 2.6, yaw: 1.5, st: [1.2, 3, 6] },
+  axle: { m: "caravan", stage: "stuck", ...open, x: 7, z: -59, yaw: 1.75, st: [6] },
+  receipt2: { m: "siege", stage: "verdict", ...open, x: 0, z: -27.5, yaw: 0.6, st: [6] },
+  helm2: { m: "fleet", stage: "helm", ...open, st: [2, 6] },
+  hinge: { m: "furnace", stage: "choir", ...open, x: 1.6, z: -52.2, yaw: 0.05, pitch: -0.6, st: [17, 24] },
+  panes: { m: "tide", stage: "bells", ...open, x: -14.6, z: 50.6, yaw: 0.55, pitch: -0.55, more: { time: 0 }, st: [9] },
+  pane2: { m: "tide", stage: "bells", ...open, x: 6, z: 43.4, yaw: 0.45, pitch: -0.5, st: [11] },
+  six: { m: "descent", stage: "steps", ...open, x: 0, z: 40, yaw: 0, pitch: 0.25, st: [9] },
+  sixnone: { m: "descent", stage: "steps", x: 0, z: 40, yaw: 0, pitch: 0.25, st: [9] },
+  six2: { m: "descent", stage: "threshold", ...open, x: 0, z: 0, yaw: 0, pitch: 0.4, st: [9] },
+  chair: { m: "sovereign", stage: "crown", ...open, x: 0.8, z: -50.6, y: 1.2, yaw: 0.06, pitch: -0.05, st: [2, 10.2, 13] },
   survey3: { m: L, stage: "trim", look: [18.8, 19.8, 20.9, 21.7] },
 };
