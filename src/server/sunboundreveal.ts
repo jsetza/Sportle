@@ -5,18 +5,29 @@
  * a frozen game can still finish it, and it ends by itself if nobody does.
  */
 import { TUNING as C } from "../shared/sunbound.ts";
-import { REVEALS } from "../shared/sunboundguide.ts";
+import { CUES, REVEALS, cuesOf } from "../shared/sunboundguide.ts";
 import { leadOf, type Sun } from "./sunboundstate.ts";
 
 /** Keys held since before it began must be let go before they can end it; a deliberate push is this far and this long. */
 const PUSH = { far: 0.5, time: 0.2, grace: 0.35 };
 /** Is there one for this stage, and does the leader want to see it? Called when a stage begins. */
 export function offerReveal(g: Sun, resumed: boolean) {
+  // Reenacted's: those that open the stage, unless they come back to it.
+  const own = resumed ? undefined : cuesOf(g.mission).find((c) => CUES[c].stage === g.stage && !CUES[c].mid);
+  if (own) return void offerCue(g, own);
   const r = REVEALS[g.mission];
   if (!r || resumed || !g.show || r.stage !== g.stage || g.reveal) return;
   // Once each time a mission is begun, whatever happens after.
   g.show = false;
   g.reveal = { id: g.mission + "." + g.stage, n: ++g.reveals, t: 0, of: r.time, over: !!r.over, push: 0, free: false, rush: false };
+}
+/** Show one of the named ones, if the leader still wants it. True when it will be. */
+export function offerCue(g: Sun, id: string) {
+  const c = CUES[id];
+  if (!c || g.reveal || !g.cues.includes(id)) return false;
+  g.cues = g.cues.filter((q) => q !== id);
+  g.reveal = { id, n: ++g.reveals, t: 0, of: c.time, over: !!c.over, push: 0, free: false, rush: false };
+  return true;
 }
 /** How dark the picture is: not at all once its opening has been shown. */
 export const dimmed = (g: Sun) => (g.reveal || (g.opened === g.mission + "." + g.stage && g.st < 4) ? 0 : g.fade);
@@ -48,7 +59,7 @@ export function endReveal(g: Sun) {
   else {
     g.reveal = null;
     // The picture has already come up out of the dark: it does not go back into it.
-    g.opened = r.id;
+    g.opened = g.mission + "." + g.stage;
     if (g.card) g.cardUntil = g.time + 2;
   }
   for (const p of g.party) p.press = {};

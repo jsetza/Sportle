@@ -1,6 +1,6 @@
 /** SUNBOUND on the server: the game's state and the small helpers every part of it uses. */
 import { NEUTRAL, REST, TUNING as C, clamp, forward, type DodgeKind, type FoeKind, type FoeState, type Q4, type Tune, type RideView, type SledView, type Slash, type SunEvent, type SwingStyle, type V3, type PoseKind } from "../shared/sunbound.ts";
-import { BOSS_BAR, readSave, type Save } from "../shared/sunboundstory.ts";
+import { BOSS_BAR, campaignOf, emptySave, readSave, type CampaignId, type Save, type Slots } from "../shared/sunboundstory.ts";
 import { reading, talk } from "../shared/sunboundscript.ts";
 import { FLASK, GEAR, GUN, type ArmId, type GearId, type GunId } from "../shared/sunboundarms.ts";
 import type { Reveal } from "../shared/sunboundguide.ts";
@@ -539,6 +539,8 @@ export type Sun = {
   press: Record<string, number>;
   pick: number;
   save: Save;
+  /** This player's save in each campaign. `save` is always one of the two. */
+  slots: Slots;
   seed: number;
   foeId: number;
   tod: number;
@@ -547,12 +549,38 @@ export type Sun = {
   saves: number;
   /** A look at the place is wanted before this mission begins; the one playing; how many there have been. */
   show: boolean;
+  /** The same for Reenacted's, by name. */
+  cues: string[];
   reveal: (Reveal & { push: number; free: boolean; rush: boolean }) | null;
   reveals: number;
   /** The stage whose opening has been shown: it doesn't come up out of the dark a second time. */
   opened: string;
 };
-export function newSun(save: unknown, seed: number): Sun {
+/** What a page sends of its campaigns: both slots, or one save alone. */
+export function readSlots(raw: unknown): Slots {
+  const o = raw && typeof raw === "object" && "slots" in raw ? (raw as { slots: unknown }).slots : null,
+    out: Slots = { original: emptySave(), reenacted: emptySave("reenacted") };
+  for (const r of o && typeof o === "object" ? [(o as Slots).original, (o as Slots).reenacted] : [raw]) {
+    if (!r) continue;
+    const s = readSave(r);
+    out[campaignOf(s)] = s;
+  }
+  return out;
+}
+/** Put a save in its own slot and play from it. */
+export function useSave(g: Sun, s: Save) {
+  g.slots[campaignOf(s)] = s;
+  g.save = s;
+}
+/** Everybody plays the leader's campaign, each from their own slot of it. */
+export function sameCampaign(g: Sun) {
+  const c = campaignOf(leadOf(g).save);
+  for (const p of g.party) if (campaignOf(p.save) !== c) (p.save = p.slots[c]), p.saves++;
+}
+export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
+  const slots = readSlots(save),
+    // Alone, whichever slot was sent; a friend starts in the leader's.
+    first = c ?? (save && typeof save === "object" && !("slots" in save) ? campaignOf(readSave(save)) : "original");
   const g: Sun = {
     party: [], open: false, seat: 0, id: "ren", name: "Ren", down: 0, viewed: 0, away: false,
     phase: "menu", paused: false, lost: false, time: 0, mission: "", stage: "", st: 0, mode: "still", run: 0, deaths: 0,
@@ -563,7 +591,7 @@ export function newSun(save: unknown, seed: number): Sun {
     lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
-    phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: readSave(save), seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0, show: false, reveal: null, reveals: 0, opened: "",
+    phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: slots[first], slots, seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0, show: false, cues: [], reveal: null, reveals: 0, opened: "",
   };
   g.party.push(g);
   return g;
@@ -575,10 +603,10 @@ export function newSun(save: unknown, seed: number): Sun {
  */
 const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
   "tune", "ready", "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
-  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "stepFoot", "buzz", "saves", "kit",
+  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "slots", "stepFoot", "buzz", "saves", "kit",
 ]);
 export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {
-  const g = newSun(save, 0);
+  const g = newSun(save, 0, campaignOf(lead.save));
   for (const k of Object.keys(g) as (keyof Sun)[])
     if (!OWN.has(k)) Object.defineProperty(g, k, { enumerable: true, get: () => lead[k], set: (v) => void ((lead as Record<string, unknown>)[k] = v) });
   g.id = id;

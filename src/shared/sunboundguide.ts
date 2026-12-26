@@ -201,5 +201,14 @@ export const REVEALS: Readonly<Record<string, RevealDef>> = {
   lessons: { stage: "walk", time: 3 },
   training: { stage: "ring", time: 3 },
 };
+/**
+ * Reenacted's own, each by its name and each seen or not seen for itself: a mission may have
+ * several, and one may come in the middle of a stage, when its scene asks for it.
+ */
+export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean }>> = {
+  "r_lift.open": { mission: "r_lift", stage: "brake", time: 14 },
+  "r_lift.survey": { mission: "r_lift", stage: "trim", time: 22 },
+};
+export const cuesOf = (mission: string) => Object.keys(CUES).filter((c) => CUES[c].mission === mission);
 /** On its way: which one, which showing of it, how far it has got and how long it is (s). */
 export type Reveal = { id: string; n: number; t: number; of: number; over: boolean; /** The first thing there will be to reach, for the last picture to look at. */ to?: [number, number, number] };

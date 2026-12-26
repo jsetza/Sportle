@@ -107,6 +107,11 @@ try {
   assert.equal(await b.inputValue("#partyCode"), code);
   await shot(b, "party-join");
   await b.fill("#partyName", "Ash <b>");
+  // Which campaign it is comes first; joining is the press after that.
+  await b.click("#partyJoin");
+  await b.waitForSelector("#partyLook:visible");
+  assert.match(await b.locator("#partyLook").innerText(), /^Mira is playing Original: The Shattered Dominion/);
+  assert.equal(await a.locator("#crew li").count(), 1, "looking is not joining");
   const joined = b.waitForResponse((r) => r.url().includes("/api/join"));
   await b.click("#partyJoin");
   const friend = await (await joined).json();
@@ -210,7 +215,7 @@ try {
   // The third page drawn in software at once, all on one thread: 24 to 30 s here, so not the usual 30.
   await c.goto(own + "/?transport=poll#save=" + encodeURIComponent(JSON.stringify({ v: 1, done: { ashes: { t: 400, d: 0 } }, at: null, echoes: [] })), { timeout: slow(60_000) });
   await c.waitForSelector("#title:visible");
-  assert.equal(await c.locator("#start").innerText(), "The war map", "the campaign came along");
+  assert.equal(await c.locator("#start").innerText(), "Campaigns", "the campaign came along");
   assert.equal(new URL(c.url()).hash, "");
   assert.equal(await c.locator("#moved").isVisible(), false);
   assert.ok(await c.evaluate(() => !!JSON.parse(localStorage.getItem("sunbound-save")).done.ashes));

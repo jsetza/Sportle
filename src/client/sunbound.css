@@ -280,6 +280,56 @@
   height: 18px;
   flex: none;
 }
+#campaigns {
+  padding: clamp(20px, 5vh, 60px) clamp(24px, 6vw, 110px);
+  overflow: auto;
+  background: linear-gradient(#0a0605d9, #0a0605c4);
+}
+#slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: clamp(20px, 3.4vw, 56px);
+  margin: 18px 0;
+}
+#slots article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+#slots img {
+  width: 100%;
+  height: auto;
+  max-height: 42vh;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+  background: #1a0f0b;
+}
+#slots h3 {
+  margin: 16px 0 6px;
+  font-size: clamp(21px, 1.9vw, 30px);
+  font-weight: 500;
+  color: #fff1d6;
+}
+#slots h3 small {
+  display: block;
+  font-size: 16px;
+  color: var(--gold);
+  margin-bottom: 2px;
+}
+#slots p {
+  margin: 0 0 8px;
+  max-width: 48ch;
+  color: #ead5b4;
+}
+#slots p.next {
+  color: #c9ae8a;
+  flex: 1;
+}
+#slots .row {
+  display: flex;
+  gap: 26px;
+}
 #missions.side {
   width: 100vw;
   display: grid;

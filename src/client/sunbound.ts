@@ -3,7 +3,7 @@
  * the on-screen display, map and saves. The phone's page is sunboundphone.ts.
  */
 import { DISCIPLINES, clamp, type SunView, type Tell, POSES, POSE_LIST } from "../shared/sunbound.ts";
-import { BOSS_BAR, CAMPAIGN, missionOf, readSave, type Save } from "../shared/sunboundstory.ts";
+import { BOSS_BAR, CAMPAIGNS, campaignOf, emptySave, isCampaign, missionOf, readSave, readSlot, routeOf, unlocked, type CampaignId, type Save, type Slots } from "../shared/sunboundstory.ts";
 import { LEVELS, type Level } from "../shared/sunboundwar.ts";
 import { AWAY, ROAD, WALK, placeOf } from "../shared/sunboundplaces.ts";
 import { courseOf, RIDE, SITES, height, ridePoint, standOf } from "../shared/sunboundworld.ts";
@@ -20,7 +20,7 @@ import { VIEWS, type View } from "./sunboundcine.ts";
 import { SunScene } from "./sunboundscene.ts";
 import { Screen } from "./sunboundscreen.ts";
 import { report } from "./sunboundperf.ts";
-import { GUIDE_MODES, REVEALS, type GuideMode } from "../shared/sunboundguide.ts";
+import { CUES, GUIDE_MODES, REVEALS, cuesOf, type GuideMode } from "../shared/sunboundguide.ts";
 import { Helion, caption, firstMode } from "./sunboundguide.ts";
 import { PRESETS, PRESET_NAME, cleanOver, isPreset, type Gfx, type Preset } from "./sunboundquality.ts";
 import { Studio } from "./sunboundstudio.ts";
@@ -95,19 +95,44 @@ function display() {
   /** A friend has their own menu open while the others play on. */
   let aside = false;
   const guest = () => !!v && v.seat > 0;
-  /** Moving to another address brings the campaign along, once, unless there is already one here. */
-  const carried = /^#save=([\w%.-]+)$/.exec(location.hash);
+  /** Two campaigns, each with a save of its own. The original's keeps the name it always had. */
+  const KEY: Record<CampaignId, string> = { original: "sunbound-save", reenacted: "sunbound-save-reenacted" },
+    SEEN: Record<CampaignId, string> = { original: "sunbound-seen", reenacted: "sunbound-seen-reenacted" },
+    BOTH: CampaignId[] = ["original", "reenacted"];
+  /** Moving to another address brings the campaigns along, once, unless they have already begun here. */
+  const carried = /^#save=([\w%.*!~'()-]+)$/.exec(location.hash);
   if (carried) {
     try {
-      const here = readSave(store.get("sunbound-save")),
-        there = readSave(decodeURIComponent(carried[1]));
-      if (!here.at && Object.keys(here.done).length < Object.keys(there.done).length + (there.at ? 1 : 0)) store.set("sunbound-save", JSON.stringify(there));
+      const raw = JSON.parse(decodeURIComponent(carried[1])) as unknown;
+      for (const o of Array.isArray(raw) ? raw.slice(0, 2) : [raw]) {
+        const there = readSave(o),
+          key = KEY[campaignOf(there)],
+          here = readSlot(store.get(key), campaignOf(there));
+        if (!here.at && Object.keys(here.done).length < Object.keys(there.done).length + (there.at ? 1 : 0)) store.set(key, JSON.stringify(there));
+      }
     } catch {
       /* not a save: start fresh */
     }
     history.replaceState(null, "", location.pathname + location.search);
   }
-  let save: Save = readSave(store.get("sunbound-save"));
+  const slots: Slots = { original: readSlot(store.get(KEY.original), "original"), reenacted: readSlot(store.get(KEY.reenacted), "reenacted") };
+  const lastPlayed = store.get("sunbound-campaign");
+  let campaign: CampaignId = isCampaign(lastPlayed) ? lastPlayed : "original";
+  /** The save of the campaign being looked at: always one of the two above. */
+  let save: Save = slots[campaign];
+  /** Into the slot it says it is for, whichever campaign is on the screen now. */
+  const keep = (s: Save) => {
+    const c = campaignOf(s);
+    slots[c] = s;
+    if (c === campaign) save = s;
+    store.set(KEY[c], JSON.stringify(s));
+  };
+  function choose(c: CampaignId) {
+    campaign = c;
+    save = slots[c];
+    store.set("sunbound-campaign", c);
+    title();
+  }
   let savedMark = "";
 
   // ——— settings ———
@@ -322,7 +347,7 @@ function display() {
   applyOptions();
 
   // ——— screens ———
-  const SCREENS = ["title", "missions", "party", "pairing", "options", "keysScreen", "pauseScreen", "mapScreen", "deadScreen", "doneScreen", "photo", "replay"];
+  const SCREENS = ["title", "campaigns", "missions", "party", "pairing", "options", "keysScreen", "pauseScreen", "mapScreen", "deadScreen", "doneScreen", "photo", "replay"];
   let back = "title";
   function show(s: string) {
     if (s === screen && s && !$(s).hidden) return;
@@ -396,14 +421,24 @@ function display() {
         fail(e);
       }
     });
+  /** The first mission still to be done, on its own campaign's road. */
+  const nextIn = (s: Save) => routeOf(s.c).find((m) => !s.done[m.id] && unlocked(s, m.id))?.id;
   function title() {
+    text("campaignName", CAMPAIGNS[campaign].title);
+    for (const c of BOTH) {
+      const s = slots[c],
+        n = nextIn(s);
+      text("slotGo_" + c, s.at ? "Continue" : n ? (Object.keys(s.done).length ? "Next mission" : "Start") : "Choose a mission");
+      text("slotNext_" + c, (s.at ? "At: " : n ? "Next: " : "") + (missionOf(s.at?.m ?? n ?? "")?.name ?? "Every mission is finished. All of them are still on the map.") + (Object.keys(s.done).length ? ` (${Object.keys(s.done).length} of ${routeOf(c).length} finished)` : ""));
+      $("slotMap_" + c).hidden = !s.at && !Object.keys(s.done).length;
+    }
     $("continue").hidden = !save.at;
     if (save.at) {
       const m = missionOf(save.at.m);
       text("continueAt", m ? m.name : "");
     }
-    text("lessonState", save.taught ? "Done. Again whenever you like" : "About three minutes");
-    text("start", save.at || Object.keys(save.done).length ? "The war map" : "Start campaign");
+    text("lessonState", slots.original.taught || slots.reenacted.taught ? "Done. Again whenever you like" : "About three minutes");
+    text("start", BOTH.some((c) => slots[c].at || Object.keys(slots[c].done).length) ? "Campaigns" : "Start campaign");
   }
   title();
 
@@ -441,7 +476,7 @@ function display() {
     return (opening ??= (async () => {
       try {
         await sync();
-        const r = await net.api("create", { game: "sunbound", save });
+        const r = await net.api("create", { game: "sunbound", save: { slots } });
         seq = 0;
         controls.resume(0);
         attach(r);
@@ -469,6 +504,8 @@ function display() {
       seq = d.seq;
       controls.resume(d.slash);
       const s = await net.api("state");
+      // Whatever is being played here is the campaign on this page, too.
+      if (s.state.phase !== "menu") choose(s.state.campaign);
       if (s.state.phase === "play" && !s.state.paused && !s.state.seat) await net.api("pause", {});
       attach({ code: old.room, publicOrigin: d.publicOrigin, home: d.home, state: s.state, serverTime: s.serverTime });
       if (s.state.phase !== "menu") await scene.load(s.state.mission);
@@ -542,6 +579,8 @@ function display() {
     text("partyTitle", !inside ? "Play with friends" : mine ? s!.crew[0].n + "’s party" : "Your party");
     if (!inside || !s) return;
     text("partyShown", net.room);
+    const c = CAMPAIGNS[mine || s.phase !== "menu" ? s.campaign : campaign];
+    text("partyCampaign", "Campaign: " + c.name + ", " + c.title + ".");
     text("partyUrl", (origin || location.origin).replace(/^https?:\/\//, "") + place);
     text("partyStatus", mine ? (s.phase === "menu" ? "Waiting for " + s.crew[0].n + " to choose a mission." : "") : many ? "" : "Waiting for a friend. You can start without them: they can join partway through.");
     const key = JSON.stringify([s.crew, s.seat]);
@@ -589,6 +628,14 @@ function display() {
     }
   });
   const remember = (code: string, credential: string) => sessionStorage.setItem("sunbound-host", JSON.stringify({ room: code, credential }));
+  const joinWith = (code: string, more: Record<string, unknown>) => fetch("/api/join?room=" + code, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "display", ...more }) });
+  /** Which code has been looked up: joining is a second press, once they know what it is they join. */
+  let looked = "";
+  codeBox.oninput = () => {
+    looked = "";
+    $("partyLook").hidden = true;
+    text("partyJoin", "Join");
+  };
   click("partyJoin", async () => {
     const code = codeBox.value.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) {
@@ -596,11 +643,31 @@ function display() {
       return fail("Enter the six letters and numbers from your friend’s screen.");
     }
     if (code === net.room) return fail("That is this game’s own code. Give it to a friend.");
+    const refuse = (r: Response, a: { error?: string }) => {
+      if (!r.ok) throw Error(r.status === 404 ? "No game has that code. Check it with your friend." : a.error || "Couldn’t join. Try again.");
+    };
+    if (looked !== code) {
+      text("partyJoin", "Looking…");
+      try {
+        const r = await joinWith(code, { look: true }),
+          a = (await r.json().catch(() => ({}))) as { error?: string; party?: { host: string; campaign: CampaignId; mission: string; open: boolean } };
+        refuse(r, a);
+        if (!a.party || !isCampaign(a.party.campaign)) throw Error("That code belongs to another game.");
+        if (!a.party.open) throw Error("That game isn’t open to friends. Ask the host to choose Play with friends.");
+        const c = CAMPAIGNS[a.party.campaign];
+        looked = code;
+        text("partyLook", `${a.party.host} is playing ${c.name}: ${c.title}${a.party.mission ? ", in " + a.party.mission : ""}. The missions you finish go to your own ${c.name} campaign.`);
+        $("partyLook").hidden = false;
+      } finally {
+        text("partyJoin", looked === code ? "Join this party" : "Join");
+      }
+      return;
+    }
     text("partyJoin", "Joining…");
     try {
-      const r = await fetch("/api/join?room=" + code, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "display", name: nameBox.value, save }) });
+      const r = await joinWith(code, { name: nameBox.value, save: { slots } });
       const a = await r.json().catch(() => ({}));
-      if (!r.ok) throw Error(r.status === 404 ? "No game has that code. Check it with your friend." : a.error || "Couldn’t join. Try again.");
+      refuse(r, a);
       if (new URLSearchParams(location.search).has("join")) history.replaceState(null, "", location.pathname);
       if (net.credential) {
         // This page was already hosting a room of its own: start clean in the new one.
@@ -615,6 +682,8 @@ function display() {
       await sendOptions();
       partyState();
     } finally {
+      looked = "";
+      $("partyLook").hidden = true;
       text("partyJoin", "Join");
     }
   });
@@ -701,25 +770,41 @@ function display() {
     }
   }
   /** Missions whose opening look has been seen on this computer. Kept beside the settings, never in the campaign. */
-  const seen = new Set((store.get("sunbound-seen") ?? "").split(",").filter((m) => m in REVEALS));
+  const lookedAt = (c: CampaignId) => new Set((store.get(SEEN[c]) ?? "").split(",").filter((m) => m in REVEALS || (c === "reenacted" && m in CUES)));
+  const seenIn: Record<CampaignId, Set<string>> = { original: lookedAt("original"), reenacted: lookedAt("reenacted") };
   /** Whether to hold the start for a look at the place. The free practice ground only when asked for every time. */
-  const looks = (mission: string) => opt.often > 0 && opt.looks !== "never" && (opt.looks === "always" || (!seen.has(mission) && mission !== "training"));
-  const start = (mission: string) => begin({ do: "start", mission, save, reveal: looks(mission) }, mission);
+  const looks = (mission: string) => opt.often > 0 && opt.looks !== "never" && (opt.looks === "always" || (!seenIn[campaign].has(mission) && mission !== "training"));
+  /** What a start or a continue asks for: this campaign, its save, and the pictures not seen yet in it. */
+  const wish = (mission: string) => ({ campaign, save, reveal: looks(mission), cues: cuesOf(mission).filter(looks) });
+  const start = (mission: string) => begin({ do: "start", mission, ...wish(mission) }, mission);
   const lockMouse = () => controls.lock();
-  const keepSave = () => store.set("sunbound-save", JSON.stringify(save));
+  const keepSave = () => keep(save);
   const missions = () => warMap(save, (id) => (audio.wake(), start(id).catch(fail)), keepSave);
   $("unlockAll").onchange = () => {
     if ($<HTMLInputElement>("unlockAll").checked) save.all = true;
     else delete save.all;
-    store.set("sunbound-save", JSON.stringify(save));
+    keepSave();
     missions();
   };
   click("start", () => {
-    if (!save.at && !Object.keys(save.done).length) return start("ashes");
-    missions();
-    open("missions");
+    title();
+    open("campaigns");
   });
-  click("continue", () => begin({ do: "continue", save, reveal: looks(save.at!.m) }, save.at!.m));
+  const goOn = () => begin({ do: "continue", ...wish(save.at!.m) }, save.at!.m);
+  click("continue", goOn);
+  for (const c of BOTH) {
+    const map = () => {
+      choose(c);
+      missions();
+      open("missions");
+    };
+    click("slotMap_" + c, map);
+    click("slotGo_" + c, () => {
+      choose(c);
+      const n = nextIn(save);
+      return save.at ? goOn() : n ? start(n) : map();
+    });
+  }
   click("training", () => start("training"));
   click("lessons", () => start("lessons"));
   click("skipLesson", async () => {
@@ -747,7 +832,8 @@ function display() {
   click("doneMenu", toMenu);
   click("again", () => net.api("sunbound/act", { do: "retry" }));
   click("nextMission", () => {
-    const n = CAMPAIGN[CAMPAIGN.findIndex((m) => m.id === v?.mission) + 1];
+    const road = routeOf(campaign),
+      n = road[road.findIndex((m) => m.id === v?.mission) + 1];
     return n ? start(n.id) : toMenu();
   });
   async function resume() {
@@ -812,22 +898,30 @@ function display() {
     tuneState(s, was);
     if (s.phase !== "play") aside = false;
     if (was?.seat !== s.seat || was?.open !== s.open || was?.phase !== s.phase || JSON.stringify(was?.crew) !== JSON.stringify(s.crew)) partyState();
-    const mark = s.save.split("|", 1)[0];
+    // A friend is in the host's campaign for as long as they are here.
+    if (s.seat && s.campaign !== campaign) choose(s.campaign);
+    const number = s.save.split("|", 1)[0],
+      mark = s.campaign + number;
     if (s.phase !== "menu" && mark !== savedMark) {
-      savedMark = mark;
-      save = readSave(s.save.slice(mark.length + 1));
-      store.set("sunbound-save", JSON.stringify(save));
+      const got = readSave(s.save.slice(number.length + 1));
+      // A picture that comes late, after the other campaign was chosen, still goes where it belongs.
+      if (campaignOf(got) === s.campaign) {
+        savedMark = mark;
+        keep(got);
+      }
     }
     if (!was || was.phone !== s.phone) pairState();
-    if (s.reveal && !seen.has(s.mission)) {
-      seen.add(s.mission);
-      store.set("sunbound-seen", [...seen].join());
+    const shownNow = s.reveal ? (s.reveal.id in CUES ? s.reveal.id : s.mission) : "",
+      seen = seenIn[s.campaign];
+    if (shownNow && !seen.has(shownNow)) {
+      seen.add(shownNow);
+      store.set(SEEN[s.campaign], [...seen].join());
     }
     if (was?.mission !== s.mission) spoken = [];
     if (s.sub && s.sub !== spoken.at(-1)) spoken = [...spoken.slice(-5), s.sub];
     // Which screen the state asks for, unless the player has something else open on top.
     const want = home();
-    if (["pairing", "options", "keysScreen", "missions", "party", "photo", "replay"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
+    if (["pairing", "options", "keysScreen", "campaigns", "missions", "party", "photo", "replay"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
     if (screen === "mapScreen" && !want) return;
     if (want === "pauseScreen") {
       text("pauseTitle", s.lost ? "The katana slipped away" : "Paused");
@@ -847,7 +941,8 @@ function display() {
     else if (want === "doneScreen") {
       const m = missionOf(s.mission)!,
         d = save.done[s.mission],
-        next = CAMPAIGN[CAMPAIGN.findIndex((x) => x.id === s.mission) + 1];
+        road = routeOf(s.campaign),
+        next = road[road.findIndex((x) => x.id === s.mission) + 1];
       text("doneAct", m.act);
       text("doneName", m.name);
       text("doneLine", (d ? "Best time " + clock(d.t) + (s.count ? ". You fell " + s.count + (s.count === 1 ? " time." : " times.") : ". You never fell.") : "") + (next ? " Next: " + next.name + "." : " That was the last of it. Every mission is still on the map."));
@@ -1755,7 +1850,7 @@ function display() {
     text("movedTo", c.sunbound.replace(/^https?:\/\//, ""));
     a.href = c.sunbound;
     a.onclick = () => {
-      a.href = c.sunbound + "/" + (Object.keys(save.done).length || save.at ? "#save=" + encodeURIComponent(JSON.stringify(save)) : "");
+      a.href = c.sunbound + "/" + (BOTH.some((k) => Object.keys(slots[k].done).length || slots[k].at) ? "#save=" + encodeURIComponent(JSON.stringify(BOTH.map((k) => slots[k]))) : "");
     };
   }, () => {});
 }

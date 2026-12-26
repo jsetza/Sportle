@@ -149,6 +149,7 @@ import { FRIEND_ACTS, displayJoins, phoneLeaves, stepSun, sunAct, sunInput, sunP
 import { Pack } from "../shared/sunbounddelta.ts";
 import { listenWire } from "./wire.ts";
 import type { Sun } from "./sunboundstate.ts";
+import { campaignOf, missionOf } from "../shared/sunboundstory.ts";
 import { createSunRoom, dropSunFriend, joinSun, joinSunFriend, sunBody } from "./rooms.ts";
 import { createHockeyRoom, joinHockey, createFishingRoom, joinFishing, createDerbyRoom, joinDerbyPhone, createSliceRoom, joinSlicer } from "./rooms.ts";
 import { addSlicer, pauseSlice, rematch as sliceRematch, removeSlicer, sliceInput, sliceOptions, sliceView, startSlice, stepSlice } from "./slice.ts";
@@ -755,6 +756,8 @@ const server = createServer(async (req, res) => {
           let b = rate.get(key);
           if (!b || Date.now() - b.t > 60000) rate.set(key, (b = { t: Date.now(), n: 0 }));
           if (++b.n > 15) return json(res, { error: "Too many tries; wait a minute" }, 429);
+          // Before anybody joins, the page says what they would be joining.
+          if (a.look === true) return json(res, { party: { host: r.sun.name, campaign: campaignOf(r.sun.save), mission: r.sun.phase === "menu" ? "" : (missionOf(r.sun.mission)?.name ?? ""), open: r.sun.open } });
           const result = joinSunFriend(r, a.name, a.save);
           r.updated = Date.now();
           return json(res, { ...view(r, r.sessions.get(result.credential)), ...result, ...sunPlace() });
@@ -1663,6 +1666,8 @@ const server = createServer(async (req, res) => {
           ? "text/css"
           : file.endsWith(".html")
             ? "text/html"
+            : file.endsWith(".jpg")
+            ? "image/jpeg"
             : AUDIO[file.slice(file.lastIndexOf(".") + 1)] ??
               "application/octet-stream";
     res.setHeader(

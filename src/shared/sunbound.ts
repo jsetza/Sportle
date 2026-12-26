@@ -536,6 +536,8 @@ export type SunView = {
   /** Paused because the katana dropped out. */
   lost: boolean;
   time: number;
+  /** Which of the two campaigns is being played. */
+  campaign: "original" | "reenacted";
   mission: string;
   stage: string;
   /** Seconds in this stage. */
