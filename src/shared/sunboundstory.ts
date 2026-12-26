@@ -468,6 +468,8 @@ export function checkpointFor(m: string, s: string) {
 export const CAMPAIGN = MISSIONS.filter((m) => m.id !== "training" && m.id !== "lessons");
 const ROUTES: Record<CampaignId, MissionDef[]> = { original: CAMPAIGN, reenacted: [...OPENING, ...CAMPAIGN, ...AFTER] };
 /** A campaign's missions in order. */
+/** Reenacted: what follows straight on, with no screen between. */
+export const FLOWS: Readonly<Record<string, string>> = { r_lift: "r_quay", r_quay: "r_witness", r_witness: "ashes" };
 export const routeOf = (c: CampaignId | undefined) => ROUTES[c ?? "original"];
 export const campaignOf = (s: Pick<Save, "c">): CampaignId => s.c ?? "original";
 /** What has to be finished before a mission, on this campaign's road. */

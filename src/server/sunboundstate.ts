@@ -662,6 +662,8 @@ export function showCard(g: Sun, lines: string[], seconds = 5.5) {
 export const eyeOf = (g: Sun): V3 => [g.x, g.y + (g.mode === "ride" ? 1.42 : C.eye), g.z];
 export const midOf = (f: Foe): V3 => [f.x, f.y + SPECS[f.k].h * 0.62, f.z];
 export const gapTo = (g: Sun, f: { x: number; z: number }) => Math.hypot(f.x - g.x, f.z - g.z);
+/** How squarely a spot is being faced: 1 dead ahead. */
+export const forwardish = (g: Sun, p: { x: number; z: number }) => Math.cos(Math.atan2(p.x - g.x, g.z - p.z) - g.yaw);
 export const foeAlive = (f: Foe) => f.s !== "dead";
 export const levelOf = (g: Sun) => LEVELS[g.level];
 export const skilled = (g: Sun, id: SkillId) => has(g.save, id);

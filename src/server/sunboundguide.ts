@@ -15,6 +15,7 @@ import {
   calmLeft, dryFor, hammerAt, roadPoint, seaAt, walkPoint,
   LANDING,
 } from "../shared/sunboundplaces.ts";
+import { HERON } from "../shared/sunboundorris.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
@@ -226,6 +227,22 @@ const AT_TOLL = (x: number, z: number, y = TOLL.y): Spot => ({ x: TOLL.x + x, z:
 const within = (g: Sun) => Math.abs(g.x - TOLL.x) < 31 && Math.abs(g.z - TOLL.z) < 27;
 const PLACED: Record<string, (g: Sun) => Step> = {
   // ——— Act I ———
+  // ——— Reenacted: before the fall ———
+  "r_lift.brake": (g) => (g.props.brake === undefined ? { k: "act", t: 0, what: "brake", spot: at(g, HERON.brake), lift: HERON.brake.y, near: true, name: "the yellow handle on the right-hand sill" } : auto(1)),
+  "r_lift.trim": (g) => {
+    const p = lead(g).props,
+      gap = (p.pull ?? 0) - (p.mark ?? 0);
+    if ((p.wave ?? 0) > 2) return auto("Level. Hold her there");
+    const inside = Math.abs(gap) < (p.band ?? 0.2);
+    return { k: "steer", t: inside && p.hold ? 1 : 0, what: "trim" + (p.wave ?? 0), lean: inside ? 0 : Math.round(gap * 40), n: p.wave ?? 0, of: 3, ...(inside && p.hold ? { pct: Math.min(100, Math.round((p.hold / 1.5) * 100)) } : {}) };
+  },
+  "r_lift.fork": (g) => {
+    const i = HERON.wraps.findIndex((w) => !g.props[w.id]);
+    if (i < 0) return { k: "act", t: 2, what: "pedal", spot: at(g, HERON.pedal), lift: 0.3, near: true, name: "the pedal under the opening" };
+    const w = HERON.wraps[i];
+    return { k: "cut", t: i, what: w.id, spot: at(g, w), lift: 1.35, line: w.line, n: i, of: 2, near: Math.hypot(...Object.values(own(g)).map((v, j) => v - [w.x, w.z][j])) < 3.4 };
+  },
+  "r_lift.berth": (g) => (g.props.latched !== undefined ? auto(2) : g.props.over ? { k: "act", t: 1, what: "latch", spot: at(g, HERON.jaw), lift: HERON.jaw.y, near: true } : { k: "wait", t: 0, what: "jaw", quiet: true }),
   "ashes.fall": (g) => (g.st > 17.5 && g.st < 25.5 && !g.props.lever ? { k: "act", t: 1, what: "lever", left: Math.ceil(25.5 - g.st) } : auto()),
   "ashes.wake": (g) => (g.st > 5 ? { k: "act", t: 0, what: "blade", spot: { x: 0.95, z: 3.4, y: WRECK.y }, near: true, name: "Mourning Star, by the console" } : auto("Wake")),
   "ashes.blade": (g) => (g.props.katana ? auto("Match your grip") : { k: "act", t: 0, what: "grip" }),

@@ -3,15 +3,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TUNING as C } from "../src/shared/sunbound.ts";
-import { GUIDE_KINDS, REVEALS, STEPS, type Guide } from "../src/shared/sunboundguide.ts";
-import { MISSIONS, emptySave } from "../src/shared/sunboundstory.ts";
+import { GUIDE_KINDS, REVEALS, STEPS, cuesOf, type Guide } from "../src/shared/sunboundguide.ts";
+import { ALL_MISSIONS, MISSIONS, emptySave, routeOf } from "../src/shared/sunboundstory.ts";
 import { ground, height } from "../src/shared/sunboundworld.ts";
 import { joinParty, newSun, stepSun, sunAct, sunInput, sunPhone, sunView, type Sun } from "../src/server/sunbound.ts";
 import { guide, guided } from "../src/server/sunboundguide.ts";
 import { Player } from "../scripts/sunbound-player.ts";
 
 const all = () => ({ ...emptySave(), all: true });
-const STAGES = MISSIONS.flatMap((m) => m.stages.map((s) => m.id + "." + s.id));
+const STAGES = ALL_MISSIONS.flatMap((m) => m.stages.map((s) => m.id + "." + s.id));
 
 test("every stage of every mission has its words and its reader, and nothing else does", () => {
   for (const k of STAGES) {

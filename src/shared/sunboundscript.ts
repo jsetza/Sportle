@@ -67,7 +67,7 @@ const STAGED: Record<string, (w: Past) => Line[]> = {
     [12, "It is only a chair."],
   ],
 };
-export const stageLines = (mission: string, stage: string, w: Past): Line[] => STAGED[mission + "." + stage]?.(w) ?? LINES[stage] ?? [];
+export const stageLines = (mission: string, stage: string, w: Past): Line[] => STAGED[mission + "." + stage]?.(w) ?? (mission.startsWith("r_") ? [] : (LINES[stage] ?? []));
 
 /** Exchanges that start when something happens. Said one after another, each once the last has been read. */
 const TALK: Record<string, (w: Past) => string[]> = {

@@ -18,31 +18,31 @@ import { ask, duel, lifts, muster, type Ask } from "./sunboundscenes.ts";
 import { SPECS, converse, event, foeAlive, gapTo, nearest, quiet, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
 // ——— what every place shares ———
-const P = (g: Sun): Stand => standOf(g.mission)!;
-type Spot = { x: number; z: number };
+export const P = (g: Sun): Stand => standOf(g.mission)!;
+export type Spot = { x: number; z: number };
 /** From a place's own numbers to the world's. */
-const out = (g: Sun, q: Spot): Spot => ({ x: P(g).x + q.x, z: P(g).z + q.z });
-const from = (g: Sun, p: Sun, q: Spot) => Math.hypot(p.x - P(g).x - q.x, p.z - P(g).z - q.z);
+export const out = (g: Sun, q: Spot): Spot => ({ x: P(g).x + q.x, z: P(g).z + q.z });
+export const from = (g: Sun, p: Sun, q: Spot) => Math.hypot(p.x - P(g).x - q.x, p.z - P(g).z - q.z);
 /** How close the nearest of us is to a spot. */
-const close = (g: Sun, q: Spot) => Math.min(...(standing(g).length ? standing(g) : [g]).map((p) => from(g, p, q)));
-const aim = (g: Sun, q: Spot, n = "") => Object.assign(g.goal!, out(g, q), { n });
-const put2 = (g: Sun, x: number, z: number, yaw = 0, y = 3.3) => put(g, P(g).x + x, P(g).z + z, yaw, P(g).gy + y);
+export const close = (g: Sun, q: Spot) => Math.min(...(standing(g).length ? standing(g) : [g]).map((p) => from(g, p, q)));
+export const aim = (g: Sun, q: Spot, n = "") => Object.assign(g.goal!, out(g, q), { n });
+export const put2 = (g: Sun, x: number, z: number, yaw = 0, y = 3.3) => put(g, P(g).x + x, P(g).z + z, yaw, P(g).gy + y);
 /** Someone who can be cut, shot or picked up, in a place's own numbers. */
-const need = (x: number, z: number, t: string, r: number, go: () => void) => (g: Sun) => {
+export const need = (x: number, z: number, t: string, r: number, go: () => void) => (g: Sun) => {
   const o = out(g, { x, z });
   return { x: o.x, z: o.z, y: ground(o.x, o.z, P(g).gy + 3.3) + 1, t, r, go };
 };
-type Cast = [FoeKind, number, number, Partial<Foe>?][];
-function bringIn(g: Sun, list: Cast, seen = true) {
+export type Cast = [FoeKind, number, number, Partial<Foe>?][];
+export function bringIn(g: Sun, list: Cast, seen = true) {
   const p = P(g);
   return list.map(([k, x, z, o]) => {
     const n = nearest(g, p.x + x, p.z + z);
     return spawn(g, k, p.x + x, p.z + z, { h: yawTo(p.x + x, p.z + z, n.x, n.z), y: p.gy + 3.3, seen, notice: seen ? 1 : 0, s: seen ? "chase" : "patrol", tag: "w", ...o, route: (o?.route ?? []).map(([a, b]) => [p.x + a, p.z + b]) });
   });
 }
-const alive = (g: Sun, tag?: string) => g.foes.filter((f) => foeAlive(f) && (!tag || f.tag === tag)).length;
+export const alive = (g: Sun, tag?: string) => g.foes.filter((f) => foeAlive(f) && (!tag || f.tag === tag)).length;
 /** Bands that arrive one after another, each when the last is nearly spent. True once all are down. */
-function bands(g: Sun, list: Cast[], key = "band", spare = 1, where?: () => Spot) {
+export function bands(g: Sun, list: Cast[], key = "band", spare = 1, where?: () => Spot) {
   const i = g.props[key] ?? 0;
   if (i < list.length && alive(g) <= (i ? spare : 0) && g.st > (g.props[key + "At"] ?? 0)) {
     g.props[key] = i + 1;
@@ -55,7 +55,7 @@ function bands(g: Sun, list: Cast[], key = "band", spare = 1, where?: () => Spot
   return i >= list.length && !alive(g);
 }
 /** Dark, a breath, and on. */
-function leave(g: Sun, line?: string) {
+export function leave(g: Sun, line?: string) {
   if (!g.props.leaving) {
     g.props.leaving = g.st || 0.01;
     if (line) say(g, line, 4.5);
@@ -65,14 +65,14 @@ function leave(g: Sun, line?: string) {
   if (t > 2.9) next(g);
 }
 /** What earlier stages have already done, for anyone who begins later. */
-function already(g: Sun, stage: string, ids: string[]) {
+export function already(g: Sun, stage: string, ids: string[]) {
   if (at(g, g.stage) > at(g, stage)) for (const id of ids) g.props[id] = 1;
 }
-const count = (g: Sun, list: { id: string }[]) => list.filter((o) => g.props[o.id]).length;
-const leftOf = <T extends Spot & { id: string }>(g: Sun, list: T[]) => list.filter((o) => !g.props[o.id]).sort((a, b) => from(g, g, a) - from(g, g, b));
+export const count = (g: Sun, list: { id: string }[]) => list.filter((o) => g.props[o.id]).length;
+export const leftOf = <T extends Spot & { id: string }>(g: Sun, list: T[]) => list.filter((o) => !g.props[o.id]).sort((a, b) => from(g, g, a) - from(g, g, b));
 type Base = { tod: number; start: [number, number, number, number?]; keep?: (g: Sun) => void; card?: boolean; hp?: boolean; hush?: boolean };
 /** Every stage opens the same way: the light, the ground under your feet, what was already done. */
-function open(b: Base, more?: (g: Sun, resumed: boolean) => void): Scene["enter"] {
+export function open(b: Base, more?: (g: Sun, resumed: boolean) => void): Scene["enter"] {
   return (g, resumed) => {
     const first = at(g, g.stage) === 0;
     g.mode = "walk";
@@ -302,7 +302,7 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
 }
 
 // ——— things to cut ———
-type Cut = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void };
+export type Cut = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void };
 const CUTS: Record<string, (g: Sun) => (Spot & { id: string; line?: number; r?: number; go?: () => void })[]> = {
   "tempest.masts": () => MASTS.map((m) => ({ ...m, r: 1.1 })),
   "tempest.hollow": (g) => (g.props.bare ? [{ id: "heart", ...HOLLOW, r: 1 }] : []),

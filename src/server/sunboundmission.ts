@@ -7,13 +7,14 @@ import { leanOf } from "../shared/sunboundblade.ts";
 import {
   DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine, SADDLE, collide, goneFrom, onBack,
 } from "../shared/sunboundworld.ts";
-import { ECHO_LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
+import { ECHO_LINES, FLOWS, campaignOf, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt, rise } from "./sunboundfight.ts";
 import { refill } from "./sunboundguns.ts";
 import { bossPhase } from "./sunboundai.ts";
 import { MORE } from "./sunboundscenes.ts";
 import { FIELD_SCENES } from "./sunboundlight.ts";
 import { SAGA, stepSaga } from "./sunboundsaga.ts";
+import { REENACTED } from "./sunboundreenacted.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
 import { stageLines } from "../shared/sunboundscript.ts";
@@ -99,8 +100,11 @@ export function next(g: Sun) {
   for (const p of g.party) if (p.down) rise(p, 60);
   const list = order(g),
     i = list.indexOf(g.stage);
-  if (i + 1 < list.length) enter(g, list[i + 1], false);
-  else finish(g);
+  if (i + 1 < list.length) return enter(g, list[i + 1], false);
+  const on = campaignOf(g.save) === "reenacted" ? FLOWS[g.mission] : undefined;
+  finish(g);
+  // Reenacted's opening is one evening: a door, a lift, a fall, and no screen between them.
+  if (on && unlocked(g.save, on)) startMission(g, on);
 }
 export function finish(g: Sun) {
   g.phase = "done";
@@ -142,7 +146,7 @@ function enter(g: Sun, s: string, resumed: boolean) {
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
 export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
 /** Missions live in several files; which one makes no difference to play. */
-const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage];
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage] ?? REENACTED[g.mission + "." + g.stage];
 export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
 export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>
@@ -649,7 +653,7 @@ const SCENES: Record<string, Scene> = {
 export const BEAT = { every: 1.5, window: 0.24, need: 4, most: 14 };
 const newRide = (): NonNullable<Sun["ride"]> => ({ s: 0, of: RIDE.length, steer: 0, sp: 18, trust: 0.55, bal: 1, off: 0, lane: 0, bolt: 0, anchors: 0, beat: 0, hits: 0, vOff: 0, vS: 0, next: 1.2, boltAt: 0, boltLane: 0, beats: 0, miss: 0, warn: 0 });
 /** Take a press of this button from anyone in the party. */
-const anyPressed = (g: Sun, b: string) => g.party.reduce((got, p) => pressed(p, b) || got, false);
+export const anyPressed = (g: Sun, b: string) => g.party.reduce((got, p) => pressed(p, b) || got, false);
 /** Someone struck in time with the ring. Two friends striking the same beat count once. */
 function struck(g: Sun) {
   const hit = g.party.reduce((got, p) => struckBy(p) || got, false);

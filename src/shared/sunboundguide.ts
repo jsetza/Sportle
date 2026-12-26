@@ -52,6 +52,11 @@ export const NUDGE = { name: 12, turn: 25, asked: 7 };
 
 /** Every stage's steps in order, keyed mission.stage. The server picks one; tests check that none is missing. */
 export const STEPS: Readonly<Record<string, readonly string[]>> = {
+  "r_lift.brake": ["Pull the yellow brake", "Watch the cage"],
+  "r_lift.trim": ["Keep the two white marks together", "Hold them there"],
+  "r_lift.fork": ["Cut straight across the upright wrap", "Cut straight down through the level wrap", "Step on the docking pedal"],
+  "r_lift.berth": ["Wait for the jaws to meet", "Lock the fork", "It is down. Look at them"],
+
   "ashes.fall": ["Brace for impact", "Pull the ballast lever"],
   "ashes.wake": ["Take Mourning Star"],
   "ashes.blade": ["Match your grip"],
@@ -205,10 +210,18 @@ export const REVEALS: Readonly<Record<string, RevealDef>> = {
  * Reenacted's own, each by its name and each seen or not seen for itself: a mission may have
  * several, and one may come in the middle of a stage, when its scene asks for it.
  */
-export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean }>> = {
-  "r_lift.open": { mission: "r_lift", stage: "brake", time: 14 },
-  "r_lift.survey": { mission: "r_lift", stage: "trim", time: 22 },
+export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean; lines?: readonly CueLine[] }>> = {
+  "r_lift.open": {
+    mission: "r_lift", stage: "brake", time: 14,
+    lines: [[5.6, "TAVI ORR: Seven's gone slack."], [12.2, "ESKA VALE: Keep that cage out of the water.", true]],
+  },
+  "r_lift.survey": {
+    mission: "r_lift", stage: "trim", time: 22,
+    lines: [[17.4, "ESKA: That was our berth.", true], [19, "Can you turn us?", true], [20.5, "ESKA: Already did.", true]],
+  },
 };
+/** What is said over a picture: when, what, and whether it is said afterwards to someone who didn't watch. */
+export type CueLine = readonly [number, string, true?];
 export const cuesOf = (mission: string) => Object.keys(CUES).filter((c) => CUES[c].mission === mission);
 /** On its way: which one, which showing of it, how far it has got and how long it is (s). */
 export type Reveal = { id: string; n: number; t: number; of: number; over: boolean; /** The first thing there will be to reach, for the last picture to look at. */ to?: [number, number, number] };
