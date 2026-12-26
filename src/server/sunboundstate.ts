@@ -1,7 +1,9 @@
 /** SUNBOUND on the server: the game's state and the small helpers every part of it uses. */
 import { NEUTRAL, REST, TUNING as C, clamp, forward, type DodgeKind, type FoeKind, type FoeState, type Q4, type Tune, type RideView, type SledView, type Slash, type SunEvent, type SwingStyle, type V3, type PoseKind } from "../shared/sunbound.ts";
 import { BOSS_BAR, readSave, type Save } from "../shared/sunboundstory.ts";
+import { reading, talk } from "../shared/sunboundscript.ts";
 import { FLASK, GEAR, GUN, type ArmId, type GearId, type GunId } from "../shared/sunboundarms.ts";
+import type { Reveal } from "../shared/sunboundguide.ts";
 import { LEVELS, bladeOf, has, type Level, type SkillId } from "../shared/sunboundwar.ts";
 import { ground } from "../shared/sunboundworld.ts";
 
@@ -543,6 +545,12 @@ export type Sun = {
   stepFoot: number;
   buzz: { id: number; k: string; t?: string } | null;
   saves: number;
+  /** A look at the place is wanted before this mission begins; the one playing; how many there have been. */
+  show: boolean;
+  reveal: (Reveal & { push: number; free: boolean; rush: boolean }) | null;
+  reveals: number;
+  /** The stage whose opening has been shown: it doesn't come up out of the dark a second time. */
+  opened: string;
 };
 export function newSun(save: unknown, seed: number): Sun {
   const g: Sun = {
@@ -555,7 +563,7 @@ export function newSun(save: unknown, seed: number): Sun {
     lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
-    phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: readSave(save), seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0,
+    phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: readSave(save), seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0, show: false, reveal: null, reveals: 0, opened: "",
   };
   g.party.push(g);
   return g;
@@ -609,6 +617,16 @@ export function say(g: Sun, s: string, hold = 0) {
   g.sub = s;
   g.subUntil = g.time + (hold || 1.8 + s.length * 0.055);
 }
+/** People talking: each line once the one before it has been read, and none over another. */
+export function converse(g: Sun, id: string, delay = 0) {
+  let t = Math.max(g.time + delay, g.sub ? g.subUntil : 0, ...g.queue.map((q) => q.t + reading(q.s) + 0.4));
+  for (const s of talk(id, g.save)) {
+    g.queue.push({ t, s });
+    t += reading(s) + 0.6;
+  }
+}
+/** Nobody is speaking, and nobody is about to. */
+export const quiet = (g: Sun) => !g.sub && !g.queue.length;
 export function showCard(g: Sun, lines: string[], seconds = 5.5) {
   g.card = lines;
   g.cardUntil = g.time + seconds;

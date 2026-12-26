@@ -12,7 +12,8 @@ import { sagaCuts, sagaWish } from "../src/server/sunboundsaga.ts";
 import { sunInput, stepSun, type Sun } from "../src/server/sunbound.ts";
 import { hasGun } from "../src/server/sunboundguns.ts";
 import { crossing } from "../src/server/sunboundlight.ts";
-import { SPECS, eyeOf } from "../src/server/sunboundstate.ts";
+import { guide } from "../src/server/sunboundguide.ts";
+import { SPECS, eyeOf, foeAlive } from "../src/server/sunboundstate.ts";
 
 export class Player {
   g: Sun;
@@ -375,6 +376,84 @@ export class Player {
     if (w.go) this.walkTo(w.x, w.z, 0.4);
     else this.faceTo(g.goal.x, g.goal.z);
     this.sprint = w.go && g.sta > 8;
+  }
+  /**
+   * One thought of somebody who has never played and only does what the guide says: walk to the
+   * mark, press or cut when told to, stand still when told to wait. It knows no maps and no goals.
+   */
+  follow() {
+    const g = this.g,
+      s = guide(g);
+    this.guard = this.sprint = this.still = false;
+    this.mv = [0, 0];
+    this.arm = 0;
+    if (g.phase !== "play" || !s) return;
+    if (g.prompt?.act === "interact" && !g.prompt.t.startsWith("Read the echo")) this.press("interact");
+    const run = (near = 1) => {
+      if (!s.at) return true;
+      const d = Math.hypot(s.at[0] - g.x, s.at[2] - g.z);
+      this.faceTo(s.at[0], s.at[2]);
+      const e = wrap(yawTo(g.x, g.z, s.at[0], s.at[2]) - g.yaw);
+      if (d > near && Math.abs(e) < 1.2) this.mv = [Math.sin(e), Math.cos(e)];
+      this.sprint = d > 5 && g.sta > 25 && !s.quiet;
+      return d <= near && Math.abs(e) < 0.3;
+    };
+    if (s.k === "steer") {
+      this.mv = [Math.max(-1, Math.min(1, ((s.lean ?? 0) - (g.ride?.vOff ?? 0) * 0.9) / 22)), 1];
+      if (g.mode === "sled" && s.at) this.mv = [Math.max(-1, Math.min(1, wrap(yawTo(g.x, g.z, s.at[0], s.at[2]) - g.sled!.h) * 2.4)), 1];
+      return;
+    }
+    if (s.k === "beat") {
+      if (g.ride && Math.abs(g.st - g.ride.next) < 0.05 && g.time - this.last > 0.4) (this.last = g.time), this.cut(0, -1);
+      return;
+    }
+    if (s.k === "choice") {
+      if (g.choice && g.st > 1.7 && g.time - this.last > 0.9) (this.last = g.time), this.cut(this.answer, 0);
+      return;
+    }
+    if (g.stage === "blade" && g.st > 1 && !g.props.katana) return this.press("recentre");
+    if (s.k === "wait" || s.k === "auto" || s.k === "free") return;
+    if (s.k === "danger") {
+      if (g.mode === "ride") return void (this.guard = true);
+      if (g.stage === "throne" && !s.at) return void (this.guard = true);
+      return void run(0.4);
+    }
+    // Whoever is close and has seen us comes first, whatever else there is to do.
+    const by = g.mission !== "lessons" && g.foes.some((f) => foeAlive(f) && f.seen && Math.hypot(f.x - g.x, f.z - g.z) < 7 && Math.abs(f.y - g.y) < 2.5 && (!standOf(g.mission) || clearWay(g.x, g.y, g.z, f.x, f.z, goneFrom(g))));
+    if (s.k === "duel" || s.k === "fight" || by) {
+
+      if (g.mission === "lessons" || s.k === "duel" || by) {
+        const fought = this.fight();
+        if (standOf(g.mission)?.up && fought) this.brink();
+        if (fought) return;
+      }
+      // Too far to fight: the way there, as the arrow at the edge of the screen shows it.
+      const f = g.foes.filter(foeAlive).sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z))[0];
+      if (!f) return;
+      const [x, z] = g.mission === "shadow" ? wayTo(g.x, g.y, g.z, f.x, f.y, f.z) : standOf(g.mission) ? pathTo(g.mission, g.x, g.y, g.z, f.x, f.z, goneFrom(g)) : [f.x, f.z];
+      return void this.walkTo(x, z, x === f.x && z === f.z ? 1.4 : 0.3);
+    }
+    if (g.stage === "still" && s.k === "hold") return void (run(1.9) && (this.still = true));
+    if (s.id === "mirrors.eye:eye" && s.k === "aim") {
+      if (!inLight(g.x, g.y, g.z, goneFrom(g))) return void this.walkTo(...roundTo(g.x, g.y, g.z, EYE_AT[0] + 9, EYE_AT[2] + 34, goneFrom(g)), 1);
+      this.faceTo(s.at![0], s.at![2]);
+      // Raised as the light arrives, not held up for it.
+      this.guard = g.beam!.mode === "burn" || g.beam!.t > 1.4;
+      return;
+    }
+    if (s.k === "hold" && s.why?.includes(" at her")) {
+      const f = g.foes.filter((q) => foeAlive(q) && q.seen).sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z))[0];
+      if (f) return void this.walkTo(...pathTo(g.mission, g.x, g.y, g.z, f.x, f.z, goneFrom(g)), 1.4);
+    }
+    if (s.k === "cut" && !s.to) {
+      const line = s.line ?? 0;
+      if (g.mission === "furnace" && g.stage === "king") return void (run(2) && this.chop(1, 0));
+      if (run(g.stage === "cut" ? 2 : g.mission === "sovereign" ? 1 : 1.9)) this.chop(Math.cos(line) * (s.lean || 1), Math.sin(line));
+      return;
+    }
+    const edge = g.mission === "moon" && s.to === "to the next shard";
+    run(s.k === "aim" ? 1.6 : 0.5);
+    if (edge) this.press("dodge");
   }
   /** Which way it answers the game's questions: -1 left, 1 right. */
   answer = -1;

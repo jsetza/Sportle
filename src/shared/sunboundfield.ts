@@ -44,6 +44,10 @@ export const TOWER_GATE = { x: 0, z: TOWER.z + TOWER.w / 2 + 3 };
 
 /** When the eye is dead its ring comes down: when it lets go (s into the last scene), how long it falls, and how far out it lands. */
 export const FALL = { at: 1.6, time: 1.95, out: 4 };
+/** The glazier's cart, crossing by daylight once the eye is out: how far along (0..1), and its place in the field. */
+export const CART = { x: 14.6, z: -2.4, dx: -9, dz: -15 };
+const ease = (a: number, b: number, t: number) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+export const cartRun = (st: number) => 0.35 * ease(11, 16, st) + 0.65 * ease(21, 28, st);
 /** The burning spot: how wide, how fast it hunts and prowls (m/s), and how long until it burns (s). A walk is 3.5, a run 6.2. */
 export const BEAM = {
   r: 3.2, seek: 4.7, prowl: 6.4, notice: 0.4, linger: 1.5, wince: 5.5,

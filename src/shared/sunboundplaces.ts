@@ -61,10 +61,14 @@ const storm = place("storm", -900, -2900, 104, 110, {
 export const VALVES: { id: string; x: number; z: number }[] = [{ id: "valve0", x: -23.6, z: 18 }, { id: "valve1", x: 23.6, z: 0 }, { id: "valve2", x: -23.6, z: -21 }];
 /** Channels of standing water: x, z, width, depth. Wading is loud. */
 export const CHANNELS: [number, number, number, number][] = [[0, 0, 5, 60], [-13.5, -3, 22, 4]];
+/** The top of the stair out: a landing under the kitchens, and the door from it. */
+export const LANDING = { x: 20, z: -40.6, w: 6, d: 6, y: 2.4, door: { x: 20, z: -42.6 } };
 const cistern = place("cistern", -7100, -700, 62, 70, {
-  hw: 30, hd: 34,
+  hw: 30, hd: 41,
   boxes: [
     box(-28, 0, 1.6, 64, 6), box(28, 0, 1.6, 64, 6), box(-15, 32, 26, 1.6, 6), box(15, 32, 26, 1.6, 6), box(-6, -32, 45, 1.6, 6), box(26, -32, 5.6, 1.6, 6),
+    // The stair's two sides, a rail, and the wall it ends at.
+    box(16.5, -38.2, 1, 11, 6), box(23.3, -34.8, 0.6, 4.4, 6), box(23.2, -40.4, 0.4, 6.8, 3.4), box(20, -44, 8, 0.8, 6),
     // Halls: each has two ways through.
     box(-19, 10, 16, 1.2, 6), box(17, 10, 14, 1.2, 6), box(-10, -12, 14, 1.2, 6), box(16, -12, 16, 1.2, 6),
     box(0, 0, 58, 66, 1, { y: 5.8, k: "stone" }),
@@ -72,6 +76,7 @@ const cistern = place("cistern", -7100, -700, 62, 70, {
   ],
   posts: [[-9, 22], [9, 16], [-9, 3], [9, -4], [-9, -20], [9, -26], [20, 20], [20, -20], [-20, -6]].map(([x, z]) => post(x, z, 0.75, 6)),
   lamps: [[-14, 18], [14, 27], [15, -6], [-15, -17]],
+  floors: [deck(20, -35.2, 6, 4.8, LANDING.y, "none", 0), deck(LANDING.x, LANDING.z, LANDING.w, LANDING.d, LANDING.y)],
 });
 
 // ——— The Iron Caravan: a road, and what waits beside it ———

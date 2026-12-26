@@ -113,6 +113,8 @@ function draw(save: Save) {
   c.setAttribute("aria-label", "Map of Veyra. " + REGIONS.map((r) => r.name + ": " + (holderOf(save, r) === "free" ? "free" : "held by the Throne")).join(". "));
 }
 const MOOD = (n: number) => (n >= 3 ? "sworn to you" : n === 2 ? "with you" : n === 1 ? "warming to you" : n === 0 ? "waiting to see" : "against you");
+/** Two ways lead on from the governor's toll: which one the story waits for, and which it doesn't. */
+const ROLE: Record<string, string> = { back: "Continue the campaign", mirrors: "Optional • Reopen the daylight road" };
 export function warMap(save: Save, start: (id: string) => void, changed: () => void) {
   draw(save);
   const again = () => (changed(), warMap(save, start, changed));
@@ -126,7 +128,7 @@ export function warMap(save: Save, start: (id: string) => void, changed: () => v
     const b = el("button"),
       d = save.done[m.id],
       open = unlocked(save, m.id);
-    b.append(el("strong", m.name), el("em", d ? "Best " + clock(d.t) : open ? "" : "After " + (missionOf(m.after ?? "")?.name ?? "")), el("span", open ? m.line : m.kind));
+    b.append(el("strong", m.name), el("em", d ? "Best " + clock(d.t) : ""), el("small", [ROLE[m.id], m.after ? "After " + (missionOf(m.after)?.name ?? "") : ""].filter(Boolean).join(" · ")), el("span", open ? m.line : m.kind));
     b.disabled = !open;
     b.dataset.mission = m.id;
     b.onclick = () => start(m.id);

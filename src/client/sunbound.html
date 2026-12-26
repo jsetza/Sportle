@@ -148,6 +148,9 @@
           <p id="limitNote" class="fine"></p>
           <label>Brightness<input id="optBright" type="range" min="0.6" max="1.6" step="0.02" /></label>
           <label>Gamma<input id="optGamma" type="range" min="0.75" max="1.35" step="0.01" /></label>
+          <label>Guidance<select id="optGuide"><option value="guided">Guided: the next step and a crystal to follow</option><option value="subtle">Subtle: short reminders, clues before answers</option><option value="off">Off: only warnings and buttons</option></select></label>
+          <label>Opening looks at each place<select id="optLooks"><option value="once">The first time</option><option value="always">Every time</option><option value="never">Never</option></select></label>
+          <label class="check"><input id="optCaps" type="checkbox" /> Put sounds that matter into words</label>
           <label class="check"><input id="optImmersive" type="checkbox" /> Immersive: only warnings, health in danger and what you can do here</label>
           <label class="check"><input id="optHud" type="checkbox" /> Hide the on-screen display</label>
           <label class="check"><input id="optSubs" type="checkbox" /> Subtitles</label>
@@ -250,7 +253,7 @@
 
       <section id="mapScreen" class="screen" hidden>
         <canvas id="map" width="900" height="900"></canvas>
-        <div id="mapText"><h2 id="mapMission"></h2><p id="mapLine"></p><ol id="mapStages"></ol><button id="mapClose" class="line">Close</button></div>
+        <div id="mapText"><h2 id="mapMission"></h2><p id="mapLine"></p><p id="mapNow"></p><ol id="mapStages"></ol><ul id="mapSaid" aria-label="What was said"></ul><button id="mapClose" class="line">Close</button></div>
       </section>
 
       <section id="deadScreen" class="screen low" hidden>
@@ -273,6 +276,9 @@
         <p id="choiceHint"></p>
       </div>
       <div id="card" hidden aria-live="polite"></div>
+      <div id="guide" hidden role="status"><p id="guideT"></p><p id="guideW"></p></div>
+      <p id="revealHint" hidden></p>
+      <p id="sound" hidden aria-live="polite"></p>
       <p id="tip" hidden aria-live="polite"></p>
       <p id="freeMouse" hidden>Click to take the mouse</p>
       <p id="subtitle" hidden aria-live="polite"></p>
@@ -343,7 +349,7 @@
         </div>
         <div id="pButtons">
           <div class="big" id="pBig"><button id="pDodge" data-b="dodge"><i aria-hidden="true"></i><span>Dodge</span></button><button data-b="interact">Act</button></div>
-          <div><button data-b="arm" hidden>Weapon</button><button id="pThrow" hidden>Throw</button><button data-b="drink" hidden>Drink</button><button data-b="ability">Focus</button><button data-b="lock">Lock on</button></div>
+          <div><button data-b="arm" hidden>Weapon</button><button id="pThrow" hidden>Throw</button><button data-b="drink" hidden>Drink</button><button data-b="ability">Focus</button><button data-b="lock">Lock on</button><button data-b="route">Route</button></div>
           <div><button id="pSprint">Sprint</button><button data-b="recentre">Recentre</button><button data-b="sheathe">Sheathe</button><button data-b="reload" hidden>Refill</button><button data-b="gear" hidden>Sinkstone</button><button id="pPoses" aria-expanded="false">Poses</button></div>
         </div>
         <div id="pTouchCuts" hidden><button data-cut="left" aria-label="Cut left">←</button><button data-cut="down" aria-label="Cut down">↓</button><button data-cut="right" aria-label="Cut right">→</button><button data-cut="thrust">Thrust</button><button id="pGuard">Guard</button></div>
