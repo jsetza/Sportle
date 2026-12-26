@@ -3,12 +3,13 @@
  * so tests can build and check every model.
  *
  * One vertex is 14 numbers: position 3, normal 3, colour 3 (sRGB), roughness, metal, glow,
- * surface kind, and bone + how much it moves like cloth (the fraction).
+ * surface kind + how closed in it is (the fraction: 0 open sky, 0.5 none; see sunboundshade.ts), and
+ * bone + how much it moves like cloth (the fraction).
  */
 import { add, bladeFrom, clamp, cross, dot, len, lerp, mul, norm, qaxis, qmul, qrot, sub, QID, type Q4, type V3 } from "../shared/sunbound.ts";
 import { TEMPLE, WRECK, COLUMNS } from "../shared/sunboundworld.ts";
 
-export const KIND = { plain: 0, stone: 1, hull: 2, cloth: 3, shell: 4, blade: 5, gold: 6 } as const;
+export const KIND = { plain: 0, stone: 1, hull: 2, cloth: 3, shell: 4, blade: 5, gold: 6, rock: 7, wood: 8, water: 10, /** The Sahrakai's own three. */ hide: 9, gullet: 11, fang: 12 } as const;
 export type Skin = { c: V3; rough: number; metal: number; glow: number; kind: number };
 const skin = (c: V3, rough: number, metal: number, kind = 0, glow = 0): Skin => ({ c, rough, metal, glow, kind });
 export const SKIN = {
@@ -29,7 +30,7 @@ export const SKIN = {
   sandstone: skin([0.76, 0.58, 0.41], 0.92, 0, KIND.stone),
   darkStone: skin([0.36, 0.275, 0.215], 0.9, 0, KIND.stone),
   black: skin([0.12, 0.105, 0.1], 0.6, 0.1, KIND.stone),
-  bareRock: skin([0.42, 0.28, 0.19], 0.95, 0, KIND.plain),
+  bareRock: skin([0.42, 0.28, 0.19], 0.95, 0, KIND.rock),
   shell: skin([0.17, 0.14, 0.125], 0.3, 0.2, KIND.shell),
   hide: skin([0.33, 0.24, 0.175], 0.75, 0, KIND.shell),
   bone: skin([0.8, 0.72, 0.58], 0.55, 0, KIND.plain),
@@ -37,8 +38,8 @@ export const SKIN = {
   lamp: skin([1, 0.74, 0.36], 0.5, 0, KIND.plain, 5),
   sea: skin([0.36, 0.66, 0.62], 0.4, 0, KIND.plain, 1.4),
   glass: skin([0.05, 0.06, 0.065], 0.08, 0.3, KIND.plain),
-  wood: skin([0.42, 0.28, 0.17], 0.8, 0, KIND.plain),
-  water: skin([0.1, 0.3, 0.32], 0.06, 0.1, KIND.plain),
+  wood: skin([0.42, 0.28, 0.17], 0.8, 0, KIND.wood),
+  water: skin([0.1, 0.3, 0.32], 0.06, 0.1, KIND.water),
 } satisfies Record<string, Skin>;
 export const tint = (s: Skin, k: number): Skin => ({ ...s, c: [clamp(s.c[0] * k, 0, 1), clamp(s.c[1] * k, 0, 1), clamp(s.c[2] * k, 0, 1)] });
 export const rand = (seed: number) => {
@@ -259,6 +260,23 @@ export class Builder {
     this.loft(grid, { open: true });
     this.cloth = keep;
     return this;
+  }
+  /** Cloth that has hung in the wind for years: more threads across, and a bottom edge worn into tongues. */
+  banner(top: V3[], bottom: V3[], rows = 8, sway = 1) {
+    const n = 15,
+      along = (l: V3[], k: number): V3 => {
+        const u = k * (l.length - 1),
+          i = Math.min(l.length - 2, Math.floor(u));
+        return [0, 1, 2].map((a) => lerp(l[i][a], l[i + 1][a], u - i)) as V3;
+      };
+    const T = Array.from({ length: n }, (_, i) => along(top, i / (n - 1))),
+      long = Math.hypot(...sub(along(bottom, 0.5), along(top, 0.5)));
+    return this.drape(T, T.map((t, i) => {
+      const b = along(bottom, i / (n - 1)),
+        q = Math.sin(i * 12.9898 + long * 3.7) * 43758.5453,
+        up = (i % 2 ? 0.13 : 0.02) * (0.4 + (q - Math.floor(q))) * (i % 5 === 3 ? 1.6 : 1);
+      return b.map((v, a) => lerp(v, t[a], up)) as V3;
+    }), rows, sway);
   }
   done() {
     return new Float32Array(this.out);
@@ -815,161 +833,6 @@ export const stalker = () =>
     }
   });
 
-// ——— the Sahrakai ———
-/**
- * Bent on the graphics card: x and y are metres across the body, z is how far along (0 head,
- * 1 tail), and `bone` is how many metres the head reaches past the first joint.
- */
-export const sahrakai = () =>
-  build((b) => {
-    const seg = 34,
-      L = 230;
-    const wide = (s: number) => 9.5 * (s < 0.05 ? lerp(0.86, 1, s / 0.05) : s < 0.55 ? 1 : (1 - (s - 0.55) / 0.45) ** 0.8 * 0.97 + 0.03);
-    const point = (a: number, s: number, lift: number): V3 => {
-      const w = wide(s),
-        x = Math.sin(a),
-        y = Math.cos(a);
-      // Flat underneath, arched on top, ridged down the middle.
-      const h = y > 0 ? 0.56 : 0.34;
-      const ridge = y > 0.8 ? ((y - 0.8) / 0.2) ** 2 * 0.075 : 0;
-      return [x * w * (1 + lift), y * w * (h + ridge) * (1 + lift), s];
-    };
-    const n3 = (p: V3, q: V3, r: V3, out: V3): V3 => {
-      // Normals in metres: stretch z back to its real length first.
-      const m = (v: V3): V3 => [v[0], v[1], -v[2] * L];
-      let n = norm(cross(sub(m(q), m(p)), sub(m(r), m(p))));
-      if (n[0] * out[0] + n[1] * out[1] < 0) n = mul(n, -1);
-      return n;
-    };
-    // Body: overlapping rings of plates, each lifting at its back edge.
-    const rings = 74;
-    for (let j = 0; j < rings; j++) {
-      const s0 = 0.012 + (j / rings) * 0.985,
-        s1 = 0.012 + ((j + 1.28) / rings) * 0.985;
-      const cut = [0, 0.35, 0.82, 1],
-        lift = [0, 0.03, 0.07, 0.022];
-      for (let i = 0; i < seg; i++) {
-        const a0 = (i / seg) * Math.PI * 2,
-          a1 = ((i + 1) / seg) * Math.PI * 2;
-        const top = Math.cos((a0 + a1) / 2) > -0.25;
-        // Plate rows are staggered and notched, so the back edge is never a straight line.
-        const notch = (a: number) => (Math.floor((a / (Math.PI * 2)) * 11 + (j % 2) * 0.5 + 1e-6) % 2 ? 0.0024 : 0) + 0.0016 * Math.sin(a * 13 + j * 1.7);
-        b.use(top ? SKIN.shell : SKIN.hide);
-        for (let c = 0; c < 3; c++) {
-          const p = (a: number, k: number) => point(a, Math.min(1, lerp(s0, s1, cut[k]) + (k > 1 ? notch(a) : 0)), top ? lift[k] : lift[k] * 0.3);
-          const A = p(a0, c),
-            B = p(a1, c),
-            C = p(a1, c + 1),
-            D = p(a0, c + 1);
-          const N0 = n3(A, p(a0 + 0.1, c), D, A),
-            N1 = n3(B, p(a1 + 0.1, c), C, B);
-          b.tri(A, B, C, N0, N1, N1);
-          b.tri(A, C, D, N0, N1, N0);
-        }
-      }
-      // Mineral light along the seams, brighter toward the head.
-      if (j % 2 === 0) {
-        b.use({ ...SKIN.ember, c: [1, 0.56, 0.22], kind: KIND.shell, glow: 1.6 * (1 - j / rings) });
-        for (const sd of [-1, 1]) {
-          const a = sd * 1.02;
-          const P = (da: number, ds: number) => point(a + da, s0 + ds, 0.045);
-          b.tri(P(0, 0), P(0.06, 0.002), P(0.02, 0.0085), [sd * 0.8, 0.6, 0], [sd * 0.8, 0.6, 0], [sd * 0.8, 0.6, 0]);
-          b.tri(P(0, 0), P(0.02, 0.0085), P(-0.03, 0.006), [sd * 0.8, 0.6, 0], [sd * 0.8, 0.6, 0], [sd * 0.8, 0.6, 0]);
-        }
-      }
-      // A broken crest down the spine, leaving the rider's stretch flat.
-      if (s0 < 0.09 || s0 > 0.17) {
-        const hgt = (1.1 + 1.5 * Math.abs(Math.sin(j * 1.9))) * (wide(s0) / 9.5);
-        b.use(SKIN.shell);
-        const base = wide(s0) * 0.62;
-        for (const sd of [-1, 1]) {
-          b.tri([sd * 0.75, base, s0], [0, base + hgt, s0 + 0.011], [sd * 0.5, base, s0 + 0.012], [sd * 0.9, 0.4, 0], [sd * 0.9, 0.4, 0], [sd * 0.9, 0.4, 0]);
-          b.tri([sd * 0.75, base, s0], [0, base - 0.2, s0 - 0.003], [0, base + hgt, s0 + 0.011], [sd * 0.6, 0.4, 0.6], [sd * 0.6, 0.4, 0.6], [sd * 0.6, 0.4, 0.6]);
-        }
-      }
-    }
-    // Fins: seven pairs of long blades that row through the sand.
-    for (let i = 0; i < 7; i++) {
-      const s = 0.1 + i * 0.105,
-        w = wide(s),
-        span = 13 * (1 - i * 0.085);
-      for (const sd of [-1, 1]) {
-        const grid: V3[][] = Array.from({ length: 9 }, (_, j) => {
-          const k = j / 8,
-            x = sd * (w * 0.9 + span * k),
-            y = -0.6 - 2.2 * k * k,
-            c = 0.034 * (1 - k ** 2.2) + 0.002;
-          return [-0.5, -0.2, 0.15, 0.5].map((q, m) => [x, y + (m === 1 || m === 2 ? 0.55 * (1 - k) : 0), s + 0.022 * k + q * c] as V3);
-        });
-        b.use(SKIN.hide);
-        b.cloth = (p) => clamp((Math.abs(p[0]) - w * 0.95) / span, 0, 1);
-        for (let j = 0; j < 8; j++) for (let m = 0; m < 3; m++) b.quad(grid[j][m], grid[j][m + 1], grid[j + 1][m + 1], grid[j + 1][m], norm([sd * 0.12, 1, 0]));
-        b.use(SKIN.shell);
-        for (let j = 0; j < 8; j++) {
-          const p = grid[j][0],
-            q = grid[j + 1][0];
-          b.quad([p[0], p[1] + 0.25, p[2] - 0.0012], [p[0], p[1] - 0.25, p[2]], [q[0], q[1] - 0.12, q[2]], [q[0], q[1] + 0.12, q[2] - 0.0012], [0, 0.5, 0.86]);
-        }
-        b.cloth = null;
-      }
-    }
-    // Head: three long plates closing like a plough over a ringed throat. Reaches 26 m ahead.
-    const reach = 26;
-    b.bone = 0;
-    const jaw = (mid: number, half: number, len2: number, open: number) => {
-      const rows = 10,
-        cols = 9;
-      const grid = Array.from({ length: rows + 1 }, (_, j) => {
-        const k = j / rows;
-        return Array.from({ length: cols }, (_, i) => {
-          const u = (i / (cols - 1)) * 2 - 1,
-            a = mid + u * half * (1 - 0.55 * k * k);
-          const r = 8.4 * (1 - 0.72 * k ** 1.7) * (1 + 0.09 * Math.sin(k * Math.PI)) + open * k;
-          const y = Math.cos(a) * r * (Math.cos(a) > 0 ? 0.64 : 0.42);
-          // The local z is metres ahead here; the shader adds bone × tangent, so split by row.
-          return { p: [Math.sin(a) * r, y] as [number, number], ahead: len2 * k * (1 - 0.12 * u * u) };
-        });
-      });
-      const put = (g: { p: [number, number]; ahead: number }, s: Skin, nn: V3, lift = 0) => {
-        const m = Math.floor(g.ahead);
-        void m;
-        b.out.push(g.p[0] * (1 + lift), g.p[1] * (1 + lift), 0.0125, nn[0], nn[1], nn[2], s.c[0], s.c[1], s.c[2], s.rough, s.metal, s.glow, s.kind, g.ahead);
-      };
-      const N = (j: number, i: number): V3 => {
-        const at = (q: number, r: number) => { const g = grid[clamp(q, 0, rows)][clamp(r, 0, cols - 1)]; return [g.p[0], g.p[1], g.ahead] as V3; };
-        let n = norm(cross(sub(at(j, i + 1), at(j, i - 1)), sub(at(j + 1, i), at(j - 1, i))));
-        if (n[0] * grid[j][i].p[0] + n[1] * grid[j][i].p[1] < 0) n = mul(n, -1);
-        return n;
-      };
-      for (let j = 0; j < rows; j++)
-        for (let i = 0; i < cols - 1; i++) {
-          const q = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]],
-            n = [N(j, i), N(j, i + 1), N(j + 1, i + 1), N(j + 1, i)];
-          for (const [x, y, z] of [[0, 1, 2], [0, 2, 3]]) for (const e of [x, y, z]) put(q[e], SKIN.shell, n[e]);
-          // Inside: raw hide ribbed with bone.
-          for (const [x, y, z] of [[0, 2, 1], [0, 3, 2]]) for (const e of [x, y, z]) put(q[e], j % 2 ? { ...SKIN.crimson, c: [0.3, 0.1, 0.07], kind: 0, rough: 0.6 } : SKIN.hide, mul(n[e], -1), -0.06);
-        }
-      // Teeth like broken columns along both edges.
-      for (const i of [0, cols - 1])
-        for (let j = 1; j < rows; j++) {
-          const g = grid[j][i],
-            l = 0.62;
-          const tip = { p: [g.p[0] * l, g.p[1] * l] as [number, number], ahead: g.ahead + 0.7 };
-          const o = 0.45;
-          for (const [dx, dy] of [[o, 0], [-o, 0], [0, o], [0, -o]] as const) {
-            const n = norm([dx, dy, 0.2]);
-            put({ p: [g.p[0] + dx, g.p[1] + dy], ahead: g.ahead - 0.3 }, SKIN.bone, n);
-            put({ p: [g.p[0] + dy, g.p[1] - dx], ahead: g.ahead + 0.4 }, SKIN.bone, n);
-            put(tip, SKIN.bone, n);
-          }
-        }
-    };
-    jaw(0, 1.25, reach, 0);
-    jaw(2.2, 0.95, reach * 0.86, 0.8);
-    jaw(-2.2, 0.95, reach * 0.86, 0.8);
-    b.bone = 0;
-  });
-
 // ——— the Pale Heron ———
 /** The hull section you wake in. Local origin at the wreck's centre, floor at y 0. */
 export const wreck = () =>
@@ -1470,7 +1333,7 @@ export const lamps = () =>
         b.use(SKIN.iron, 0).lathe([[0.4, 0.46], [0.5, 0.52], [1.1, 0.5], [1.2, 0.42]], 9, true).box([0, 18.3, 0.9], 0.16, 0.16, 3.4, 0.03).lathe([[16.9, 0.5], [17.05, 0.62], [17.25, 0.2]], 9, true).lathe([[15.3, 0.24], [15.42, 0.56], [15.55, 0.56]], 9, true);
         b.use(SKIN.lamp, 1).lathe([[15.55, 0.34], [16.05, 0.48], [16.6, 0.36], [16.9, 0.12]], 10);
         // A long banner, crimson on the outside of the road.
-        b.use(SKIN.crimson, 0).drape([[0, 18.2, 0.5], [0, 18.2, 1.4], [0, 18.2, 2.5]], [[0, 9.6, 0.5], [0, 8.8, 1.4], [0, 9.8, 2.5]], 12, 1);
+        b.use(SKIN.crimson, 0).banner([[0, 18.2, 0.5], [0, 18.2, 1.4], [0, 18.2, 2.5]], [[0, 9.6, 0.5], [0, 8.8, 1.4], [0, 9.8, 2.5]], 12, 1);
         b.use(SKIN.oldGold, 0).box([0, 18.02, 1.5], 0.07, 0.34, 2.04, 0.01);
         // Stones banked round the foot.
         b.use(SKIN.darkStone, 0);

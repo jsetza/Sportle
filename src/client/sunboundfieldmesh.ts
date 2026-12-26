@@ -39,7 +39,7 @@ export const sunTower = () =>
     for (const s of [-1, 1]) b.use(RED_LAMP).ball([s * 1.95, 3.9, 5.5], 0.17, 8);
     // Banners on three sides, slits of light on all of them.
     b.use(SKIN.crimson);
-    for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) b.at([0, 0, 0], turnY(a), () => b.drape([[-1.15, 14.9, 3.72], [0, 14.9, 3.8], [1.15, 14.9, 3.72]], [[-1.15, 6.6, 4.5], [0, 5.7, 4.62], [1.15, 6.6, 4.5]], 10, 0.5));
+    for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) b.at([0, 0, 0], turnY(a), () => b.banner([[-1.15, 14.9, 3.72], [0, 14.9, 3.8], [1.15, 14.9, 3.72]], [[-1.15, 6.6, 4.5], [0, 5.7, 4.62], [1.15, 6.6, 4.5]], 10, 0.5));
     for (let i = 0; i < 4; i++) for (const y of [12.4, 13.4]) b.use({ ...SKIN.lamp, glow: 1.1 }).at([0, 0, 0], turnY((i * Math.PI) / 2), () => { for (const x of [-2.1, 2.1]) b.box([x, y, 3.72], 0.16, 0.62, 0.14, 0.02); });
     // The crown, and the arms that hold the sun up.
     b.use(SKIN.darkStone).box([0, H + 0.3, 0], 8.4, 0.9, 8.4, 0.2);

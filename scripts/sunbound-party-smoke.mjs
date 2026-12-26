@@ -46,6 +46,8 @@ const watch = (p, name) => {
   p.on("pageerror", (e) => errors.push(name + ": " + (e.stack || e)));
   p.on("console", (m) => {
     if (m.type() !== "error" || /favicon|Failed to load resource/.test(m.text())) return;
+    // Only HTTP is answered for the made-up address, so a WebSocket there must fail; the page goes on without.
+    if (name === "own address" && m.text().startsWith("WebSocket connection to 'wss://sun.example/")) return;
     errors.push(name + " console: " + m.text());
   });
 };
@@ -205,7 +207,8 @@ try {
     const { "transfer-encoding": _, connection: __, ...headers } = r.headers;
     await route.fulfill({ status: r.status, headers, body: r.body });
   });
-  await c.goto(own + "/?transport=poll#save=" + encodeURIComponent(JSON.stringify({ v: 1, done: { ashes: { t: 400, d: 0 } }, at: null, echoes: [] })));
+  // The third page drawn in software at once, all on one thread: 24 to 30 s here, so not the usual 30.
+  await c.goto(own + "/?transport=poll#save=" + encodeURIComponent(JSON.stringify({ v: 1, done: { ashes: { t: 400, d: 0 } }, at: null, echoes: [] })), { timeout: slow(60_000) });
   await c.waitForSelector("#title:visible");
   assert.equal(await c.locator("#start").innerText(), "The war map", "the campaign came along");
   assert.equal(new URL(c.url()).hash, "");

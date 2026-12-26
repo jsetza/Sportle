@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { height } from "../../src/shared/sunboundworld.ts";
 import { gunshipAt, siteAt, standOf } from "../../src/shared/sunboundworld.ts";
 const WELL = siteAt("well");
 const out = process.argv[2] || "shots",
@@ -21,6 +22,10 @@ const field = (x, z, yaw, pitch) => ({ at: [1700 + x, -620 + z], yaw, pitch, hp:
 const stand = (m, stage, wait, x, z, yaw, pitch = 0, more = {}, how = undefined) => { const p = standOf(m); return [m, stage, wait, { at: [p.x + x, p.z + z, p.gy + (more.y ?? 0.1)], yaw, pitch, hp: 100, ...more }, how]; };
 /** name: [mission, stage, seconds to wait, extra test aids] */
 const SHOTS = {
+  // The creature laid out on the sand like a model on a stand, seen from a tripod: [ahead, right, up], what it looks at, the lens.
+  worm: ["ashes", "cross", 1.5, { at: [-215, 3425], yaw: 0, pitch: 0 }, { worm: { cam: [66, -20, 7], to: [0, 5, 11], fov: 40 }, late: 900 }], wormmouth: ["ashes", "cross", 1.5, { at: [-215, 3425], yaw: 0, pitch: 0 }, { worm: { cam: [30, 5, 10], to: [6, 0, 10], fov: 50 }, late: 900 }],
+  wormside: ["ashes", "cross", 1.5, { at: [-215, 3425], yaw: 0, pitch: 0 }, { worm: { cam: [10, -78, 16], to: [-52, 0, 4], fov: 60 }, late: 900 }], wormhide: ["ashes", "cross", 1.5, { at: [-215, 3425], yaw: 0, pitch: 0 }, { worm: { cam: [-22, -24, 7], to: [-34, 0, 7], fov: 50 }, late: 900 }],
+  wormback: ["ashes", "cross", 1.5, { at: [-215, 3425], yaw: 0, pitch: 0 }, { worm: { cam: [-60, 10, 26], to: [0, 0, 8], fov: 60 }, late: 900 }], wormshut: ["ashes", "cross", 1.5, { at: [-215, 3425], yaw: 0, pitch: 0 }, { worm: { cam: [66, -20, 7], to: [0, 5, 11], fov: 40, gape: 0.05 }, late: 900 }],
   menu: null, map: "map", comfort: "options",
   fall: ["ashes", "fall", 9], fall2: ["ashes", "fall", 2, { st: 20 }],
   wake: ["ashes", "wake", 5.5], blade: ["ashes", "blade", 1.5],
@@ -85,13 +90,27 @@ const SHOTS = {
   mapcity: stand("sleeping", "valves", 1.2, -18, 19, -1.4, 0, {}, { taps: ["map"], late: 900 }), mapgarden: ["garden", "path", 2, null, { taps: ["map"], late: 900 }],
   ring: ["training", "ring", 3], karn: ["ashes", "cross", 2, { at: [700, -1100], yaw: 0.6, pitch: 0.04 }],
 };
+/** The creature's joints and the tripod: head up, the rest going down into the dunes behind it. */
+const laid = ({ cam, to, fov, gape }) => {
+  const [X, Z] = [-280, 3440], S = [], f = [Math.SQRT1_2, 0, Math.SQRT1_2], r = [-f[2], 0, f[0]];
+  for (let i = 0; i < 17; i++) { const x = X - i * 10.2, z = Z - i * 10.2 + 9 * Math.sin(i * 0.42); S.push(x, height(X, Z) + 1.6 - i * 0.3 + 10.5 * Math.max(0, 1 - i / 4) ** 2, z); }
+  const at = ([p, q, u]) => { const x = X + f[0] * p + r[0] * q, z = Z + f[2] * p + r[2] * q; return [x, Math.max(height(x, z) + 1.2, height(X, Z) + u), z]; },
+    e = at(cam), t = at(to), d = [t[0] - e[0], t[1] - e[1], t[2] - e[2]];
+  return { S, gape, shot: { eye: e, yaw: Math.atan2(d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])), roll: 0, fov } };
+};
 /** In the page: press the game's own keys, as a player would. Buttons are numbers in BUTTONS. */
-const hold = async ({ arm, guard, hold, keep, cut, walk, third, view, often = 1, photo, replay, taps = [] }) => {
+const hold = async ({ worm, arm, guard, hold, keep, cut, walk, third, view, often = 1, photo, replay, taps = [] }) => {
   const c = window.sun.controls,
     key = (a) => c.keys.map[a].find(Boolean),
     wait = (ms) => new Promise((r) => setTimeout(r, ms));
   c.release();
   await wait(90);
+  const sc = window.sun.scene;
+  if (worm) {
+    const own = Object.getPrototypeOf(sc).worm;
+    sc.worm = function (items, a, b, ...more) { const got = own.call(this, items, { ...a, worm: worm.S }, { ...b, worm: worm.S }, ...more); for (const i of items) if (i.spine && worm.gape !== undefined) i.gape = worm.gape; return got; };
+    sc.over = { shot: worm.shot, body: false, pose: null };
+  } else if (Object.hasOwn(sc, "worm")) delete sc.worm, (sc.over = null);
   if (arm) c.press(key(["", "blade", "glass", "noon"][arm])), await wait(420);
   if (guard) c.press(key("guard"));
   if (hold) c.press(key("attack"));
@@ -153,7 +172,7 @@ try {
       await act({ mission, stage });
       if (more) await sleep(250), await act(more);
       await sleep(wait * 1000 + 500);
-      if (kit) await page.evaluate(hold, kit);
+      if (kit) await page.evaluate(hold, kit.worm ? { ...kit, worm: laid(kit.worm) } : kit);
       if (kit?.pose) await act({ do: "pose", k: kit.pose });
       if (kit?.then) await page.evaluate((a) => { const c = window.sun.controls; c.press(c.keys.map[a].find(Boolean)); }, kit.then), await sleep(1100);
       if (kit?.aim === "eye") {
@@ -172,6 +191,8 @@ try {
       if (kit?.back) await sleep(500), await act(kit.back);
       if (kit) await sleep(kit.late ?? 700);
       await page.screenshot({ path: join(out, n + ".png") });
+      // BURST=5: more, straight after one another, to see what flickers.
+      for (let i = 1; i < Number(process.env.BURST || 1); i++) await page.screenshot({ path: join(out, n + "-" + i + ".png") });
       console.log(n, JSON.stringify(await page.evaluate(() => { const s = window.sun.scene; return { stage: s.view?.stage, phase: s.view?.phase, motes: s.motes.n }; })));
     }
     await page.close();

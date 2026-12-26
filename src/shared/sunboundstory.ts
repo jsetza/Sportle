@@ -472,7 +472,7 @@ export const LINES: Record<string, [number, string][]> = {
   prepare: [[1, "NAHL SEFANE: It is not a beast you ride. It is a decision it makes."], [6.5, "NAHL SEFANE: Set the drum on the stone, and strike when the ring closes."]],
   call: [[0.6, "NAHL SEFANE: Four slow, and mean it."]],
   sprint: [[0.4, "NAHL SEFANE: It heard you. Run. The tall stone, before the ridge gets there."]],
-  board: [[0.4, "NAHL SEFANE: Now! Both hooks under the plate!"]],
+  board: [[0.4, "NAHL SEFANE: Now! Both hooks in the fold!"]],
   rocks: [[0.6, "NAHL SEFANE: Lean where you want it to look. Do not fight it."]],
   ravine: [[0.6, "NAHL SEFANE: The old ravine. Only one bridge of sand still holds. Right of the middle."]],
   storm: [[0.6, "NAHL SEFANE: The wind will push. Lean against it, gently."]],

@@ -148,7 +148,7 @@ Jars of stored light burst for a cut or a shot. Lamps, chains and standards can 
 
 ## 6. Sahrakai, vehicles, worlds
 
-- **Sahrakai:** under-sand creatures hundreds of metres long. Flattened and elongated, wide lateral fins, layered obsidian armour, tendrils, glowing minerals, a split shovel-shaped head. They answer vibration, machinery and storms. Warnings: trembling sand, bouncing stones, rumble, moving ridges.
+- **Sahrakai:** under-sand creatures hundreds of metres long. Changed at the owner's wish on 2026-12-25: round and ringed, 19 m thick, in a weathered grey-brown hide with pale worn patches, tapering for 230 m and half sunk in the sand it pushes aside. The head is one huge round mouth with a thick wrinkled lip that opens and closes. Its own, and not to be traded for anyone else's: rows of broad black-glass blades that spiral down the throat, Helion glowing deep inside, and seams of the same mineral in the hide. No ring of fine pale bristles. They answer vibration, machinery and storms. Warnings: trembling sand, bouncing stones, rumble, moving ridges.
 - **Vehicles:** Skyrake (aircraft with four crescent wings), Drift Sled (hover sled with drifting and jumps), Bastion Crawler (walking fortress), Eclipsed Dawn (command ship and hub with a 3D planetary map).
 - **Worlds:** Veyra (desert), Korvath (volcanic industry), Nahara (ocean), Ishara (misty forest monasteries), Aurelion (golden capital).
 
@@ -298,6 +298,8 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/client/sunboundgfx.ts` | Shaders and passes (only the scene imports it) |
 | `src/client/sunboundquality.ts` | Looks, their parts, Auto Optimize, the frame limit. No DOM |
 | `src/client/sunboundmake.ts`, `sunboundworks.ts` | A model by its name; the worker that builds them away from the page |
+| `src/client/sunboundshade.ts` | How open to the sky each point of a model is, worked out once when it is built |
+| `src/client/sunboundworm.ts` | The Sahrakai's body, mouth and blades |
 | `src/client/sunboundmotes.ts` | The one fixed pool of particles |
 | `src/client/sunboundstep.ts` | Your own steps, shown before the server answers |
 | `src/client/sunboundscreen.ts` | Fullscreen and its fallback |

@@ -24,7 +24,7 @@ const each = (c: V3, k: V3) => { for (let i = 0; i < 3; i++) c[i] *= k[i]; };
 /** What the sky and the ground are made of, away from Veyra's desert. */
 const WORLDS: Record<string, World> = {
   tempest: { ground: [0, 0, 0, 0], wind: 0.7, storm: 0.95 },
-  sleeping: { ground: [0, 0, 0, 0], wind: 0, look: (l) => { l.haze = 0.004; each(l.ambSky, [1.1, 1, 0.9]); each(l.ambGround, [1.6, 1.4, 1.2]); } },
+  sleeping: { ground: [0, 0, 0, 0], wind: 0, look: (l) => { l.haze = 0.004; each(l.ambSky, [1.7, 1.55, 1.4]); each(l.ambGround, [2.4, 2.1, 1.8]); } },
   caravan: { ground: [0, 0, 0, 0], wind: 0.5 },
   siege: { ground: [0, 0, 0, 0], wind: 0.4 },
   fleet: { ground: [0, 0, 0, 0], wind: 1, look: (l) => { l.haze *= 0.55; } },
@@ -52,6 +52,8 @@ export class PlacesView {
   private lampsNow: number[] = [];
   /** Lamps of the place just drawn: camera-relative x, y, z and strength, four numbers each. */
   get lamps() { return this.lampsNow; }
+  /** The sea's surface above the eye. */
+  sea = -1e9;
   /** The light, wind and ground of the world this mission is on. Changes `look`. */
   air(v: SunView, look: Look, storm: Frame["storm"], eye: V3, time: number): { wind: number; ground: World["ground"]; terrain: boolean; away: boolean } | null {
     const w = WORLDS[v.mission],
@@ -227,6 +229,7 @@ export class PlacesView {
     }
     if (id === "drowned") {
       const sea = seaAt(c.time) + 0.05 * Math.sin(T * 1.1);
+      this.sea = p.gy + sea - c.eye[1];
       items.push({ mesh: c.mesh("seaPlane"), bones: single(QI, [Math.round(c.eye[0]) - c.eye[0], p.gy + sea - c.eye[1], Math.round(c.eye[2]) - c.eye[2]], 6), shadow: false });
       BELLS.forEach((o) => {
         const age = c.age(o.id);

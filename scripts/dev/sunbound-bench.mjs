@@ -1,7 +1,8 @@
 // SUNBOUND's before-and-after benchmark. Runs against any checkout, so an old copy and this one are
 // measured the same way on the same machine. Tests only: scripted players, synthetic sensors, the
 // server's test aid (SPORTLE_TEST=1).
-//   node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [root of a checkout] [lag ms]   (LOOK=ultra … for another look)
+//   node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [root of a checkout] [lag ms]   (LOOK=ultra … for another look,
+//   OVER='{"ao":false}' for one part of it changed, ONLY="temple fight,garden" for some of the places)
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtemp } from "node:fs/promises";
@@ -51,6 +52,7 @@ async function display(w, h, scale, quality = process.env.LOOK || "high") {
   await p.goto(base + "/sunbound?debug=1");
   await p.waitForFunction(() => window.sun?.scene.t > 0.5, null, { timeout: 15000 });
   await p.evaluate((q) => window.sun.scene.setQuality(q), quality);
+  if (process.env.OVER) await p.evaluate((o) => { const g = window.sun.scene.gfx, own = g.apply.bind(g); g.apply = (q) => own({ ...q, ...o }); g.apply(g.q); }, JSON.parse(process.env.OVER));
   return p;
 }
 async function enter(p) {
@@ -76,6 +78,7 @@ try {
     if (part === "cpu") await p.setViewportSize({ width: 320, height: 180 });
     console.log("ms".padEnd(18), "   p50    p95    p99");
     for (const [name, place] of Object.entries(PLACES)) {
+      if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) continue;
       await go(p, place);
       await sleep(1300);
       const r = await p.evaluate(async () => {

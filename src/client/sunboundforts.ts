@@ -79,7 +79,7 @@ function wall(b: Builder, x: number, z: number, w: number, d: number, h: number,
     const k = lerp(-0.5, 0.5, i / n) * (long - 1.2);
     b.use(LIME).box([x + (w > d ? k : 0), h / 2 - 1.2, z + (w > d ? 0 : k)], w > d ? 1.1 : w + 0.9, h + 1.4, w > d ? d + 0.9 : 1.1, 0.12);
     if ((i + seed) % 2 === 0) b.use(SKIN.crimson).at([x + (w > d ? k + 2.7 : 0), h - 0.4, z + (w > d ? 0 : k + 2.7)], w > d ? null : turnY(Math.PI / 2), () => {
-      for (const s of [-1, 1]) b.drape([[-0.55, 0, s * (Math.min(w, d) / 2 + 0.08)], [0, 0, s * (Math.min(w, d) / 2 + 0.1)], [0.55, 0, s * (Math.min(w, d) / 2 + 0.08)]], [[-0.55, -2.7, s * (Math.min(w, d) / 2 + 0.1)], [0, -3.1, s * (Math.min(w, d) / 2 + 0.12)], [0.55, -2.7, s * (Math.min(w, d) / 2 + 0.1)]], 7, 0.5);
+      for (const s of [-1, 1]) b.banner([[-0.55, 0, s * (Math.min(w, d) / 2 + 0.08)], [0, 0, s * (Math.min(w, d) / 2 + 0.1)], [0.55, 0, s * (Math.min(w, d) / 2 + 0.08)]], [[-0.55, -2.7, s * (Math.min(w, d) / 2 + 0.1)], [0, -3.1, s * (Math.min(w, d) / 2 + 0.12)], [0.55, -2.7, s * (Math.min(w, d) / 2 + 0.1)]], 7, 0.5);
     });
   }
 }
@@ -170,7 +170,7 @@ export const line = () =>
     b.use(LIME);
     for (const s of [-1, 1]) for (const x of [-9, 0, 9]) b.loft([[-9, 5.6], [10, 3.7], [12, 2.9]].map(([y, q]) => [[x + 1, y, s * q], [x - 1, y, s * q], [x - 1, y, s * 2], [x + 1, y, s * 2]] as V3[]), { flat: true });
     b.use(SKIN.crimson);
-    for (const s of [-1, 1]) b.drape([[-6.5, 14.4, s * 2.6], [-4.5, 14.4, s * 2.7], [-2.5, 14.4, s * 2.6]], [[-6.5, 4.2, s * 3.7], [-4.5, 3.4, s * 3.9], [-2.5, 4.2, s * 3.7]], 10, 0.6);
+    for (const s of [-1, 1]) b.banner([[-6.5, 14.4, s * 2.6], [-4.5, 14.4, s * 2.7], [-2.5, 14.4, s * 2.6]], [[-6.5, 4.2, s * 3.7], [-4.5, 3.4, s * 3.9], [-2.5, 4.2, s * 3.7]], 10, 0.6);
     b.use({ ...SKIN.ember, glow: 2.4 });
     for (const s of [-1, 1]) b.box([4.5, 12.4, s * 2.75], 0.7, 0.7, 0.3, 0.05);
   });
@@ -203,7 +203,7 @@ const flag = (b: Builder, cloth: typeof SKIN.crimson, mark: () => void) => {
   b.use(SKIN.wood, 0).lathe([[0.4, 0.13], [8.6, 0.08]], 8);
   b.use(SKIN.oldGold, 0).lathe([[8.6, 0.05], [8.75, 0.2], [8.9, 0.05], [9.3, 0.01]], 8);
   b.use(SKIN.wood, 1).box([0, 0, 0.95], 0.08, 0.08, 2.1, 0.015);
-  b.use(cloth, 1).drape(Array.from({ length: 6 }, (_, i) => [0, 0, 0.1 + i * 0.36] as V3), Array.from({ length: 6 }, (_, i) => [0, -4.4 - (i % 2) * 0.35, 0.1 + i * 0.36] as V3), 12, 0.8);
+  b.use(cloth, 1).banner(Array.from({ length: 6 }, (_, i) => [0, 0, 0.1 + i * 0.36] as V3), Array.from({ length: 6 }, (_, i) => [0, -4.4 - (i % 2) * 0.35, 0.1 + i * 0.36] as V3), 12, 0.8);
   b.cloth = (p) => clamp((-p[1] / 4.4) * 0.8, 0, 0.8);
   mark();
   b.cloth = null;
@@ -229,7 +229,7 @@ export const sael = () =>
         b.use(SKIN.darkStone);
         for (let i = 0; i < 7; i++) b.box([x, h + 0.7, z + (i - 3) * (d / 7)], w + 0.6, 1.7, 2.4, 0.15);
         b.use(SKIN.crimson);
-        for (const o of [-10, 0, 10]) b.at([x + w / 2 + 0.35, h - 0.6, z + o], turnY(Math.PI / 2), () => b.drape([[-1.4, 0, 0], [0, 0, 0.05], [1.4, 0, 0]], [[-1.4, -7.4, 0.35], [0, -8.4, 0.4], [1.4, -7.4, 0.35]], 9, 0.5));
+        for (const o of [-10, 0, 10]) b.at([x + w / 2 + 0.35, h - 0.6, z + o], turnY(Math.PI / 2), () => b.banner([[-1.4, 0, 0], [0, 0, 0.05], [1.4, 0, 0]], [[-1.4, -7.4, 0.35], [0, -8.4, 0.4], [1.4, -7.4, 0.35]], 9, 0.5));
         return;
       }
       const n = Math.round(Math.max(w, d) / 1.6),

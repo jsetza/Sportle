@@ -845,7 +845,23 @@ const horizon: Course = { gates: GATES, start: SLED_START, stones: STONES, time:
 export const courseOf = (mission: string) => (mission === "descent" ? dive : horizon);
 
 // ——— the Sahrakai's body ———
-export const WORM = { length: 230, joints: 17, half: 9.5 };
+/** Round as a tower and tapering all the way back. `lip`: how far the mouth reaches past the first joint, and how wide it is. */
+export const WORM = { length: 230, joints: 17, half: 9.5, lip: 15, mouth: 12.4 };
+/** How thick the body is, `back` metres behind the first joint. */
+export const girth = (back: number) => WORM.half * Math.max(0.03, (1 - clamp(back / WORM.length, 0, 1) ** 2.2) ** 0.8);
+/** Where a ring of hide begins and ends: 0 and 1 are the creases, a little uneven like anything alive. */
+export const ringAt = (back: number) => back / 14.5 + 0.2 * Math.sin(back * 0.071) + 0.07 * Math.sin(back * 0.23 + 2);
+/**
+ * How far the hide bulges between its creases, in metres. `up` is 1 on top and -1 underneath: where
+ * riders stand the back is worn nearly level.
+ */
+export function bulge(back: number, up: number) {
+  const u = ringAt(back),
+    k = u - Math.floor(u),
+    round = 1 - Math.abs(2 * k - 1) ** 2.6,
+    worn = 1 - 0.86 * smooth(4, 14, back) * (1 - smooth(44, 58, back)) * smooth(0.35, 0.85, up);
+  return (1.9 * round - 1.15) * worn * smooth(0, 8, back) * Math.min(1, girth(back) / 7);
+}
 /**
  * End of From the Ashes: the creature's path, t seconds after the ground starts to shake. It
  * comes from the south-east, passes the temple, turns, takes the wreck from below and falls
@@ -934,7 +950,9 @@ export function onBack(spine: ArrayLike<number>, back: number, side = 0): { p: V
     // Right of travel, and straight out of the shell.
     r: V3 = [-t[2] / f, 0, t[0] / f],
     up: V3 = [r[1] * t[2] - r[2] * t[1], r[2] * t[0] - r[0] * t[2], r[0] * t[1] - r[1] * t[0]],
-    top = 6.46 - 0.055 * side * side;
+    g = girth(back),
+    wide = Math.sqrt(Math.max(0.1, g * g - side * side)),
+    top = wide + bulge(back, wide / g) * (wide / g);
   return { p: [P[0] + r[0] * side + up[0] * top, P[1] + up[1] * top, P[2] + r[2] * side + up[2] * top], h: Math.atan2(t[0], -t[2]), rise: Math.asin(clamp(t[1], -1, 1)) };
 }
 /** How high the sand is heaped beside a body whose back is `top` metres above it: a mound when it swims deep, banks along its flanks when it shows, never over its back. */
