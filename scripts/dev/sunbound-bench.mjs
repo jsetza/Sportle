@@ -61,7 +61,7 @@ async function enter(p) {
   ({ code, credential: key } = await (await made).json());
   await p.waitForFunction(() => window.sun.scene.view?.stage === "ring");
 }
-const PLACES = { "open desert": ["ashes", "patrol"], "temple fight": ["ashes", "cross", { at: [30, -400], yaw: 0 }], "sandworm ride": ["back", "rocks"], "sandstorm": ["back", "storm"], "sled": ["horizon", "run"], "banner battle": ["banners", "third"], "garden": ["garden", "names"], "throne boss": ["sovereign", "throne"] };
+const PLACES = { "open desert": ["ashes", "patrol"], "temple fight": ["ashes", "cross", { at: [30, -400], yaw: 0 }], "sandworm ride": ["back", "rocks"], "sandstorm": ["back", "storm"], "sled": ["horizon", "run"], "banner battle": ["banners", "third"], "garden": ["garden", "names"], "throne boss": ["sovereign", "throne"], "five worlds' streets": ["tide", "bells"], "caravan road": ["caravan", "haul"], "the dawn": ["sovereign", "dawn"] };
 const go = async (p, [mission, stage, more]) => {
   await act({ mission, stage });
   if (more) await act(more);

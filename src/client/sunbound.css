@@ -1296,6 +1296,13 @@
   #pButtons div:last-child button {
     min-height: 46px;
   }
+  /* Six in a row on the narrowest phones: closer together, and the words a size smaller. */
+  #pButtons div:nth-child(2) {
+    gap: 4px;
+  }
+  #pButtons div:nth-child(2) button {
+    font-size: clamp(11px, 3.4vw, 14px);
+  }
   #phone #pRead {
     display: none;
   }
@@ -1310,20 +1317,20 @@
     grid-column: 1 / -1;
   }
   #pButtons {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-content: start;
   }
   #pButtons div {
     display: contents;
   }
-  #pButtons #pDodge {
+  #pButtons .big button {
     grid-column: span 2;
   }
   #pButtons button,
   #pButtons .big button,
   #pButtons div:last-child button {
     min-height: 48px;
-    font-size: 14px;
+    font-size: 13px;
   }
   #pGun button {
     min-height: 64px;

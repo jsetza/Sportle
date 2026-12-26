@@ -1,8 +1,25 @@
-# Handoff status — 2026-12-25 (Claude session)
+# Handoff status — 2026-12-26 (Claude session)
+
+## SUNBOUND: The empty cup, a campaign revision (2026-12-26)
+
+**On the `sunbound-empty-cup` branch, on this Mac only: not pushed, not merged, not live.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_EMPTY_CUP.md](prompts/SUNBOUND_EMPTY_CUP.md). Compared with `7eb95b7`, the version that is live. **No person has played it, no real phone was used and nobody has heard the sounds.**
+
+- **A crystal shows the next step** in all 100 stages, lessons and practice included: a mark in the world, one line of words, the count, and why it is waiting when it is. Guided, Subtle (short reminders, clues before answers) or Off, and a key that asks for it now. Off the screen it goes to the edge. It never points through a wall on foot, never at either answer to a question, and only reads the game (`src/server/sunboundguide.ts`).
+- **Every mission opens on three pictures:** something small and human, then the land, then Ren's own view of the first thing to do. The world is held still while they run, any deliberate step or cut ends them, and what follows is the same whether they were watched or skipped. With reduced motion they are still pictures.
+- **People live there.** Each place has neighbours at work, a street or village behind them and something they keep; most change with what was done. They cannot be hit, targeted or escorted. What can be walked into is solid.
+- **What people say** depends on what the run remembers (`src/shared/sunboundscript.ts`): earlier answers, missions done, echoes read. What was never played has a neutral line or none. Every new line has time to be read.
+- **Four final images** at dawn, one for each pair of last answers. The player can look round and walk; if they don't, Ren takes a few steps alone. Only The New Sun takes the view, for its last five seconds.
+- **War map:** Mirrors is marked optional, and what each mission follows is always shown.
+- **Saves:** same version, same keys, same limit. Nothing new is stored. Mission and stage names are unchanged.
+- **Tests:** type check, build and 717 of 717 unit tests pass. New: `sunbound-guide` (33), `sunbound-lives` (26), `sunbound-script` (5), `sunbound-dawn` (5) and `sunbound-campaign` (2), which plays the whole campaign in order from an empty save, once with every first answer and once with every second and without Mirrors, and reaches all four endings. It uses the Story setting and tries again when it falls. The phone, keyboard, friends and screen browser checks pass; friends and screen timed out once with six other jobs running and passed on their own. No model is built during play.
+- **Frame times** did not move: at most 0.4 ms more at High ([numbers](SUNBOUND_PERFORMANCE.md)).
+- **Also fixed:** the phone's page held sideways had its last row of buttons off the screen, and on a 320-pixel phone six buttons had become too narrow.
+- **Not done:** the brief's test with first-time players can only be done by people. The other games' browser checks were not run; none of their code or the shared renderer changed. Pictures were judged from stills, not from watching the scenes move.
+- **Next:** three to five new players without help, with the crystal on Guided and then Subtle: where do they stop, and do they notice the cup?
 
 ## SUNBOUND: a richer look and a new Sahrakai (2026-12-25)
 
-**On the `sunbound-look` branch, in an open pull request, not merged, not live.** Asked for by the owner: the techniques of the graphics notes, and the sandworm rebuilt after a picture. Compared by eye at fixed cameras, before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played it by hand.**
+**Merged to main and live since 2026-12-26** ([pull request 6](https://github.com/jsetza/Sportle/pull/6)). Asked for by the owner: the techniques of the graphics notes, and the sandworm rebuilt after a picture. Compared by eye at fixed cameras, before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played it by hand.**
 
 - **Surfaces:** bumps from the same pattern as the seams on stone, rock, hull, wood, shell and cloth; rust, bare steel, lacquer and dust shine differently. Every model carries baked shade in its corners and at its foot; people near the camera have a soft patch under them.
 - **Light:** cloth glows with a sun behind it, banners have torn edges, haze thickens toward the suns, the hottest fire is white at the middle. Faint shafts of light in the wreck, the cistern, the foundry and the throne room, on High and Ultra only. Patterns of light under the drowned city's water.
