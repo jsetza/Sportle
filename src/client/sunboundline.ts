@@ -90,6 +90,8 @@ export class Line {
    */
   send(o: { seq: number } & Record<string, unknown>, urgent: boolean) {
     const now = performance.now();
+    // The server is closing the line and the browser has not said so yet: what is sent on it is lost.
+    if (this.ws && this.ws.readyState > 1) this.drop();
     if (this.up && this.ws) {
       const old = this.away[0];
       if (!urgent && (this.ws.bufferedAmount > 0 || (old && now - old.at > Math.max(50, this.ping * 1.5 + 30)))) {

@@ -7,6 +7,8 @@
  */
 import { Scene, camera, palette } from "./scene.ts";
 import { buildMap, lightingFor } from "./maps.ts";
+import { calm, SURF } from "./surfaces.ts";
+import { MAP_LOOKS } from "./looks.ts";
 import type { Lighting, Spot, ViewDraw } from "./renderer.ts";
 import { GLYPHS } from "./scene.ts";
 import { PUNCH, RING, botDef } from "../shared/boxing.ts";
@@ -257,6 +259,8 @@ export class BoxScene extends Scene {
     this.vertices = [];
     this.fxv = [];
     this.mat = [0.15, 0, 0, 0];
+    const id = this.ringId ?? "neon";
+    this.dress(id === "rooftop" ? MAP_LOOKS("nyc") : calm(ringLight(id).sky, { room: id === "neon" ? [0.75, 0.4, 0.85] : [0.85, 0.8, 0.72] }));
     this.ringStatic();
     this.gl.setStatic(new Float32Array(this.vertices));
     this.vertices = [];
@@ -272,21 +276,21 @@ export class BoxScene extends Scene {
     this.map = id === "rooftop" ? "nyc" : "arena";
     if (id === "rooftop") {
       // The pickleball New York rooftop around a low ring on the roof deck.
-      buildMap(this, "nyc");
+      this.guessing(() => buildMap(this, "nyc"));
     } else {
       this.material(0.2, 0, 0.08, 1);
       this.box(0, -DECK - 0.05, 0, 40, 0.1, 40, L.floor);
     }
     const deck = id === "rooftop" ? 0.12 : DECK;
     // Platform and apron skirt (skirt sits just outside the deck so their sides never touch).
-    this.material(0.3, 0, 0.05);
+    this.surf(SURF.cloth, 0.1, 0, 0.05);
     this.box(0, -deck / 2 - 0.03, 0, 2 * H + 0.5, deck - 0.06, 2 * H + 0.5, L.apron);
     // Canvas: one slab, with a Sportle circle on it (a flat disc just above).
-    this.material(0.35, 0, 0.12, 1);
-    this.box(0, -0.02, 0, 2 * H + 0.4, 0.04, 2 * H + 0.4, L.canvas);
-    this.material(0.3, L.neon ? 0.12 : 0);
+    this.surf(SURF.canvas, 0.08, 0, L.neon ? 0.12 : 0.04, 1);
+    this.box(0, -0.02, 0, 2 * H + 0.4, 0.04, 2 * H + 0.4, this.rich ? L.canvas.map((v) => v * 0.8) : L.canvas);
+    this.surf(SURF.canvas, 0.08, L.neon ? 0.12 : 0);
     this.blob(0, 0.004, 0, 1.25, 0.002, 1.25, L.logo, 0, 2, 32);
-    this.material(0.3, L.neon ? 0.2 : 0.05);
+    this.surf(SURF.canvas, 0.08, L.neon ? 0.2 : 0.05);
     this.blob(0, 0.008, 0, 0.55, 0.002, 0.55, id === "arena" ? palette.orange : palette.gold, 0, 2, 24);
     // Corner posts with pads: blue (corner 0, +z +x), red (corner 1, -z -x), white for the neutral corners.
     const pads: Record<string, V> = { "1,1": palette.blue, "-1,-1": palette.red, "1,-1": palette.white, "-1,1": palette.white };
@@ -333,7 +337,7 @@ export class BoxScene extends Scene {
     }
     if (id === "neon") {
       // Night club: dark walls, neon strips, a neon sign, and fans at little tables.
-      this.material(0.2);
+      this.surf(SURF.brick, 0.2);
       for (const s of [-1, 1]) {
         this.box(s * 13, 3, 0, 0.2, 8, 26, [0.05, 0.03, 0.09]);
         this.box(0, 3, s * 13, 26, 8, 0.2, [0.05, 0.03, 0.09]);
@@ -369,7 +373,7 @@ export class BoxScene extends Scene {
       }
     }
     for (let row = 0; row < 7; row++) this.crowd(6.2 + row * 0.95, 0, -DECK + 0.25 + row * 0.6, 1, row);
-    this.material(0.2);
+    this.surf(SURF.wall, 0.2);
     for (const s of [-1, 1]) this.box(s * 13.5, 4, 0, 0.2, 10, 27, [0.03, 0.03, 0.05]);
     this.box(0, 4, -13.5, 27, 10, 0.2, [0.03, 0.03, 0.05]);
     this.box(0, 4, 13.5, 27, 10, 0.2, [0.03, 0.03, 0.05]);

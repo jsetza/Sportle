@@ -235,7 +235,8 @@ void main(){ vW = aPos; vN = aNormal; gl_Position = uVP * vec4(aPos, 1.0); }`;
 const TERRAIN_FS = `${NOISE}${SKYFN}${GRADE}${FOG}${SHADOW}
 in vec3 vW; in vec3 vN; out vec4 o;
 uniform vec3 uLow; uniform vec3 uMid; uniform vec3 uHigh; uniform vec3 uRock; uniform float uSnow; uniform int uKind; uniform float uSea;
-uniform vec3 uSkyAmb; uniform vec3 uGroundAmb;
+uniform vec3 uSkyAmb; uniform vec3 uGroundAmb; uniform float uTime;
+float fieldId(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
   if (uSea > 0.5 && vW.y < -0.5) discard; // under the sea: the ocean pass draws it
   vec3 N = normalize(vN);
@@ -258,6 +259,20 @@ void main(){
     rock *= 0.7 + 0.55 * band;
     c *= 0.85 + 0.3 * vnoise(vec2(vW.y * 0.04, n1 * 3.0));
   }
+  if (uKind == 0) {
+    // Flat country seen from the air: a patchwork of fields with hedges, crop rows and woods.
+    float flat_ = smoothstep(0.05, 0.012, 1.0 - normalize(vN).y);
+    vec2 t = vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) + (vec2(vnoise(p * 0.004), vnoise(p.yx * 0.004 + 7.0)) - 0.5) * 60.0;
+    vec2 size = vec2(230.0, 150.0); t.x += 115.0 * step(0.5, fract(floor(t.y / size.y) * 0.5)); vec2 q = t / size, id = floor(q), e = (0.5 - abs(fract(q) - 0.5)) * size;
+    float pick = fieldId(id), near = min(e.x, e.y), px = max(fwidth(t.x), fwidth(t.y));
+    vec3 crop = pick < 0.35 ? vec3(0.72, 0.92, 0.62) : pick < 0.6 ? vec3(1.35, 1.12, 0.62) : pick < 0.8 ? vec3(0.95, 1.18, 0.75) : vec3(1.12, 0.82, 0.62);
+    float rows = sin((pick < 0.5 ? t.x : t.y) * 1.1) * smoothstep(1.6, 0.5, px);
+    float wood = smoothstep(0.56, 0.62, vnoise(p * 0.0031 + 11.0) * 0.8 + n2 * 0.2);
+    float hedge = smoothstep(3.5 + px, 2.0, near) * (0.55 + 0.45 * vnoise(p * 0.12));
+    vec3 land = c * mix(vec3(1.0), crop * (1.0 + 0.10 * rows), 0.8); land = mix(land, c * vec3(0.38, 0.46, 0.36), hedge);
+    land = mix(land, c * vec3(0.32, 0.44, 0.32) * (0.6 + 0.9 * vnoise(p * 0.16)), wood);
+    c = mix(c, land, flat_);
+  }
   float rockK = smoothstep(0.26, 0.48, slope + (n2 - 0.5) * 0.18);
   c = mix(c, rock, rockK);
   if (uSea > 0.5) {
@@ -270,8 +285,12 @@ void main(){
   if (uKind == 2) snowK = max(snowK, smoothstep(0.32, 0.12, slope) * smoothstep(40.0, 160.0, h));
   c = mix(c, vec3(0.9, 0.93, 0.98), snowK);
   c *= 0.88 + 0.24 * n2 * detail;
+  // Grit and turf up close.
+  float close_ = 1.0 - smoothstep(150.0, 700.0, dist);
+  if (close_ > 0.0) c *= 1.0 + (vnoise(p * 0.7 + vW.y * 0.5) * 0.6 + vnoise(p * 2.3 - vW.y) * 0.4 - 0.5) * 0.5 * close_;
   float ndl = max(dot(N, -uSunDir), 0.0);
-  float sh = shadowAt(vW, N);
+  // The shade of clouds drifting over.
+  float sh = shadowAt(vW, N) * (1.0 - 0.42 * smoothstep(0.52, 0.72, vnoise(p * 0.0014 + uTime * vec2(0.006, 0.003)) * 0.75 + vnoise(p * 0.005 + uTime * 0.008) * 0.25));
   vec3 hemi = mix(uGroundAmb, uSkyAmb, N.y * 0.5 + 0.5);
   vec3 col = c * (uSunCol * ndl * sh + hemi);
   // A little sheen on snow.

@@ -2,8 +2,11 @@ import type { Match, Player, Vec } from "../shared/types.ts";
 import { COURT, OUTFITS, PADDLES, SHOES, clamp } from "../shared/types.ts";
 import type { MapId, Outfit } from "../shared/types.ts";
 import { LOOKS, buildMap, lightingFor } from "./maps.ts";
+import { SurfaceLook, SURF } from "./surfaces.ts";
+import type { Mood } from "./surfaces.ts";
+import { ballSurface, boxSurface, mapLight, MAP_LOOKS } from "./looks.ts";
 import { Renderer, STRIDE } from "./renderer.ts";
-import type { Decal, Post, ViewDraw } from "./renderer.ts";
+import type { Decal, Post, RenderHooks, ViewDraw } from "./renderer.ts";
 import { Effects, calloutHtml, placeMeter } from "./effects.ts";
 import type { Timing } from "../shared/types.ts";
 type V = number[];
@@ -331,6 +334,7 @@ export class Scene {
     this.vertices = [];
     this.fxv = [];
     this.mat = [0.15, 0, 0, 0];
+    this.dress(MAP_LOOKS(this.map));
     this.arena();
     this.gl.setStatic(new Float32Array(this.vertices));
     // Static glow: light shafts under each spotlight.
@@ -342,6 +346,44 @@ export class Scene {
     this.mat = [0.15, 0, 0, 0];
   }
   /** Soft cone of light from a spotlight down to the floor (additive, faint). */
+  // ——— richer surfaces (surfaces.ts), for games that ask for them ———
+  /** Turn the richer look on, or change its light and sky. Without WebGL2 everything stays plain. */
+  dress(mood: Mood, shadowBox = { r: 18, back: 40, far: 110, snap: true, aim: true }) {
+    if (!this.rich && this.gl) this.gl.hooks = SurfaceLook.make(this.gl, mood);
+    const l = this.rich;
+    if (l) (l.mood = mood), (l.bodies = []), (l.shadowBox = shadowBox);
+  }
+  /** The same for a game that has effects of its own: `own` keeps drawing its sky and water. */
+  join(own: RenderHooks, mood: Mood) {
+    this.lent = this.gl ? SurfaceLook.make(this.gl, mood) : null;
+    this.gl.hooks = this.lent?.lend(own) ?? own;
+  }
+  private lent?: SurfaceLook | null;
+  get rich(): SurfaceLook | null {
+    if (this.lent) return this.lent;
+    return this.gl?.hooks instanceof SurfaceLook ? this.gl.hooks : null;
+  }
+  /** A surface for what is built next, if this machine draws them (else `plain`). */
+  surf(k: number, spec = 0.15, emit = 0, refl = 0, plain = 0) {
+    this.material(spec, emit, refl, this.rich ? k : plain);
+  }
+  /** Shift the points of a round shape in and out so it reads as leaves, rock or snow, not a ball. */
+  rough(from: number, by: number) {
+    if (!this.rich) return;
+    const v = this.vertices;
+    for (let k = from; k < v.length; k += 13) {
+      const s = Math.sin(Math.round(v[k] * 50) * 12.9898 + Math.round(v[k + 1] * 50) * 78.233 + Math.round(v[k + 2] * 50) * 37.719) * 43758.5453,
+        d = (s - Math.floor(s) - 0.5) * 2 * by;
+      for (let j = 0; j < 3; j++) v[k + j] += v[k + 3 + j] * d;
+    }
+  }
+  /** Choose surfaces from shape and colour while `fn` builds scenery out of plain boxes and balls. */
+  guessing(fn: () => void) {
+    this.guess = !!this.rich;
+    fn();
+    this.guess = false;
+  }
+  guess = false;
   shaft(pos: number[], dir: number[], outer: number, color: number[]) {
     const d = norm(dir),
       len = (pos[1] - 0.05) / Math.max(0.2, -d[1]),
@@ -579,6 +621,15 @@ export class Scene {
     rz = 0,
     ry = 0,
   ) {
+    if (this.guess && !this.mat[3] && this.mat[1] < 0.05) {
+      const was = this.mat;
+      this.guess = false;
+      this.mat = boxSurface(was, w, h, d, color);
+      this.box(x, y, z, w, h, d, color, rx, rz, ry);
+      this.mat = was;
+      this.guess = true;
+      return;
+    }
     const pts = [
       [-1, -1, -1],
       [1, -1, -1],
@@ -631,6 +682,19 @@ export class Scene {
     rings = 8,
     segs = 12,
   ) {
+    if (this.guess && !this.mat[3] && this.mat[1] < 0.05) {
+      const was = this.mat,
+        k = ballSurface(rx, ry, rz, color);
+      this.guess = false;
+      const from = this.vertices.length;
+      if (k) this.mat = [0.05, 0, 0, k];
+      const leafy = k === SURF.leaves && rings > 2;
+      this.blob(x, y, z, rx, ry, rz, color, stretch, leafy ? 8 : rings, leafy ? 13 : segs);
+      if (k === SURF.leaves || k === SURF.rock) this.rough(from, Math.min(rx, ry, rz) * (leafy ? 0.15 : 0.08));
+      this.mat = was;
+      this.guess = true;
+      return;
+    }
     const p = (i: number, j: number) => {
       const a = (i * Math.PI) / rings,
         b = (j * 2 * Math.PI) / segs;
@@ -785,8 +849,8 @@ export class Scene {
     this.material(0.1, 0, arena ? 0.05 : 0, arena ? 1 : 0);
     // Ground under the court area. Its top sits at -3.5 cm: below the maps' paths (-1 cm) and
     // above their lawns (-5 cm), so no two layers share a height and flicker against each other.
-    if (look.ground) this.box(0, -0.085, 0, 90, 0.1, 90, look.ground);
-    this.material(0.12, 0, arena ? 0.05 : 0.12, arena ? 1 : 0);
+    if (look.ground) this.guessing(() => this.box(0, -0.085, 0, 90, 0.1, 90, look.ground!));
+    this.material(0.12, 0, arena ? 0.05 : 0.12, arena ? 1 : this.rich ? SURF.acrylic : 0);
     this.box(0, -0.02, 0, 11, 0.04, 21, look.apron);
     // Glossy court: sharp highlights and a soft reflection of the players.
     // Satin court: highlights without a white glare when the sun is low.
@@ -835,7 +899,7 @@ export class Scene {
     }
     this.material(0.15);
     if (this.map !== "arena") {
-      buildMap(this, this.map);
+      this.guessing(() => buildMap(this, this.map));
       this.material(0.15);
       return;
     }
@@ -1036,6 +1100,8 @@ export class Scene {
       noRing?: boolean;
     },
   ) {
+    // (At exactly 0, 0 the game moves the figure afterwards, and says where itself.)
+    if (pos.x || pos.z) this.rich?.stand(pos.x, 0, pos.z);
     const col = p.body ?? teamColor(p.team),
       facing = p.team ? -1 : 1,
       hand = (p.hand === "left" ? -1 : 1) * facing,
@@ -2115,7 +2181,7 @@ export class Scene {
       this.viewMode !== "broadcast" &&
       this.follows.length >= 2;
     document.body.classList.toggle("split", split);
-    const light = lightingFor(this.map);
+    const light = this.rich ? mapLight(this.map) : lightingFor(this.map);
     const drawViews: ViewDraw[] = [];
     const seenTags = new Set<string>();
     const passes = split ? 2 : 1;

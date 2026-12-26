@@ -7,6 +7,8 @@
  * slope shown, and an overhead map.
  */
 import { Scene, palette } from "./scene.ts";
+import { SURF } from "./surfaces.ts";
+import { golfMood, golfSun } from "./looks.ts";
 import { SnapClock } from "./snapclock.ts";
 import type { Lighting } from "./renderer.ts";
 import {
@@ -208,7 +210,9 @@ export class GolfScene extends Scene {
     this.fxv = [];
     this.mat = [0.15, 0, 0, 0];
     const h = this.hole ?? holeOf({ mode: "course", course: "maple", hole: 0 });
-    this.holeStatic(h, this.course ?? "maple");
+    const course = this.course ?? "maple";
+    this.dress(golfMood(course === "gull" && h.par > 0), { r: 30, back: 90, far: 200, snap: true, aim: true });
+    this.holeStatic(h, course);
     this.gl.setStatic(new Float32Array(this.vertices));
     this.vertices = [];
     this.gl.setStaticFx(new Float32Array(0));
@@ -224,6 +228,7 @@ export class GolfScene extends Scene {
     // Trees.
     this.material(0.2, 0, 0);
     for (const t of h.trees) this.tree(h, t.x, t.y, t.r, t.h, look);
+    this.material(0.2, 0, 0);
     // Gallery by the green (and along the range): capsule spectators behind a rope.
     this.gallery(h);
     // Driving range boards.
@@ -299,8 +304,10 @@ export class GolfScene extends Scene {
           [i, j + 1],
         ];
         // Greens get a touch of sheen.
-        const g = C[j * nx + i] === look.green;
-        if (g) this.material(0.3, 0, 0);
+        const c0 = C[j * nx + i],
+          g = c0 === look.green;
+        if (this.rich) this.surf(c0 === look.sand || c0 === look.bed ? SURF.sand : g || c0 === look.tee ? SURF.felt : pastCliff(h, xs[i], ys[j]) > 0 ? SURF.rock : surfaceAt(h, xs[i], ys[j]) === "fairway" ? SURF.turf : SURF.grass, 0.08);
+        else if (g) this.material(0.3, 0, 0);
         for (const tri of [
           [0, 2, 1],
           [0, 3, 2],
@@ -330,7 +337,7 @@ export class GolfScene extends Scene {
     return look.rough2.map((v, i) => (v * (1 - k) + look.rough[i] * k) * n);
   }
   waterSurfaces(h: Hole) {
-    this.material(0.9, 0.05, 0);
+    this.surf(SURF.water, 0.9, 0.05);
     const col: V = [0.14, 0.42, 0.62];
     for (const w of h.water) {
       const n = 40,
@@ -364,15 +371,22 @@ export class GolfScene extends Scene {
   tree(h: Hole, x: number, y: number, r: number, ht: number, look: Look) {
     const z = heightAt(h, x, y);
     const k = hash(x, y);
+    this.surf(SURF.wood, 0.05);
     this.box(x, z + ht * 0.25, -y, r * 0.22, ht * 0.5, r * 0.22, look.trunk);
+    this.surf(SURF.leaves, 0.05);
+    const from = this.vertices.length,
+      more = this.rich ? 3 : 0;
     const leaf = look.leaf[Math.floor(k * look.leaf.length)];
     if (this.course === "gull") {
       // Seaside pines: stacked cones of blobs.
-      for (let i = 0; i < 3; i++) this.blob(x, z + ht * (0.45 + i * 0.2), -y, r * (1 - i * 0.25), ht * 0.14, r * (1 - i * 0.25), leaf.map((v) => v * (0.9 + i * 0.08)), 0, 4, 8);
+      for (let i = 0; i < 3; i++) this.blob(x, z + ht * (0.45 + i * 0.2), -y, r * (1 - i * 0.25), ht * 0.14, r * (1 - i * 0.25), leaf.map((v) => v * (0.9 + i * 0.08)), 0, 4, 8 + more);
+      this.rough(from, r * 0.12);
       return;
     }
-    this.blob(x, z + ht * 0.62, -y, r, ht * 0.32, r, leaf, 0, 5, 9);
-    this.blob(x + r * 0.35, z + ht * 0.78, -y + r * 0.2, r * 0.7, ht * 0.22, r * 0.7, leaf.map((v) => v * 1.1), 0, 4, 8);
+    this.blob(x, z + ht * 0.62, -y, r, ht * 0.32, r, leaf, 0, 5 + more, 9 + more);
+    this.blob(x + r * 0.35, z + ht * 0.78, -y + r * 0.2, r * 0.7, ht * 0.22, r * 0.7, leaf.map((v) => v * 1.1), 0, 4 + more, 8 + more);
+    if (more) this.blob(x - r * 0.4, z + ht * 0.7, -y - r * 0.25, r * 0.62, ht * 0.2, r * 0.62, leaf.map((v) => v * 0.92), 0, 6, 10);
+    this.rough(from, r * 0.13);
   }
   gallery(h: Hole) {
     if (!h.par && !h.markers) return;
@@ -496,12 +510,22 @@ export class GolfScene extends Scene {
     this.gl.frame(
       w,
       hgt,
-      golfLight(this.course, this.mode),
-      [{ rect: [0, 0, w, hgt], vp, eye: this.cam.eye, dynamic: new Float32Array(this.vertices), fx: new Float32Array(this.fxv), decals: this.decals }],
+      this.rich ? golfSun(golfLight(this.course, this.mode)) : golfLight(this.course, this.mode),
+      [{ rect: [0, 0, w, hgt], focus: this.rich ? this.shadeAt() : undefined, vp, eye: this.cam.eye, dynamic: new Float32Array(this.vertices), fx: new Float32Array(this.fxv), decals: this.decals }],
       this.postFx(now),
       now / 1000,
     );
   };
+  /** Shadows are drawn round the point on the ground some 18 m ahead of the camera. */
+  shadeAt(): [number, number, number] {
+    const { eye, target } = this.cam!,
+      dx = target[0] - eye[0],
+      dz = target[2] - eye[2],
+      k = Math.min(1, 18 / (Math.hypot(dx, dz) || 1));
+    const x = eye[0] + dx * k,
+      z = eye[2] + dz * k;
+    return [x, heightAt(this.hole, x, -z), z];
+  }
   /** Pin, flag waving downwind, and the cup. */
   flag(h: Hole, pin: { x: number; y: number }, wind: { x: number; y: number }, now: number, g: Golf | null) {
     const z = heightAt(h, pin.x, pin.y);
@@ -736,6 +760,7 @@ export class GolfScene extends Scene {
   }
   /** Rotate (about the vertical) and move the vertices added since `start`. */
   place(start: number, x: number, z: number, y: number, yaw: number) {
+    this.rich?.stand(x, z, -y);
     const v = this.vertices,
       c = Math.cos(yaw),
       s = Math.sin(yaw);

@@ -7,6 +7,8 @@
 import { Scene, camera, palette } from "./scene.ts";
 import { SnapClock } from "./snapclock.ts";
 import { buildMap, lightingFor } from "./maps.ts";
+import { calm, SURF } from "./surfaces.ts";
+import { mapLight, MAP_LOOKS } from "./looks.ts";
 import type { Lighting, Spot } from "./renderer.ts";
 import { LANE, RESULT_TIME, SWEEP_TIME } from "../shared/bowling.ts";
 import type { Bowl, Bowler, LaneId, Pin } from "../shared/bowling.ts";
@@ -60,9 +62,9 @@ const spot = (
   range,
 });
 /** Lighting per lane. Outdoor lanes borrow the matching pickleball map's sky and sun. */
-export function laneLight(id: LaneId): Lighting {
+export function laneLight(id: LaneId, rich = false): Lighting {
   if (id === "rooftop" || id === "beach") {
-    const l = lightingFor(id === "rooftop" ? "nyc" : "hawaii");
+    const l = (rich ? mapLight : lightingFor)(id === "rooftop" ? "nyc" : "hawaii");
     return {
       ...l,
       spots: [
@@ -191,6 +193,8 @@ export class BowlScene extends Scene {
     this.vertices = [];
     this.fxv = [];
     this.mat = [0.15, 0, 0, 0];
+    const id = this.lane ?? "neon";
+    this.dress(id === "rooftop" ? MAP_LOOKS("nyc") : id === "beach" ? MAP_LOOKS("hawaii") : calm(laneLight(id).sky, { room: id === "neon" ? [0.75, 0.4, 0.85] : [0.8, 0.74, 0.66] }));
     this.alley();
     this.gl.setStatic(new Float32Array(this.vertices));
     this.vertices = [];
@@ -211,7 +215,11 @@ export class BowlScene extends Scene {
     this.material(0.55, 0, main ? 0.32 : 0.2, 2);
     const boards = 13;
     const bw = (LANE.half * 2) / boards;
-    for (let i = 0; i < boards; i++)
+    if (this.rich) {
+      // One slab: the shader lays the boards.
+      this.surf(SURF.lane, 0.7, 0, main ? 0.5 : 0.35);
+      this.box(cx, -0.01, Z(boardsLen / 2), LANE.half * 2, 0.02, boardsLen, [0.84, 0.63, 0.39]);
+    } else for (let i = 0; i < boards; i++)
       this.box(
         cx - LANE.half + bw * (i + 0.5),
         -0.01,
@@ -222,7 +230,7 @@ export class BowlScene extends Scene {
         i % 2 ? WOOD : WOOD2,
       );
     // Approach.
-    this.material(0.35, 0, 0.15, 2);
+    this.surf(SURF.lane, 0.5, 0, 0.25, 2);
     this.box(cx, -0.012, (Z(-LANE.approach) + Z(0)) / 2, LANE.half * 2 + LANE.gutter * 2 + 0.1, 0.02, LANE.approach, [0.86, 0.7, 0.48]);
     // Foul line and approach dots.
     this.material(0.2, 0.1);
@@ -243,7 +251,7 @@ export class BowlScene extends Scene {
       this.box(cx + s * (LANE.half + LANE.gutter + 0.04), 0.0, Z(capLen / 2), 0.08, 0.05, capLen, [0.2, 0.2, 0.24]);
     }
     // Pin deck: lighter maple, kickbacks, pit and the masking unit above the pins.
-    this.material(0.5, 0, 0.25, 2);
+    this.surf(SURF.lane, 0.6, 0, 0.3, 2);
     this.box(cx, -0.006, (HEAD + Z(len)) / 2 + 0.3, LANE.half * 2, 0.02, LANE.deck + 0.6, [0.8, 0.68, 0.5]);
     this.material(0.3, 0, 0);
     this.box(cx, -0.25, Z(len) - 0.6, LANE.wall * 2, 0.4, 1.2, [0.03, 0.03, 0.04]);
@@ -279,8 +287,8 @@ export class BowlScene extends Scene {
       // The pickleball map's scenery around the lane (rooftop: New York, beach: Hawaii).
       const map = id === "rooftop" ? "nyc" : "hawaii";
       this.map = map;
-      buildMap(this, map);
-      this.material(0.2, 0, 0.05);
+      this.guessing(() => buildMap(this, map));
+      this.surf(id === "beach" ? SURF.sand : SURF.asphalt, 0.2, 0, 0.05);
       this.box(0, -0.052, Z(7), 4.2, 0.08, 34, look.floor);
       this.laneAt(0, true, look);
       this.material(0.15);
@@ -298,7 +306,7 @@ export class BowlScene extends Scene {
       if (!k) continue;
       for (const p of freshSpots()) this.pin(k * pitch + p.x, Z(p.d), 0, 0, 0);
     }
-    this.material(0.2);
+    this.surf(SURF.wall, 0.2);
     // Back wall above the pins and the side walls.
     this.box(0, 3.6, HEAD - 2.2, 30, 7, 0.2, look.wall);
     for (const s of [-1, 1]) this.box(s * 15, 3.5, Z(2), 0.2, 7, 46, look.wall);
@@ -551,7 +559,7 @@ export class BowlScene extends Scene {
     const seen = new Set<string>();
     this.placeTags(vp, 0, canvas.clientWidth, 0, seen);
     for (const [key, el] of this.tagEls) if (!seen.has(key)) el.style.display = "none";
-    const light = laneLight(this.lane);
+    const light = laneLight(this.lane, !!this.rich);
     this.gl.frame(
       w,
       h,

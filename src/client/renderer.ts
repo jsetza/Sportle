@@ -75,6 +75,13 @@ export interface FrameCtx {
 export interface RenderHooks {
   /** This game chooses its own quality (and adjusts it itself) instead of using the shared levels. */
   settings?: RenderSettings;
+  /**
+   * This game's own programs for the shared meshes (see surfaces.ts): `scene` for the HDR picture,
+   * `direct` for Low, which writes tone-mapped colour itself. Same attributes and uniforms.
+   */
+  scene?: WebGLProgram;
+  direct?: WebGLProgram;
+  sceneUniforms?(p: WebGLProgram, v: ViewDraw, mirror: boolean, ctx: FrameCtx): void;
   /** Extra shadow casters (the depth program is bound; draw positions only). */
   shadow?(lightVP: number[]): void;
   /** Per view, right after its area is cleared (a sky). */
@@ -87,7 +94,16 @@ export interface RenderHooks {
   composite?: WebGLProgram;
   compositeUniforms?(p: WebGLProgram, ctx: FrameCtx): void;
   /** Shadow map area: half-size (m), distance of the light camera behind the focus and depth range (m). */
-  shadowBox?: { r: number; back: number; far: number; snap: boolean };
+  shadowBox?: {
+    r: number;
+    back: number;
+    far: number;
+    snap: boolean;
+    /** Look exactly along the light wherever the focus is (without it, only near the origin). */
+    aim?: boolean;
+  };
+  /** Auto is already on Low and frames are still slow: give up what can be given up. */
+  struggling?(): void;
   /** Skip the planar court reflection pass (no reflective floors). */
   noReflection?: boolean;
 }
@@ -99,13 +115,15 @@ export interface ViewDraw {
   dynamic: Float32Array;
   fx: Float32Array;
   decals?: Decal[];
+  /** Give this view its own shadow map, centred here (split screen: the drivers are far apart). */
+  focus?: V3;
 }
 
 const COMMON = `
 precision highp float;
 precision highp sampler2DShadow;
 `;
-const SCENE_VS = `
+export const SCENE_VS = `
 in vec3 aPos; in vec3 aNormal; in vec3 aColor; in vec4 aMat;
 uniform mat4 uVP; uniform mat4 uLightVP; uniform float uMirror;
 out vec3 vWorld; out vec3 vNormal; out vec3 vColor; out vec4 vMat; out vec4 vLight; out float vDepth;
@@ -888,7 +906,7 @@ export class Renderer {
     const box = this.hooks?.shadowBox;
     const back = box ? box.back : 40;
     const eye: V3 = [fo[0] - dir[0] * back, fo[1] - dir[1] * back, fo[2] - dir[2] * back];
-    const z = normalize(eye),
+    const z = box?.aim ? normalize([-dir[0], -dir[1], -dir[2]]) : normalize(eye),
       up: V3 = Math.abs(z[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0],
       x = normalize(crossV(up, z)),
       y = crossV(z, x);
@@ -972,7 +990,8 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     // ——— shadow map ———
-    if (this.shadow && views[0]) {
+    const castShadows = (view: ViewDraw) => {
+      if (!this.shadow) return;
       const g = gl as WebGL2RenderingContext;
       this.computeLight(light.sunDir);
       g.bindFramebuffer(g.FRAMEBUFFER, this.shadow.fb);
@@ -986,11 +1005,12 @@ export class Renderer {
       this.drawLayers(true);
       if (this.chunks.length) this.drawChunks(this.lightVP, this.lightFocus, true);
       this.hooks?.shadow?.(this.lightVP);
-      const n = this.upload(this.dynBuf, views[0].dynamic);
+      const n = this.upload(this.dynBuf, view.dynamic);
       this.drawMesh(this.dynBuf, n, true);
       g.disable(g.POLYGON_OFFSET_FILL);
-    }
-    const prog = post2 ? this.scene : (this.direct ?? this.scene);
+    };
+    if (views[0] && !views[0].focus) castShadows(views[0]);
+    const prog = post2 ? (this.hooks?.scene ?? this.scene) : (this.hooks?.direct ?? this.direct ?? this.scene);
     const ctx: FrameCtx | null = this.hooks
       ? { direct: !post2, w, h, time, light, shadow: this.shadow?.tex ?? null, shadowTexel: this.shadow ? 1 / this.shadow.size : 0, lightVP: this.lightVP }
       : null;
@@ -1004,6 +1024,12 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (const v of views) {
       const [vx, vy, vw, vh] = v.rect;
+      if (v.focus && this.shadow) {
+        this.lightFocus = v.focus;
+        castShadows(v);
+        if (ctx) ctx.lightVP = this.lightVP;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, mainTarget ? mainTarget.fb : null);
+      }
       const dynCount = this.upload(this.dynBuf, v.dynamic);
       if (post2 && this.reflT) {
         const r = this.reflT,
@@ -1018,6 +1044,7 @@ export class Renderer {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.disable(gl.SCISSOR_TEST);
         this.useScene(prog, light, v, time, 1, 0, w, h);
+        if (ctx) this.hooks!.sceneUniforms?.(prog, v, true, ctx);
         this.drawMesh(this.staticBuf, this.staticCount);
         this.drawLayers();
         this.drawMesh(this.dynBuf, dynCount);
@@ -1026,6 +1053,7 @@ export class Renderer {
       gl.viewport(vx, vy, vw, vh);
       if (ctx) this.hooks!.sky?.(v, ctx);
       this.useScene(prog, light, v, time, 0, 0, w, h);
+      if (ctx) this.hooks!.sceneUniforms?.(prog, v, false, ctx);
       if (this.reflT) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, this.reflT.tex);
@@ -1184,6 +1212,7 @@ export class Renderer {
     else this.fast = 0;
     const order: Quality[] = ["low", "medium", "high"];
     const i = order.indexOf(this.quality);
+    if (this.slow > 150 && !i && this.hooks?.struggling) (this.slow = 0), this.hooks.struggling();
     if (this.slow > 150 && i > 0) {
       this.failed[this.quality] = now;
       this.apply(order[i - 1]);

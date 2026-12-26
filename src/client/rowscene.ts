@@ -6,6 +6,7 @@
  * or early snapshot never makes a boat jump.
  */
 import { Scene, camera } from "./scene.ts";
+import { calm, SURF } from "./surfaces.ts";
 import type { Lighting, ViewDraw } from "./renderer.ts";
 import { SnapClock } from "./snapclock.ts";
 import { RowGfx, moodFor, type Mood } from "./rowgfx.ts";
@@ -271,7 +272,8 @@ export class RowScene extends Scene {
     super(canvas);
     cancelAnimationFrame(this.raf);
     this.gfx = new RowGfx(this.gl);
-    this.gl.hooks = this.gfx;
+    if (this.gfx.ok) this.join(this.gfx, calm([0.5, 0.6, 0.7]));
+    else this.gl.hooks = this.gfx;
     this.render();
   }
 
@@ -390,6 +392,13 @@ export class RowScene extends Scene {
       if (!a) tiles.set(k, (a = []));
       this.vertices = a;
     };
+    if (this.rich) {
+      const fog = this.mood.fog.map((v) => v ** 2.2) as [number, number, number];
+      this.rich.mood = calm(fog, { zenith: this.mood.zenith as [number, number, number] });
+    }
+    // What the ground is there: rock where it is steep, sand by the water, snow, or grass.
+    const ground = (d: number, ny: number, plain: number) =>
+      this.surf(ny < 0.71 ? SURF.rock : snow && d > 2.2 ? SURF.snow : d < 1.9 || c.biome === "gorge" || (c.biome === "lagoon" && d < 12) ? SURF.sand : SURF.grass, plain);
     const color = (d: number, rel: number, ny: number, x: number, z: number) => {
       const v = vnoise(x / 7, z / 7);
       let col = mix(L.ground, L.ground2, sm(0.25, 0.85, v));
@@ -450,7 +459,7 @@ export class RowScene extends Scene {
           const ns = [nrm(r, k), nrm(r, k + 1), nrm(r + 1, k + 1), nrm(r + 1, k)];
           const cs = q.map((p, m) => color(p[3], p[1] - c.y[(r + (m >= 2 ? 1 : 0)) % c.n], ns[m][1], p[0], p[2]));
           into((q[0][0] + q[2][0]) / 2, (q[0][2] + q[2][2]) / 2);
-          this.material(0.08);
+          ground((q[0][3] + q[1][3]) / 2, (ns[0][1] + ns[1][1] + ns[2][1] + ns[3][1]) / 4, 0.08);
           for (const m of [0, 1, 2, 0, 2, 3]) this.vertex(q[m].slice(0, 3), ns[m], cs[m]);
         }
     }
@@ -494,7 +503,7 @@ export class RowScene extends Scene {
           return color(dist[k], q[m][1] - c.y[g.near[k]], ns[m][1], q[m][0], q[m][2]);
         });
         into((q[0][0] + q[2][0]) / 2, (q[0][2] + q[2][2]) / 2);
-        this.material(0.06);
+        ground(near, (ns[0][1] + ns[1][1] + ns[2][1] + ns[3][1]) / 4, 0.06);
         for (const m of [0, 1, 2, 0, 2, 3]) this.vertex(q[m], ns[m], cs[m]);
       }
     // 3) Plants, rocks and props.
@@ -626,8 +635,12 @@ export class RowScene extends Scene {
   rock(x: number, y: number, z: number, r: number, rnd: () => number, snow: boolean) {
     const L = this.land,
       col = mix(L.rock, L.rock2, rnd());
-    this.material(0.2);
-    this.blob(x, y, z, r * (0.9 + rnd() * 0.3), r * (0.65 + rnd() * 0.25), r * (0.85 + rnd() * 0.3), col, 0, 5, 9);
+    this.surf(SURF.rock, 0.2);
+    const from = this.vertices.length,
+      more = this.rich ? 3 : 0;
+    this.blob(x, y, z, r * (0.9 + rnd() * 0.3), r * (0.65 + rnd() * 0.25), r * (0.85 + rnd() * 0.3), col, 0, 5 + more, 9 + more);
+    this.rough(from, r * 0.08);
+    this.surf(snow ? SURF.snow : SURF.leaves, 0.2);
     if (snow) this.blob(x, y + r * 0.5, z, r * 0.62, r * 0.22, r * 0.6, [0.88, 0.92, 0.97], 0, 3, 8);
     else if (this.course?.biome !== "gorge") this.blob(x, y + r * 0.45, z, r * 0.55, r * 0.2, r * 0.5, mix(col, [0.12, 0.25, 0.06], 0.55), 0, 3, 8);
   }
@@ -636,28 +649,41 @@ export class RowScene extends Scene {
       leaf = L.leaf[Math.floor(rnd() * L.leaf.length)],
       s = 0.75 + rnd() * 0.55;
     const snowy = (col: V3) => (snow ? mix(col, [0.9, 0.93, 0.97], 0.55) : col);
+    const from = this.vertices.length,
+      more = this.rich ? 2 : 0,
+      wood = () => this.surf(SURF.wood, 0.08),
+      green = () => this.surf(SURF.leaves, 0.08);
     this.material(0.08);
     if (kind === "pine") {
+      wood();
       const h = (5.5 + rnd() * 5) * s;
       this.box(x, y + h * 0.12, z, 0.32 * s, h * 0.26, 0.32 * s, L.trunk);
+      green();
       for (let k = 0; k < 3; k++) {
         const r = (1.9 - k * 0.5) * s * (0.85 + rnd() * 0.2);
-        this.cone(x, y + h * (0.18 + k * 0.24), z, r, h * 0.42, snowy(mul(leaf, 0.85 + k * 0.08)), 7);
+        this.cone(x, y + h * (0.18 + k * 0.24), z, r, h * 0.42, snowy(mul(leaf, 0.85 + k * 0.08)), 7 + more);
       }
+      this.rough(from, 0.12 * s);
       if (snow) this.cone(x, y + h * 0.76, z, 0.55 * s, h * 0.24, [0.92, 0.95, 0.99], 6);
     } else if (kind === "round" || kind === "birch") {
       const birch = kind === "birch",
         h = (birch ? 4.2 : 3.4) * s;
+      wood();
       this.box(x, y + h / 2, z, (birch ? 0.22 : 0.36) * s, h, (birch ? 0.22 : 0.36) * s, birch ? [0.82, 0.8, 0.74] : L.trunk);
       const r = (birch ? 1.3 : 2.1) * s;
-      this.blob(x, y + h + r * 0.45, z, r, r * 0.9, r, snowy(leaf), 0, 4, 8);
-      this.blob(x + r * 0.55, y + h + r * 0.1, z - r * 0.3, r * 0.7, r * 0.65, r * 0.7, snowy(mul(leaf, 0.85)), 0, 3, 7);
-      this.blob(x - r * 0.5, y + h + r * 0.2, z + r * 0.35, r * 0.65, r * 0.6, r * 0.65, snowy(mul(leaf, 1.12)), 0, 3, 7);
+      green();
+      const crown = this.vertices.length;
+      this.blob(x, y + h + r * 0.45, z, r, r * 0.9, r, snowy(leaf), 0, 4 + more, 8 + more);
+      this.blob(x + r * 0.55, y + h + r * 0.1, z - r * 0.3, r * 0.7, r * 0.65, r * 0.7, snowy(mul(leaf, 0.85)), 0, 3 + more, 7 + more);
+      this.blob(x - r * 0.5, y + h + r * 0.2, z + r * 0.35, r * 0.65, r * 0.6, r * 0.65, snowy(mul(leaf, 1.12)), 0, 3 + more, 7 + more);
+      this.rough(crown, r * 0.1);
     } else if (kind === "willow") {
       const h = 3.2 * s,
         lean = (rnd() - 0.5) * 0.6;
+      wood();
       this.tube([x, y - 0.2, z], [x + lean, y + h, z], 0.3 * s, 0.22 * s, L.trunk);
       const r = 2.6 * s;
+      green();
       this.blob(x + lean, y + h + 0.4, z, r, r * 0.55, r, snowy(mix(leaf, [0.6, 0.75, 0.25], 0.35)), 0, 5, 10);
       // Hanging fronds.
       for (let k = 0; k < 9; k++) {
@@ -669,6 +695,7 @@ export class RowScene extends Scene {
     } else if (kind === "palm") {
       const h = (5 + rnd() * 2.5) * s,
         bend = (rnd() - 0.5) * 1.6;
+      wood();
       let prev = [x, y - 0.2, z];
       for (let k = 1; k <= 5; k++) {
         const t = k / 5,
@@ -677,6 +704,7 @@ export class RowScene extends Scene {
         prev = p;
       }
       const top = prev;
+      green();
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * TAU + rnd() * 0.4,
           cx = Math.cos(a),
@@ -693,7 +721,9 @@ export class RowScene extends Scene {
       this.blob(top[0], top[1] - 0.15, top[2], 0.35, 0.3, 0.35, [0.35, 0.22, 0.1], 0, 3, 6);
     } else if (kind === "bush") {
       const r = (0.7 + rnd() * 0.6) * s;
-      this.blob(x, y + r * 0.45, z, r * 1.2, r * 0.8, r, snowy(mul(leaf, 0.9)), 0, 4, 8);
+      green();
+      this.blob(x, y + r * 0.45, z, r * 1.2, r * 0.8, r, snowy(mul(leaf, 0.9)), 0, 4 + more, 8 + more);
+      this.rough(from, r * 0.1);
       if (!snow && !night && rnd() < 0.35)
         this.with([0.3, 0.1], () => {
           for (let k = 0; k < 5; k++)
