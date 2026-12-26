@@ -9,6 +9,7 @@
  * hidden cards are drawn as backs and never exist on this page.
  */
 import { Scene, camera, palette } from "./scene.ts";
+import { calm, SURF } from "./surfaces.ts";
 import type { Lighting } from "./renderer.ts";
 import { MAX_SEATS, suitOf } from "../shared/poker.ts";
 import type { Card, PokerView, SeatView } from "../shared/poker.ts";
@@ -192,13 +193,15 @@ export class PokerScene extends Scene {
     }
   }
   lounge() {
+    this.dress(calm(LIGHT.sky, { room: [0.8, 0.55, 0.6], foot: [0.05, 0.05] }), { r: 9, back: 20, far: 50, snap: true, aim: true });
+    const k = this.rich ? 1 : 0;
     // Floor: dark carpet with a soft pattern, and a round rug under the table.
-    this.material(0.08);
+    this.surf(SURF.carpet, 0.08);
     this.box(0, -0.05, 0, 40, 0.1, 40, [0.07, 0.05, 0.09]);
-    this.with([0.05], () => this.ellipse(0.005, 4.6, 3.6, [0.16, 0.06, 0.18], 64));
+    this.with([0.05, 0, 0, k * SURF.carpet], () => this.ellipse(0.005, 4.6, 3.6, [0.16, 0.06, 0.18], 64));
     this.with([0.3, 0.9], () => this.railRing(0.012, 4.55, 3.55, 0.06, 0.012, NEON_PINK, 96));
     // Walls with neon strips and a few lit frames.
-    this.material(0.1);
+    this.surf(SURF.brick, 0.1);
     this.box(0, 3, -7, 18, 6, 0.2, [0.1, 0.06, 0.14]);
     this.box(-8, 3, 0, 0.2, 6, 16, [0.09, 0.05, 0.12]);
     this.box(8, 3, 0, 0.2, 6, 16, [0.09, 0.05, 0.12]);
@@ -221,7 +224,7 @@ export class PokerScene extends Scene {
     });
     // Lounge sofas along the walls and little side tables with lamps.
     for (const x of [-5.6, 5.6]) {
-      this.material(0.2);
+      this.surf(SURF.felt, 0.2);
       this.box(x, 0.3, -5.2, 2.6, 0.6, 1, [0.32, 0.1, 0.22]);
       this.box(x, 0.75, -5.65, 2.6, 0.9, 0.25, [0.28, 0.08, 0.2]);
       this.box(x + 1.9 * Math.sign(-x), 0.35, -5.4, 0.5, 0.7, 0.5, WOOD);
@@ -237,12 +240,12 @@ export class PokerScene extends Scene {
     this.box(0, 0.38, 0, 0.7, 0.76, 0.5, [0.08, 0.05, 0.07]);
     this.box(0, 0.04, 0, 1.6, 0.08, 1.1, [0.08, 0.05, 0.07]);
     // Wooden apron, then the padded rail, then the felt.
-    this.material(0.35);
+    this.surf(SURF.wood, 0.35);
     for (let k = 0; k < 4; k++) this.ellipse(TABLE_Y - 0.12 + k * 0.02, RX + 0.2 - k * 0.01, RZ + 0.2 - k * 0.01, WOOD, 64);
     this.ellipse(TABLE_Y - 0.16, RX + 0.2, RZ + 0.2, [0.2, 0.11, 0.07], 64, false);
     this.material(0.45);
     this.railRing(TABLE_Y + 0.01, RX + 0.08, RZ + 0.08, 0.26, 0.12, RAIL, 96);
-    this.material(0.05);
+    this.surf(SURF.felt, 0.05);
     this.ellipse(TABLE_Y - 0.005, RX, RZ, FELT, 72);
     this.ellipse(TABLE_Y, RX * 0.62, RZ * 0.52, FELT2, 64);
     // A thin gold betting line.
@@ -389,6 +392,7 @@ export class PokerScene extends Scene {
   };
   /** Turn the vertices added since `start` by `yaw` about the vertical and move them to (x, h, z). */
   place(start: number, x: number, h: number, z: number, yaw: number, k = 1) {
+    this.rich?.stand(x, 0, z);
     const v = this.vertices,
       c = Math.cos(yaw),
       s = Math.sin(yaw);

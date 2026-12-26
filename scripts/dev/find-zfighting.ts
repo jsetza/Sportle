@@ -144,6 +144,7 @@ for (const map of [
     const [, course, n] = map.split(":");
     const hole = course === "range" ? RANGE : course === "putting" ? PUTTING : COURSES.find((c) => c.id === course)!.holes[Number(n)];
     const fake = Object.assign(Object.create(GolfScene.prototype), b, {
+      vertices: [],
       course: course === "gull" ? "gull" : "maple",
       map: "arena",
       mat: [0, 0, 0, 0],
@@ -158,6 +159,7 @@ for (const map of [
   } else if (boxing) {
     // The boxing scene's static build (ring, venue, crowd) with this recorder.
     const fake = Object.assign(Object.create(BoxScene.prototype), b, {
+      vertices: [],
       ringId: map.slice(7),
       map: "arena",
       mat: [0, 0, 0, 0],
@@ -172,6 +174,7 @@ for (const map of [
   } else if (kart) {
     // The kart scene's static build (track, barriers, pads, scenery) with this recorder.
     const fake = Object.assign(Object.create(KartScene.prototype), b, {
+      vertices: [],
       trackId: map.slice(5),
       map: "arena",
       mat: [0, 0, 0, 0],
@@ -188,6 +191,7 @@ for (const map of [
   } else if (bowling) {
     // The bowling scene's static build (lane, alley, scenery) with this recorder as the builder.
     const fake = Object.assign(Object.create(BowlScene.prototype), b, {
+      vertices: [],
       lane: map.slice(8),
       map: "arena",
       mat: [0, 0, 0, 0],

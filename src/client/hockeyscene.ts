@@ -1,4 +1,5 @@
 import { Scene, camera } from "./scene.ts";
+import { calm, SURF } from "./surfaces.ts";
 import type { ViewDraw } from "./renderer.ts";
 import { SnapClock } from "./snapclock.ts";
 import { HockeyGfx } from "./hockeygfx.ts";
@@ -86,7 +87,8 @@ export class HockeyScene extends Scene {
     super(canvas);
     cancelAnimationFrame(this.raf);
     this.gfx = new HockeyGfx(this.gl);
-    this.gl.hooks = this.gfx;
+    if (this.gl.webgl2) this.join(this.gfx, calm([0.005, 0.009, 0.028], { room: [0.3, 0.36, 0.6] }));
+    else this.gl.hooks = this.gfx;
     this.render();
   }
   mapMouse(u: number, v: number): XY {
@@ -211,6 +213,22 @@ export class HockeyScene extends Scene {
       this.box(0, -0.225, 0, 12.28, 0.34, 6.32, dark);
       // Cabinet under the top: hides the players' legs in first person.
       this.box(0, -2.6, 0, 11.7, 4.4, 5.8, [0.012, 0.016, 0.04]);
+      // The arcade round the table, kept dim so the puck stays the brightest thing in sight.
+      if (pov && this.rich) {
+        this.surf(SURF.carpet, 0.05);
+        this.box(0, -4.9, 0, 40, 0.2, 30, [0.06, 0.04, 0.12]);
+        this.surf(SURF.wall, 0.05);
+        for (const d of [-1, 1]) {
+          this.box(d * 20, 1, 0, 0.3, 12, 30, [0.05, 0.04, 0.1]);
+          this.box(0, 1, d * 15, 40, 12, 0.3, [0.05, 0.04, 0.1]);
+        }
+        this.with([0.1, 0.9], () => {
+          for (const d of [-1, 1]) {
+            this.box(d * 19.8, 4.6, 0, 0.06, 0.1, 29, palette[d > 0 ? 1 : 0].map((v) => v * 0.7));
+            this.box(d * 19.8, -4.5, 0, 0.06, 0.08, 29, palette[d > 0 ? 1 : 0].map((v) => v * 0.5));
+          }
+        });
+      }
       for (const d of [-1, 1]) {
         const side = d > 0 ? 1 : 0,
           ink = palette[side];

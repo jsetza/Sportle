@@ -14,6 +14,9 @@ import { DRIFT_LEVELS, boardWidth, cameraReach, driftLevel, ledSize, pointAt, ro
 import type { Kart, Racer, Shot, Track, TrackId } from "../shared/kart.ts";
 import { PADDLES, clamp } from "../shared/types.ts";
 import { SnapClock } from "./snapclock.ts";
+import { SURF, bodySurf } from "./surfaces.ts";
+import type { Body } from "./surfaces.ts";
+import { KART_LOOKS, kartLight } from "./kartlook.ts";
 
 type V = number[];
 export type KartView = "chase" | "bumper" | "broadcast";
@@ -142,6 +145,9 @@ export class KartScene extends Scene {
     this.mat = [0.15, 0, 0, 0];
     const t = track(this.trackId ?? "court");
     this.map = t.def.light;
+    // The richer look is made once and kept by the renderer; without it everything stays plain.
+    const mood = KART_LOOKS[t.def.id];
+    this.dress(mood, { r: 34, back: 90, far: 190, snap: true, aim: true });
     this.trackMesh(t);
     this.scenery(t);
     this.gl.setStatic(new Float32Array(this.vertices));
@@ -149,10 +155,64 @@ export class KartScene extends Scene {
     this.gl.setStaticFx(new Float32Array(0));
     this.mat = [0.15, 0, 0, 0];
   }
+  /** A road strip whose points know where on the road they are (see SURF in surfaces.ts). */
+  lay(t: Track, kind: number, over: number, col: (i: number) => V, skip: (i: number) => boolean) {
+    for (let i = 0; i < t.n; i++) {
+      if (skip(i)) continue;
+      const j = (i + 1) % t.n,
+        w0 = t.w[i] / 2 + over,
+        w1 = t.w[j] / 2 + over,
+        c = col(i);
+      const put = (q: number, d: number, s: number, hw: number) => {
+        this.mat = [d, s, hw, kind];
+        this.vertex(this.P(t, q, d), [0, 1, 0], c);
+      };
+      const s1 = t.s[i + 1] ?? t.L;
+      put(i, -w0, t.s[i], w0);
+      put(i, w0, t.s[i], w0);
+      put(j, w1, s1, w1);
+      put(i, -w0, t.s[i], w0);
+      put(j, w1, s1, w1);
+      put(j, -w1, s1, w1);
+    }
+  }
   lighting(): Lighting {
     const t = track(this.trackId ?? "court");
+    if (this.rich) return kartLight(t);
     const l = lightingFor(t.def.light);
     return { ...l, fogNear: Math.max(l.fogNear, 60), fogFar: Math.max(l.fogFar, 220), spots: [] };
+  }
+  /**
+   * Solid ground (rock, snow, a building) under raised road: walls that follow its edges down from
+   * just outside the barriers. Square blocks were used before, and on slopes their downhill
+   * corners stood up through the road.
+   */
+  skirt(t: Track, raised: (i: number) => boolean, kind: number, col: V, lean: number) {
+    const has = (i: number) => {
+      const a = ((i % t.n) + t.n) % t.n;
+      return raised(a) && !!t.ground[a];
+    };
+    const low = (i: number) => t.y[((i % t.n) + t.n) % t.n];
+    const top = (i: number, side: number, dy = -0.03) => this.P(t, i, side * (t.w[((i % t.n) + t.n) % t.n] / 2 + t.def.verge + 1.3), dy);
+    const foot = (i: number, side: number) => this.P(t, i, side * (t.w[((i % t.n) + t.n) % t.n] / 2 + t.def.verge + 1.3 + low(i) * lean), -low(i) - 0.2);
+    this.surf(kind, 0.25, 0, 0.05);
+    for (let i = 0; i < t.n; i++) {
+      if (!has(i) || !has(i + 1)) continue;
+      const mid = this.P(t, i, 0, -1);
+      for (const side of [-1, 1]) {
+        const a = top(i, side), b = top(i + 1, side), c = foot(i + 1, side), d = foot(i, side);
+        this.tri(a, b, c, col, 1, mid);
+        this.tri(a, c, d, col, 1, mid);
+      }
+      this.tri(top(i, -1), top(i, 1), top(i + 1, 1), col);
+      this.tri(top(i, -1), top(i + 1, 1), top(i + 1, -1), col);
+      // Closed off where the raised part begins and ends.
+      for (const [q, on] of [[i, has(i - 1)], [i + 1, has(i + 2)]] as const) {
+        if (on) continue;
+        this.tri(top(q, -1), top(q, 1), foot(q, 1), col, 1, this.P(t, q === i ? i + 1 : i, 0, -1));
+        this.tri(top(q, -1), foot(q, 1), foot(q, -1), col, 1, this.P(t, q === i ? i + 1 : i, 0, -1));
+      }
+    }
   }
   /** Lateral point on the track centre line i at offset d, height y + dy. */
   P(t: Track, i: number, d: number, dy = 0): V {
@@ -174,8 +234,8 @@ export class KartScene extends Scene {
     }
   }
   trackMesh(t: Track) {
-    const def = t.def,
-      look = GROUND[def.ground];
+    const def = t.def;
+    let look = GROUND[def.ground];
     const gap = (i: number) => !t.ground[i] || !t.ground[(i + 1) % t.n];
     const cut = t.cut;
     const nearCut = (i: number, side: number) => {
@@ -188,12 +248,19 @@ export class KartScene extends Scene {
     // Ground far below everything.
     let minY = Infinity;
     for (let i = 0; i < t.n; i++) minY = Math.min(minY, t.y[i]);
-    this.material(0.1, 0, 0.03);
+    const EARTH: Record<string, number> = { grass: SURF.grass, sand: SURF.sand, asphalt: SURF.asphalt, roof: SURF.asphalt, snow: SURF.snow, jungle: SURF.grass, arena: SURF.wall, desert: SURF.sand },
+      earth = EARTH[def.ground];
+    // Grass and sand carry their own light and dark, so they start a little calmer.
+    if (this.rich && def.ground === "arena") look = { ...look, ground: [0.3, 0.3, 0.35] };
+    if (this.rich && def.ground === "sand") look = { ...look, ground: [0.86, 0.75, 0.54], verge: [0.88, 0.78, 0.57] };
+    if (this.rich && def.ground === "asphalt") look = { ...look, ground: [0.17, 0.16, 0.22], verge: [0.2, 0.19, 0.25] };
+    if (this.rich && def.ground === "roof") look = { ...look, ground: [0.3, 0.29, 0.32] };
+    this.surf(earth, 0.1, 0, 0.03);
     if (def.id !== "beach") this.box(0, minY - 0.12, 0, 520, 0.1, 520, look.ground);
     else {
       // Beach: sand to the west, the ocean to the east (and under the pier jump).
       this.box(-110, minY - 0.12, 0, 380, 0.1, 520, look.ground);
-      this.material(0.9, 0, 0.55);
+      this.surf(SURF.water, 0.9, 0, 0.55);
       this.box(190, minY - 0.5, 0, 220, 0.1, 520, [0.08, 0.38, 0.55]);
       this.material(0.1, 0, 0.03);
     }
@@ -202,8 +269,8 @@ export class KartScene extends Scene {
       if (!rp.gap || def.id === "beach" || def.id === "skyline") continue;
       const mid = pointAt(t, rp.at * t.L + rp.len + rp.gap / 2, 0);
       const ry = Math.atan2(t.tx[mid.i], t.tz[mid.i]);
-      if (def.water) this.material(0.9, 0, 0.6);
-      else this.material(0.1);
+      if (def.water) this.surf(SURF.water, 0.9, 0, 0.6);
+      else this.surf(SURF.rock, 0.1);
       this.box(mid.x, minY - 0.1, mid.z, 400, 0.1, rp.gap + 6, def.water ? [0.1, 0.42, 0.45] : [0.22, 0.09, 0.05], 0, 0, ry);
       this.material(0.1, 0, 0.03);
     }
@@ -232,8 +299,24 @@ export class KartScene extends Scene {
       sandstone: { spec: 0.15, refl: 0.02, col: (i) => (band(i, 6) ? [0.72, 0.42, 0.26] : [0.67, 0.38, 0.23]) },
     };
     const surf = S[road.surface];
-    this.material(surf.spec, 0, surf.refl, road.surface === "court" ? 0 : 0);
-    if (road.surface === "hardwood") {
+    this.material(surf.spec, 0, surf.refl);
+    // One plain colour each when the surface itself draws its boards, slabs and ruts.
+    const LAID: Record<string, [number, V]> = {
+      court: [SURF.court, [0.21, 0.38, 0.69]],
+      neon: [SURF.wet, [0.2, 0.19, 0.25]],
+      planks: [SURF.planks, [0.66, 0.49, 0.31]],
+      rooftop: [SURF.tar, [0.42, 0.41, 0.42]],
+      ice: [SURF.ice, [0.7, 0.85, 0.95]],
+      dirt: [SURF.dirt, [0.5, 0.36, 0.22]],
+      hardwood: [SURF.boards, [0.84, 0.63, 0.39]],
+      sandstone: [SURF.slabs, [0.74, 0.46, 0.3]],
+    };
+    const rich = !!this.rich;
+    if (rich) {
+      const [kind, col] = LAID[road.surface];
+      this.lay(t, kind, 0, () => col, (i) => gap(i) || isBridge(i) || isLane(i));
+      if (lane) this.lay(t, SURF.boards, 0, () => WOOD, (i) => gap(i) || isBridge(i) || !isLane(i));
+    } else if (road.surface === "hardwood") {
       // Boards run along the road: five strips across, alternating tones.
       for (let k = 0; k < 5; k++)
         this.strip(
@@ -247,8 +330,11 @@ export class KartScene extends Scene {
     } else this.strip(t, (i) => -t.w[i] / 2, (i) => t.w[i] / 2, 0, surf.col, (i) => gap(i) || isBridge(i));
     // Glass skybridge: glossy and faintly glowing, with a steel deck under it.
     if (bridge) {
-      this.material(0.95, 0.25, 0.7);
-      this.strip(t, (i) => -t.w[i] / 2 - 1, (i) => t.w[i] / 2 + 1, 0, () => GLASS, (i) => !isBridge(i));
+      if (rich) this.lay(t, SURF.glass, 1, () => GLASS, (i) => !isBridge(i));
+      else {
+        this.material(0.95, 0.25, 0.7);
+        this.strip(t, (i) => -t.w[i] / 2 - 1, (i) => t.w[i] / 2 + 1, 0, () => GLASS, (i) => !isBridge(i));
+      }
       this.material(0.4);
       this.strip(t, (i) => -t.w[i] / 2 - 1, (i) => t.w[i] / 2 + 1, -0.45, () => [0.2, 0.22, 0.26], (i) => !isBridge(i));
     }
@@ -257,19 +343,30 @@ export class KartScene extends Scene {
       const p = this.P(t, i, d, dy);
       this.box(p[0], p[1], p[2], w, 0.012, len, col, 0, 0, ry(i));
     };
+    /** A painted line that bends with the road, instead of a row of straight pieces. */
+    const paintLine = (side: number, inset: number, wide: number, col: (i: number) => V, dy: number, skip = (_: number) => false) =>
+      this.strip(t, (i) => side * (t.w[i] / 2 - inset - wide / 2), (i) => side * (t.w[i] / 2 - inset + wide / 2), dy, col, (i) => gap(i) || isLane(i) || isBridge(i) || skip(i));
+    if (rich)
+      for (const side of [-1, 1]) {
+        if (road.surface === "court") this.material(0.2, 0.05), paintLine(side, 0.4, 0.14, () => palette.white, 0.018);
+        if (road.surface === "neon") this.material(0.2, 1.6), paintLine(side, 0.3, 0.16, () => (side < 0 ? [1, 0.25, 0.75] : [0.2, 0.85, 1]), 0.018);
+        if (road.surface === "hardwood") this.material(0.4, 0.05, 0.2), paintLine(side, 0.35, 0.7, () => [0.2, 0.4, 0.85], 0.018);
+      }
     for (let i = 0; i < t.n; i++) {
       if (gap(i) || isLane(i) || isBridge(i)) continue;
       const hw = t.w[i] / 2;
       if (road.surface === "court") {
         // White court lines along both edges and a dashed centre line.
         this.material(0.2, 0.15);
-        for (const s of [-1, 1]) mark(i, s * (hw - 0.4), 0.14, palette.white);
+        if (!rich) for (const s of [-1, 1]) mark(i, s * (hw - 0.4), 0.14, palette.white);
         if (i % 4 === 0) mark(i, 0, 0.14, palette.white, 0.012, 2.2);
       } else if (road.surface === "neon") {
         // Glowing edge lines (pink left, cyan right) and violet centre dashes.
         this.material(0.2, 1.6);
-        mark(i, -(hw - 0.3), 0.16, [1, 0.25, 0.75]);
-        mark(i, hw - 0.3, 0.16, [0.2, 0.85, 1]);
+        if (!rich) {
+          mark(i, -(hw - 0.3), 0.16, [1, 0.25, 0.75]);
+          mark(i, hw - 0.3, 0.16, [0.2, 0.85, 1]);
+        }
         if (i % 4 === 0) mark(i, 0, 0.16, [0.6, 0.35, 1], 0.012, 2.2);
       } else if (road.surface === "rooftop") {
         // Double yellow centre line and dark tar seams across.
@@ -279,6 +376,8 @@ export class KartScene extends Scene {
           const p = this.P(t, i, 0, 0.012);
           this.box(p[0], p[1], p[2], t.w[i] - 0.4, 0.012, 0.12, [0.12, 0.12, 0.14], 0, 0, ry(i));
         }
+      } else if (rich && ["ice", "dirt", "sandstone"].includes(road.surface)) {
+        // Frost, ruts and cracks are part of the surface itself.
       } else if (road.surface === "ice") {
         // Pale frost streaks scattered on the ice.
         this.material(0.8, 0.1, 0.3);
@@ -290,7 +389,7 @@ export class KartScene extends Scene {
       } else if (road.surface === "hardwood") {
         // Blue painted borders and a white centre line, like a court floor.
         this.material(0.4, 0.1, 0.2);
-        for (const s of [-1, 1]) mark(i, s * (hw - 0.35), 0.7, [0.2, 0.4, 0.85]);
+        if (!rich) for (const s of [-1, 1]) mark(i, s * (hw - 0.35), 0.7, [0.2, 0.4, 0.85]);
         if (i % 2 === 0) mark(i, 0, 0.12, palette.white);
       } else if (road.surface === "sandstone") {
         // Cracks in the rock road.
@@ -302,7 +401,7 @@ export class KartScene extends Scene {
       }
     }
     // ——— Verges (the ground's own colour; glass on the skybridge) ———
-    this.material(0.1, 0, 0.02);
+    this.surf(earth, 0.1, 0, 0.02);
     for (const side of [-1, 1])
       this.strip(
         t,
@@ -314,8 +413,17 @@ export class KartScene extends Scene {
       );
     // ——— Kerbs ———
     const corner = (i: number) => Math.abs(t.k[i]) >= 0.012;
+    const bent = rich && ["court", "hazard", "neonline", "paint"].includes(road.kerb);
+    if (bent)
+      for (const side of [-1, 1]) {
+        const two = (a: V, b: V) => (i: number) => (i % 2 ? a : b);
+        if (road.kerb === "court") this.material(0.4), paintLine(side, -0.35, 0.7, two(palette.white, palette.blue), 0.035, (i) => !corner(i));
+        else if (road.kerb === "hazard") this.material(0.4), paintLine(side, -0.35, 0.7, two([0.1, 0.1, 0.1], [0.98, 0.8, 0.1]), 0.035, (i) => !corner(i));
+        else if (road.kerb === "neonline") this.material(0.2, 1.4), paintLine(side, -0.35, 0.25, () => (side < 0 ? [1, 0.25, 0.75] : [0.2, 0.85, 1]), 0.035);
+        else this.material(0.3, 0.05, 0.2), paintLine(side, -0.35, 0.5, (i) => (corner(i) && !(i % 2) ? palette.orange : palette.white), 0.02);
+      }
     for (let i = 0; i < t.n; i++) {
-      if (gap(i) || isLane(i) || isBridge(i)) continue;
+      if (bent || gap(i) || isLane(i) || isBridge(i)) continue;
       for (const side of [-1, 1]) {
         const p = this.P(t, i, side * (t.w[i] / 2 + 0.35), 0.02);
         const len = segLen(i) * 0.98;
@@ -329,16 +437,18 @@ export class KartScene extends Scene {
           this.material(0.2, 1.4);
           this.box(p[0], p[1], p[2], 0.25, 0.05, len, side < 0 ? [1, 0.25, 0.75] : [0.2, 0.85, 1], 0, 0, ry(i));
         } else if (road.kerb === "rope" && i % 3 === 0) {
-          this.material(0.3);
+          this.surf(SURF.wood, 0.3);
           this.box(p[0], p[1] + 0.3, p[2], 0.14, 0.6, 0.14, [0.45, 0.32, 0.18]);
           this.box(p[0], p[1] + 0.48, p[2], 0.05, 0.05, segLen(i) * 3, [0.85, 0.78, 0.6], 0, 0, ry(i));
         } else if (road.kerb === "iceblocks" && corner(i) && i % 2 === 0) {
           this.material(0.9, 0.15, 0.4);
           this.box(p[0], p[1] + 0.15, p[2], 0.6, 0.35, 0.6, i % 4 ? [0.8, 0.92, 1] : [0.96, 0.98, 1], 0, 0, ry(i) + 0.3);
         } else if (road.kerb === "rocks" && corner(i) && i % 2 === 0) {
-          this.material(0.15);
-          const r = 0.3 + ((i * 7) % 5) * 0.06;
+          this.surf(SURF.rock);
+          const r = 0.3 + ((i * 7) % 5) * 0.06,
+            from = this.vertices.length;
           this.blob(p[0], p[1], p[2], r, r * 0.7, r, road.surface === "sandstone" ? [0.55, 0.3, 0.2] : [0.45, 0.45, 0.42], 0, 3, 6);
+          this.rough(from, r * 0.16);
         } else if (road.kerb === "paint") {
           this.material(0.3, 0.1, 0.2);
           this.box(p[0], p[1] - 0.008, p[2], 0.5, 0.01, len, corner(i) ? (i % 2 ? palette.white : palette.orange) : palette.white, 0, 0, ry(i));
@@ -352,11 +462,14 @@ export class KartScene extends Scene {
         const bridgeHere = isBridge(i);
         const at = side * (t.w[i] / 2 + (bridgeHere ? 1.2 : def.verge) + 0.35);
         const p = this.P(t, i, at, 0);
-        const len = segLen(i) + 0.05,
+        // As long as the bend is out here, so no gaps open on the outside.
+        const p0 = this.P(t, i - 1, at),
+          p1 = this.P(t, i + 1, at),
+          len = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) / 2 + 0.05,
           r0 = ry(i);
         const kind = bridgeHere ? "glass" : road.barrier;
         if (kind === "glass") {
-          this.material(0.95, 0.6, 0.5);
+          this.material(0.95, rich ? 0.1 : 0.6, rich ? 0 : 0.5);
           this.box(p[0], p[1] + 0.55, p[2], 0.08, 1.1, len, [0.6, 0.85, 1], 0, 0, r0);
           this.material(0.6, 1.2);
           this.box(p[0], p[1] + 1.12, p[2], 0.14, 0.06, len, [0.3, 0.9, 1], 0, 0, r0);
@@ -365,41 +478,46 @@ export class KartScene extends Scene {
           this.box(p[0], p[1] + 0.4, p[2], 0.5, 0.8, len, i % 6 < 3 ? [0.9, 0.2, 0.7] : [0.2, 0.75, 1], 0, 0, r0);
         } else if (kind === "fence") {
           // Court fencing: dark mesh between posts, a white top rail.
-          this.material(0.3);
-          this.box(p[0], p[1] + 0.75, p[2], 0.06, 1.5, len, [0.12, 0.16, 0.14], 0, 0, r0);
+          this.surf(SURF.cloth, 0.3);
+          this.box(p[0], p[1] + 0.75, p[2], 0.06, 1.5, len, rich ? [0.13, 0.32, 0.25] : [0.12, 0.16, 0.14], 0, 0, r0);
           this.material(0.4, 0.1);
           this.box(p[0], p[1] + 1.52, p[2], 0.1, 0.08, len, palette.white, 0, 0, r0);
           if (i % 3 === 0) this.box(p[0], p[1] + 0.8, p[2], 0.14, 1.6, 0.14, [0.3, 0.32, 0.34]);
         } else if (kind === "rail") {
           // Boardwalk railing: wooden posts and two rails.
-          this.material(0.25);
+          this.surf(SURF.wood, 0.25);
           for (const h of [0.45, 0.85]) this.box(p[0], p[1] + h, p[2], 0.1, 0.1, len, [0.62, 0.46, 0.3], 0, 0, r0);
           if (i % 2 === 0) this.box(p[0], p[1] + 0.48, p[2], 0.16, 0.96, 0.16, [0.5, 0.36, 0.22]);
         } else if (kind === "guardrail") {
           // Steel guardrail on short posts.
-          this.material(0.8, 0, 0.3);
+          this.surf(SURF.metal, 0.8, 0, 0.3);
           this.box(p[0], p[1] + 0.6, p[2], 0.08, 0.32, len, [0.72, 0.74, 0.78], 0, 0, r0);
           if (i % 2 === 0) {
             this.material(0.4);
             this.box(p[0] + side * 0.1 * -t.tz[i], p[1] + 0.35, p[2] + side * 0.1 * t.tx[i], 0.12, 0.7, 0.12, [0.35, 0.36, 0.4]);
           }
         } else if (kind === "snowbank") {
-          this.material(0.4, 0.05);
+          this.surf(SURF.snow, 0.4, 0.05);
+          const from = this.vertices.length;
           if (i % 2 === 0) this.blob(p[0], p[1] + 0.1, p[2], 0.9, 0.75 + ((i * 7) % 5) * 0.08, 1.8, [0.95, 0.97, 1], 0, 4, 8);
+          this.rough(from, 0.07);
         } else if (kind === "logs") {
-          this.material(0.2);
+          this.surf(SURF.wood, 0.2);
           for (const h of [0.25, 0.7]) this.box(p[0], p[1] + h, p[2], 0.45, 0.45, len, h > 0.5 ? [0.42, 0.27, 0.14] : [0.36, 0.23, 0.12], 0, 0, r0);
         } else if (kind === "pads") {
           // Padded arena wall in Sportle colours with a white top trim.
           this.material(0.35, 0.05);
           const c = [palette.blue, palette.orange, palette.red][Math.floor(i / 4) % 3];
+          if (rich) this.surf(SURF.cloth);
           this.box(p[0], p[1] + 0.6, p[2], 0.35, 1.2, len, c, 0, 0, r0);
           this.material(0.4, 0.2);
           this.box(p[0], p[1] + 1.23, p[2], 0.4, 0.06, len, palette.white, 0, 0, r0);
         } else if (kind === "boulders" && i % 2 === 0) {
-          this.material(0.15);
-          const r = 0.7 + ((i * 13) % 7) * 0.12;
-          this.blob(p[0], p[1] + r * 0.4, p[2], r, r * 0.8, r * 1.2, [0.62 - (i % 3) * 0.05, 0.34, 0.22], 0, 4, 7);
+          this.surf(SURF.rock);
+          const r = 0.7 + ((i * 13) % 7) * 0.12,
+            from = this.vertices.length;
+          this.blob(p[0], p[1] + r * 0.4, p[2], r, r * 0.8, r * 1.2, [0.62 - (i % 3) * 0.05, 0.34, 0.22], 0, rich ? 6 : 4, rich ? 10 : 7);
+          this.rough(from, r * 0.13);
         }
       }
     }
@@ -415,7 +533,8 @@ export class KartScene extends Scene {
       }
     // Shortcut strip (dirt / gravel / sand): drivable, slow without a boost.
     if (cut) {
-      this.material(0.08, 0, 0.02);
+      const path = def.ground === "sand" || def.ground === "desert" ? SURF.sand : def.ground === "snow" ? SURF.snow : def.ground === "asphalt" || def.ground === "roof" || def.ground === "arena" ? SURF.asphalt : SURF.sand;
+      this.surf(path, 0.08, 0, 0.02);
       const col: V = def.ground === "sand" ? [0.8, 0.68, 0.46] : def.ground === "grass" || def.ground === "jungle" ? [0.45, 0.33, 0.2] : def.ground === "snow" ? [0.78, 0.84, 0.9] : def.ground === "desert" ? [0.62, 0.42, 0.28] : [0.32, 0.3, 0.3];
       for (let q = 0; q + 1 < cut.x.length; q++) {
         const ex = cut.x[q + 1] - cut.x[q],
@@ -435,7 +554,7 @@ export class KartScene extends Scene {
           for (const s of [-1, 1]) {
             this.material(0.3, 0.6);
             this.box(cut.x[q] + nx * (hw + 0.5) * s, cut.y[q] + 0.4, cut.z[q] + nz * (hw + 0.5) * s, 0.2, 0.8, 0.2, palette.orange);
-            this.material(0.08, 0, 0.02);
+            this.surf(path, 0.08, 0, 0.02);
           }
       }
     }
@@ -514,14 +633,53 @@ export class KartScene extends Scene {
       if (c) for (let q = 0; q < c.x.length; q++) if ((x - c.x[q]) ** 2 + (z - c.z[q]) ** 2 < (c.width / 2 + m + 1) ** 2) return false;
       return true;
     };
+    /** The top of a tree: one ball, or several ragged ones when leaves are drawn. */
+    const crown = (x: number, y: number, z: number, r: number, high: number, col: V) => {
+      this.surf(SURF.leaves, 0.2);
+      if (!this.rich) return this.blob(x, y, z, r, high, r, col, 0, 5, 7);
+      const from = this.vertices.length,
+        turn = x * 1.7 + z;
+      this.blob(x, y + high * 0.22, z, r * 0.74, high * 0.78, r * 0.74, col, 0, 6, 9);
+      for (let k = 0; k < 4; k++) {
+        const a = turn + k * 1.57 + Math.sin(turn * 3 + k) * 0.4,
+          b = r * (0.5 + 0.12 * Math.sin(turn * 5 + k * 2));
+        this.blob(x + Math.cos(a) * r * 0.52, y - high * 0.2 + Math.sin(turn + k * 2.4) * high * 0.16, z + Math.sin(a) * r * 0.52, b, b * 0.86 * (high / r), b, col.map((c) => c * (0.9 + 0.07 * k)), 0, 5, 8);
+      }
+      this.rough(from, r * 0.085);
+    };
     const tree = (x: number, z: number, s: number, y = 0) => {
-      this.material(0.2);
+      this.surf(SURF.wood, 0.2);
       this.box(x, y + 1.2 * s, z, 0.35 * s, 2.4 * s, 0.35 * s, [0.38, 0.26, 0.16]);
-      this.blob(x, y + 3.2 * s, z, 1.6 * s, 1.7 * s, 1.6 * s, [0.18 + rnd() * 0.08, 0.42 + rnd() * 0.12, 0.18], 0, 5, 7);
+      crown(x, y + 3.2 * s, z, 1.6 * s, 1.7 * s, [0.18 + rnd() * 0.08, 0.42 + rnd() * 0.12, 0.18]);
+    };
+    /** Drooping palm leaves, creased along the middle. */
+    const fronds = (x: number, y: number, z: number, s: number) => {
+      this.surf(SURF.leaves);
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + x,
+          c = Math.cos(a),
+          q = Math.sin(a),
+          long = (3 + 0.5 * Math.sin(k * 2.3 + x)) * s,
+          col = [0.17 + 0.05 * Math.sin(k * 3), 0.5, 0.19];
+        const rib = (f: number): V => [x + c * long * f, y + (0.75 * f - 1.75 * f * f) * s, z + q * long * f];
+        for (let e = 0; e < 5; e++) {
+          const f = e / 5,
+            g = (e + 1) / 5,
+            A = rib(f),
+            B = rib(g),
+            w = (v: number) => 0.52 * s * Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.12));
+          for (const side of [-1, 1]) {
+            const out = (p: V, v: number): V => [p[0] - q * side * w(v), p[1] - w(v) * 0.42, p[2] + c * side * w(v)];
+            this.tri(A, B, out(B, g), col);
+            this.tri(A, out(B, g), out(A, f), col);
+          }
+        }
+      }
     };
     const palm = (x: number, z: number, s: number) => {
-      this.material(0.2);
+      this.surf(SURF.wood, 0.2);
       for (let k = 0; k < 6; k++) this.box(x + k * 0.12 * s, (0.6 + k * 1.1) * s, z, 0.4 * s, 1.15 * s, 0.4 * s, [0.55, 0.42, 0.26]);
+      if (this.rich) return fronds(x + 0.7 * s, 6.95 * s, z, s);
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2;
         this.box(x + 0.7 * s + Math.cos(a) * 1.6 * s, 6.9 * s, z + Math.sin(a) * 1.6 * s, 0.5 * s, 0.12 * s, 3.4 * s, [0.2, 0.55, 0.22], 0.35, 0, Math.PI / 2 - a);
@@ -537,7 +695,9 @@ export class KartScene extends Scene {
         // Rows step up away from the track.
         const bx = x - s * back,
           bz = z - c * back;
-        this.box(bx, y / 2 - 0.1, bz, len, y, 1.1, [0.14, 0.14, 0.2], 0, 0, ry);
+        this.surf(SURF.wall, 0.25);
+        this.box(bx, y / 2 - 0.1, bz, len, y, 1.1, this.rich ? [0.36, 0.36, 0.4] : [0.14, 0.14, 0.2], 0, 0, ry);
+        this.material(0.25);
         for (let i = 0; i < len / 1.1; i++) {
           const u = -len / 2 + i * 1.1;
           const shirt = [palette.blue, palette.red, palette.orange, palette.white, palette.gold][Math.floor(rnd() * 5)];
@@ -550,11 +710,11 @@ export class KartScene extends Scene {
     };
     // Footprints already built: scenery towers never overlap each other (no shared faces).
     const placed: number[][] = [];
-    const building = (x: number, z: number, w: number, d: number, h: number, col: V, lit: number, y = 0, overlap = false) => {
+    const building = (x: number, z: number, w: number, d: number, h: number, col: V, lit: number, y = 0, overlap = false, kind: number = SURF.wall) => {
       const f = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
       if (!overlap && placed.some((q) => f[0] < q[1] + 0.5 && f[1] > q[0] - 0.5 && f[2] < q[3] + 0.5 && f[3] > q[2] - 0.5)) return;
       placed.push(f);
-      this.material(0.25, 0, 0.05);
+      this.surf(kind, 0.25, 0, 0.05);
       this.box(x, y + h / 2, z, w, h, d, col);
       if (lit <= 0) return;
       this.material(0.2, lit);
@@ -641,7 +801,7 @@ export class KartScene extends Scene {
         if (clear(x, z, 3) && x < 80) palm(x, z, 0.9 + rnd() * 0.4);
       }
       // Pier posts under the jump and along the boardwalk.
-      this.material(0.3);
+      this.surf(SURF.wood, 0.3);
       for (let i = 0; i < t.n; i += 3) {
         if (t.y[i] < 0.8 && t.ground[i]) continue;
         for (const side of [-1, 1]) {
@@ -658,23 +818,22 @@ export class KartScene extends Scene {
         const c = [[0.95, 0.3, 0.3], [0.98, 0.8, 0.2], [0.2, 0.6, 0.9], [0.95, 0.5, 0.7]][Math.floor(rnd() * 4)];
         this.material(0.3);
         this.box(x, 1.1, z, 0.08, 2.2, 0.08, palette.white);
+        if (this.rich) this.surf(SURF.cloth);
         this.blob(x, 2.2, z, 1.4, 0.35, 1.4, c, 0, 3, 8);
         this.box(x + 1.4, -0.05, z, 0.9, 0.02, 1.9, c);
       }
       crowd(-30, -86, 50, 0, 4);
     } else if (def.id === "skyline") {
       // Skyline: buildings under the rooftop sections, garage pillars, the city around.
+      this.skirt(t, (i) => t.y[i] > 11, SURF.wall, [0.42, 0.38, 0.36], 0);
       for (let i = 0; i < t.n; i += 8) {
         if (!t.ground[i]) continue;
         const y = t.y[i];
         if (y < 0.5) continue;
         const roof = y > 11;
-        const p = this.P(t, i, 0, 0);
         const w = t.w[i] + def.verge * 2 + 2;
-        // Roof blocks under the track overlap each other: staggered tops, no windows.
-        if (roof) building(p[0], p[2], w + 2, w + 2, y - 0.06 - (((i / 8) * 5) % 9) * 0.009, [0.42 - (i % 3) * 0.05, 0.38, 0.36], 0, 0, true);
-        else {
-          this.material(0.3);
+        if (!roof) {
+          this.surf(SURF.wall, 0.3);
           for (const side of [-1, 1]) {
             const q = this.P(t, i, side * (t.w[i] / 2 + def.verge * 0.5), 0);
             this.box(q[0], y / 2 - 0.3, q[2], 0.7, y - 0.6, 0.7, [0.55, 0.55, 0.58]);
@@ -692,28 +851,27 @@ export class KartScene extends Scene {
       }
     } else if (def.id === "frost") {
       // Snowy mountain: rock and snow under the climbing road, pines, peaks all round.
-      for (let i = 0; i < t.n; i += 8) {
-        const y = t.y[i];
-        if (y < 0.6) continue;
-        const p = this.P(t, i, 0, 0);
-        const w = t.w[i] + def.verge * 2 + 3;
-        building(p[0], p[2], w, w, y - 0.06 - (((i / 8) * 5) % 9) * 0.009, [0.82, 0.86, 0.9], 0, 0, true);
-      }
+      this.skirt(t, (i) => t.y[i] > 0.3, SURF.snow, [0.82, 0.86, 0.9], 0.35);
       const pine = (x: number, z: number, s: number) => {
-        this.material(0.2);
+        this.surf(SURF.wood, 0.2);
         this.box(x, 0.6 * s, z, 0.3 * s, 1.2 * s, 0.3 * s, [0.35, 0.24, 0.15]);
+        const from = this.vertices.length;
         for (let k = 0; k < 3; k++) {
+          this.surf(SURF.leaves, 0.2);
           this.blob(x, (1.4 + k * 1.1) * s, z, (1.5 - k * 0.4) * s, 0.9 * s, (1.5 - k * 0.4) * s, [0.1, 0.3 + k * 0.03, 0.18], 0, 4, 7);
+          this.surf(SURF.snow, 0.2);
           this.blob(x, (1.75 + k * 1.1) * s, z, (0.9 - k * 0.25) * s, 0.3 * s, (0.9 - k * 0.25) * s, [0.95, 0.97, 1], 0, 3, 7);
         }
+        this.rough(from, 0.1 * s);
       };
       for (let i = 0; i < 90; i++) {
         const x = (rnd() * 2 - 1) * 170,
           z = (rnd() * 2 - 1) * 140;
         if (clear(x, z, 4)) pine(x, z, 0.9 + rnd() * 0.6);
       }
+      // With a drawn skyline the peaks are part of the sky.
       this.material(0.3, 0, 0.1);
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < (this.rich ? 0 : 12); i++) {
         const a = (i / 12) * Math.PI * 2 + rnd() * 0.3,
           r = 230 + rnd() * 60,
           h = 50 + rnd() * 60;
@@ -729,16 +887,23 @@ export class KartScene extends Scene {
         if (rnd() < 0.3) palm(x, z, 0.9 + rnd() * 0.4);
         else {
           const s = 1.2 + rnd() * 0.9;
-          this.material(0.2);
+          this.surf(SURF.wood, 0.2);
           this.box(x, 2 * s, z, 0.5 * s, 4 * s, 0.5 * s, [0.32, 0.22, 0.13]);
-          this.blob(x, 5 * s, z, 2.6 * s, 1.8 * s, 2.6 * s, [0.08 + rnd() * 0.06, 0.32 + rnd() * 0.12, 0.1], 0, 5, 8);
+          crown(x, 5 * s, z, 2.6 * s, 1.8 * s, [0.08 + rnd() * 0.06, 0.32 + rnd() * 0.12, 0.1]);
         }
       }
       this.material(0.15);
       for (let i = 0; i < 60; i++) {
         const x = (rnd() * 2 - 1) * 150,
           z = (rnd() * 2 - 1) * 110;
-        if (clear(x, z, 1)) this.blob(x, 0.2, z, 0.8 + rnd(), 0.5, 0.8 + rnd(), rnd() < 0.5 ? [0.2, 0.5, 0.18] : [0.38, 0.42, 0.34], 0, 3, 6);
+        if (!clear(x, z, 1)) continue;
+        const a = 0.8 + rnd(),
+          b = 0.8 + rnd(),
+          bush = rnd() < 0.5,
+          from = this.vertices.length;
+        this.surf(bush ? SURF.leaves : SURF.rock);
+        this.blob(x, 0.2, z, a, 0.5, b, bush ? [0.2, 0.5, 0.18] : [0.38, 0.42, 0.34], 0, 3, 6);
+        this.rough(from, 0.12);
       }
     } else if (def.id === "stadium") {
       // An indoor-style stadium: stands with a crowd on every side, floodlight towers.
@@ -757,26 +922,20 @@ export class KartScene extends Scene {
       this.text("SPORTLE KART", -16, 17, -97.6, 0.45, 1, 0, palette.orange);
     } else if (def.id === "canyon") {
       // Red-rock desert: layered mesas, rock spires and cacti; ground under the raised road.
-      for (let i = 0; i < t.n; i += 8) {
-        const y = t.y[i];
-        if (y < 0.6) continue;
-        const p = this.P(t, i, 0, 0);
-        const w = t.w[i] + def.verge * 2 + 3;
-        building(p[0], p[2], w, w, y - 0.06 - (((i / 8) * 5) % 9) * 0.009, [0.74, 0.46, 0.3], 0, 0, true);
-      }
+      this.skirt(t, (i) => t.y[i] > 0.3, SURF.rock, [0.74, 0.46, 0.3], 0.3);
       for (let i = 0; i < 24; i++) {
         const x = (rnd() * 2 - 1) * 210,
           z = (rnd() * 2 - 1) * 170;
         if (!clear(x, z, 25)) continue;
         const w = 18 + rnd() * 30,
           h = 12 + rnd() * 30;
-        for (let k = 0; k < 3; k++) building(x, z, w - k * 4, w * 0.8 - k * 4, (h * (k + 1)) / 3, [0.72 - k * 0.07, 0.38 + k * 0.03, 0.24], 0, 0, true);
+        for (let k = 0; k < 3; k++) building(x, z, w - k * 4, w * 0.8 - k * 4, (h * (k + 1)) / 3, [0.72 - k * 0.07, 0.38 + k * 0.03, 0.24], 0, 0, true, SURF.rock);
       }
       for (let i = 0; i < 70; i++) {
         const x = (rnd() * 2 - 1) * 160,
           z = (rnd() * 2 - 1) * 120;
         if (!clear(x, z, 3)) continue;
-        this.material(0.2);
+        this.surf(SURF.grass, 0.2);
         const h = 2 + rnd() * 2.5;
         this.box(x, h / 2, z, 0.5, h, 0.5, [0.25, 0.5, 0.25]);
         this.box(x + 0.55, h * 0.6, z, 0.4, 1.2, 0.4, [0.25, 0.5, 0.25]);
@@ -826,40 +985,48 @@ export class KartScene extends Scene {
   /** A kart with its driver, built at the origin (+x forward) then placed. */
   kartModel(r: Racer, pos: { x: number; y: number; z: number; h: number }, now: number, hideDriver = false) {
     const from = this.vertices.length;
+    // Its own patterns (tread, dust, lacquer) ride along with it: see bodySurf in surfaces.ts.
+    const look = this.rich,
+      body = look ? look.bodies.length : 0,
+      skin = (part: number, spec: number, emit = 0, refl = 0) => this.material(spec, emit, refl, look ? bodySurf(part, body) : 0);
+    look?.bodies.push({ x: pos.x, y: pos.y, z: pos.z, h: pos.h + r.yaw, tilt: r.tilt, glow: this.kartGlow(r, now) });
     const col = paint(r);
     const dark: V = [0.08, 0.08, 0.1];
     const spin = (now / 1000) * Math.max(0, r.v) * 2.5;
     // Wheels.
-    this.material(0.3, 0, 0);
+    skin(1, 0.3);
     for (const [wx, wz, rad] of [
       [0.75, 0.62, 0.26],
       [0.75, -0.62, 0.26],
       [-0.72, 0.66, 0.3],
       [-0.72, -0.66, 0.3],
     ]) {
-      this.blob(wx, rad, wz, rad, rad, 0.16, dark, 0, 6, 10);
-      this.box(wx, rad, wz + Math.sign(wz) * 0.17, rad * 1.2, 0.07, 0.02, [0.6, 0.6, 0.65], 0, spin, 0);
+      if (look) this.wheel(wx, rad, wz, spin, skin);
+      else {
+        this.blob(wx, rad, wz, rad, rad, 0.16, dark, 0, 6, 10);
+        this.box(wx, rad, wz + Math.sign(wz) * 0.17, rad * 1.2, 0.07, 0.02, [0.6, 0.6, 0.65], 0, spin, 0);
+      }
     }
-    this.material(0.7, 0, 0.25);
+    skin(0, 0.7, 0, 0.25);
     if (r.body === "paddle") {
       // A pickleball paddle as the chassis, handle pointing back.
       this.blob(0.15, 0.36, 0, 1.05, 0.12, 0.72, col, 0, 4, 16);
       this.box(-1.05, 0.36, 0, 0.7, 0.14, 0.2, [0.12, 0.12, 0.14]);
-      this.material(0.5, 0.15);
+      skin(0, 0.5, look ? 0 : 0.15);
       this.blob(0.15, 0.43, 0, 0.95, 0.04, 0.64, palette.white.map((c) => c * 0.9), 0, 2, 16);
       this.blob(0.15, 0.45, 0, 0.85, 0.04, 0.56, col, 0, 2, 16);
     } else if (r.body === "roller") {
       // A bowling ball body with finger holes, the driver sitting in a cut-out on top.
       this.blob(-0.1, 0.62, 0, 0.72, 0.5, 0.62, col, 0, 10, 16);
-      this.material(0.2);
+      skin(3, 0.2);
       for (const [hx, hz] of [
         [0.45, -0.18],
         [0.5, 0.12],
         [0.3, 0.02],
       ])
         this.blob(hx, 0.98, hz, 0.07, 0.03, 0.07, [0.03, 0.03, 0.04], 0, 2, 8);
-      this.material(0.4);
-      this.box(0.9, 0.32, 0, 0.3, 0.16, 1.3, [0.15, 0.15, 0.18]);
+      skin(2, 0.4);
+      this.box(0.9, 0.32, 0, 0.3, 0.16, 1.3, look ? [0.6, 0.61, 0.64] : [0.15, 0.15, 0.18]);
     } else {
       // Classic go-kart: low frame, side pods, nose and a rear wing.
       this.box(0, 0.24, 0, 2.0, 0.14, 1.05, dark);
@@ -870,10 +1037,17 @@ export class KartScene extends Scene {
       this.box(-1.1, 1.02, 0, 0.36, 0.06, 1.3, col);
     }
     // Steering wheel in front of the driver.
-    this.material(0.4);
+    skin(3, 0.4);
     this.box(0.42, 0.82, 0, 0.06, 0.3, 0.32, dark, 0, 0.35, 0);
-    // Exhaust and a number board.
-    this.box(-0.95, 0.42, -0.35, 0.3, 0.1, 0.1, [0.5, 0.5, 0.55]);
+    // Exhaust: with the richer look a chromed pipe on each side, and axles between the wheels.
+    if (look) {
+      skin(2, 0.9);
+      for (const side of [-1, 1]) {
+        this.pipe(-1.2, -0.78, 0.42, side * 0.35, 0.062, [0.72, 0.73, 0.76]);
+        this.pipe(-1.24, -1.14, 0.42, side * 0.35, 0.082, [0.8, 0.8, 0.82]);
+      }
+      for (const [ax, rad] of [[0.75, 0.26], [-0.72, 0.3]]) this.box(ax, rad, 0, 0.07, 0.07, 1.2, [0.45, 0.45, 0.48]);
+    } else this.box(-0.95, 0.42, -0.35, 0.3, 0.1, 0.1, [0.5, 0.5, 0.55]);
     const driverFrom = this.vertices.length;
     if (!hideDriver) {
       this.material(0.55);
@@ -884,10 +1058,84 @@ export class KartScene extends Scene {
       );
       // The character faces -z: turn it to face +x, sit it down and shrink it into the seat.
       this.place(driverFrom, -0.15, r.body === "roller" ? 0.42 : 0.02, 0, Math.PI / 2, 0, 0, 0.62, [palette.blue, col]);
+      if (look) for (let k = driverFrom; k < this.vertices.length; k += 13) if (!this.vertices[k + 12]) this.vertices[k + 12] = bodySurf(3, body);
     }
     const nose = pos.h + r.yaw;
     this.place(from, pos.x, pos.y, pos.z, nose, 0, r.tilt + (r.air ? 0 : 0));
     this.material(0.15);
+  }
+  /** A round pipe along x from x0 to x1, dark inside at the x0 end. */
+  pipe(x0: number, x1: number, y: number, z: number, r: number, col: V) {
+    const n = 9,
+      at = (x: number, i: number, k = 1): V => [x, y + Math.sin((i / n) * 6.28319) * r * k, z + Math.cos((i / n) * 6.28319) * r * k],
+      nr = (i: number): V => [0, Math.sin((i / n) * 6.28319), Math.cos((i / n) * 6.28319)];
+    for (let i = 0; i < n; i++) {
+      this.vertex(at(x0, i), nr(i), col), this.vertex(at(x0, i + 1), nr(i + 1), col), this.vertex(at(x1, i + 1), nr(i + 1), col);
+      this.vertex(at(x0, i), nr(i), col), this.vertex(at(x1, i + 1), nr(i + 1), col), this.vertex(at(x1, i), nr(i), col);
+      this.vertex(at(x0, i), [-1, 0, 0], [0.04, 0.04, 0.05]), this.vertex(at(x0, i + 1), [-1, 0, 0], [0.04, 0.04, 0.05]), this.vertex([x0 + 0.01, y, z], [-1, 0, 0], [0.04, 0.04, 0.05]);
+    }
+  }
+  /** A wheel about its axle (z): tyre with a flat tread, and a bright five-spoke rim that turns. */
+  wheel(x: number, y: number, z: number, spin: number, skin: (part: number, spec: number) => void) {
+    const out = Math.sign(z),
+      r = y,
+      n = 14,
+      black: V = [0.08, 0.08, 0.1],
+      steel: V = [0.72, 0.73, 0.78];
+    const at = (a: number, rad: number, side: number): V => [x + Math.cos(a) * rad, y + Math.sin(a) * rad, z + side];
+    const quad = (A: V, B: V, C: V, D: V, na: V, nb: V, c: V) => {
+      this.vertex(A, na, c), this.vertex(B, nb, c), this.vertex(C, nb, c);
+      this.vertex(A, na, c), this.vertex(C, nb, c), this.vertex(D, na, c);
+    };
+    skin(1, 0.12);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2,
+        b = ((i + 1) / n) * Math.PI * 2,
+        na = [Math.cos(a), Math.sin(a), 0],
+        nb = [Math.cos(b), Math.sin(b), 0];
+      quad(at(a, r, -0.12), at(b, r, -0.12), at(b, r, 0.12), at(a, r, 0.12), na, nb, black);
+      for (const side of [-1, 1]) {
+        const lean = (v: V): V => [v[0] * 0.5, v[1] * 0.5, side * 0.87];
+        quad(at(a, r, side * 0.12), at(b, r, side * 0.12), at(b, r * 0.62, side * 0.155), at(a, r * 0.62, side * 0.155), lean(na), lean(nb), black);
+      }
+      this.vertex(at(a, r * 0.62, out * 0.09), [0, 0, out], black), this.vertex(at(b, r * 0.62, out * 0.09), [0, 0, out], black), this.vertex([x, y, z + out * 0.09], [0, 0, out], black);
+    }
+    skin(2, 0.9);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - spin,
+        w = 0.24;
+      quad(at(a - w, r * 0.12, out * 0.15), at(a - w * 0.55, r * 0.6, out * 0.135), at(a + w * 0.55, r * 0.6, out * 0.135), at(a + w, r * 0.12, out * 0.15), [Math.cos(a) * 0.3, Math.sin(a) * 0.3, out], [Math.cos(a) * 0.5, Math.sin(a) * 0.5, out], steel);
+    }
+    this.box(x, y, z + out * 0.14, r * 0.34, r * 0.34, 0.05, steel, 0, -spin, 0);
+  }
+  /** Light this kart's flames and sparks throw on the ground behind it. */
+  kartGlow(r: Racer, now: number): [number, number, number] {
+    const flick = 0.8 + 0.2 * Math.sin(now / 27 + r.grid * 2) + 0.12 * Math.sin(now / 11);
+    if (r.boost > 0) return [2.6 * flick, 1.05 * flick, 0.28 * flick];
+    const lvl = r.drift && !r.air ? driftLevel(r.charge) : 0;
+    return lvl ? (SPARK[lvl - 1].map((c) => c * 0.9 * flick) as [number, number, number]) : [0, 0, 0];
+  }
+  /** One tongue of flame pointing back (-x) from (x, y, z): bright at the mouth, nothing at the tip. */
+  flame(x: number, y: number, z: number, long: number, wide: number, hot: V, tip: V, power: number, bend: number) {
+    const n = 8,
+      parts = [0, 0.16, 0.45, 1];
+    const ring = (f: number, i: number): V => {
+      const a = (i / n) * Math.PI * 2,
+        rad = wide * (f < 0.17 ? 0.55 + 2.8 * f : 1.08 * (1 - f) ** 0.7);
+      return [x - long * f, y + Math.sin(a) * rad + bend * f * f, z + Math.cos(a) * rad + bend * 0.7 * f];
+    };
+    this.mat = [0, power, 0.6, 0];
+    for (let k = 0; k + 1 < parts.length; k++) {
+      const f = parts[k],
+        g = parts[k + 1],
+        tint = (v: number) => hot.map((c, j) => lerp(c, tip[j], Math.min(1, v * 1.5)) * (1 - v) ** 0.8);
+      for (let i = 0; i < n; i++) {
+        const nr = (q: number): V => [0, Math.sin((q / n) * Math.PI * 2), Math.cos((q / n) * Math.PI * 2)];
+        const A = ring(f, i), B = ring(f, i + 1), C = ring(g, i + 1), D = ring(g, i), cf = tint(f), cg = tint(g);
+        this.vertex(A, nr(i), cf), this.vertex(B, nr(i + 1), cf), this.vertex(C, nr(i + 1), cg);
+        this.vertex(A, nr(i), cf), this.vertex(C, nr(i + 1), cg), this.vertex(D, nr(i), cg);
+      }
+    }
   }
   /** Glow effects (additive): drift sparks, boost flames, shields, sweet spot. */
   kartFx(r: Racer, pos: { x: number; y: number; z: number; h: number }, now: number) {
@@ -911,7 +1159,20 @@ export class KartScene extends Scene {
       this.mat = [0, 2.6, 0.8, 0];
       const len = 0.5 + Math.sin(now / 30) * 0.12 + Math.min(1, r.boost) * 0.4;
       const p = at(-1.2 - len / 2, -0.35, 0.42);
-      this.blob(p[0], p[1], p[2], len / 2, 0.12, 0.12, [1, 0.6, 0.2], 0, 3, 6);
+      if (!this.rich) this.blob(p[0], p[1], p[2], len / 2, 0.12, 0.12, [1, 0.6, 0.2], 0, 3, 6);
+      else {
+        // White-hot core inside yellow inside a longer, ragged orange tongue, from both pipes.
+        const from = this.vertices.length;
+        for (const side of [-1, 1]) {
+          const f = (k: number) => Math.sin(now / k + side * 1.7 + r.grid),
+            full = 0.75 + Math.min(1, r.boost) * 0.55,
+            bend = 0.10 * f(41) + 0.05 * f(17);
+          this.flame(-1.2, 0.42, side * 0.35, full * (1.25 + 0.22 * f(19) + 0.12 * f(7)), 0.17, [1, 0.34, 0.06], [0.75, 0.05, 0.02], 1.5, bend);
+          this.flame(-1.2, 0.42, side * 0.35, full * (0.8 + 0.12 * f(13)), 0.115, [1, 0.72, 0.25], [1, 0.3, 0.05], 2.6, bend * 0.6);
+          this.flame(-1.2, 0.42, side * 0.35, full * 0.45, 0.075, [1, 0.96, 0.88], [1, 0.7, 0.3], 5, bend * 0.3);
+        }
+        this.place(from, pos.x, pos.y, pos.z, pos.h + r.yaw);
+      }
     }
     if (r.guard > 0) {
       // A paddle orbiting the kart.
@@ -1044,7 +1305,7 @@ export class KartScene extends Scene {
       goal = { eye: [post.x, top + 8, post.z], target: [pos.x, pos.y + 0.8, pos.z], fov: 38 };
     } else {
       const far = key === "shared" ? 1.5 : 1;
-      const boost = r.boost > 0 ? 0.6 : 0;
+      const boost = r.boost > 0 ? (this.rich ? 1 : 0.6) : 0;
       goal = {
         eye: [pos.x - c * (6.3 + boost) * far, pos.y + 2.5 * far, pos.z - s * (6.3 + boost) * far],
         target: [pos.x + c * 4, pos.y + 1, pos.z + s * 4],
@@ -1100,6 +1361,7 @@ export class KartScene extends Scene {
         replaying = true;
       }
     }
+    if (this.rich) this.rich.bodies = [];
     // Karts, drivers and their effects.
     // One view in the lobby; split screen while racing. Three drivers get a fourth quadrant
     // following the leader (instead of an empty one).
@@ -1131,7 +1393,7 @@ export class KartScene extends Scene {
         const pt = pointAt(t, c.s, c.d);
         const a = now / 600 + c.s;
         const y = pt.y + 1.1 + Math.sin(now / 300 + c.d) * 0.15;
-        this.material(0.6, 0.5, 0.2);
+        this.material(this.rich ? 0.95 : 0.6, this.rich ? 0.2 : 0.5, 0.2);
         const hue = [palette.orange, palette.blue, [0.95, 0.3, 0.62], palette.gold][Math.floor(now / 400 + c.s) % 4];
         this.box(pt.x, y, pt.z, 0.95, 0.95, 0.95, hue, a * 0.7, a * 0.5, a);
         this.material(0.2, 1.4);
@@ -1224,7 +1486,7 @@ export class KartScene extends Scene {
         oy = ch - ((vy + vh) / h) * ch;
       this.placeTagsIn(vp, ox, oy, (vw / w) * cw, (vh / h) * ch, idx, seen, id);
       rects.push({ id, x: ox, y: oy, w: (vw / w) * cw, h: (vh / h) * ch });
-      draws.push({ rect: [vx, vy, vw, vh], vp, eye: cam.eye, dynamic: dyn, fx, decals: this.decals });
+      draws.push({ rect: [vx, vy, vw, vh], vp, eye: cam.eye, dynamic: dyn, fx, decals: this.decals, focus: this.rich ? shadeAt(cam, this.rich.shadowBox.r) : undefined });
     });
     this.view = { eye: this.cams.get(views[0])?.eye ?? [0, 10, 10], target: this.cams.get(views[0])?.target ?? [0, 0, 0], fov: 60, shift: 0 };
     this.gl.frame(w, h, light, draws, this.postFx(now), now / 1000);
@@ -1290,5 +1552,13 @@ export class KartScene extends Scene {
     if (this.replay) return;
     this.replay = { id, start: performance.now(), frames: this.tape.slice() };
   }
+}
+/** Where a view's shadow map is centred: on the ground a little ahead of the camera. */
+function shadeAt(cam: Cam, r: number): [number, number, number] {
+  const dx = cam.target[0] - cam.eye[0],
+    dz = cam.target[2] - cam.eye[2],
+    l = Math.hypot(dx, dz) || 1,
+    f = Math.min(Math.max(l, r * 0.72), r * 1.4);
+  return [cam.eye[0] + (dx / l) * f, cam.target[1], cam.eye[2] + (dz / l) * f];
 }
 export { DRIFT_LEVELS };

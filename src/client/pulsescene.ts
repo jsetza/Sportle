@@ -1,4 +1,5 @@
 import { Scene, camera } from "./scene.ts";
+import { calm, SURF } from "./surfaces.ts";
 import type { Lighting } from "./renderer.ts";
 import { tracks, energy, barAt } from "../shared/pulsetracks.ts";
 const { sin, cos, PI } = Math;
@@ -13,6 +14,7 @@ export class PulseScene extends Scene {
   reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   playing = false;
   streak = 0;
+  dressed = -1;
   build() {
     this.gl.setStatic(new Float32Array(0));
     this.gl.setStaticFx(new Float32Array(0));
@@ -58,6 +60,12 @@ export class PulseScene extends Scene {
       exposure: 1.1,
       bloom: 0.42 * this.power,
     };
+    if (this.dressed !== v) {
+      this.dressed = v;
+      const sky = light.sky.map((x) => x ** 1.9) as [number, number, number],
+        glowing = a.map((x) => x ** 2.2 * 0.07) as [number, number, number];
+      this.dress(calm(sky, { horizon: sky.map((x, i) => x * 1.3 + glowing[i]) as [number, number, number], stars: 0.8, clouds: 0.5, cloudLit: glowing.map((x) => x * 0.8 + 0.01) as [number, number, number], cloudShade: sky, room: a.map((x) => x * 0.8) as [number, number, number], ridge: [1, 4, 3, 0, 1][v], ridgeHigh: [0.07, 0.3, 0.2, 0.1, 0.12][v], ridgeCol: sky.map((x) => x * 0.35) as [number, number, number] }));
+    }
     this.vertices = [];
     this.fxv = [];
     this.mat = [0.4, 0, 0, 0];
@@ -73,7 +81,11 @@ export class PulseScene extends Scene {
           i % 3 ? a : secondary,
         );
     });
-    if (v !== 3) this.box(0, -3.1, -9, 68, 0.2, 64, ink);
+    if (v !== 3) {
+      this.surf(v === 0 ? SURF.water : v === 4 ? SURF.grass : SURF.acrylic, v === 0 ? 0.35 : 0.8);
+      this.box(0, -3.1, -9, 68, 0.2, 64, this.rich && v === 4 ? [0.03, 0.2, 0.16] : ink);
+      this.mat = [0.4, 0, 0, 0];
+    }
     for (let i = 0; i < 48; i++) {
       const side = i % 2 ? 1 : -1,
         z = 6 - i * 0.72,
