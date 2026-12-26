@@ -696,7 +696,9 @@ export function phonePage() {
     heed(a.tune);
     $("pHp").style.transform = `scaleX(${clamp(a.hp / 100, 0, 1)})`;
     $("pSta").style.transform = `scaleX(${clamp(a.sta / 100, 0, 1)})`;
-    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.down ? "Down. A friend can lift you" : a.choice ? "← " + a.choice[0] + "   |   " + a.choice[1] + " →" : a.mode === "blade" ? a.goal : "Lean the blade to steer");
+    text("pGoal", a.phase === "menu" ? "Start on the display" : a.phase === "dead" ? "Act returns to the checkpoint" : a.phase === "done" ? "Mission complete" : a.down ? "Down. A friend can lift you" : a.choice ? "← " + a.choice[0] + "   |   " + a.choice[1] + " →" : a.reveal && !a.seat ? "Cut to begin" : a.mode === "blade" ? a.guide || a.goal : "Lean the blade to steer");
+    // One light touch on getting there, and nothing on the way.
+    if (was?.near && !a.near && a.guide && a.guide !== was.guide && a.phase === "play") buzz(9);
     text("pPauseTitle", a.seat && !a.paused ? "Settings" : "Paused");
     const act = document.querySelector<HTMLElement>('[data-b="interact"]')!,
       word = a.phase === "dead" ? "Rise" : a.prompt && a.prompt.length < 26 ? a.prompt : "Act";

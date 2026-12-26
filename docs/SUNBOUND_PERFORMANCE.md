@@ -98,13 +98,32 @@ What the richer surfaces, light and creature cost, against the version before th
 
 - **Performance and Low** cost up to 0.3 ms more, **Medium** up to 0.5.
 - **High** costs 0 to 1.3 ms more, most in the throne room, which has shafts of light now. Its longest 99th percentile is 7.9 ms.
-- **High** costs 0.1 to 1.5 ms more, most in the throne room, which has shafts of light now. Its longest 99th percentile is 8.8 ms.
 - **Ultra** is faster: its soft shadow where things meet is worked out at half size now, in the same pass as the shafts.
 - That soft shadow was tried on High and left out. It cost about 1 ms, and High has the kind baked into the models.
 - Baking the shade adds up to about 135 ms for the largest model, in the worker, behind the loading screen. No model is built during play (`sunbound-late.mjs`, all missions).
 - Time spent by the page's own scripts did not change (1.1 to 1.2 ms).
 - **Without a graphics card** (drawn in software, as GitHub does it; also the nearest thing here to a very weak computer), at Low: the menu 73 → 77 ms a frame, the training ring 97 → 108. The first picture of the menu took 2.4 s before and 3.3 s after, because the surface shaders are longer to prepare.
 - That made one browser check too slow for its limit: a third page opened while two others were being drawn took 24.5 s before and 29 s after, against 30 allowed. That one page load now gets 60 s.
+
+## The empty cup (2026-12-26)
+
+What the neighbourhoods, people and crystal cost, against the version before them (`7eb95b7`). Same Mac and script, run one after the other. Median ms for a frame, before → after.
+
+| Place | Performance | High (2560×1440) |
+| --- | --- | --- |
+| Open desert | 2.2 → 2.3 | 6.4 → 6.5 |
+| Temple fight | | 5.4 → 5.2 |
+| Sandworm ride | | 5.4 → 5.6 |
+| Sandstorm | | 5.8 → 6.0 |
+| Sled | | 5.5 → 5.6 |
+| Banner battle | 2.5 → 2.6 | 6.3 → 6.4 |
+| Garden | 2.4 → 2.5 | 6.1 → 6.5 |
+| Throne boss | | 5.9 → 5.9 |
+| Drowned streets | | 5.2 → 5.4 |
+| Caravan road | 2.3 → 2.3 | 5.6 → 5.6 |
+| The dawn | 2.2 → 2.5 | 5.9 → 5.9 |
+
+The page's own work stayed at 1.2 to 1.5 ms. Low, Medium and Ultra were not measured this time. The longest 99th percentile at High is 8.1 ms.
 
 ## Still to test by hand
 

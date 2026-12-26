@@ -7,13 +7,15 @@ import { clamp, forward, lerp, smooth, yawTo, type FoeKind } from "../shared/sun
 import {
   BARS, BELLOWS, BELLS, COURT, DAIS, DOORS, ENGINES, GUST, HAMMER, HAMMERS, HAUL, HELM, HOLLOW, LEAPS, MASTS, NAMES, PIPES, PIT, PITS, RELAYS, RIBS, RING, ROAD_LENGTH, SANCTUM, SHARDS, STEPS, TERRACES, VALVES, WALK_LENGTH, WINCHES,
   calmLeft, dryFor, gustAt, hammerAt, roadPoint, seaAt, walkPoint, MOON,
+  LANDING,
 } from "../shared/sunboundplaces.ts";
+import { DAWN, DAWN_START, DAWN_STEPS, endingId, type Ending } from "../shared/sunbounddawn.ts";
 import { ground, pathTo, standOf, type Stand, goneFrom } from "../shared/sunboundworld.ts";
 import { missionOf } from "../shared/sunboundstory.ts";
 import { breakFoe, die, fell, hurt } from "./sunboundfight.ts";
 import { at, next, put, sledFrom, stepSled, type Scene } from "./sunboundmission.ts";
 import { ask, duel, lifts, muster, type Ask } from "./sunboundscenes.ts";
-import { SPECS, event, foeAlive, nearest, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
+import { SPECS, converse, event, foeAlive, gapTo, nearest, quiet, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
 // ——— what every place shares ———
 const P = (g: Sun): Stand => standOf(g.mission)!;
@@ -77,7 +79,7 @@ function open(b: Base, more?: (g: Sun, resumed: boolean) => void): Scene["enter"
     g.tod = b.tod;
     g.arena = null;
     g.hush = !!b.hush;
-    for (const k of ["leaving", "sworn", "answer", "band", "bandAt", "yield", "yieldAt"]) delete g.props[k];
+    for (const k of ["leaving", "sworn", "answer", "band", "bandAt", "yield", "yieldAt", "asking", "told", "landing"]) delete g.props[k];
     b.keep?.(g);
     if (resumed || first) {
       put2(g, ...b.start);
@@ -110,11 +112,15 @@ function kneels(g: Sun, k: FoeKind, x: number, z: number) {
   Object.assign(f, { s: "broken", span: 1e6, hp: 1, seen: true, notice: 1, tag: "boss" });
   g.foes = [f];
 }
-const asks = (c: Ask, after = 6, before = 2.2, line?: (k: number) => string): Scene["step"] => (g) => {
+/** `first`: what is said before the question; `then`: what is said once it is answered. */
+const asks = (c: Ask, o: { first?: string; from?: number; then?: string } = {}): Scene["step"] => (g) => {
   const f = g.foes.find((q) => q.tag === "boss");
   if (f) Object.assign(g.goal!, { x: f.x, z: f.z, n: "" });
-  if (g.st < before) return;
-  if (ask(g, c) > after) leave(g, line?.(g.props.answer ?? 0));
+  if (o.first && !g.props.asking && g.st > (o.from ?? 0.6)) (g.props.asking = 1), converse(g, o.first);
+  if (g.st < 2.2 || (o.first && !g.choice && !g.props.sworn && !(g.props.asking && quiet(g)))) return;
+  const t = ask(g, c);
+  if (t && o.then && !g.props.told) (g.props.told = 1), converse(g, o.then, 5);
+  if (t > 6 && (g.props.leaving || !o.then || quiet(g))) leave(g);
 };
 /** Mercy travels, and so does the lack of it. */
 const band2 = (g: Sun, n: number, x: number, z: number) => {
@@ -213,7 +219,7 @@ function blown(g: Sun, s: Sun, p: Stand, dt: number) {
 // ——— finding the way, for one-handed play ———
 type Way = { x: number; z: number; run: boolean; hold?: boolean; jump?: boolean };
 const lee = (p: Stand, [x, z]: readonly [number, number, number]) => ({ x: p.x + x, z: p.z + z + 2 });
-const shardAt = (p: Stand, x: number, z: number) => SHARDS.findIndex(([sx, sz, w, d]) => Math.abs(x - p.x - sx) <= w / 2 + 0.3 && Math.abs(z - p.z - sz) <= d / 2 + 0.3);
+export const shardAt = (p: Stand, x: number, z: number) => SHARDS.findIndex(([sx, sz, w, d]) => Math.abs(x - p.x - sx) <= w / 2 + 0.3 && Math.abs(z - p.z - sz) <= d / 2 + 0.3);
 /** Which shard to leap to next on the way to another. */
 export function leapTo(a: number, b: number) {
   const back = new Map([[b, b]]),
@@ -346,7 +352,12 @@ function named(g: Sun, n: (typeof NAMES)[number]) {
   const k = g.props.spoken ?? 0;
   if (n.order === k) {
     g.props.spoken = k + 1;
-    return say(g, n.who + ".", 4.5);
+    say(g, n.who + ".", 4.4);
+    // For a moment, an ordinary sound from that day. Written as well as heard.
+    const o = out(g, n);
+    event(g, "cue", [o.x, P(g).gy + 1.6, o.z], 1, ["keys", "pins", "dough", "stool", "breath"][n.order]);
+    g.queue.push({ t: g.time + 4.6, s: ["Keys, on a ring.", "Hinge pins, dropped into a tin.", "Dough, on a board.", "Three of them, arguing over a stool.", "One long breath."][n.order] });
+    return;
   }
   for (const o of NAMES) delete g.props[o.id];
   // The cut that was just made is written after this returns, so it is taken back on the next step.
@@ -484,7 +495,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.5, start: [0, -70, 0.4], keep: (g) => { already(g, "hollow", ["heart", ...MASTS.map((m) => m.id)]); g.props.calmed = 1; } }, (g) => { g.foes = []; g.goal!.n = ""; }),
     step(g) {
       aim(g, { x: 0, z: -92 });
-      if (g.st > 9 || close(g, { x: 0, z: -92 }) < 3) leave(g);
+      if (g.st > 14.6 || g.props.leaving || (g.st > 9 && close(g, { x: 0, z: -92 }) < 3)) leave(g);
     },
   },
 
@@ -522,6 +533,8 @@ export const SAGA: Record<string, Scene> = {
     things: (g) => leftOf(g, VALVES).map((v) => need(v.x, v.z, "Open the valve", 2.3, () => {
       g.props[v.id] = 1;
       event(g, "lever", [P(g).x + v.x, P(g).gy + 1.2, P(g).z + v.z], 1, "valve");
+      // The collar ticks as a tap opens, a long way up.
+      event(g, "cue", [P(g).x + v.x, P(g).gy + 3.4, P(g).z + v.z], 1, "tap");
       // Iron complains. Whoever is close comes to look.
       for (const f of g.foes) if (foeAlive(f) && !f.seen && Math.hypot(f.x - P(g).x - v.x, f.z - P(g).z - v.z) < 17) Object.assign(f, { look: out(g, v), notice: Math.max(f.notice, 0.6), s: "alert", a: 0 });
     })(g)),
@@ -543,9 +556,20 @@ export const SAGA: Record<string, Scene> = {
   "sleeping.stair": {
     enter: open({ tod: 0.9, start: [10, -24, 1.2], hush: true, keep: (g) => already(g, "valves", VALVES.map((v) => v.id)) }),
     step(g, dt) {
-      aim(g, { x: 20, z: -33 });
-      wary(g, dt);
-      if (g.props.leaving || close(g, { x: 20, z: -33 }) < 3) leave(g, "Someone on the stair: \"Is it you? Is it really you?\"");
+      // Up the steps to a landing among the kitchens. The way out is open the whole time.
+      const up = standing(g).some((p) => p.z - P(g).z < LANDING.z + LANDING.d / 2 && Math.abs(p.x - P(g).x - LANDING.x) < LANDING.w / 2 && p.y > P(g).gy + 1.6);
+      if (up && !g.props.landing) {
+        g.props.landing = g.st;
+        for (const f of g.foes) Object.assign(f, { seen: false, notice: 0, s: f.s === "dead" ? "dead" : "patrol" });
+        converse(g, "hook", 0.6);
+      }
+      if (!g.props.landing) {
+        aim(g, close(g, { x: 20, z: -33 }) < 3.5 || g.z - P(g).z < -33 ? LANDING : { x: 20, z: -33 });
+        wary(g, dt);
+        return;
+      }
+      aim(g, LANDING.door);
+      if (g.props.leaving || close(g, LANDING.door) < 1.3 || (g.st - g.props.landing > 2 && quiet(g))) leave(g);
     },
   },
 
@@ -594,6 +618,7 @@ export const SAGA: Record<string, Scene> = {
       Object.assign(g.goal!, out(g, beside(HAUL.stuck, 2)));
       g.goal!.n = Math.round(g.props.mend * 100) + "%  ·  Hauler " + Math.round(g.props.hull * 100) + "%";
       const done = bands(g, [[["infantry", -15, -10], ["infantry", -12, -14], ["marksman", 19, -14]], [["duelist", 15, 10], ["infantry", 12, 14]], [["sentinel", -4, -19], ["infantry", 8, -18], ["infantry", -14, 9]]], "band", 1, () => p);
+      if (g.props.mend > 0.16 && !g.props.pin) (g.props.pin = 1), converse(g, "pin");
       if (g.props.mend >= 1 && done) next(g);
     },
   },
@@ -670,7 +695,7 @@ export const SAGA: Record<string, Scene> = {
   },
   "siege.verdict": {
     enter: open({ tod: 0.38, start: [0, -28, 0], keep: (g) => already(g, "winches", ["obolGate", ...WINCHES.map((w) => w.id)]) }, (g) => kneels(g, "governor", 0, -32)),
-    step: asks(VERDICT),
+    step: asks(VERDICT, { then: "record" }),
   },
 
   // ——— The First Fleet ———
@@ -724,6 +749,9 @@ export const SAGA: Record<string, Scene> = {
       g.props.turned = 1;
       event(g, "lever", null, 1, "helm");
       event(g, "quake", null, 1);
+      // Nothing else is said over it.
+      g.queue = [];
+      g.line = 99;
       say(g, "PALE HERON, an old recording: All hands, brace. And thank you.", 4);
     })(g)],
   },
@@ -778,7 +806,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.76, start: [0, -50, 0], keep: (g) => already(g, "bellows", ["kdoor", ...BELLOWS.map((b) => b.id)]) }, (g) => { g.goal!.n = ""; Object.assign(g.props, { ashes: 1 }); }),
     step(g) {
       aim(g, { x: 0, z: -58 });
-      if (g.st > 11) leave(g);
+      if (g.st > 20) leave(g);
     },
   },
 
@@ -809,6 +837,8 @@ export const SAGA: Record<string, Scene> = {
     step(g) {
       const inside = close(g, { x: 0, z: -56 }) < 14 && standing(g).some((p) => p.y > P(g).gy + 2.4);
       if (!inside && !g.props.band) return void aim(g, { x: 0, z: -52 }, sea(g));
+      // Whoever was left behind among the drowned houses: the sea has them. They would hold the next ones back.
+      if (!g.props.band) for (const f of g.foes) if (foeAlive(f) && standing(g).every((p) => gapTo(p, f) > 18)) (f.s = "dead"), (f.a = 0), (f.hp = 0);
       aim(g, { x: 0, z: -58 }, "");
       g.goal!.t = "Break the Throne's hold on the sluice";
       if (bands(g, [[["infantry", -10, -66], ["infantry", 10, -66], ["marksman", 0, -72]], [["guardian", 0, -70], ["duelist", 9, -64]]])) next(g);
@@ -824,6 +854,7 @@ export const SAGA: Record<string, Scene> = {
       g.props.opened2 = 1;
       event(g, "lever", null, 1, "sluice");
       event(g, "quake", null, 0.8);
+      g.line = 99;
       say(g, "TIDEBOUND: We had forgotten there was an up.", 4);
     })(g)],
   },
@@ -886,13 +917,21 @@ export const SAGA: Record<string, Scene> = {
       bossIn(g, "reflection", RING, 0, -37, ["REN KAELOR", "THE ONE WHO STAYED"]);
     }),
     step(g) {
-      duel(g, "reflection", () => {});
+      duel(g, "reflection", (f) => {
+        // Once, between attacks, it turns to a knock that only one of them stayed for.
+        if (!g.props.knock && g.st > 12 && f.s === "idle" && !f.atk) {
+          g.props.knock = 1;
+          event(g, "cue", [P(g).x, P(g).gy + 1.5, P(g).z - 58], 1, "knock");
+          say(g, "A knock. On a door that isn't here.", 3);
+          f.h = 0;
+        }
+      });
       yields(g, "THE OTHER REN: …I would have opened the doors. If I could have.");
     },
   },
   "garden.lanterns": {
     enter: open({ tod: 0.86, start: [0, -26, 0], keep: (g) => already(g, "names", NAMES.map((n) => n.id)) }, (g) => kneels(g, "reflection", 0, -31)),
-    step: asks(LANTERNS),
+    step: asks(LANTERNS, { first: "key" }),
   },
 
   // ——— A Thousand Blades ———
@@ -913,7 +952,7 @@ export const SAGA: Record<string, Scene> = {
   },
   "blades.debt": {
     enter: open({ tod: 0.65, start: [0, 3, 0] }, (g) => kneels(g, "ilsabet", 0, -1)),
-    step: asks(TEACHER),
+    step: asks(TEACHER, { first: "named", from: 5.4 }),
   },
 
   // ——— The Broken Moon ———
@@ -1032,7 +1071,8 @@ export const SAGA: Record<string, Scene> = {
   "sovereign.crown": {
     enter: open({ tod: 0.7, start: [0, -46, 0], keep: (g) => { already(g, "seals", DOORS.map((d) => d.id)); delete g.props.edict; } }, (g) => { g.foes = g.foes.filter((f) => !foeAlive(f)); aim(g, { x: 0, z: -54 }); }),
     step: (g) => {
-      if (g.st > 3 && ask(g, CROWN) > 5) next(g);
+      // The third stone's question first, and a breath after it.
+      if (g.st > 14.4 && ask(g, CROWN) > 5) next(g);
     },
   },
   "sovereign.people": {
@@ -1042,22 +1082,58 @@ export const SAGA: Record<string, Scene> = {
     },
   },
   "sovereign.dawn": {
-    enter: open({ tod: 0.24, start: [0, -40, Math.PI], keep: (g) => already(g, "seals", DOORS.map((d) => d.id)) }, (g) => {
-      const p = g.save.picks ?? {};
-      showCard(g, ["SUNBOUND", ...endingOf(p.crown, p.people)], 14);
+    enter: (g, resumed) => open({ tod: 0.24, start: DAWN_START[lastOf(g)] as [number, number, number], keep: (g) => already(g, "seals", DOORS.map((d) => d.id)) }, (g) => {
+      const p = g.save.picks ?? {},
+        e = lastOf(g);
+      put2(g, ...DAWN_START[e]);
+      showCard(g, ["SUNBOUND", ...endingOf(p.crown, p.people)], e === "sun" ? 12.6 : 14);
       aim(g, { x: 0, z: 40 });
       g.foes = [];
+      for (const k of ["walked", "cues", "pulling"]) delete g.props[k];
+      if (e === "exile") g.props.pulling = 1;
+      // It is over: the sword is away. It still comes out for whoever wants it.
+      for (const q of g.party) q.drawn = false;
+      event(g, "sheathe", null, 0);
       const said = [
         p.names === "release" ? "Somewhere on Ishara, five lights reach the sea." : "Aru. Joren. Sena. The children. Teo. You would have hated the ceremony.",
         p.teacher === "spare" ? "ILSABET ORRIN: Class is over, Ren." : "The Hollow Sun is not a symbol. It is a warning. I remember.",
       ];
-      said.forEach((s, i) => g.queue.push({ t: g.time + 5 + i * 6, s }));
-    }),
-    step(g) {
+      const own: Partial<Record<Ending, [number, string]>> = { open: [2, (g.save.done.horizon ? "SELI" : "A WOMAN") + ": Give me some room?"], exile: [5.6, "It's bolted to the floor."] };
+      if (own[e]) g.queue.push({ t: g.time + own[e][0], s: own[e][1] });
+      said.forEach((s, i) => g.queue.push({ t: g.time + (e === "exile" ? 8.4 : e === "sun" ? 4.8 : 5.8) + i * 5, s }));
+    })!(g, resumed),
+    step(g, dt) {
+      const e = lastOf(g);
+      dawnSteps(g, dt, e);
+      const cues = DAWN_CUES[e];
+      for (let n = g.props.cues ?? 0; n < cues.length && g.st >= cues[n][0]; n++) {
+        g.props.cues = n + 1;
+        cues[n][1](g);
+      }
+      // The new sun ends on the sound of the cup.
+      if (e === "sun" && g.st > DAWN.touch + 0.15) g.fade = 1;
       if (g.st > 18) leave(g);
+      if (e === "sun" && g.props.leaving) g.fade = 1;
     },
   },
 };
+const lastOf = (g: Sun) => endingId(g.save.picks?.crown, g.save.picks?.people);
+/** What is heard in each of the four, and when. */
+const DAWN_CUES: Record<Ending, [number, (g: Sun) => void][]> = {
+  open: [[DAWN.bench + 0.65, (g) => event(g, "click", [P(g).x - 1.2, P(g).gy, P(g).z - 37], 0.6)]],
+  hollow: [],
+  exile: [...DAWN.pull.map((t): [number, (g: Sun) => void] => [t, (g) => event(g, "guard", null, 0.6)]), [DAWN.slide + 0.2, (g) => event(g, "step", null, 0.5)]],
+  sun: [[DAWN.shutters, (g) => event(g, "lever", null, 0.6, "shutter")], [DAWN.bell, (g) => { event(g, "drum", [P(g).x, P(g).gy + 6, P(g).z + 30], 0.7, "bell"); say(g, "A bell.", 1.4); }], [DAWN.touch, (g) => event(g, "click", null, 1)]],
+};
+/** Ren's own few steps, for as long as nobody is steering them. */
+function dawnSteps(g: Sun, dt: number, e: Ending) {
+  if (Math.hypot(...g.tv.mv) > 0.2 || Math.hypot(...g.phone.mv) > 0.2) g.props.walked = 1;
+  if (g.props.walked) return;
+  for (const [a, b, dz] of DAWN_STEPS[e]) {
+    const k = smooth(a, b, g.st) - smooth(a, b, g.st - dt);
+    if (k > 0) g.z += dz * k;
+  }
+}
 const CLUES = [
   "THE STONES: Who first heard the key turn?",
   "THE STONES: Who ran for the hinges?",

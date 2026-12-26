@@ -216,6 +216,21 @@ Places and numbers are in `src/shared/sunboundplaces.ts`, scenes in `src/server/
 
 **Choices.** Answered with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you, what the enemy is like and how factions speak of you (`src/shared/sunboundwar.ts`).
 
+**The empty cup.** The revision of 2026-12-26 ties the missions together with ordinary things people keep: a cup left upright for a brother, a hinge with six holes, a loaf of brass, a hook hung too high. The brief is [SUNBOUND_EMPTY_CUP.md](SUNBOUND_EMPTY_CUP.md). How it is built:
+
+- *Guide* (`sunboundguide.ts`, shared words and server readers): one reader for every mission and stage. It only reads. It gives a step (cut, reach, wait, danger, choice…), a place, a count and a reason. A new stage needs both its words and a reader, or a test fails.
+- *Openings* (`sunboundreveal.ts`, `sunboundlives.ts`): three pictures a mission. The server holds the world while they run; the rides and the sled show theirs without holding.
+- *People* (`sunboundlives.ts` tables, `sunboundlivesview.ts` drawing, `sunboundlivesmesh.ts` models): a thing or a person, a place, when it is there and how it moves, from the snapshot alone. Never part of the fight.
+- *Words* (`sunboundscript.ts`): lines and short exchanges chosen from `done`, `picks` and `echoes`. Nothing is stored for them.
+- *Dawn* (`sunbounddawn.ts`, shared times and client people):
+
+| Last two answers | Ending | The picture |
+| --- | --- | --- |
+| break, free | The Open Sky | An argument about a bench. Seli takes the end Ren is holding and asks for room |
+| break, bind | The Hollow Flame | Ren takes a step and everyone takes the same one. No cup is lifted until Ren's is |
+| take, free | The Crowned Exile | Stools in a circle. The chair is bolted down. Nahl slides an ordinary stool into the gap |
+| take, bind | The New Sun | Five streets open their shutters at once. A hand waits for a bell before it turns a cup |
+
 **Progress.** One skill point a mission, six skills, always re-spendable. Three blades, each with a price. The war map shows who holds each of Veyra's eight regions.
 
 **Later systems.** Territories; resources (Helion, water, credits, loyalty, influence); recruitable troops with simple orders; factions that remember; armour, clothing and weapons (Dusk Fang, Sunbreaker, Hollow Moon, Twin Embers, The Sovereign's Edge); Samurai Trials, Sahrakai Trials, Sky Trials, Conquest, Daily Challenge.
@@ -247,6 +262,7 @@ Places and numbers are in `src/shared/sunboundplaces.ts`, scenes in `src/server/
 | 7a | Guns, thrown gear and a flask; keyboard and mouse controls that can all be changed; phone buttons for them; The Field of Mirrors | yes; no real phone tried yet |
 | 7b | Friends: up to four in one world by code or link, all built missions | yes; never tried by real people or on separate computers |
 | 7c | Dodges with a direction, attack warnings, bosses for a crowd, solid scenery, marks in the sand, poses, cameras, photo mode, replay | yes; feel never judged by a person with a phone |
+| 7d | The empty cup: a guide for every step, openings, neighbours, words that remember, four final images | yes; no new player has tried it |
 | 8 | Campaign expansion | all eighteen missions and 4b, on five worlds, with four endings; no human playthrough yet |
 
 ### Next stages

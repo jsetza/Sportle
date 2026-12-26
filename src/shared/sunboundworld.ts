@@ -251,6 +251,12 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   "@war": (m) => m === "banners",
   "@weak": (m, _s, p) => m === "banners" && !p.wall,
   "@karn": (m) => AT[m] !== "obol",
+  "@shelves": (m, s) => m === "ashes" && s !== "fall",
+  "@teshin": (m) => m === "horizon",
+  "@cliffs": (m) => m === "master",
+  "@gorge": (m) => m === "shadow",
+  "@cart": (m, s) => m === "mirrors" && s !== "dusk",
+  "@courts": (m) => m === "banners",
 };
 export type Gone = (id: string) => boolean;
 export const goneFrom = (g: { mission: string; stage: string; props: Readonly<Record<string, number>> }): Gone => (id) => (id[0] === "@" ? !(HERE[id]?.(g.mission, g.stage, g.props) ?? true) : !!g.props[id]);
@@ -267,6 +273,18 @@ const rock = (x: number, z: number, yaw: number, size: number): Box => lumps(x, 
 export const CARCASSES = [[520, -900, 0.6], [-1500, -300, 2.1], [2100, 200, 1.2], [-300, 1700, 0.2], [2600, 2100, 2.8], [-2600, -2600, 1]] as const;
 const RIB_FEET = [[-8, 52], [-14, 38], [-18, 24], [-20.4, 10], [-21.6, -4], [-20.6, -18], [-17.8, -32], [-14, -46], [-8.4, -60]] as const;
 export const TENTS = [[-17, 12, 0.3, 1.2], [-25, 2, 1.4, 1], [-12, 22, 2.5, 1.1], [-27, 18, 4, 1.3]] as const;
+/** Where people live, on the way through (sunboundlives.ts draws them): the homes round Teshin's well, [x, up, z, width, height, turn], and the flat hills beyond. */
+export const TESHIN = { face: (110 * Math.PI) / 180, deep: 6.5 };
+export const TESHIN_HOMES: readonly (readonly [number, number, number, number, number, number])[] = [0, 1, 2].flatMap((j) => {
+  const n = 11 + j * 3,
+    part = (i: number, k: number) => { const v = Math.sin((j * 40 + i) * 12.9 + k * 78.2) * 43758.5453; return v - Math.floor(v); };
+  return Array.from({ length: n }, (_, i) => {
+    const a = 2 + (i / (n - 1)) * 2.9 + (part(i, 1) - 0.5) * 0.06,
+      far = 42 + j * 14;
+    return [Math.sin(a) * far, j * 2.9 - 2.2, Math.cos(a) * far, 6 + part(i, 2) * 3.5, 5 + part(i, 3) * 2.4, a] as const;
+  });
+});
+export const MESAS = [[1560, 470, 0.5, 1.1], [1700, 730, 2, 1], [2060, 480, 1.1, 1.3], [1900, 820, 3, 0.9], [2560, 780, 0.2, 1.2], [1330, 860, 4, 1.1]] as const;
 export const BOXES: Box[] = [
   { id: "@wreck", x: -2.95, z: -1.2, w: 0.7, d: 23.6, yaw: 0, y0: wy - 2, y1: wy + 4 },
   { id: "@wreck", x: 2.95, z: -1.2, w: 0.7, d: 23.6, yaw: 0, y0: wy - 2, y1: wy + 4 },
@@ -305,6 +323,22 @@ export const BOXES: Box[] = [
   ...lumps(siteAt("camp").x - 6, siteAt("camp").z + 1, -0.5, [[0, 0, 3.3, 3.3, 1.5]]),
   // The well's shelters.
   ...lumps(siteAt("well").x, siteAt("well").z, 0, [[-20.9, 8.8, 6.4, 5.6, 4], [-9.7, 14.6, 6, 6, 4], [18.2, -10.6, 5.3, 5.6, 4], [14.6, 11.6, 5.4, 5.4, 4], [22, 1.6, 6, 6.6, 4], [-3.7, -23.2, 6.4, 5.8, 4], [-23.1, -5, 7, 7.8, 4], [8.6, -18.1, 7.3, 7, 4], [-11.9, -12.6, 5.6, 5.6, 4]]),
+  // Where people live: the shelves by the wreck, the homes round the well, the Stones' cliff, the gorge below the toll, Sael Ombra's courts.
+  ...lumps(-95, -120, (142 * Math.PI) / 180, [[-45, 12, 64, 27, 26], [44, 13, 60, 25, 24], [-58, -8, 74, 19, 16]], "@shelves"),
+  ...TESHIN_HOMES.flatMap(([x, up, z, w, h, a]) => {
+    const { x: X, z: Z } = siteAt("well"),
+      c = Math.cos(TESHIN.face),
+      s = Math.sin(TESHIN.face),
+      y = height(X, Z) + up;
+    return { id: "@teshin", x: X + x * c - z * s, z: Z + x * s + z * c, w, d: TESHIN.deep, yaw: TESHIN.face - a, y0: y - 6, y1: y + h };
+  }),
+  ...MESAS.flatMap(([x, z, a, s]) => lumps(x, z, a, [[0, 0, 88 * s, 46 * s, 30 * s], [0, 0, 52 * s, 66 * s, 30 * s]], "@road")),
+  ...lumps(-2110, 690, Math.PI, [[-47.5, 12, 29, 24, 27], [-16.5, 10.5, 25, 23, 27], [13, 12, 26, 24, 27], [45.5, 13, 29, 24, 27]], "@cliffs"),
+  ...lumps(TOLL.x, -500, 0, [[0, 10.5, 116, 24, 26]], "@gorge"),
+  ...lumps(FIELD.x - 26, FIELD.z + 163, Math.PI / 3, [[0, 0, 1.3, 2.1, 2]], "@cart"),
+  ...lumps(SAEL.x - 45, SAEL.z + 30, Math.PI / 3, [[0, 0, 2.5, 2.5, 2.4]], "@courts"),
+  ...lumps(SAEL.x + 20, SAEL.z - 52, (200 * Math.PI) / 180, [[0, 0, 3.4, 2.8, 9]], "@courts"),
+  ...lumps(SAEL.x + 50, SAEL.z - 20, (250 * Math.PI) / 180, [[0, 2.6, 7, 0.5, 4], [-3.3, 0, 0.5, 5, 3.4], [3.3, 1.2, 0.5, 2.6, 1.8]], "@courts"),
   // Karn Obol from afar, and the city: nobody walks into a painting.
   ...lumps(siteAt("karn").x, siteAt("karn").z, -2.55, [[0, 0, 560, 330, 60]], "@karn"),
   ...lumps(ridePoint(0).x + 1.8, ridePoint(0).z + 1.5, -0.5, [[0, 0, 3, 1.6, 9]]),

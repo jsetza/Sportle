@@ -9,14 +9,15 @@ import * as FIELDS from "./sunboundfieldmesh.ts";
 import { sahrakai } from "./sunboundworm.ts";
 import { shade } from "./sunboundshade.ts";
 import * as PLACED from "./sunboundplacesmesh.ts";
-const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED, sahrakai };
+import * as LIVED from "./sunboundlivesmesh.ts";
+const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED, ...LIVED, sahrakai };
 const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
 function made(name: string): Float32Array {
   const [k, v, w] = name.split(":");
   return k === "person" ? M.person(w === "bare" ? { ...M.STYLES[v as keyof typeof M.STYLES], weapon: "away" } : M.STYLES[v as keyof typeof M.STYLES]) : k === "arm" ? M.arm(v === "r" ? 1 : -1) : k === "rock" ? M.rock(Number(v)) : k === "slab" ? M.slab(Number(v)) : k === "katana" ? M.katana(v) : k === "place" ? M.placeMesh(v) : k === "name" ? M.nameStone(Number(v)) : k === "seal" ? M.sealDoor(Number(v)) : k === "supply" ? (v === "glass" ? M.glassSupply() : M.supply(v)) : make[k]();
 }
 /** What stands on the sand, so the ground closes in its foot; and what is big and flat enough to divide. */
-const STANDS = /^(wreck|engine|wing|pod|gateway|colossus|stoneHand|temple|yard|thalStones|toll|fortress|city|sael|carcass|rock|slab|standingStone|tent|crates|well|line|lineWeak|pylon|sunTower|mirrors|greatMirror|burntWagon|place|cell|cables|cockpit|jar|jug|drum|supply)$/;
+const STANDS = /^(wreck|engine|wing|pod|gateway|colossus|stoneHand|temple|yard|thalStones|toll|fortress|city|sael|carcass|rock|slab|standingStone|tent|crates|well|line|lineWeak|pylon|sunTower|mirrors|greatMirror|burntWagon|place|cell|cables|cockpit|jar|jug|drum|supply|cart|stool|bench|oven|halfHouse|cupTable|waterBowl|teachRail)$/;
 export function makeModel(name: string): Float32Array {
   const [k] = name.split(":");
   // The Sahrakai says for itself how closed in it is.

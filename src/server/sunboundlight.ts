@@ -4,14 +4,14 @@
  */
 import { add, clamp, forward, len, mul, smooth, sub, wrap, yawTo, type FoeKind, type V3 } from "../shared/sunbound.ts";
 import { GUN, type GunId } from "../shared/sunboundarms.ts";
-import { ALL_MIRRORS, BEAM, EYE, FALL, FIELD, GREAT, LOOKOUTS, RIDGE, TIES, TOWER_GATE, WAGONS } from "../shared/sunboundfield.ts";
+import { ALL_MIRRORS, BEAM, CART, EYE, FALL, FIELD, GREAT, LOOKOUTS, RIDGE, TIES, TOWER_GATE, WAGONS, cartRun } from "../shared/sunboundfield.ts";
 import { EYE_AT, FLATS, SHADES, castWorld, height, inLight, roundTo, shadeWay, goneFrom } from "../shared/sunboundworld.ts";
 import { missionOf } from "../shared/sunboundstory.ts";
 import { die, fell, hurt, turnToward } from "./sunboundfight.ts";
 import type { Mark } from "./sunboundguns.ts";
 import { next, put, type Scene } from "./sunboundmission.ts";
 import { muster } from "./sunboundscenes.ts";
-import { SPECS, event, eyeOf, foeAlive, gapTo, levelOf, random, say, shielded, showCard, spawn, standing, type Beam, type Foe, type Sun } from "./sunboundstate.ts";
+import { SPECS, converse, event, eyeOf, foeAlive, gapTo, levelOf, random, say, shielded, showCard, spawn, standing, type Beam, type Foe, type Sun } from "./sunboundstate.ts";
 
 const X = (x: number) => FIELD.x + x,
   Z = (z: number) => FIELD.z + z;
@@ -468,7 +468,8 @@ export const FIELD_SCENES: Record<string, Scene> = {
       }
       // First the ring coming down, then the mirrors turning to the sky.
       const field = g.st > 7.5,
-        to: V3 = field ? [X(4), FLATS.y + 3, Z(34)] : [EYE_AT[0], EYE_AT[1] - 5 * smooth(1, 4, g.st), EYE_AT[2]],
+        cart = cartRun(g.st),
+        to: V3 = g.st > 12.5 ? [X(CART.x + CART.dx * cart - 1), FLATS.y + 1.2, Z(CART.z + CART.dz * cart)] : field ? [X(4), FLATS.y + 3, Z(34)] : [EYE_AT[0], EYE_AT[1] - 5 * smooth(1, 4, g.st), EYE_AT[2]],
         k = Math.min(1, dt * (field ? 0.9 : 2));
       for (const p of g.party) {
         p.yaw = wrap(p.yaw + wrap(yawTo(p.x, p.z, to[0], to[2]) - p.yaw) * k);
@@ -479,8 +480,10 @@ export const FIELD_SCENES: Record<string, Scene> = {
         event(g, "pickup", [g.x, g.y + 1, g.z], 1, "A piece of the eye");
         showCard(g, ["A PIECE OF THE EYE", "THE LONG NOON FILLS TWICE AS FAST"], 6);
       }
-      g.fade = smooth(18, 20.5, g.st);
-      if (g.st > 21) next(g);
+      // Somebody pushes a cart out into the road, and somebody smaller goes ahead of it.
+      if (g.st > 14.6 && !g.props.crossed) (g.props.crossed = 1), converse(g, "crossing", 1.4);
+      g.fade = smooth(26, 28.5, g.st);
+      if (g.st > 29) next(g);
     },
   },
 };
