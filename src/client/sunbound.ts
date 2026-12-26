@@ -1686,7 +1686,7 @@ function display() {
     const danger = s.guide?.k === "danger";
     if (!opt.hud || danger) helion.draw(pencil, s, scene.sight(s, opt.calm, foes.length > 0), t, foes.some((f) => BOSS_BAR[f.k] && s.guide?.k !== "danger" && s.guide?.k !== "cut" && s.guide?.k !== "aim"));
     if (opt.hud) return;
-    if (s.stage === "trim" && s.mission === "r_lift" && !hold) trimMarks(s, w, h, u);
+    if (!hold && ((s.stage === "trim" && s.mission === "r_lift") || (s.stage === "tow" && s.props.atBay && (s.props.wave ?? 0) < 3) || (s.mission === "r_line" && s.stage === "descent" && !s.props.level))) trimMarks(s, w, h, u);
     // ——— body: shown only while it matters ———
     shown.hp += (s.hp - shown.hp) * (1 - Math.exp(-dt * 9));
     shown.sta += (s.sta - shown.sta) * (1 - Math.exp(-dt * 14));

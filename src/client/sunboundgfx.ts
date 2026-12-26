@@ -520,6 +520,12 @@ vec3 moon(vec3 c, vec3 d, vec3 m, float r, vec3 tint, float seed){
 }
 void main(){
   vec4 a = uInv*vec4(vUv*2.0-1.0,1.0,1.0); vec3 d = normalize(a.xyz/a.w);
+  // Outside: no air to light, and stars under your feet as well.
+  if(uStars>1.9){ vec3 k = uZenith; float da = dot(d,uSunA);
+    for(int i=0;i<2;i++){ vec3 a = abs(d); vec2 q = (a.y>a.x&&a.y>a.z ? d.xz/a.y : a.x>a.z ? d.yz/a.x+7.0 : d.xy/a.z+19.0)*(i==0?70.0:150.0); float s = h21(floor(q)); k += vec3(1.0,0.94,0.86)*step(i==0?0.991:0.975,s)*smoothstep(0.24,0.0,length(fract(q)-0.5))*(i==0?1.1:0.35)*(0.4+0.6*fract(s*91.0)); }
+    k += vec3(0.05,0.045,0.07)*smoothstep(0.35,0.0,abs(dot(d,vec3(0.36,0.8,0.48))))*fbm(d.xz*5.0+d.y*3.0);
+    k += uColA*(smoothstep(0.99925,0.99965,da)*16.0+pow(max(da,0.0),900.0)*1.4+pow(max(da,0.0),60.0)*0.05);
+    fragColor = finish(k); return; }
   vec3 c = air(d);
   float up = smoothstep(-0.01,0.12,d.y);
   if(uStars>0.01 && d.y>0.0){ vec2 g = d.xz/(d.y+0.35)*110.0; vec2 i=floor(g); float s=h21(i); vec2 o=fract(g)-0.5; c += vec3(1.0,0.92,0.8)*step(0.985,s)*smoothstep(0.22,0.0,length(o))*uStars*up*(0.4+0.6*sin(uClock*2.0+s*900.0)); }

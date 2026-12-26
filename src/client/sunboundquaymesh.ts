@@ -16,7 +16,7 @@ const LOW = QUAY.low,
   CANVAS: Skin[] = [{ ...SKIN.crimson, c: [0.58, 0.2, 0.12] }, { ...SKIN.linen, c: [0.82, 0.7, 0.5] }, { ...SKIN.linen, c: [0.24, 0.4, 0.44] }, { ...SKIN.linen, c: [0.78, 0.48, 0.16] }];
 
 /** Paving over a floor that is level or sloped along z, with a joint between every slab. */
-function paved(b: Builder, r: () => number, x0: number, x1: number, z0: number, z1: number, y0: number, y1 = y0, size = 1.9) {
+export function paved(b: Builder, r: () => number, x0: number, x1: number, z0: number, z1: number, y0: number, y1 = y0, size = 1.9) {
   const nx = Math.max(1, Math.round((x1 - x0) / size)), nz = Math.max(1, Math.round((z1 - z0) / size)), w = (x1 - x0) / nx, d = (z1 - z0) / nz, g = 0.025;
   b.use(tint(SKIN.darkStone, 0.6)).quad([x0, y0 - 0.03, z0], [x0, y1 - 0.03, z1], [x1, y1 - 0.03, z1], [x1, y0 - 0.03, z0], [0, 1, 0]);
   for (let j = 0; j < nz; j++) {
@@ -31,7 +31,7 @@ function paved(b: Builder, r: () => number, x0: number, x1: number, z0: number, 
   }
 }
 /** The rock a terrace is cut from: a broken face going down and in. */
-function under(b: Builder, r: () => number, x0: number, x1: number, z0: number, z1: number, top: number, deep: number) {
+export function under(b: Builder, r: () => number, x0: number, x1: number, z0: number, z1: number, top: number, deep: number) {
   const ring = (y: number, k: number, rough: number): V3[] => {
     const out: V3[] = [], n = 9;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
@@ -102,7 +102,7 @@ export function home(b: Builder, r: () => number, w: number, d: number, h: numbe
   }
 }
 /** Cloth hung between four corners, sagging in the middle. */
-function sail(b: Builder, a: V3, c: V3, e: V3, f: V3, s: Skin, sag = 0.35) {
+export function sail(b: Builder, a: V3, c: V3, e: V3, f: V3, s: Skin, sag = 0.35) {
   const n = 7, p = (u: number, v: number): V3 => [lerp(lerp(a[0], c[0], u), lerp(f[0], e[0], u), v), lerp(lerp(a[1], c[1], u), lerp(f[1], e[1], u), v) - sag * 4 * u * (1 - u) * (0.4 + v * (1 - v) * 2.4), lerp(lerp(a[2], c[2], u), lerp(f[2], e[2], u), v)];
   for (let i = 0; i < n; i++) {
     b.use(i % 2 ? s : tint(s, 1.18));
@@ -112,7 +112,7 @@ function sail(b: Builder, a: V3, c: V3, e: V3, f: V3, s: Skin, sag = 0.35) {
 const wallX = (b: Builder, x0: number, x1: number, z: number, h: number, y = 0) => b.box([(x0 + x1) / 2, y + h / 2, z], Math.abs(x1 - x0), h, 0.4, 0.05),
   wallZ = (b: Builder, z0: number, z1: number, x: number, h: number, y = 0) => b.box([x, y + h / 2, (z0 + z1) / 2], 0.4, h, Math.abs(z1 - z0), 0.05);
 /** One stroke of chalk on a floor that may slope. */
-const chalk = (b: Builder, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, w = 0.06) => {
+export const chalk = (b: Builder, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, w = 0.06) => {
   const l = Math.hypot(x1 - x0, z1 - z0) || 1, nx = (-(z1 - z0) / l) * w, nz = ((x1 - x0) / l) * w;
   b.quad([x0 - nx, y0, z0 - nz], [x1 - nx, y1, z1 - nz], [x1 + nx, y1, z1 + nz], [x0 + nx, y0, z0 + nz], [0, 1, 0]);
 };

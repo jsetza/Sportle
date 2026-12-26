@@ -66,7 +66,7 @@ test("the water cart has two ways through, and either is enough", () => {
 test("two people take a dial each, and it comes out the same", () => {
   const { g, p, s } = at("r_market", "audit");
   sunAct(g, { do: "party", open: true });
-  const b = joinParty(g, "b", "Bo");
+  const b = joinParty(g, "b", "Bo", null);
   p.run(1);
   [g, b].forEach((q, i) => { q.x = s.x + MARKET.dials[i].x; q.z = s.z + MARKET.dials[i].z + 0.8; });
   g.props.hands0 = 1;
@@ -156,7 +156,7 @@ test("the city is asked: three proposals, two latches, and a vote that remembers
   }
   const { g, p, s } = at("r_line", "cutoff");
   sunAct(g, { do: "party", open: true });
-  const b = joinParty(g, "b", "Bo");
+  const b = joinParty(g, "b", "Bo", null);
   p.run(1);
   [g, b].forEach((q, i) => { q.x = s.x + LATCHES[i].x; q.z = s.z + LATCHES[i].z + 0.8; });
   assert.ok(Math.hypot(LATCHES[0].x - LATCHES[1].x, LATCHES[0].z - LATCHES[1].z) > 20, "far enough apart to be worth splitting up");

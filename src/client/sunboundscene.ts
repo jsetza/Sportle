@@ -25,6 +25,7 @@ import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
 import { ArchiveView, FALL_WANT } from "./sunboundarchive.ts";
 import { ORRIS_WANT, OrrisView } from "./sunboundorris.ts";
+import { grounded } from "./sunboundafter.ts";
 import { lastPicture, lifeNeeds, picture } from "./sunboundlives.ts";
 import type { Look as Sight } from "./sunboundguide.ts";
 import { GunHand, LASTS, PARTS, Strips, gunBones, gunHold, gunOn, poseOf, tumble, type Thread } from "./sunboundgunview.ts";
@@ -1413,7 +1414,7 @@ export class SunScene {
     } else this.boom = 1;
     this.glance(v, dt);
     this.orris.begin(v, this.shown0);
-    this.tool = v.mission.startsWith("r_") ? (v.props.tool ?? 0) : 0;
+    this.tool = grounded(v) ? 3 : v.mission.startsWith("r_") ? (v.props.tool ?? 0) : 0;
     const got = this.shot(v, { x, y, z, yaw }, dt);
     let look2 = view,
       lens2 = fov;

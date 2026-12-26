@@ -7,7 +7,7 @@ import { lerp, smooth, type SunView } from "../shared/sunbound.ts";
 import { HAUL, roadPoint } from "../shared/sunboundplaces.ts";
 import { BANNERS, ECHOES, SAEL, TERRACE, TOLL, siteAt } from "../shared/sunboundworld.ts";
 import { FLATS } from "../shared/sunboundworld.ts";
-import { flying } from "./sunboundorris.ts";
+import { flying } from "./sunboundafter.ts";
 import type { Soul, Thing } from "./sunboundlives.ts";
 import { knows } from "./sunbounddawn.ts";
 

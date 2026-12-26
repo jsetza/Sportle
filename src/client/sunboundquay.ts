@@ -81,7 +81,7 @@ export class QuayView {
     return w.on;
   }
   draw(items: Item[], c: OrrisCtx, v: SunView, P: Spot3, cue: string, r: number, lampsNow: number[]) {
-    const T = c.t, st = v.st, pr = v.props, stage = v.stage, at = ["step", "shutters", "count", "stay", "lift"].indexOf(stage), down = sinkOf(v),
+    const T = c.t, st = v.st, pr = v.props, stage = v.stage, year = v.mission === "r_line", at = year ? 5 : ["step", "shutters", "count", "stay", "lift"].indexOf(stage), down = sinkOf(v),
       rel = (x: number, y: number, z: number): V3 => [P.x + x - c.eye[0], P.gy + y + down - c.eye[1], P.z + z - c.eye[2]],
       still = (x: number, y: number, z: number): V3 => [P.x + x - c.eye[0], P.gy + y - c.eye[1], P.z + z - c.eye[2]],
       put = (mesh: string, q: Q4, o: V3, s = 1, more: Partial<Item> = {}) => void (c.seen(o, 16 * s, 900) && items.push({ mesh: c.mesh(mesh), bones: single(q, o, s), ...more })),
@@ -106,7 +106,7 @@ export class QuayView {
     const tip = qmul(rz(0.17 + 0.004 * Math.sin(T * 0.23)), rx(-0.1)), mid: V3 = [150, 64, 1010];
     [-0.62, 0.42].forEach((a, i) => vast("orris:" + i, qmul(tip, ry(-a)), rel(...mid), 1, { shadow: false }));
     for (const [a, h] of [[-0.62, 1], [0.42, 2]] as const) { const o = qrot(qmul(tip, ry(-a)), [0, 70, -560]); wire(add(mid, o), [mid[0] + o[0] * 0.8 + h * 20, 620, mid[2] + o[2]], 1.6, "line7", { far: true }); }
-    if (at <= 1 || cue) {
+    if (at <= 1 || (cue && !year)) {
       vast("tracks", ry(0.12), rel(4, -74, 104), 1, { shadow: false });
       for (let i = 0; i < 6; i++) {
         const u = (((T * 0.9 + i * 31) % 190) - 95) / 100, o = qrot(ry(0.12), [u * 100, -6 * Math.cos(u * 1.57), i % 2 ? 26 : 0]), y = -74 + o[1] - (i % 2 ? 9 : 0);
@@ -173,7 +173,7 @@ export class QuayView {
     }
 
     // ——— customs ———
-    if (near(-18, 46, 48)) this.customs(c, v, { items, put, many, who, lamp, rel, T, P, near, at, cue, r, n, mist });
+    if (!year && near(-18, 46, 48)) this.customs(c, v, { items, put, many, who, lamp, rel, T, P, near, at, cue, r, n, mist });
 
     // ——— the bells, and the wires to the court ———
     const WIRES: V3[][] = [[[-35.1, 5, 6], [-7, 5.1, 15], [0, 2.2, 22]], [[27.2, 3.9, 2.4], [7, 5.1, 15], [0, 2.2, 22]], [[-6, LOW + 3.5, -18.4], [-3, 0.6, -10.4], [-7, 4.9, 15], [0, 2.2, 22]]];
@@ -349,12 +349,12 @@ export class QuayView {
     if (stage === "stay") who("tavi", -1.6, 20.2, facing(-1.6, 20.2, 0, 22), { ...holding(0.18, 1.3, -0.42), nod: 0.15, crouch: 0.05 });
   }
 }
-type Rel = (x: number, y: number, z: number) => V3;
+export type Rel = (x: number, y: number, z: number) => V3;
 type Put = (mesh: string, q: Q4, o: V3, s?: number, more?: Partial<Item>) => void;
 type Who = (style: string, x: number, z: number, h: number, body?: Partial<Body>, y?: number) => void;
 type Mist = (x: number, y: number, z: number, vx: number, vy: number, vz: number, s: number, a: number, life?: number, col?: V3) => void;
 type CustomsTools = { items: Item[]; put: Put; many: (mesh: string, list: [Q4, V3][], more?: Partial<Item>) => void; who: Who; lamp: (x: number, y: number, z: number, w: number) => void; rel: Rel; T: number; P: Spot3; near: (x: number, z: number, d: number) => boolean; at: number; cue: string; r: number; n: (r: number) => number; mist: Mist };
-function rodOf(a: V3, b: V3, thick: number): Float32Array {
+export function rodOf(a: V3, b: V3, thick: number): Float32Array {
   const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, y: V3 = [d[0] / l, d[1] / l, d[2] / l], s: V3 = Math.abs(y[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0],
     k: V3 = [y[1] * s[2] - y[2] * s[1], y[2] * s[0] - y[0] * s[2], y[0] * s[1] - y[1] * s[0]], n = Math.hypot(...k) || 1, x: V3 = [k[0] / n, k[1] / n, k[2] / n],
     z: V3 = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
