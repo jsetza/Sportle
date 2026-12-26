@@ -11,7 +11,7 @@ import { Director, HIP, Stance, angle, armOf, iaiBody, poseInHand, type Angle, t
 import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
 import { Tracks } from "./sunboundsand.ts";
 import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
-import { BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
+import { BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, girth, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
 import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock, lean } from "./snapclock.ts";
@@ -48,6 +48,11 @@ const PLACE_WANT: Record<string, string[]> = Object.fromEntries(Object.entries({
 }).map(([m, l]) => [m, ["place:" + AT[m], ...l, ...SOLDIERS, ...GEAR_UP]]));
 
 type Prop = { mesh: string; x: number; z: number; y?: number; q?: Q4; s?: number; r: number; sand?: number; far?: boolean; max?: number; lift?: number; when?: (v: SunView) => boolean };
+/** Lit dust in the air of a closed place, by how closed it is. */
+function indoors(v: SunView): number {
+  if (v.mission === "ashes" && !v.props.gone && ["wake", "blade", "cut"].includes(v.stage)) return 0.03;
+  return ({ sleeping: 0.007, sovereign: 0.006, furnace: 0.004 } as Record<string, number>)[v.mission] ?? 0;
+}
 /** Suns, sky and air through the day. Angles in degrees: heading from north, height. */
 type Hour = { t: number; a: [number, number]; b: [number, number]; look: Omit<Look, "sunA" | "sunB"> };
 const HOURS: Hour[] = [
@@ -1153,6 +1158,7 @@ export class SunScene {
     const wind = Math.sin(this.t * 0.9 + x) * 0.05 + Math.sin(this.t * 2.3 + z) * 0.025;
     const b: Body = { ...restBody(), p: this.rel(x, y, z), h, time: this.t + x, cape: [0.12 + wind, 0.2 + wind * 1.8], ...o };
     const bones = poseBody(b);
+    if (!this.menu && !this.view?.ride && !this.view?.sled && Math.abs(y - ground(x, z, y + 0.5)) < 0.3) this.stood.push(x, y, z, 0.62);
     items.push({ mesh: this.mesh("person:" + style + (isGun(arm) ? ":bare" : "")), bones, sand: 0.12, ...extra });
     if (isGun(arm)) items.push({ mesh: this.mesh(arm === "glass" ? "sandglass" : "longnoon"), bones: gunOn(arm, bones.subarray(BONE.weapon * 16, BONE.weapon * 16 + 16)), ...extra, glow: extra.glow ?? 1 });
   }
@@ -1200,12 +1206,12 @@ export class SunScene {
         x = c.x + f[0] * 520 + r[0] * q + f[0] * 30 * Math.sin(q / 70),
         z = c.z + f[2] * 520 + r[2] * q + f[2] * 30 * Math.sin(q / 70);
       const g = height(x, z),
-        y = g - 3.4 + 2.6 * Math.sin(q / 26);
+        y = g - 4.2 + 3 * Math.sin(q / 26);
       spine.set(this.rel(x, y, z), i * 3);
-      bumps.set([x - eye[0], z - eye[2], clamp(5 + (y - g), 0, 3), 15], i * 4);
+      bumps.set([x - eye[0], z - eye[2], clamp(6 + (y - g), 0, 3), 15], i * 4);
       if (Math.random() < 0.05) this.puff({ x, y: g + 2, z, vy: 1.5, life: 5, s0: 5, s1: 14, a: 0.22, drag: 0.4 });
     }
-    items.push({ mesh: this.mesh("sahrakai"), bones: single(QI, [0, 0, 0]), spine, sand: 0.6 });
+    items.push({ mesh: this.mesh("sahrakai"), bones: single(QI, [0, 0, 0]), spine, sand: 0.5, gape: 0.62 + 0.2 * Math.sin(this.t * 0.4) });
     if (this.calib && this.view) this.katana(items, { ...this.view, speed: 0, sled: null, cinema: true, stage: "", bp: REST }, viewRotation(yaw, pitch), dt, false, false);
     this.ambient(dt, eye, yaw, 0.75);
     const b = this.base(look, yaw, pitch, 46);
@@ -1489,7 +1495,7 @@ export class SunScene {
     const count = this.stepPuffs(dt, fwd);
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     return {
-      ...gr, ...cam, eye, look, items, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
+      ...gr, ...cam, eye, look, items, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
       grade: { ...gr.grade, sight: this.sight, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: clamp(lerp(a.fade, b.fade, k), 0, 1) * 1, bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
     };
   }
@@ -1543,7 +1549,7 @@ export class SunScene {
     if (v.ride && this.opt.view === "wide" && !isGun(v.kit.arm) && this.behind > 0.02) {
       const f = forward(me.yaw),
         r = rightOf(me.yaw);
-      return { shot: aim([me.x + r[0] * 34 - f[0] * 6, me.y + 9, me.z + r[2] * 34 - f[2] * 6], [me.x + f[0] * 5, me.y - 1, me.z + f[2] * 5], 52), w: smooth(0, 1, this.behind) };
+      return { shot: aim([me.x + r[0] * 38 + f[0] * 76, me.y + 7, me.z + r[2] * 38 + f[2] * 76], [me.x + f[0] * 20, me.y - 4, me.z + f[2] * 20], 54), w: smooth(0, 1, this.behind) };
     }
     if (this.begun !== v.mission) {
       this.begun = v.mission;
@@ -2180,6 +2186,7 @@ export class SunScene {
       if (b.tell !== 3 && ground(x, z, y + 0.3) - height(x, z) < 0.06 && Math.random() < dt * (b.tell === 2 ? 26 : 12)) this.dust(x - forward(h)[0] * 0.3, y + 0.05, z - forward(h)[2] * 0.3, 1, 0.45, 0.9, 0.35, 0.8);
     }
     if (at.pace > 0.3 && Math.random() < dt * 5) this.dust(x, y + 0.05, z, 1, 0.35, 0.6, 0.25, 0.8);
+    if (gone < 0.4 && !this.view?.ride) this.stood.push(x, ground(x, z, y + 0.5), z, 0.66 * size);
   }
   /** The Sahrakai, and the sand it pushes up. */
   /** The creature's joints in the world, as drawn this frame, and the sand heaped beside it last frame. */
@@ -2206,25 +2213,56 @@ export class SunScene {
       spine.set(this.rel(x, y, z), i * 3);
       this.spine.set([x, y, z], i * 3);
       const h = height(x, z),
-        top = y + 6 - h,
+        top = y + girth(i * 14.4) - h,
         wide = i > 9 ? 1 - (i - 9) * 0.1 : 1;
       // Deep: a travelling mound. Near the surface: banks along its flanks.
       const lift = heap(top);
       bumps.set([x - this.eye[0], z - this.eye[2], lift * wide, 15], i * 4);
       const near = Math.hypot(x - this.eye[0], z - this.eye[2]);
-      if (top > -14 && top < 15 && near < 420 && Math.random() < dt * 9 * slow) {
+      // Not between the eye and the hide when it passes an arm's length away.
+      if (top > -14 && top < 15 && near < 420 && (riding || near > 26) && Math.random() < dt * 9 * slow) {
         const s = Math.random() < 0.5 ? -1 : 1,
           o = riding ? 10 : 9 * Math.random();
         const j = Math.min(i, 15),
           tx = b.worm[j * 3] - b.worm[j * 3 + 3],
           tz = b.worm[j * 3 + 2] - b.worm[j * 3 + 5],
           l = Math.hypot(tx, tz) || 1;
-        this.puff({ x: x - (tz / l) * o * s, y: h + lift + 0.6, z: z + (tx / l) * o * s, vx: (-tz / l) * s * 6, vy: 3 + Math.random() * 4, vz: (tx / l) * s * 6, life: 2 + Math.random() * 1.6, s0: 2.2, s1: 6 + Math.random() * 4, a: riding ? 0.34 : 0.5, drag: 1.1, fall: 3 });
+        this.puff({ x: x - (tz / l) * o * s, y: h + lift + 0.6, z: z + (tx / l) * o * s, vx: (-tz / l) * s * 6, vy: 3 + Math.random() * 4, vz: (tx / l) * s * 6, life: 2 + Math.random() * 1.6, s0: 2.2, s1: 6 + Math.random() * 4, a: riding ? 0.26 : 0.5, drag: 1.1, fall: 3 });
       }
     }
-    items.push({ mesh: this.mesh("sahrakai"), bones: single(QI, [0, 0, 0]), spine, sand: riding ? 0.5 : 0.65, glow: 1, far: true });
+    // The mouth: wide as it comes up under something, drawn shut going down, and in between slowly working.
+    const S = this.spine,
+      rise = (S[1] - S[7]) / (Math.hypot(S[0] - S[6], S[1] - S[7], S[2] - S[8]) || 1),
+      clear = S[1] - height(S[0], S[2]),
+      want = rise > 0.45 ? 1 : rise < -0.35 && clear > 4 ? 0.12 : clear < -6 ? 0.2 : 0.58 + 0.2 * Math.sin(this.t * 0.55) + 0.16 * Math.sin(this.t * 1.37 + 1);
+    this.gape += (want - this.gape) * (1 - Math.exp(-dt * (rise > 0.45 ? 3.4 : 1.5)));
+    // From outside its head comes up and swings a little. From its back it stays down, out of the rider's way.
+    const up = riding ? this.behind * (7.5 + 2 * Math.sin(this.t * 0.8)) : Math.abs(rise) < 0.35 && clear > -4 ? 4 + 2 * Math.sin(this.t * 0.8) : 0;
+    this.rear += (up - this.rear) * (1 - Math.exp(-dt * 1.2));
+    this.shed(dt * slow);
+    items.push({ mesh: this.mesh("sahrakai"), bones: single(QI, [0, 0, 0]), spine, sand: riding ? 0.4 : 0.6, gape: this.gape, rear: this.rear, glow: 1, far: true });
     return bumps;
   }
+  /** Sand still pouring off its back and flanks, and off the lip when the head is up. */
+  private shed(dt: number) {
+    const near = this.spine;
+    for (let n = dt * 46; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const back = Math.random() ** 1.4 * 150,
+        g = girth(back),
+        side = (Math.random() < 0.5 ? -1 : 1) * g * (0.45 + 0.5 * Math.random()),
+        { p, h } = onBack(near, back, side);
+      const up = p[1] - height(p[0], p[2]);
+      if (up < 1.5 || Math.hypot(p[0] - this.eye[0], p[2] - this.eye[2]) > 380) continue;
+      const r = rightOf(h),
+        out = Math.sign(side) * (1.2 + 2 * Math.random()),
+        high = clamp(up / 30, 0, 1);
+      this.puff({ x: p[0], y: p[1] - 0.3, z: p[2], vx: r[0] * out, vy: 0.6 - 3 * high, vz: r[2] * out, life: 0.9 + 1.5 * high, s0: 0.5 + high, s1: 1.7 + 3.4 * high, a: 0.42, drag: 0.5, fall: 7 });
+    }
+  }
+  /** How far its mouth is open, 0 to 1, eased. */
+  private gape = 0.7;
+  private rear = 0;
   private stalkerBumps(b: SunView, bumps: Float32Array) {
     if (bumps.length) return;
     void b;
@@ -2449,8 +2487,35 @@ export class SunScene {
     }
     return out.length ? new Float32Array(out) : NONE;
   }
+  /** Who stood where in this frame: x, y, z and how wide. */
+  private stood: number[] = [];
+  /** A soft dark patch under everyone near, for what no shadow map can show. */
+  private contact(out: number[]) {
+    const f = this.stood;
+    for (let i = 0; i < f.length; i += 4) {
+      const [x, y, z, r] = f.slice(i, i + 4),
+        far = Math.hypot(x - this.eye[0], z - this.eye[2]);
+      if (far > 42) continue;
+      const a = 0.34 * smooth(42, 26, far),
+        N = far < 14 ? 10 : 6,
+        on = (u: number, w: number) => { const g = ground(u, w, y + 0.5); return (Math.abs(g - y) < 0.6 ? g : y) + 0.012 - this.eye[1]; },
+        X = x - this.eye[0], Y = on(x, z), Z = z - this.eye[2],
+        // The rim follows the ground; what is inside it lies between the rim and the middle.
+        rim = Array.from({ length: N }, (_, k) => { const p = (k / N) * Math.PI * 2, s = Math.sin(p) * r, c = Math.cos(p) * r; return [s, on(x + s, z + c) - Y, c]; }),
+        put = (v: number[], k: number, dark: number) => out.push(X + v[0] * k, Y + v[1] * k, Z + v[2] * k, 0, 0, 0, dark);
+      for (let k = 0; k < N; k++) {
+        const p = rim[k], q = rim[(k + 1) % N];
+        put(p, 0, a), put(p, 0.45, a * 0.6), put(q, 0.45, a * 0.6);
+        put(p, 0.45, a * 0.6), put(p, 1, 0), put(q, 1, 0);
+        put(p, 0.45, a * 0.6), put(q, 1, 0), put(q, 0.45, a * 0.6);
+      }
+    }
+    f.length = 0;
+  }
   private prints(): Float32Array {
     const out: number[] = [];
+    if (this.gfx.q.surface > 0) this.contact(out);
+    this.stood.length = 0;
     this.tracks.draw(out, this.eye, this.t);
     return out.length ? new Float32Array(out) : NONE;
   }

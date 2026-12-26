@@ -67,7 +67,7 @@ for (const [mission, stage, end, rocks] of [["back", "rocks", "arrive", RIDE_ROC
       if (g.mode !== "ride" || g.phase !== "play" || !g.worm) return;
       let heaped = 0;
       for (const q of g.worm) {
-        heaped = Math.max(heaped, heap(q[1] + 6 - height(q[0], q[2])) * Math.exp(-((g.x - q[0]) ** 2 + (g.z - q[2]) ** 2) / 225));
+        heaped = Math.max(heaped, heap(q[1] + WORM.half - height(q[0], q[2])) * Math.exp(-((g.x - q[0]) ** 2 + (g.z - q[2]) ** 2) / 225));
         for (const [s, o, r] of rocks) {
           const c = ridePoint(s, o);
           gap = Math.min(gap, Math.hypot(q[0] - c.x, q[2] - c.z) - r);

@@ -8,7 +8,7 @@
  *   when the ring moves, and neighbouring rings blend so there are no cracks.
  * - Two suns, each with its own shadow maps, so shadows really overlap.
  * - Solids: metal, stone, cloth and shell patterns, sky reflections, sand settling on top.
- * - The Sahrakai: one long mesh bent along its spine on the graphics card.
+ * - The Sahrakai: one long mesh bent along its spine on the graphics card, with a hide of its own.
  */
 import { HEIGHT_GLSL, height } from "../shared/sunboundworld.ts";
 import { QUAD_VS, type FrameCtx, type RenderHooks, type Renderer, type ViewDraw } from "./renderer.ts";
@@ -35,6 +35,10 @@ export type Item = {
   /** Seen only by the suns: the player's own shadow. */
   ghost?: boolean;
   spine?: Float32Array;
+  /** The Sahrakai's mouth: 0 drawn shut, 1 wide open. */
+  gape?: number;
+  /** Metres its lip is lifted, for those who see it from outside. */
+  rear?: number;
   far?: boolean;
 };
 export type Look = {
@@ -69,6 +73,10 @@ export type Frame = {
   bumps: Float32Array;
   /** Up to six lamps: camera-relative place and strength. */
   lamps?: Float32Array;
+  /** How thick the lit dust is indoors: 0 (or left out) for none. */
+  shafts?: number;
+  /** Height of open water above the eye, if there is any. */
+  sea?: number;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
   /** What the ground is made of instead of red sand: a colour, and how much of it. */
@@ -99,7 +107,7 @@ vec3 air(vec3 d){
   vec3 c = mix(uHorizon, uZenith, 1.0-exp(-up*3.4));
   float a = max(dot(d,uSunA),0.0), b = max(dot(d,uSunB),0.0);
   float low = exp(-up*4.0);
-  c += uColA*(0.10*pow(a,6.0)*(0.4+low) + 0.16*pow(a,48.0));
+  c += uColA*(0.055*a*a*a*low + 0.10*pow(a,6.0)*(0.4+low) + 0.16*pow(a,48.0));
   c += uColB*(0.10*pow(b,8.0)*(0.4+low) + 0.14*pow(b,64.0));
   // The storm: a wall standing on the horizon.
   vec2 flat2 = normalize(d.xz+vec2(1e-5));
@@ -114,7 +122,8 @@ vec3 air(vec3 d){
 vec3 fogged(vec3 c, vec3 rel, float worldY){
   float d = length(rel);
   float dens = uHaze*(0.35+0.65*exp(-max(worldY-10.0,0.0)/90.0));
-  float k = 1.0-exp(-d*dens);
+  float toward = max(dot(rel,uSunA)/max(d,0.001),0.0); toward *= toward;
+  float k = 1.0-exp(-d*dens*(1.0+0.9*toward*toward));
   if(k<0.004) return c;
   vec3 dir = rel/max(d,0.001); dir.y = max(dir.y,0.01);
   return mix(c, air(normalize(dir)), k);
@@ -279,7 +288,7 @@ uniform mat4 uVP; uniform float uClock, uWind;
 out vec3 vRel; out vec3 vN; out vec3 vC; out vec4 vM; out vec3 vO; out float vCloth;
 ${
   worm
-    ? `uniform vec3 uSpine[17];
+    ? `uniform vec3 uSpine[17]; uniform float uGape, uRear;
 vec3 cr(float s, out vec3 t){ float u=clamp(s,0.0,0.9999)*16.0; int i=int(u); float k=u-float(i);
   vec3 a=uSpine[max(i-1,0)],b=uSpine[i],c=uSpine[min(i+1,16)],d=uSpine[min(i+2,16)];
   if(i==0) a=2.0*b-c; if(i>=15) d=2.0*c-b;
@@ -288,17 +297,27 @@ vec3 cr(float s, out vec3 t){ float u=clamp(s,0.0,0.9999)*16.0; int i=int(u); fl
     : `uniform mat4 uBones[24];`
 }
 void main(){
-  vec3 p = aPos; ${worm ? `bool nose = aPos.z>0.0124 && aPos.z<0.0126; float bone = nose ? aBone : 0.0; float cloth = nose ? 0.0 : fract(aBone)*1.02;` : `float bone = floor(aBone+0.0001); float cloth = fract(aBone+0.0001)*1.02;`} vCloth = cloth;
+  vec3 p = aPos; ${worm ? `float cloth = 0.0;` : `float bone = floor(aBone+0.0001); float cloth = fract(aBone+0.0001)*1.02;`} vCloth = cloth;
   ${
     worm
-      ? `float s = p.z; vec3 T, P = cr(s,T);
+      ? `bool nose = p.z<-0.5; float s = nose ? 0.0 : p.z, back = s*230.0, ahead = nose ? aBone : 0.0; vec3 T, P = cr(s,T), n = aNormal;
   // The spine runs head to tail, so its tangent points back.
   T = -T; vec3 R = normalize(cross(T,vec3(0.0,1.0,0.0))), U = cross(R,T);
-  float ahead = bone; // metres the head reaches past the first joint
-  p.y += cloth*2.6*sin(uClock*1.7-s*34.0)*min(1.0,abs(p.x)*0.05);
+  vO = vec3(p.x, p.y, nose ? -ahead : back);
+  if(nose){
+    // Closing: the lip draws together and forward, and the whole mouth hangs a little below the back.
+    float w = -1.0-p.z, shut = w*(1.0-uGape), breath = w*0.022*sin(uClock*1.1+atan(p.x,p.y)*2.0);
+    p.xy *= 1.0-0.74*shut+breath; ahead += shut*2.6*smoothstep(4.0,14.0,ahead); n = normalize(vec3(n.xy,n.z+0.55*shut*sign(n.z+0.2)));
+    p.y -= 2.5*pow(max(ahead,0.0)/15.0,1.5); n = normalize(n+vec3(0.0,0.0,-n.y*0.045*uRear));
+  } else {
+    // Rings swell one after another, tail to head, as it pulls itself along; still where riders stand.
+    float r = length(p.xy)+0.001, calm = 1.0-exp(-pow((back-28.0)/19.0,2.0))*smoothstep(0.1,0.7,p.y/r), a = back*0.21+uClock*2.3;
+    float grow = 0.30*min(1.0,r/6.0)*calm*smoothstep(0.0,9.0,back); p.xy *= 1.0+grow*sin(a)/r; n = normalize(n+vec3(0.0,0.0,grow*0.21*cos(a)));
+  }
+  // Rearing: the first of it lifts clear of the sand; nothing moves where riders stand.
+  float neck = smoothstep(-20.0,17.0,nose ? ahead : -back); p.y += uRear*neck*neck;
   vRel = P + R*p.x + U*p.y + T*ahead;
-  vN = normalize(R*aNormal.x + U*aNormal.y + T*aNormal.z);
-  vO = vec3(p.x, p.y, s*230.0);`
+  vN = normalize(R*n.x + U*n.y + T*n.z);`
       : `if(cloth>0.001){
     float t = uClock*(2.2+uWind*2.4);
     p += vec3(sin(t+p.y*3.1+p.x*2.0)*0.10, sin(t*0.7+p.x*4.0)*0.02, (0.45+0.55*sin(t*0.8+p.y*2.4+p.x*1.3))*0.20)*cloth*cloth*(0.35+uWind);
@@ -309,62 +328,160 @@ void main(){
   vC = pow(aColor,vec3(2.2)); vM = aMat;
   gl_Position = uVP*vec4(vRel,1.0);
 }`;
-/** `gone`: with the dissolve. Kept apart because a `discard` stops the card skipping hidden pixels. */
-const SOLID_FS = (gone: boolean) => `
+
+// The Sahrakai. vO: x and y across the body, z metres back from the first joint (ahead of it: minus).
+const HIDE = `  float ang = atan(vO.x,vO.y), z = vO.z, worn = 0.0, px = fwidth(z)+0.12*dist*0.0011;
+  vec3 burn = vC;
+  if(kind==9){ // hide: broad rings, wrinkled round the body, rubbed pale on what stands proud
+    turn = ang; join = 0.5*smoothstep(2.2,3.14,abs(ang));
+    float drift = W(1.7,z*0.17,0.0)*2.4, w1 = W(1.5,z*0.42+drift*0.6,9.0), w2 = W(3.1,z*1.5+drift,40.0), w3 = 0.5, pore = 0.5;
+    float blot = W(3.4,z*0.36,3.0)*0.55+W(8.0,z*0.95,20.0)*0.28+W(21.0,z*2.6,50.0)*0.17;
+    float f2 = smoothstep(0.34,0.10,px), f3 = smoothstep(0.09,0.02,px);
+    // The finest wrinkles only where they can be seen.
+    if(f3>0.0){ w3 = W(9.0,z*5.2+drift*3.0,70.0); pore = vn(vec2(ang*38.0,z*4.3)); }
+    // Folds: narrow and dark, with broad smooth backs between them; deeper toward a crease.
+    float crease = smoothstep(0.95,0.45,ao), r1 = smoothstep(0.0,0.42,abs(w1-0.5)*2.0), r2 = smoothstep(0.0,0.5,abs(w2-0.5)*2.0);
+    h = 0.20*r1*smoothstep(0.9,0.25,px)+(0.075+0.06*crease)*r2*f2+0.030*w3*f3+0.016*pore*f3+0.16*blot;
+    worn = smoothstep(0.47,0.68,blot+0.10*(1.0-crease)-0.06+0.10*(w3-0.5)*f3);
+    float shade1 = mix(0.62,1.0,r1)*mix(1.0,mix(0.74,1.0,r2),f2)*(0.88+0.24*mix(0.5,w3,f3))*(1.0-0.45*crease);
+    base *= shade1*(0.70+0.5*blot);
+    base = mix(base,vec3(0.235,0.205,0.178)*shade1*(0.9+0.2*mix(0.5,pore,f3)),worn*0.8);
+    // Old scars and stains, darker and greyer.
+    base = mix(base,base*vec3(0.50,0.48,0.50),smoothstep(0.55,0.75,W(1.9,z*0.19,31.0))*(1.0-0.7*worn)*0.75);
+    rough = mix(0.62,0.95,worn); ao *= mix(0.72,1.0,r1);
+    // Mineral seams: hair-thin, broken, down in the folds, breathing toward the head.
+    float vein = abs(W(4.2,z*0.34+0.5*vn(vec2(ang*9.0,z*1.3)),4.0)-0.5), some = smoothstep(0.60,0.72,W(1.6,z*0.06+7.0,12.0))*smoothstep(0.35,0.55,vn(vec2(ang*6.0,z*0.7)));
+    emit = smoothstep(0.012+px*0.04,0.001,vein)*some*(1.0-worn)*(0.5+0.5*sin(uClock*1.3+z*0.09))*0.8*smoothstep(200.0,120.0,z); burn = vec3(1.0,0.34,0.07);
+    // Sand still running off its flanks, thin.
+    float run = uSand<0.01 || abs(ang)>2.1 ? 0.0 : smoothstep(0.66,0.84,vn(vec2(z*1.6+drift,abs(ang)*2.4-uClock*0.9))*0.7+0.3*vn(vec2(z*5.0,abs(ang)*9.0-uClock*2.6)))*smoothstep(0.15,0.6,abs(ang))*smoothstep(2.1,1.2,abs(ang));
+    base = mix(base,vec3(0.50,0.29,0.14),run*uSand*0.6);
+  } else if(kind==11){ // gullet: wet, ribbed, lit from below
+    float rib = vn(vec2(ang*3.0,z*1.7+vn(vec2(ang*2.0,z*0.4))*2.0)), web = abs(vn(vec2(ang*7.0,z*0.55))-0.5);
+    h = 0.10*rib+0.02*vn(vec2(ang*17.0,z*5.0)); base *= 0.45+0.9*rib; rough = 0.55+0.25*rib;
+    float beat = 0.72+0.28*sin(uClock*1.7+z*0.35); burn = mix(vec3(1.0,0.30,0.05),vec3(1.0,0.72,0.38),smoothstep(1.2,4.0,emit));
+    emit = emit*(0.35+0.9*(1.0-rib))*beat+smoothstep(0.05,0.0,web)*0.9*smoothstep(0.0,0.12,emit)*beat;
+  } else { // fangs: black glass, chipped along old breaks
+    float chip = vn(vec2(vO.x*0.9+vO.y*0.7,z*0.9)); h = 0.12*chip+0.03*vn(vec2(vO.x*3.1-vO.y*2.3,z*3.0)); base *= 0.6+0.6*chip; rough = 0.07+0.12*chip; worn = 1.0;
+    burn = vec3(1.0,0.40,0.09); emit *= 0.75+0.25*sin(uClock*1.7+z*0.35);
+  }
+  if(uFine.x>0.5) N = bent(N,h*(uFine.x>1.5?1.0:smoothstep(60.0,30.0,dist)));`;
+/** A pattern round the body, `k` patches to a radian, that meets itself underneath without a join. */
+const WRAP = `
+float turn, join;
+float W(float k, float y, float o){ float a = vn(vec2(turn*k+o,y)); return join>0.0 ? mix(a,vn(vec2((turn-6.28319*sign(turn))*k+o,y)),join) : a; }
+`;
+// Light gathered by moving water, on whatever lies under it.
+const CAUSTIC = `
+uniform vec2 uDrift;
+float caustic(vec2 p, float deep){ float t = uClock*0.55; vec2 q = p*0.62+0.35*vec2(vn(p*0.31+t*0.4),vn(p*0.31-t*0.3+9.0));
+  float a = abs(vn(q+vec2(t*0.62,t*0.31))-0.5), b = abs(vn(q*1.37-vec2(t*0.41,t*0.57)+5.0)-0.5), n = smoothstep(0.17,0.0,a+b*0.55);
+  return mix(1.0,0.62+2.4*n*n,smoothstep(0.0,0.7,deep)*exp(-deep*0.10)); }
+`;
+/**
+ * One surface shader for everything solid. Each kind of material says its colour, its shine and its
+ * relief (`h`, metres) from the same pattern, so a joint that is drawn dark is also a groove that
+ * the suns catch. `gone`: with the dissolve, kept apart because a `discard` stops the card skipping
+ * hidden pixels. `worm`: the Sahrakai's hide and mouth instead of the other materials.
+ */
+const SOLID_FS = (gone: boolean, worm = false) => `
 in vec3 vRel; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vO; in float vCloth; out vec4 fragColor;
-uniform float uSand, uGlow, uGone, uEyeY; uniform vec4 uFlash;
-${SKY}${TONE}${SHADOW}
-float n3(vec3 p, vec3 n){ vec3 a = abs(n); return a.y>a.x&&a.y>a.z ? vn(p.xz) : a.x>a.z ? vn(p.zy) : vn(p.xy); }
+uniform float uSand, uGlow, uGone, uEyeY, uSea; uniform vec4 uFlash;
+${SKY}${TONE}${SHADOW}${CAUSTIC}${worm ? WRAP : ""}
 vec2 face(vec3 p, vec3 n){ vec3 a = abs(n); return a.y>a.x&&a.y>a.z ? p.xz : a.x>a.z ? p.zy : p.xy; }
 float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(L+V); float a=r*r, a2=a*a, d=max(dot(N,H),0.0); d=d*d*(a2-1.0)+1.0;
   float k=(r+1.0)*(r+1.0)/8.0, nl=max(dot(N,L),0.0), nv=max(dot(N,V),0.001);
   return min(a2/(3.1416*d*d)*nl/((nl*(1.0-k)+k)*(nv*(1.0-k)+k))*0.25, 24.0); }
+// Bend a normal by a relief in metres, from how it changes between neighbouring pixels.
+vec3 bent(vec3 N, float h){
+  vec3 x = dFdx(vRel), y = dFdy(vRel), r1 = cross(y,N), r2 = cross(N,x); float d = dot(x,r1);
+  vec3 g = (d<0.0?-1.0:1.0)*(dFdx(h)*r1+dFdy(h)*r2); float l = length(g), most = abs(d)*1.1;
+  if(l>most) g *= most/l; // never a cliff: one bright pixel would shimmer
+  return normalize(abs(d)*N-g);
+}
 void main(){
   vec3 N = normalize(vN); float dist = length(vRel); vec3 V = -vRel/dist;
   if(!gl_FrontFacing) N = -N;
-${gone ? "  float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.1-0.05) discard;\n" : ""}  vec3 base = vC; float rough = vM.x, metal = vM.y, emit = vM.z; int kind = int(vM.w+0.5);
-  vec3 on = normalize(cross(dFdx(vO),dFdy(vO))+1e-9); vec2 q = face(vO,on);
+${gone ? "  float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.1-0.05) discard;\n" : ""}  vec3 base = vC; float rough = vM.x, metal = vM.y, emit = vM.z; int kind = int(vM.w+0.02);
+  // How open the spot is to the sky, worked out when the model was made (the fraction of its kind).
+  float ao = 1.0-fract(vM.w+0.02)*2.0+0.04, h = 0.0, sheer = 0.0; ao = min(ao,1.0);
+  float near = uFine.x>1.5 ? 1.0 : uFine.x>0.5 ? smoothstep(16.0,9.0,dist) : 0.0;
+${
+  worm
+    ? HIDE
+    : `  vec3 on = normalize(cross(dFdx(vO),dFdy(vO))+1e-9); vec2 q = face(vO,on);
   float wear = vn(q*2.3)*0.6+vn(q*9.1)*0.4;
   if(kind==1){ // dressed stone, weathered
-    float row = floor(q.y/1.15); vec2 b = vec2((q.x+mod(row,2.0)*1.3)/2.6, q.y/1.15); vec2 e = fract(b); vec2 fw = fwidth(b)*1.2;
-    float seam = smoothstep(0.0,0.018+fw.x,min(e.x,1.0-e.x))*smoothstep(0.0,0.03+fw.y,min(e.y,1.0-e.y));
-    float far = smoothstep(0.25,0.7,max(fw.x,fw.y));
-    base *= mix(mix(0.42,1.0,seam)*(0.82+0.32*h21(floor(b))),0.9,far)*(0.72+0.5*wear); rough = min(1.0,rough+0.15*wear);
-  } else if(kind==2){ // plated hull
-    vec2 b = q*vec2(0.62,0.8); vec2 e = fract(b); vec2 fw=fwidth(b)*1.2; float seam = smoothstep(0.0,0.012+fw.x,min(e.x,1.0-e.x))*smoothstep(0.0,0.014+fw.y,min(e.y,1.0-e.y));
-    seam = mix(seam,0.95,smoothstep(0.2,0.6,max(fw.x,fw.y)));
-    base *= mix(0.45,1.0,seam)*(0.78+0.3*h21(floor(b)+3.0)); float scr = smoothstep(0.62,0.95,vn(q*vec2(1.2,17.0)));
-    base = mix(base,base*1.5+0.02,scr*0.3); rough = clamp(rough+0.28*(wear-0.5)+0.1,0.12,1.0);
-    base *= mix(1.0,0.35,smoothstep(0.55,0.85,vn(q*0.35+5.0))*0.75);
+    float row = floor(q.y/1.15); vec2 b = vec2((q.x+mod(row,2.0)*1.3)/2.6, q.y/1.15), id = floor(b), e = b-id; vec2 fw = fwidth(b)*1.2;
+    vec2 m = min(e,1.0-e)*vec2(2.6,1.15)-0.014*vn(q*3.1); float px = max(fw.x*2.6,fw.y*1.15);
+    float seam = smoothstep(0.0,0.03+px,min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), pit = smoothstep(0.66,0.9,vn(q*13.0));
+    h = (0.030*seam+dot(e-0.5,vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.05+0.008*wear-0.003*pit)*(1.0-far);
+    base *= mix(mix(0.58,1.0,seam)*(0.80+0.34*h21(id)),0.9,far)*(0.70+0.52*wear)*(1.0-0.13*pit); rough = min(1.0,rough+0.15*wear); ao *= mix(0.62,1.0,max(seam,far));
+  } else if(kind==2){ // plated hull: paint, bare steel where it is knocked, rust where water stood
+    vec2 b = q*vec2(0.62,0.8), id = floor(b), e = b-id, fw = fwidth(b)*1.2, m = min(e,1.0-e)*vec2(1.61,1.25); float px = max(fw.x*1.61,fw.y*1.25), d = min(m.x,m.y);
+    float far = smoothstep(0.2,0.6,max(fw.x,fw.y)), seam = mix(smoothstep(0.004,0.022+px,d),0.95,far);
+    vec2 rv = fract(q*7.0)-0.5; float bolt = smoothstep(0.22,0.10,length(rv))*step(0.03,d)*step(d,0.14)*smoothstep(0.02,0.006,px);
+    float rust = smoothstep(0.52,0.74,vn(q*0.35+5.0)*0.72+0.30*vn(q*4.3)+0.10*(1.0-seam)), knock = smoothstep(0.09,0.02,d+0.10*vn(q*5.7)-0.03)*(1.0-far)*(1.0-rust), scr = smoothstep(0.62,0.95,vn(q*vec2(1.2,17.0)));
+    h = (0.012*seam+0.007*bolt+0.030*vn(q*1.1)+0.010*vn(q*3.3)+0.004*rust*vn(q*31.0))*(1.0-far);
+    base *= mix(0.5,1.0,seam)*(0.80+0.28*h21(id+3.0)); base = mix(base,base*1.5+0.02,scr*0.3);
+    rough = clamp(rough+0.30*(wear-0.5)+0.06,0.14,1.0);
+    base = mix(base,vec3(0.30,0.275,0.25),knock*0.5); rough = mix(rough,0.24,knock*0.8); metal = mix(metal,1.0,knock);
+    base = mix(base,mix(vec3(0.055,0.026,0.016),vec3(0.24,0.095,0.035),vn(q*11.0)),rust*0.8); rough = mix(rough,0.97,rust); metal *= 1.0-0.9*rust; ao *= mix(0.6,1.0,seam);
   } else if(kind==3){ // cloth
-    float w = 0.5+0.5*sin(q.x*420.0)*sin(q.y*420.0); base *= 0.8+0.2*mix(w,0.5,smoothstep(0.0008,0.0028,max(fwidth(q.x),fwidth(q.y))))+0.18*(wear-0.5); rough = 0.95;
-  } else if(kind==4){ // Sahrakai shell: black glass plates with mineral seams
+    float w = sin(q.x*420.0)*sin(q.y*420.0), thin = 1.0-smoothstep(0.0008,0.0028,max(fwidth(q.x),fwidth(q.y)));
+    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); h = 0.0005*w*thin+0.016*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.003*vn(q*19.0); rough = 0.95; sheer = 1.0;
+  } else if(kind==4){ // shell: black glass plates with mineral seams
     vec2 b = vec2(vO.x*0.16, vO.z*0.085); float ridge = abs(vn(b*3.0)-0.5)*2.0; float fine = vn(vO.xz*vec2(1.3,0.5));
     base *= 0.55+0.8*fine*ridge; rough = clamp(0.32+0.4*fine,0.2,0.9);
     emit *= smoothstep(0.10,0.0,ridge)*(0.55+0.45*sin(uClock*1.1-vO.z*0.07));
   } else if(kind==5){ // Mourning Star: folded steel, engraved channel
-    float grainy = vn(vec2(vO.x*260.0,vO.y*26.0)+vn(vO.zy*40.0)*2.0); base *= 0.72+0.5*grainy;
+    float grainy = vn(vec2(vO.x*260.0,vO.y*26.0)+vn(vO.zy*40.0)*2.0); base *= 0.72+0.5*grainy; rough = clamp(rough+0.14*(grainy-0.5),0.08,1.0);
     emit *= 0.55+0.45*sin(uClock*2.1-vO.y*9.0);
-  } else if(kind==6){ // hammered gold and lacquer
-    base *= 0.8+0.35*wear; rough = clamp(rough+0.25*(wear-0.5),0.1,1.0);
+  } else if(kind==6){ // hammered metal, and lacquer worn dull on its high places
+    float beat = vn(q*46.0), dust = smoothstep(0.55,0.85,vn(q*7.0)*0.6+0.4*wear);
+    h = (metal>0.6?0.0011:0.0003)*beat*smoothstep(0.010,0.003,fwidth(q.x)+fwidth(q.y))+0.0015*vn(q*8.0);
+    base *= 0.78+0.32*wear+0.10*beat; rough = clamp(rough+0.30*(wear-0.5)+0.22*dust,0.09,1.0); metal *= 1.0-0.25*dust;
+  } else if(kind==7){ // living rock: beds, cracks, dark varnish
+    float warp = vn(q*0.33)*1.6, bed = vn(vec2(vO.y*1.1+warp,3.5)), thin = vn(vec2(vO.y*4.7+warp*3.0,q.x*0.25)), crack = smoothstep(0.0,0.07,abs(vn(q*0.62+9.0)-0.5)), rub = vn(q*3.7)*0.6+vn(q*11.0)*0.4;
+    h = 0.24*bed+0.07*thin+0.07*crack+0.08*rub;
+    base *= (0.62+0.42*bed+0.26*thin)*(0.72+0.46*rub)*mix(0.45,1.0,crack); base = mix(base,base*vec3(0.52,0.46,0.46),smoothstep(0.5,0.8,vn(q*0.21+3.0))*0.6); ao *= mix(0.55,1.0,crack);
+  } else if(kind==8){ // wood: gentle, or it turns to stripes
+    float g = vn(vec2(q.x*31.0+vn(q*1.7)*3.0,q.y*1.9)); base *= 0.74+0.42*g; h = 0.0016*g; rough = clamp(rough+0.12*(g-0.5),0.4,1.0);
+  } else if(kind==10){ // water: broken-up sky, deep where you look straight down
+    vec2 w = vRel.xz+uDrift; float f = smoothstep(90.0,8.0,dist), t = uClock;
+    h = (0.050*vn(w*0.55+vec2(t*0.35,t*0.21))+0.022*vn(w*1.7-vec2(t*0.6,t*0.33))+0.007*vn(w*5.3+vec2(t*0.9,-t*0.7)))*f+0.05*vn(w*0.13+t*0.1);
+    base *= 0.75+0.5*vn(w*0.09); rough = mix(0.16,0.05,f);
   }
+  if(near>0.0 && h!=0.0) N = bent(N,h*near);`
+}
   // Sand settles on top and is thrown against the foot of things.
-  float settle = uSand*smoothstep(0.45,0.85,N.y+0.35*(wear-0.5));
+  float settle = uSand*${worm ? "0.55*smoothstep(0.55,0.95,N.y-0.5*(worn-0.3)+0.4*(1.0-ao))" : "smoothstep(0.45,0.85,N.y+0.35*(wear-0.5))"};
   base = mix(base, vec3(0.60,0.34,0.155), settle*0.85); metal *= 1.0-settle; rough = mix(rough,1.0,settle); emit *= 1.0-settle;
   float la = max(dot(N,uSunA),0.0), lb = max(dot(N,uSunB),0.0);
   float sa = la>0.0 ? shadeA(vRel+N*0.03,la) : 0.0, sb = lb>0.0 ? shadeB(vRel+N*0.03,lb) : 0.0;
-  if(kind==3||vCloth>0.0){ la = la*0.75+0.25*max(dot(-N,uSunA),0.0); lb = lb*0.75; sa = max(sa,0.0); }
+  vec3 through = vec3(0.0);
+  if(sheer>0.0){
+    // A sun behind thin cloth comes through it, warmer and deeper than the cloth is by itself.
+    float ba = max(dot(-N,uSunA),0.0), bb = max(dot(-N,uSunB),0.0), k = sheer*(0.05+0.33*smoothstep(0.05,0.8,vCloth))*(0.35+0.65*ao);
+    float ta = ba>0.02 ? shadeA(vRel+uSunA*0.30,1.0) : 0.0, tb = bb>0.02 ? shadeB(vRel+uSunB*0.30,1.0) : 0.0;
+    through = (uColA*ta*(ba*0.45+0.9*pow(max(dot(-V,uSunA),0.0),6.0))+uColB*tb*(bb*0.45+0.9*pow(max(dot(-V,uSunB),0.0),6.0)))*k*pow(base,vec3(0.72))*(base/(max(base.r,max(base.g,base.b))+0.05));
+  }
   vec3 F0 = mix(vec3(0.04),base,metal);
-  float fr = pow(1.0-max(dot(N,V),0.0),5.0);
+  float nv = max(dot(N,V),0.0), fr = pow(1.0-nv,5.0);
   vec3 F = F0+(1.0-F0)*fr*(1.0-rough*0.7);
   vec3 R = reflect(-V,N);
   vec3 env = R.y>0.0 ? (uFine.y>1.5 || (uFine.y>0.5 && (metal>0.3 || rough<0.35)) ? air(normalize(vec3(R.x,R.y+rough*0.25,R.z))) : mix(uHorizon,uZenith,1.0-exp(-(R.y+rough*0.25)*3.4))) : mix(uHorizon,uAmbGround*0.9,min(1.0,-R.y*3.0+rough*0.5));
-  float amb = 0.62+0.38*N.y;
-  vec3 c = base*(1.0-metal)*(uColA*la*sa+uColB*lb*sb+mix(uAmbGround,uAmbSky,N.y*0.5+0.5));
-  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N);
+  float amb = (0.62+0.38*N.y)*ao, open = mix(1.0,ao,0.4);
+  if(vRel.y<uSea){ float net = caustic(vRel.xz+uDrift,uSea-vRel.y); sa *= net; sb *= net; }
+  vec3 c = base*(1.0-metal)*((uColA*la*sa+uColB*lb*sb)*open+mix(uAmbGround,uAmbSky,N.y*0.5+0.5)*ao);
+  c += through;
+  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N)*open;
   c += F*env*mix(0.95,0.32,rough)*amb;
-  c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)));
-  c += vC*emit*uGlow;
+  c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)))*open;
+  // Edges against a sun: a thin line of light, only where that sun reaches.
+  c += (uColA*max(sa,0.25*sheer)*pow(max(dot(-V,uSunA),0.0),3.0)+uColB*max(sb,0.25*sheer)*pow(max(dot(-V,uSunB),0.0),3.0))*pow(1.0-nv,3.0)*0.22*(base+0.05);
+  float heat = emit*uGlow; vec3 fire = ${worm ? "burn" : "vC"};
+  // The hottest things burn white at the middle and keep their colour at the rim.
+  c += mix(fire,vec3(1.0,0.76,0.42)*max(fire.r,max(fire.g,fire.b)),smoothstep(2.6,7.0,heat)*nv*nv*0.5)*heat;
   c = mix(c, uFlash.rgb, uFlash.a);
   c = fogged(c, vRel, vRel.y+uEyeY);
   fragColor = finish(c);
@@ -421,32 +538,57 @@ void main(){
   float r = dot(vQ,vQ); if(r>1.0) discard;
   float a = (1.0-r); a *= a; vec3 c = vC.rgb;
   if(vC.a>0.0){ a *= vC.a*(0.45+0.9*vn(vQ*1.7+vK*37.0+vRel.xz*0.05)); a *= smoothstep(0.25,1.6,length(vRel)); c *= uAmbSky*1.2+uColA*0.45+uColB*0.25; if(uDirect>0.5) c=pow(tone(c*uExpo),vec3(1.0/2.2)); fragColor = vec4(c*a,a); }
-  else { if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
+  else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.90,0.74)*hot*1.15,smoothstep(0.45,0.95,a)*smoothstep(1.6,4.5,hot)*0.85); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
 }`;
 const TRAIL_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec4 aC; uniform mat4 uVP; out vec4 vC;
 void main(){ vC=aC; gl_Position=uVP*vec4(aPos,1.0); }`;
 const TRAIL_FS = `in vec4 vC; out vec4 o; void main(){ o = vC; }`;
 /**
- * Darkening where things meet: how much of the space around each point is filled, from depth alone.
- * Drawn over the lit picture before dust and light, and never on the sword and hands.
+ * Worked out from the picture's depth at half its size, both in one pass: how much of the space
+ * around each point is filled (corners, where things meet the sand), and how much sunlit dust lies
+ * between it and the eye indoors, by asking the sun's own shadow map along the way.
  */
-const AO_FS = `
-in vec2 vUv; uniform sampler2D uDepth; uniform mat4 uInv; uniform vec2 uPx; out vec4 o;
-vec3 at(vec2 uv){ float d = texture(uDepth,uv).r; vec4 p = uInv*vec4(uv*2.0-1.0,(d-0.04)/0.96*2.0-1.0,1.0); return p.xyz/p.w; }
+const NEAR_FS = (shafts: boolean) => `
+in vec2 vUv; uniform sampler2D uDepth; uniform mat4 uInv; uniform vec2 uPx; uniform float uAo; out vec4 o;
+${shafts ? "uniform highp sampler2DShadow uS1; uniform mat4 uL1; uniform vec3 uSunA; uniform float uShaft;" : ""}
+vec3 at(vec2 uv){ float d = textureLod(uDepth,uv,0.0).r; vec4 p = uInv*vec4(uv*2.0-1.0,(d-0.04)/0.96*2.0-1.0,1.0); return p.xyz/p.w; }
 void main(){
-  float d0 = texture(uDepth,vUv).r;
-  if(d0<0.0401||d0>0.99999){ o = vec4(1.0); return; }
-  vec3 p = at(vUv); float l = length(p);
-  vec3 n = normalize(cross(dFdx(p),dFdy(p))); if(dot(n,p)>0.0) n = -n;
-  float R = 0.75, r = clamp(R/max(l,0.6)*0.9,uPx.y*3.0,0.16);
-  float a = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))*6.2832, dark = 0.0;
-  for(int i=0;i<10;i++){
-    float t = (float(i)+0.5)/10.0, w = a+float(i)*2.39996;
-    vec3 q = at(vUv+vec2(cos(w)*uPx.x/uPx.y,sin(w))*r*t)-p; float ql = length(q);
-    dark += max(0.0,dot(q,n)/max(ql,1e-3)-0.12)*smoothstep(R*1.6,R*0.4,ql);
+  float d0 = textureLod(uDepth,vUv,0.0).r;
+  if(d0<0.0401){ o = vec4(0.0,1.0,0.0,1.0); return; }
+  vec3 p = at(vUv); float l = length(p), noise = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))), ao = 1.0, light = 0.0;
+  if(uAo>0.5 && l<70.0){
+    // The flattest pair of neighbours says which way the surface faces, so an edge doesn't bend it.
+    vec3 r1 = at(vUv+vec2(uPx.x,0.0))-p, r2 = p-at(vUv-vec2(uPx.x,0.0)), u1 = at(vUv+vec2(0.0,uPx.y))-p, u2 = p-at(vUv-vec2(0.0,uPx.y));
+    vec3 n = normalize(cross(dot(r1,r1)<dot(r2,r2)?r1:r2,dot(u1,u1)<dot(u2,u2)?u1:u2)); if(dot(n,p)>0.0) n = -n;
+    float R = 0.8, r = clamp(R/max(l,0.6)*0.9,uPx.y*2.0,0.16), a = noise*6.2832, dark = 0.0;
+    for(int i=0;i<8;i++){
+      float t = (float(i)+0.5)/8.0, w = a+float(i)*2.39996;
+      vec3 q = at(vUv+vec2(cos(w)*uPx.x/uPx.y,sin(w))*r*t)-p; float ql = length(q);
+      dark += max(0.0,dot(q,n)/max(ql,1e-3)-0.12)*smoothstep(R*1.6,R*0.4,ql);
+    }
+    ao = mix(1.0,1.0-min(0.62,dark*0.22),smoothstep(70.0,30.0,l));
   }
-  o = vec4(vec3(mix(1.0,1.0-min(0.62,dark*0.17),smoothstep(70.0,30.0,l))),1.0);
+${
+  shafts
+    ? `  if(uShaft>0.0){
+    float far = min(l,30.0), st = far/14.0; vec3 dir = p/l;
+    for(int i=0;i<14;i++){ vec3 s = dir*st*(float(i)+noise); vec4 q = uL1*vec4(s,1.0); light += texture(uS1,q.xyz*0.5+0.5-vec3(0.0,0.0,0.0012)); }
+    light *= st*uShaft*(0.35+1.5*pow(max(dot(dir,uSunA),0.0),3.0));
+  }\n`
+    : ""
+}  o = vec4(light,ao,min(l,6e4),1.0);
+}`;
+/** Laid over the picture at full size: of the four nearest answers, those from the same surface count. */
+const OVER_FS = `
+in vec2 vUv; uniform sampler2D uHalf, uDepth; uniform mat4 uInv; uniform vec2 uSize; uniform vec3 uTint; out vec4 o;
+void main(){
+  float d = texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r; if(d<0.0401){ o = vec4(0.0,0.0,0.0,1.0); return; }
+  vec4 w = uInv*vec4(vUv*2.0-1.0,(d-0.04)/0.96*2.0-1.0,1.0); float l = length(w.xyz/w.w);
+  vec2 q = vUv*uSize-0.5, i = floor(q), f = q-i; vec2 s = vec2(0.0); float n = 0.0;
+  for(int k=0;k<4;k++){ vec2 e = vec2(k&1,k>>1); vec3 t = texelFetch(uHalf,ivec2(clamp(i+e,vec2(0.0),uSize-1.0)),0).rgb;
+    float m = (0.05+mix(1.0-f.x,f.x,e.x)*mix(1.0-f.y,f.y,e.y))/(0.02+abs(t.z-l)/l); s += t.xy*m; n += m; }
+  s /= n; o = vec4(uTint*s.x,s.y);
 }`;
 const FINAL_FS = `
 in vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomOn, uBloomStrength, uExposure, uVignette, uTime; uniform vec2 uAspect;
@@ -564,7 +706,7 @@ export class SunGfx {
   private mapsFor = -1;
   private beat = 0;
   private dummy: WebGLTexture;
-  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail" | "ao", WebGLProgram>;
+  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail" | "near" | "shafts" | "over", WebGLProgram>;
   private terrainOnce = -1;
   drawn = 0;
   readonly timer: GpuTimer;
@@ -587,12 +729,14 @@ export class SunGfx {
       solid: r.program(SOLID_VS(false), SOLID_FS(false)),
       gone: r.program(SOLID_VS(false), SOLID_FS(true)),
       solidDepth: r.program(SOLID_VS(false), DEPTH_FS),
-      worm: r.program(SOLID_VS(true), SOLID_FS(false)),
+      worm: r.program(SOLID_VS(true), SOLID_FS(false, true)),
       wormDepth: r.program(SOLID_VS(true), DEPTH_FS),
       sky: r.program(QUAD_VS, SKY_FS),
       puff: r.program(PUFF_VS, PUFF_FS),
       trail: r.program(TRAIL_VS, TRAIL_FS),
-      ao: r.program(QUAD_VS, AO_FS),
+      near: r.program(QUAD_VS, NEAR_FS(false)),
+      shafts: r.program(QUAD_VS, NEAR_FS(true)),
+      over: r.program(QUAD_VS, OVER_FS),
     };
     this.timer = new GpuTimer(gl);
     this.multi = gl.getExtension("WEBGL_multi_draw");
@@ -833,6 +977,13 @@ export class SunGfx {
     gl.uniform1i(r.u(p, "uNoise"), 8);
     gl.activeTexture(gl.TEXTURE0);
   }
+  /** Where the water's surface is, and which way the world lies under the moving eye. */
+  private waters(p: WebGLProgram) {
+    const f = this.frame;
+    this.gl.uniform1f(this.r.u(p, "uSea"), f.sea ?? -1e9);
+    // Patterns repeat every 256 cells: whole kilometres off keep their precision.
+    this.gl.uniform2f(this.r.u(p, "uDrift"), f.eye[0] % 5120, f.eye[2] % 5120);
+  }
   clock = 0;
   private bindShadows(p: WebGLProgram) {
     const gl = this.gl,
@@ -1019,12 +1170,13 @@ export class SunGfx {
           this.air(p, ctx);
           this.bindShadows(p);
           gl.uniform1f(r.u(p, "uEyeY"), this.frame.eye[1]);
+          this.waters(p);
         } else {
           gl.uniform1f(r.u(p, "uClock"), this.clock);
           gl.uniform1f(r.u(p, "uWind"), this.frame.wind);
         }
       }
-      if (it.spine) gl.uniform3fv(r.u(p, "uSpine[0]"), it.spine);
+      if (it.spine) gl.uniform3fv(r.u(p, "uSpine[0]"), it.spine), gl.uniform1f(r.u(p, "uGape"), it.gape ?? 0.7), gl.uniform1f(r.u(p, "uRear"), it.rear ?? 0);
       else gl.uniformMatrix4fv(r.u(p, "uBones[0]"), false, it.bones);
       if (ctx) {
         gl.uniform1f(r.u(p, "uSand"), it.sand ?? 0);
@@ -1084,53 +1236,85 @@ export class SunGfx {
     }
     gl.depthRange(0, 1);
   }
-  private depth: { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null;
-  /** The picture's depth, copied where a shader can read it, then the darkening it implies. */
-  private occlude() {
+  private depth: { fb: WebGLFramebuffer; tex: WebGLTexture; half: WebGLTexture; halfFB: WebGLFramebuffer; w: number; h: number } | null = null;
+  /** The picture's depth, copied where a shader can read it, then the darkening and the dust it implies. */
+  private occlude(ao: boolean, shaft: number) {
     const gl = this.gl,
       r = this.r,
       T = r.hdrT;
     if (!T) return;
     if (this.depth && (this.depth.w !== T.w || this.depth.h !== T.h)) {
-      gl.deleteTexture(this.depth.tex);
-      gl.deleteFramebuffer(this.depth.fb);
+      for (const t of [this.depth.tex, this.depth.half]) gl.deleteTexture(t);
+      for (const f of [this.depth.fb, this.depth.halfFB]) gl.deleteFramebuffer(f);
       this.depth = null;
     }
+    const w = Math.ceil(T.w / 2),
+      h = Math.ceil(T.h / 2);
     if (!this.depth) {
-      const tex = gl.createTexture()!,
-        fb = gl.createFramebuffer()!;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, T.w, T.h);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
-      this.depth = { fb, tex, w: T.w, h: T.h };
+      const make = (format: number, w: number, h: number, to: number) => {
+        const tex = gl.createTexture()!,
+          fb = gl.createFramebuffer()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, to, gl.TEXTURE_2D, tex, 0);
+        return [tex, fb] as const;
+      };
+      gl.activeTexture(gl.TEXTURE0);
+      const [tex, fb] = make(gl.DEPTH_COMPONENT24, T.w, T.h, gl.DEPTH_ATTACHMENT),
+        [half, halfFB] = make(gl.RGBA16F, w, h, gl.COLOR_ATTACHMENT0);
+      this.depth = { fb, tex, half, halfFB, w: T.w, h: T.h };
     }
+    const D = this.depth;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.depth.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, D.fb);
     gl.blitFramebuffer(0, 0, T.w, T.h, 0, 0, T.w, T.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
-    const p = this.p.ao;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, D.halfFB);
+    gl.viewport(0, 0, w, h);
+    const sun = this.maps[1],
+      p = shaft > 0 && sun?.size ? this.p.shafts : this.p.near;
+    gl.disable(gl.DEPTH_TEST);
     gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.depth.tex);
+    gl.bindTexture(gl.TEXTURE_2D, D.tex);
     gl.uniform1i(r.u(p, "uDepth"), 0);
     gl.uniformMatrix4fv(r.u(p, "uInv"), false, this.frame.invVP);
-    gl.uniform2f(r.u(p, "uPx"), 1 / T.w, 1 / T.h);
-    gl.disable(gl.DEPTH_TEST);
+    gl.uniform2f(r.u(p, "uPx"), 1 / w, 1 / h);
+    gl.uniform1f(r.u(p, "uAo"), ao ? 1 : 0);
+    if (p === this.p.shafts) {
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, sun.tex);
+      gl.uniform1i(r.u(p, "uS1"), 5);
+      gl.uniformMatrix4fv(r.u(p, "uL1"), false, sun.vp);
+      gl.uniform3fv(r.u(p, "uSunA"), this.frame.look.sunA);
+      gl.uniform1f(r.u(p, "uShaft"), shaft);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    this.drawQuad();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
+    gl.viewport(0, 0, T.w, T.h);
+    const o = this.p.over;
+    gl.useProgram(o);
+    gl.uniform1i(r.u(o, "uDepth"), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, D.half);
+    gl.uniform1i(r.u(o, "uHalf"), 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniformMatrix4fv(r.u(o, "uInv"), false, this.frame.invVP);
+    gl.uniform2f(r.u(o, "uSize"), w, h);
+    gl.uniform3fv(r.u(o, "uTint"), this.frame.look.colA);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
+    this.drawQuad();
     gl.enable(gl.DEPTH_TEST);
   }
   private transparent(ctx: FrameCtx) {
     const gl = this.gl,
       r = this.r,
       f = this.frame;
-    if (this.q.ao) this.occlude();
+    const shaft = this.q.air > 1 && this.q.shadow > 2 ? (f.shafts ?? 0) : 0;
+    if (this.q.ao || shaft > 0.0005) this.occlude(this.q.ao, shaft);
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.depthRange(0.04, 1);

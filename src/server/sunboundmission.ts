@@ -581,7 +581,7 @@ const SCENES: Record<string, Scene> = {
       const spine: V3[] = [];
       for (let i = 0; i < 17; i++) {
         const q = ridePoint(s - i * 14.4, 16);
-        spine.push([q.x, height(q.x, q.z) - 7 + 2.2 * Math.sin(i * 0.8 - g.st * 2), q.z]);
+        spine.push([q.x, height(q.x, q.z) - 8.4 + 2.2 * Math.sin(i * 0.8 - g.st * 2), q.z]);
       }
       g.worm = spine;
       if (Math.floor(g.st) !== Math.floor(g.st - dt)) event(g, "quake", spine[0], clamp(1 - Math.hypot(spine[0][0] - g.x, spine[0][2] - g.z) / 420, 0.15, 0.9));
@@ -686,7 +686,7 @@ function stepDrum(g: Sun) {
   if (r.hits >= BEAT.need) next(g);
   else if (r.beats > BEAT.most) die(g, "Something else heard the drum first.");
 }
-/** Boarding: the plates slide past; two anchors go in as each gap opens. */
+/** Boarding: it comes with its head up, then the rings slide past; two anchors go in as each gap opens. */
 function stepBoard(g: Sun, dt: number) {
   const r = g.ride!;
   r.of = 2;
@@ -695,7 +695,7 @@ function stepBoard(g: Sun, dt: number) {
   g.trail = [];
   for (let i = 0; i < 90; i++) {
     const q = ridePoint(s + 26 - i * 3, 15);
-    g.trail.push([q.x, height(q.x, q.z) + 1.5 + 1.2 * Math.sin((s - i * 3) / 17), q.z]);
+    g.trail.push([q.x, height(q.x, q.z) + 0.2 + 1.2 * Math.sin((s - i * 3) / 17) + 8 * Math.max(0, 1 - i / 14) ** 2, q.z]);
   }
   g.worm = trailSpine(g.trail);
   g.yaw += wrap(yawTo(g.x, g.z, p.x, p.z) - g.yaw) * Math.min(1, dt * 1.2);
@@ -724,7 +724,7 @@ function stepBoard(g: Sun, dt: number) {
     r.next += 1.7;
     r.miss++;
   }
-  if (r.miss > 4) die(g, "The plates closed. It is gone.");
+  if (r.miss > 4) die(g, "The fold closed. It is gone.");
 }
 
 // ——— riding ———
@@ -774,7 +774,7 @@ function leanBy(g: Sun): [number, number] {
   }
   return [0, 0];
 }
-/** How high the middle of its body runs over the ground here. Its back is 6.5 m above that, so a rider is always clear of the sand. */
+/** How high the middle of its body runs over the ground here. Half of it is under the sand and its back 9.5 m above, so a rider is always clear. */
 export function backHeight(s: number, off: number) {
   const p = ridePoint(s, off);
   let h = 0;
