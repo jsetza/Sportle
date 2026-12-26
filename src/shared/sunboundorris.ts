@@ -186,5 +186,49 @@ export const pathLength = (path: readonly (readonly [number, number])[]) => path
 /** The bridge, t seconds after the door opens: its three lengths (0..1), its feet, the rail, the boot that tries it, and when it may be crossed. */
 export const BRIDGE = { out: [0.9, 2, 3.1], slide: 0.9, feet: [4.1, 4.5], rail: 4.9, boot: 5.5, ready: 6.6 } as const;
 
-export const ORRIS_PLACES: Place[] = [heron, quay];
-export const ORRIS_AT: Record<string, string> = { r_lift: "heron", r_quay: "quay" };
+// ——— the reservoir archive ———
+/** The hall under the reservoir. The ring is level 0; the pool's floor half a metre under it. */
+export const ARCHIVE = {
+  lift: { x: 0, z: 50.4 }, intake: { x: 0, z: 44 }, pool: { x: 0, z: 12, hw: 12, hd: 10, y: -0.5 },
+  /** The two brass cylinders and the exercise each has in it. */
+  cylinders: [{ id: "west", x: -18, z: 8 }, { id: "east", x: 18, z: 8 }],
+  desk: { x: 0, z: -11.6 }, chair: { x: 0, z: -15.4 }, wheels: [{ x: -3.6, z: -10.6 }, { x: 3.6, z: -10.6 }],
+  /** Each pillar has its own hole cut in it, so people can call them by name. */
+  pillars: [{ id: "sun", x: -6.4, z: 15.4 }, { id: "hand", x: 6.4, z: 15.4 }, { id: "fish", x: 0, z: 7.4 }],
+  grate: { x: 0, z: 3.4 }, stair: { x: 17.5, z: 27 }, glass: { x: -16, z: -10 }, door: { x: 0, z: -30 },
+  berth: { x: 0, z: -62 }, locks: [{ x: -4.2, z: -59 }, { x: 4.2, z: -59 }], eska: { x: 0.9, z: -64.6 }, tavi: { x: -2.3, z: -9 },
+} as const;
+/** Where the rings on the two wheels start, and where the raised ticks meet (0..4). */
+export const RINGS = { start: [0, 4], meet: [3, 1], stops: 5, names: 6 } as const;
+const { pool: PO } = ARCHIVE;
+const archive = place("archive", 20000, -14000, 0, 1, {
+  up: 1200, hw: 26, hd: 74,
+  boxes: [
+    // The lift you came in by, and the intake passage.
+    box(0, 53.4, 6, 0.4, 4, { k: "none" }), box(-3, 47, 0.4, 13, 4, { k: "none" }), box(3, 47, 0.4, 13, 4, { k: "none" }), box(-13.4, 40.4, 21, 0.4, 7, { k: "none" }), box(13.4, 40.4, 21, 0.4, 7, { k: "none" }),
+    // The hall.
+    box(-24, 9, 0.4, 63, 9, { k: "none" }), box(24, 9, 0.4, 63, 9, { k: "none" }), box(-13.6, -22, 21, 0.4, 9, { k: "none" }), box(13.6, -22, 21, 0.4, 9, { k: "none" }),
+    // The corridor out, the door across it, and the berth beyond.
+    box(-3, -33.4, 0.4, 23, 4, { k: "none" }), box(3, -33.4, 0.4, 23, 4, { k: "none" }), box(0, ARCHIVE.door.z, 6, 0.5, 4, { k: "none", id: "pdoor" }),
+    box(-9.5, -45, 13, 0.4, 5, { k: "none" }), box(9.5, -45, 13, 0.4, 5, { k: "none" }), box(-16, -56, 0.4, 22, 1.1, { k: "none" }), box(16, -56, 0.4, 22, 1.1, { k: "none" }),
+    box(-9.4, -67, 13.2, 0.3, 1.1, { k: "none" }), box(9.4, -67, 13.2, 0.3, 1.1, { k: "none" }), box(0, -68.6, 6, 0.3, 3, { k: "none" }), box(-2.7, -67.8, 0.3, 1.8, 3, { k: "none" }), box(2.7, -67.8, 0.3, 1.8, 3, { k: "none" }),
+    // The desk, the chair nobody wants, the two wheels, and the rack behind them.
+    box(0, ARCHIVE.desk.z - 1, 4.4, 1.2, 1.04, { k: "none" }), box(0, ARCHIVE.chair.z, 1, 1, 1, { k: "none" }), box(-7.2, -20.9, 5, 1.4, 5, { k: "none" }), box(7.2, -20.9, 5, 1.4, 5, { k: "none" }),
+    // The control room's glass on the west, the spiral stair on the south-east.
+    box(-17, -8.2, 13.6, 0.3, 3.2, { k: "none" }), box(-10.4, -15, 0.3, 13.6, 3.2, { k: "none" }),
+    // A grating under the water between the fish and the far steps: while the pool is full it holds, and when it drains it hangs open.
+    box(ARCHIVE.grate.x, ARCHIVE.grate.z, 23.6, 0.25, 1.5, { y: -0.5, k: "none", id: "grate" }),
+  ],
+  floors: [
+    deck(0, 47, 6, 13.2, 0, "none"), deck(0, 31.2, 48, 18.4, 0, "none"), deck(-18, 12, 12, 20, 0, "none"), deck(18, 12, 12, 20, 0, "none"), deck(0, -10, 48, 24, 0, "none"),
+    deck(PO.x, PO.z, PO.hw * 2, PO.hd * 2, PO.y, "none"),
+    deck(0, -33.4, 6, 23, 0, "none"), deck(0, -56, 32, 22.4, 0, "none"), deck(0, -67.8, 5.4, 1.8, 0, "none"),
+  ],
+  posts: [
+    ...ARCHIVE.pillars.map((p) => post(p.x, p.z, 1.05, 7, "wood")), ...ARCHIVE.cylinders.map((c) => post(c.x, c.z, 0.85, 3, "wood")), ...ARCHIVE.wheels.map((w) => post(w.x, w.z - 0.5, 0.42, 1.2, "wood")),
+    post(ARCHIVE.stair.x, ARCHIVE.stair.z, 0.5, 8, "wood"), post(-13, 24, 0.5, 3, "wood"),
+  ],
+});
+
+export const ORRIS_PLACES: Place[] = [heron, quay, archive];
+export const ORRIS_AT: Record<string, string> = { r_lift: "heron", r_quay: "quay", r_witness: "archive" };

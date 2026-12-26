@@ -63,6 +63,12 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "r_quay.stay": ["Keep the receiver connected", "Put the clamp back", "Listen to the receiver"],
   "r_quay.lift": ["Follow Tavi down to the freight lift", "Step into the lift", "Going down"],
 
+  "r_witness.listen": ["Follow the light to a brass cylinder", "Listen", "Take what you heard to the desk"],
+  "r_witness.compare": ["Take hold of a wheel", "Turn it until the raised marks meet", "Let go of the wheel", "Listen to them together", "Let the desk line them up"],
+  "r_witness.assessor": ["Someone is coming down the stair", "Get the cylinder past the guard", "Go round him behind the fish pillar", "Count the plates"],
+  "r_witness.publish": ["Listen", "Give every district a copy or send it under seal"],
+  "r_witness.depart": ["Go back to the Pale Heron", "Release the port lock", "Wait for Eska's hand", "Release the last lock", "Hold on"],
+
   "ashes.fall": ["Brace for impact", "Pull the ballast lever"],
   "ashes.wake": ["Take Mourning Star"],
   "ashes.blade": ["Match your grip"],
@@ -227,6 +233,14 @@ export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** No
   },
   // Halfway over: the crossing from outside, with the whole depth of the place under it.
   "r_quay.look": { mission: "r_quay", stage: "step", time: 6, mid: true },
+  // What the water shows when it holds still: a token on its edge, and then a hand that is grown.
+  "r_witness.token": { mission: "r_witness", stage: "listen", time: 6, mid: true },
+  "r_witness.public": { mission: "r_witness", stage: "publish", time: 8, mid: true },
+  "r_witness.sealed": { mission: "r_witness", stage: "publish", time: 7, mid: true },
+  "r_witness.launch": {
+    mission: "r_witness", stage: "depart", time: 31, mid: true,
+    lines: [[17, "ESKA: Ren. You know what two taps means?", true], [20, "I've got you.", true], [21.8, "ESKA: Good.", true]],
+  },
   // Behind the shutter somebody laughs. He heard it.
   "r_quay.face": { mission: "r_quay", stage: "shutters", time: 6, mid: true, lines: [[4.4, "ASSESSOR: Close it.", true]] },
 };

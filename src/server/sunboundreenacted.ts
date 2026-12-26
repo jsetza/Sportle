@@ -5,11 +5,12 @@
  * on when what it asks for has been done, and what is said is said in between.
  */
 import { clamp, lerp, smooth } from "../shared/sunbound.ts";
-import { BELLS_OF, BRIDGE, HERON, PASS, QUAY, along, cageFall, jawAt, pathLength } from "../shared/sunboundorris.ts";
+import { ARCHIVE, BELLS_OF, BRIDGE, RINGS, HERON, PASS, QUAY, along, cageFall, jawAt, pathLength } from "../shared/sunboundorris.ts";
 import { wind } from "./sunboundai.ts";
 import { fell } from "./sunboundfight.ts";
-import { anyPressed, leaning, next, type Scene } from "./sunboundmission.ts";
+import { anyPressed, leanBy, leaning, next, type Scene } from "./sunboundmission.ts";
 import { P, aim, alive, bringIn, close, leave, need, open, out, put2, type Cut, type Spot } from "./sunboundsaga.ts";
+import { ask, type Ask } from "./sunboundscenes.ts";
 import { offerCue } from "./sunboundreveal.ts";
 import { SPECS, event, foeAlive, forwardish, gapTo, quiet, say, type Sun } from "./sunboundstate.ts";
 
@@ -518,5 +519,237 @@ export function orrisCuts(g: Sun): Cut[] {
   return [];
 }
 
-export const REENACTED: Record<string, Scene> = { ...LIFT, ...DOWNSTAIRS };
+// ——— In My Name ———
+const witnessAt = (x: number, z: number, yaw: number, keep?: (g: Sun) => void) =>
+  open({ tod: 0.4, start: [x, z, yaw, 1], keep: (g) => { g.props.evAt = g.eventId; keep?.(g); } }, (g, resumed) => {
+    hold(g, true);
+    if (resumed) g.foes = [];
+    g.hp = Math.max(g.hp, 70);
+  });
+const TWICE = "(A throat is cleared, twice.)";
+/** What each cylinder has in it. Neither of them is the order. */
+const EXERCISES: Record<string, readonly (readonly [number, string])[]> = {
+  west: [[0.6, "RECORDING, a student: I have walked the lower streets."], [3.8, "(A chair scrapes.)"], [5.6, "RECORDING: Can I say I haven't? I haven't."], [8.6, TWICE]],
+  east: [[0.6, "RECORDING, the same student: The lamp was out, so I counted the chairs by hand."], [4.8, TWICE], [6.8, "RECORDING: I found no one there."]],
+};
+const NAMES = ["One.", "Two.", "Three.", "Four.", "Five.", "Six. That's all of them."];
+/** The overhand rush: his heel goes back and the water shows it before he does. */
+const RUSH = { ...SPECS.warden.attacks[0], wind: 1.15, strike: 0.36, rest: 1.35, lunge: 4.6, reach: 2.9, damage: 15 };
+
+const IN_MY_NAME: Record<string, Scene> = {
+  "r_witness.listen": {
+    enter: witnessAt(ARCHIVE.lift.x, ARCHIVE.lift.z - 1, 0, (g) => { for (const k of ["west", "east", "playing", "playAt", "still"]) delete g.props[k]; }),
+    step(g) {
+      const p = g.props;
+      once(g, "arrive", g.st > 1.6, () => speak(g, [[0.1, "MARO, radio: There's a voice under the water. I can hear it on this end."], [3.6, "TAVI: It's not under it. It's bouncing off it. Follow the light."]]));
+      const left = ARCHIVE.cylinders.filter((c) => !p[c.id]);
+      g.goal!.n = 2 - left.length + " of 2";
+      if (p.playing) {
+        const id = ARCHIVE.cylinders[p.playing - 1].id, end = id === "west" ? 11.4 : 9.6, t = g.st - p.playAt;
+        aim(g, ARCHIVE.cylinders[p.playing - 1], g.goal!.n);
+        once(g, "scrape_" + id, id === "west" && t > 3.6, () => heard(g, "chair", 0, -1, 12));
+        once(g, "throat_" + id, t > (id === "west" ? 8.6 : 4.8), () => heard(g, "throat", ARCHIVE.cylinders[p.playing - 1].x, 2, 8));
+        if (id === "west") once(g, "token", t > 6.9, () => void offerCue(g, "r_witness.token"));
+        if (t > end && !g.reveal) {
+          p[id] = r3(g.st);
+          delete p.playing;
+          if (left.length > 1) speak(g, [[0.3, "TAVI: That's half an order. Where's the other half?"]]);
+          else speak(g, [[0.3, "The same breath. Both times."], [2.6, "TAVI: Somebody's cut you in two and sewn you up wrong."]]);
+        }
+        return;
+      }
+      if (left.length) return aim(g, left.sort((a, b) => close(g, a) - close(g, b))[0], g.goal!.n);
+      aim(g, ARCHIVE.desk);
+      if (quiet(g) && close(g, ARCHIVE.desk) < 7) next(g);
+    },
+    things: (g) => (g.props.playing ? [] : ARCHIVE.cylinders.flatMap((c, i) => (g.props[c.id] ? [] : [need(c.x, c.z, "Lay a hand on the brass", 2.7, () => {
+      g.props.playing = i + 1;
+      g.props.playAt = r3(g.st);
+      g.props.still ??= r3(g.st);
+      heard(g, "cylinder", c.x, 1.4, c.z);
+      speak(g, EXERCISES[c.id]);
+    })(g)]))),
+  },
+
+  "r_witness.compare": {
+    enter: witnessAt(0, -5.4, 0, (g) => { for (const k of ["matched", "open", "tries", "hands0", "hands1", "turnAt0", "turnAt1"]) delete g.props[k]; g.props.west = g.props.east = -1; g.props.ring0 = RINGS.start[0]; g.props.ring1 = RINGS.start[1]; }),
+    step(g) {
+      const p = g.props;
+      once(g, "desk", g.st > 0.4, () => speak(g, [[0.1, "TAVI: Two wheels, one for each. Bring the raised marks together and it'll play them as they really were."]]));
+      if (p.matched === undefined) {
+        // Holding a wheel is a thing you do with your whole weight: whoever has it stays at it, and it turns the way they lean.
+        g.party.forEach((s) => {
+          const i = [0, 1].find((k) => p["hands" + k] === s.seat + 1);
+          if (i === undefined) return;
+          const w = ARCHIVE.wheels[i];
+          if (s.down || s.away) return void delete p["hands" + i];
+          const o = out(g, w);
+          [s.x, s.z] = [o.x, o.z + 0.75];
+          s.vx = s.vz = 0;
+          // One-handed play turns by itself, and lets go by itself when it is there.
+          const l = g.cinema ? RINGS.meet[i] - p["ring" + i] : leanBy(s)[0], way = l > 0.45 ? 1 : l < -0.45 ? -1 : 0;
+          if (!way) return void delete p["turnAt" + i];
+          if (g.st - (p["turnAt" + i] ?? -9) < 0.42) return;
+          p["turnAt" + i] = r3(g.st);
+          const n = clamp(p["ring" + i] + way, 0, RINGS.stops - 1);
+          if (n !== p["ring" + i]) (p["ring" + i] = n), heard(g, "detent", w.x, 1, w.z);
+          else heard(g, "stop", w.x, 1, w.z);
+        });
+        const good = (i: number) => p["ring" + i] === RINGS.meet[i];
+        aim(g, ARCHIVE.wheels[good(0) ? 1 : 0]);
+        if (good(0) && good(1) && !p.hands0 && !p.hands1) {
+          p.matched = r3(g.st);
+          g.queue = [];
+          heard(g, "aligned", 0, 1, -12);
+          speak(g, [
+            [1, "RECORDING: I have walked the lower streets."], [3.6, "RECORDING: Can I say I haven't? I haven't."], [6.4, "RECORDING, a teacher: Again. As if you had."], [9.4, TWICE],
+            [11.4, "RECEIVER, the order: I have walked the lower streets. I found no one there."], [15.4, "TAVI: They took out the part where you said no."],
+          ]);
+        }
+        return;
+      }
+      const t = g.st - p.matched;
+      aim(g, ARCHIVE.desk);
+      once(g, "scraped", t > 5.6, () => heard(g, "chair", 0, 0, -14));
+      for (const [i, at] of [9.4, 13.9].entries()) once(g, "cleared" + i, t > at, () => heard(g, "throat", 0, 1.4, -12));
+      if (t > 17.6 && !p.open) {
+        p.open = r3(g.st);
+        heard(g, "drawer", 0, 1, -12);
+        speak(g, [[1.6, "Six more. All dead. All still allowed to give orders."], [5, "TAVI: That one's got the courier's mark on it."], [7.8, "Eska. When did you last give them your voice?"], [11, "ESKA, radio: Every time I land."]]);
+      }
+      if (p.open && g.st - p.open > 13 && quiet(g)) next(g);
+    },
+    things(g) {
+      const p = g.props;
+      if (p.matched !== undefined) return [];
+      const list = ARCHIVE.wheels.flatMap((w, i) => {
+        if (g.cinema && !!p["hands" + i] !== (p["ring" + i] === RINGS.meet[i])) return [];
+        const who = p["hands" + i], o = out(g, w);
+        return need(w.x, w.z, who ? "Let go of the wheel" : "Take hold of the wheel", 1.7, () => {
+          if (who) {
+            delete p["hands" + i];
+            heard(g, "clip", w.x, 1, w.z);
+            if (!([0, 1] as const).every((k) => p["ring" + k] === RINGS.meet[k]) && [0, 1].every((k) => p["ring" + k] !== RINGS.start[k])) p.tries = (p.tries ?? 0) + 1;
+            return;
+          }
+          // Whoever is nearest and has their hands free.
+          const s = g.party.filter((q) => !q.down && !q.away && ![0, 1].some((k) => p["hands" + k] === q.seat + 1)).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z))[0];
+          if (s) p["hands" + i] = s.seat + 1;
+        })(g);
+      });
+      if ((p.tries ?? 0) >= 2 && !p.hands0 && !p.hands1) list.push(need(ARCHIVE.desk.x, ARCHIVE.desk.z + 0.8, "Let the desk line them up", 1.9, () => ((p.ring0 = RINGS.meet[0]), (p.ring1 = RINGS.meet[1]), heard(g, "detent", 0, 1, -11)))(g));
+      return list;
+    },
+  },
+
+  "r_witness.assessor": {
+    enter: witnessAt(0, -6, Math.PI, (g) => { for (const k of ["drain", "grate", "done3", "caught", "rushAt", "counted"]) delete g.props[k]; g.props.west = g.props.east = g.props.matched = g.props.open = -1; g.props.ring0 = RINGS.meet[0]; g.props.ring1 = RINGS.meet[1]; }),
+    step(g) {
+      const p = g.props;
+      if (!p.guard) {
+        aim(g, ARCHIVE.stair);
+        once(g, "shut", g.st > 0.5, () => speak(g, [[0.1, "ASSESSOR, behind the glass: It won't stop. I've turned it off twice."], [3.4, "TAVI: There's one on the stairs. He's big."]]));
+        if (g.st > 4.6) {
+          p.guard = r3(g.st);
+          bringIn(g, [["warden", 14.5, 25, { tag: "guard", hp: 190, next: g.time + 2 }]]);
+          event(g, "alarm", null, 0.5, "far");
+        }
+        return;
+      }
+      const f = g.foes.find((o) => o.tag === "guard");
+      if (f && foeAlive(f)) {
+        aim(g, { x: f.x - P(g).x, z: f.z - P(g).z });
+        const d = gapTo(g, f);
+        // His heel first, then the shield.
+        if (d > 3.4 && d < 8.5 && g.time > (p.rushAt ?? 0) && (f.s === "chase" || f.s === "circle")) {
+          p.rushAt = r3(g.time + 6.5);
+          p.heel = r3(g.time);
+          wind(g, f, RUSH);
+          heard(g, "heel", f.x - P(g).x, 0, f.z - P(g).z);
+        }
+        if (!p.drain && f.hp < 95) {
+          p.drain = r3(g.st);
+          p.grate = 1;
+          heard(g, "burst", -11, 1, 22);
+          event(g, "quake", null, 0.5);
+          speak(g, [[0.6, "MARO, radio: You've got a pipe gone. The water's leaving."], [3.4, "TAVI: The grate's down behind the fish. Go round him!"]]);
+        }
+        return;
+      }
+      if (!p.done3) {
+        p.done3 = r3(g.st);
+        g.queue = [];
+        heard(g, "slid", 0, 1, -11);
+        speak(g, [[0.7, "TAVI: I've got it. I've got it. My hands are full — how many plates?"], ...NAMES.map((s, i) => [3.6 + i * 0.95, s] as [number, string]), [10.6, "TAVI: Thank you."]]);
+      }
+      aim(g, ARCHIVE.desk);
+      p.counted = clamp(Math.floor((g.st - p.done3 - 3.6) / 0.95) + 1, 0, 6);
+      if (g.st - p.done3 > 11.5 && quiet(g)) next(g);
+    },
+  },
+
+  "r_witness.publish": {
+    enter: witnessAt(0.6, -7.6, 0, (g) => { for (const k of ["shown", "told2"]) delete g.props[k]; Object.assign(g.props, { west: -1, east: -1, matched: -1, open: -1, done3: -1, counted: 6, drain: -99, grate: 1, ring0: RINGS.meet[0], ring1: RINGS.meet[1] }); }),
+    step(g) {
+      const p = g.props;
+      aim(g, ARCHIVE.desk);
+      once(g, "told2", g.st > 0.5, () => speak(g, [[0.1, "TAVI: They'll believe you."], [2.4, "That's how they did it."]]));
+      if (g.st < 5 && !p.sworn) return;
+      const t = ask(g, WITNESS);
+      if (!t) return;
+      if (t > 1.8 && !p.shown) {
+        p.shown = r3(g.st);
+        if (offerCue(g, p.answer ? "r_witness.sealed" : "r_witness.public")) return;
+      }
+      if (p.shown && !g.reveal && g.st - p.shown > 1.2 && quiet(g)) next(g);
+    },
+  },
+
+  "r_witness.depart": {
+    enter: witnessAt(0, -9, 0, (g) => { for (const k of ["lock0", "lock1", "tail", "palm", "fist", "launch", "receipt", "pdoor", "trolley", "early"]) delete g.props[k]; Object.assign(g.props, { west: -1, east: -1, matched: -1, open: -1, done3: -1, counted: 6, drain: -99, grate: 1, sealed: g.save.picks?.witness === "sealed" ? 1 : 0 }); }),
+    step(g) {
+      const p = g.props;
+      once(g, "trolley", g.st > 0.3, () => ((p.trolleyAt = r3(g.st)), heard(g, "trolley", 0, 0, -28), speak(g, [[0.3, "MARO: Trolley. It pulls left."], [2.6, "TAVI: On. …No. Off. It belongs here."], [6, p.sealed ? "TAVI: Here's your receipt. One thumb. Yours." : "TAVI: Here's your receipt. Six thumbs. None of them yours."]])));
+      if (!p.pdoor && g.st > 2) (p.pdoor = 1), (p.doorAt = r3(g.st)), heard(g, "pressure", 0, 1, -30);
+      if (g.st > 6.2) p.receipt ??= r3(g.st);
+      once(g, "running", close(g, { x: 0, z: -46 }) < 5, () => speak(g, [[0.1, "ESKA: Two locks, passenger. Port side first, it's the kind one."]]));
+      const near2 = g.z - P(g).z < -42;
+      if (!near2) return aim(g, { x: 0, z: -48 });
+      if (!p.lock0) return aim(g, ARCHIVE.locks[0]);
+      const t = g.st - p.lock0;
+      once(g, "tail", t > 0.35, () => (heard(g, "tail", 0, -1, -70), event(g, "quake", null, 0.7), speak(g, [[1, "ESKA: Wait for my hand."]])));
+      // One palm up until the weight is off the pin. Then it closes.
+      if (t > 1.6) p.palm ??= r3(g.st);
+      if (t > 7.2 && !p.fist) (p.fist = r3(g.st)), heard(g, "fist", ARCHIVE.eska.x, 1.6, ARCHIVE.eska.z);
+      aim(g, ARCHIVE.locks[1]);
+      if (!p.lock1) return;
+      const s = g.st - p.lock1;
+      once(g, "goodbye", s > 0.4, () => speak(g, [[0.1, "TAVI: Passenger! …Come back and count us."]]));
+      if (s > 3.2 && !p.launch) (p.launch = r3(g.st)), void offerCue(g, "r_witness.launch");
+      if (p.launch && !g.reveal) next(g);
+    },
+    things(g) {
+      const p = g.props, [a, b] = ARCHIVE.locks;
+      if (!p.lock0) return g.z - P(g).z < -44 ? [need(a.x, a.z, "Release the berth lock", 2.3, () => ((p.lock0 = r3(g.st)), heard(g, "lock", a.x, 1, a.z)))(g)] : [];
+      if (p.lock1) return [];
+      return [need(b.x, b.z, p.fist ? "Release the last lock" : "Wait for Eska's hand", 2.3, () => {
+        if (!p.fist) {
+          // Too soon: it will not move with the ship hanging on it. Nothing is lost by trying.
+          if (g.st - (p.early ?? -9) > 2.4) (p.early = r3(g.st)), heard(g, "stop", b.x, 1, b.z), say(g, "ESKA: Not yet. Look at me.");
+          return;
+        }
+        p.lock1 = r3(g.st);
+        heard(g, "lock", b.x, 1, b.z);
+      })(g)];
+    },
+  },
+};
+const WITNESS: Ask = {
+  id: "witness", q: "The proof is in one cylinder. Who gets it?",
+  a: "Give every district a copy", an: "Anyone can check it. The residents' recorded names go with it, wherever it goes.",
+  b: "Send the proof under seal", bn: "The names stay with Tavi. Until it is opened, yours is the only word they have.",
+  values: ["public", "sealed"], said: ["TAVI: Six copies. Then nobody can lose it for us.", "TAVI: One envelope. Then nobody else has to be in it."],
+};
+
+export const REENACTED: Record<string, Scene> = { ...LIFT, ...DOWNSTAIRS, ...IN_MY_NAME };
 

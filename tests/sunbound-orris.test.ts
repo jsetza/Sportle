@@ -166,3 +166,71 @@ test("a loose clamp stops the clock but loses nothing", () => {
   p.run(60, () => { g.hp = 100; p.follow(); }, () => g.props.done2 !== undefined);
   assert.ok(g.props.done2 !== undefined);
 });
+
+const archive = (stage: string, cues: string[] = []) => {
+  process.env.SPORTLE_TEST = "1";
+  const g = fresh(cues);
+  g.save.picks = {};
+  sunAct(g, { do: "test", mission: "r_witness", stage });
+  return { g, p: new Player(g), s: standOf("r_witness")! };
+};
+test("In My Name is played from the lift to the fall, and the old opening is not", () => {
+  const { g, p } = archive("listen", ["r_witness.token", "r_witness.public", "r_witness.sealed", "r_witness.launch"]);
+  const said: string[] = [], shown: string[] = [];
+  const done = p.run(420, () => { heard(g, said); if (g.reveal && shown.at(-1) !== g.reveal.id) shown.push(g.reveal.id); p.follow(); }, () => g.mission !== "r_witness");
+  assert.ok(done, "stuck at " + g.stage + " " + g.st.toFixed(1) + " " + JSON.stringify(g.props));
+  assert.equal(g.mission + "." + g.stage, "ashes.fall");
+  assert.ok(g.save.done.r_witness, "the escape is remembered");
+  assert.deepEqual(shown, ["r_witness.token", "r_witness.public", "r_witness.launch"]);
+  assert.equal(g.save.picks?.witness, "public");
+  for (const s of ["Can I say I haven't", "I counted the chairs", "Again. As if you had", "Every time I land", "how many plates", "Six.", "They'll believe you", "how they did it", "Six thumbs", "Wait for my hand", "two taps means", "I've got you"])
+    assert.ok(said.some((l) => l.includes(s)), "never heard: " + s + "\n" + said.join("\n"));
+});
+test("either cylinder may be heard first", () => {
+  const { g, p, s } = archive("listen");
+  sunAct(g, { do: "test", at: [s.x + 15.6, s.z + 8, s.gy + 0.1] });
+  p.run(12, () => p.follow(), () => g.props.playing > 0);
+  assert.equal(g.props.playing, 2);
+  p.run(90, () => p.follow(), () => g.stage === "compare");
+  assert.equal(g.stage, "compare");
+});
+test("two wrong tries and the desk offers to line the marks up itself", () => {
+  const { g, p, s } = archive("compare");
+  sunAct(g, { do: "test", props: { tries: 2 } });
+  p.run(12, () => p.walkTo(s.x, s.z - 10.6, 0.6), () => !!g.prompt?.t.includes("line them up"));
+  assert.ok(g.prompt?.t.includes("line them up"));
+  p.run(0.3, () => { p.mv = [0, 0]; });
+  p.press("interact");
+  p.run(1);
+  assert.ok(g.props.matched);
+});
+test("turning a wheel never turns the view, and it stops at its ends", () => {
+  const { g, p } = archive("compare");
+  p.run(20, () => p.follow(), () => g.props.hands0 === 1);
+  const yaw = g.yaw;
+  p.run(5, () => { p.mv = [-1, 0]; });
+  assert.equal(g.props.ring0, 0);
+  p.run(5, () => { p.mv = [1, 0]; });
+  assert.equal(g.props.ring0, 4);
+  assert.equal(g.yaw, yaw);
+});
+test("the second lock will not move until her hand closes", () => {
+  const { g, p, s } = archive("depart");
+  p.run(60, () => p.follow(), () => !!g.props.lock0);
+  sunAct(g, { do: "test", at: [s.x + 4.2, s.z - 57.6, s.gy + 0.05] });
+  p.run(2, () => { p.mv = [0, 0]; });
+  p.press("interact");
+  p.run(0.5);
+  assert.ok(!g.props.lock1 && g.props.early);
+  p.run(12, undefined, () => !!g.props.fist);
+  p.press("interact");
+  p.run(0.5);
+  assert.ok(g.props.lock1);
+});
+test("sealed or public: it is the save that remembers, and the old game never asks", () => {
+  const { g, p } = archive("publish");
+  p.answer = 1;
+  p.run(60, () => p.follow(), () => g.stage === "depart");
+  assert.equal(g.save.picks?.witness, "sealed");
+  assert.equal(g.props.sealed, 1);
+});

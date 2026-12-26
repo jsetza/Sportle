@@ -774,7 +774,7 @@ export function leaning(g: Sun): [number, number] {
   return [all.reduce((s, l) => s + l[0], 0) / n, all.reduce((s, l) => s + l[1], 0) / n];
 }
 /** How one player leans: right and forward, from the blade or the keys. */
-function leanBy(g: Sun): [number, number] {
+export function leanBy(g: Sun): [number, number] {
   const k = g.tv.mv;
   if (Math.hypot(k[0], k[1]) > 0.05) return [k[0], k[1]];
   if (byPhone(g)) {

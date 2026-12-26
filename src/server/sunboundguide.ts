@@ -15,7 +15,7 @@ import {
   calmLeft, dryFor, hammerAt, roadPoint, seaAt, walkPoint,
   LANDING,
 } from "../shared/sunboundplaces.ts";
-import { BELLS_OF, HERON, QUAY } from "../shared/sunboundorris.ts";
+import { ARCHIVE, BELLS_OF, HERON, QUAY, RINGS } from "../shared/sunboundorris.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
@@ -285,6 +285,38 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     if (p.ride !== undefined) return auto(2);
     const s = { ...at(g, QUAY.lift), y: low(g) };
     return off(g, QUAY.lift) < 12 ? { k: "route", t: 1, what: "lift", spot: s, near: true, name: "the freight lift" } : { k: "route", t: 0, what: "way", spot: s, name: "the freight lift, down the chalked ramp and past the school" };
+  },
+  "r_witness.listen": (g) => {
+    const p = lead(g).props, todo2 = ARCHIVE.cylinders.filter((c) => !p[c.id]), more = { n: 2 - todo2.length, of: 2 };
+    if (p.playing) return { ...auto(1), ...more };
+    const c = choose(g, todo2, "cylinders", (o) => off(g, o));
+    return c ? { k: "act", t: 0, what: c.id, spot: at(g, c), lift: 1.5, ...more, name: "the " + c.id + " cylinder, where the light on the water ends" } : { k: "route", t: 2, what: "desk", spot: at(g, { x: 0, z: ARCHIVE.desk.z + 2 }), name: "the desk at the far side of the pool" };
+  },
+  "r_witness.compare": (g) => {
+    const p = lead(g).props;
+    if (p.matched !== undefined) return auto(3);
+    const mine = [0, 1].find((i) => p["hands" + i] === g.seat + 1), bad = [0, 1].filter((i) => p["ring" + i] !== RINGS.meet[i]);
+    if (mine !== undefined) {
+      const gap = RINGS.meet[mine] - p["ring" + mine], spot = at(g, ARCHIVE.wheels[mine]);
+      return gap ? { k: "steer", t: 1, what: "ring" + mine, lean: gap, near: true, spot, lift: 1.3 } : { k: "act", t: 2, what: "let" + mine, spot, lift: 1.3, near: true };
+    }
+    if ((p.tries ?? 0) >= 2) return { k: "act", t: 4, what: "desk", spot: at(g, { x: 0, z: ARCHIVE.desk.z + 0.8 }), lift: 1.1, near: true };
+    const i = bad.find((k) => !p["hands" + k]) ?? bad[0] ?? [0, 1].find((k) => p["hands" + k]) ?? 0;
+    return { k: "act", t: 0, what: "wheel" + i, spot: at(g, ARCHIVE.wheels[i]), lift: 1.3, n: 2 - bad.length, of: 2, name: i ? "the right-hand wheel at the desk" : "the left-hand wheel at the desk" };
+  },
+  "r_witness.assessor": (g) => {
+    const p = lead(g).props;
+    if (p.done3) return auto(3);
+    if (!p.guard) return auto();
+    return fight(g, p.drain ? 2 : 1);
+  },
+  "r_witness.publish": (g) => (g.choice ? { ...choice(), t: 1 } : auto()),
+  "r_witness.depart": (g) => {
+    const p = lead(g).props, [a, b] = ARCHIVE.locks;
+    if (p.lock1) return auto(4);
+    if (g.z > at(g, { x: 0, z: -43 }).z) return { k: "route", t: 0, what: "heron", spot: at(g, { x: 0, z: -48 }), name: "the emergency berth, through the pressure door" };
+    if (!p.lock0) return { k: "act", t: 1, what: "lock0", spot: at(g, a), lift: 1, name: "the lock on the left" };
+    return p.fist ? { k: "act", t: 3, what: "lock1", spot: at(g, b), lift: 1, name: "the lock on the right" } : { k: "wait", t: 2, what: "hand", spot: at(g, ARCHIVE.eska), lift: 1.7, near: true, quiet: true };
   },
   "ashes.fall": (g) => (g.st > 17.5 && g.st < 25.5 && !g.props.lever ? { k: "act", t: 1, what: "lever", left: Math.ceil(25.5 - g.st) } : auto()),
   "ashes.wake": (g) => (g.st > 5 ? { k: "act", t: 0, what: "blade", spot: { x: 0.95, z: 3.4, y: WRECK.y }, near: true, name: "Mourning Star, by the console" } : auto("Wake")),
