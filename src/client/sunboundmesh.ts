@@ -9,7 +9,7 @@
 import { add, bladeFrom, clamp, cross, dot, len, lerp, mul, norm, qaxis, qmul, qrot, sub, QID, type Q4, type V3 } from "../shared/sunbound.ts";
 import { TEMPLE, WRECK, COLUMNS } from "../shared/sunboundworld.ts";
 
-export const KIND = { plain: 0, stone: 1, hull: 2, cloth: 3, shell: 4, blade: 5, gold: 6, rock: 7, wood: 8, water: 10, /** The Sahrakai's own three. */ hide: 9, gullet: 11, fang: 12 } as const;
+export const KIND = { plain: 0, stone: 1, hull: 2, cloth: 3, shell: 4, blade: 5, gold: 6, rock: 7, wood: 8, water: 10, skin: 13, /** The Sahrakai's own three. */ hide: 9, gullet: 11, fang: 12 } as const;
 export type Skin = { c: V3; rough: number; metal: number; glow: number; kind: number };
 const skin = (c: V3, rough: number, metal: number, kind = 0, glow = 0): Skin => ({ c, rough, metal, glow, kind });
 export const SKIN = {
@@ -620,7 +620,7 @@ function shield(b: Builder, s: Style, k: number) {
 function head(b: Builder, s: Style) {
   const B = BONE.head;
   const face = () => {
-    b.use(skin(s.look?.skin ?? [0.45, 0.3, 0.21], 0.7, 0), B).lathe([[-0.02, 0.05, 0.06, 0, -0.01], [0.02, 0.068, 0.08, 0, -0.008], [0.1, 0.078, 0.092], [0.17, 0.076, 0.092], [0.22, 0.05, 0.066], [0.235, 0.01, 0.012]], 14);
+    b.use(skin(s.look?.skin ?? [0.45, 0.3, 0.21], 0.7, 0, s.look ? KIND.skin : KIND.plain), B).lathe([[-0.02, 0.05, 0.06, 0, -0.01], [0.02, 0.068, 0.08, 0, -0.008], [0.1, 0.078, 0.092], [0.17, 0.076, 0.092], [0.22, 0.05, 0.066], [0.235, 0.01, 0.012]], 14);
     b.box([0, 0.085, -0.094], 0.022, 0.045, 0.026, 0.008);
     if (!s.look) return;
     const hair = skin(s.look.hair, 0.8, 0, KIND.cloth);
@@ -629,7 +629,7 @@ function head(b: Builder, s: Style) {
       b.use(skin([0.07, 0.045, 0.03], 0.25, 0), B).ball([e * 0.0305, 0.116, -0.085], [0.0056, 0.0062, 0.004], 8);
       b.use(skin([s.look.skin[0] * 0.8, s.look.skin[1] * 0.75, s.look.skin[2] * 0.75], 0.8, 0), B).box([e * 0.031, 0.1245, -0.083], 0.029, 0.005, 0.012, 0.002, turnY(e * -0.28));
       b.use(hair, B).box([e * 0.033, 0.14, -0.0825], 0.031, 0.006, 0.008, 0.002, qmul(turnY(e * -0.3), turnZ(e * -0.1)));
-      b.use(skin(s.look.skin, 0.7, 0), B).ball([e * 0.077, 0.098, 0.004], [0.01, 0.022, 0.014], 8);
+      b.use(skin(s.look.skin, 0.7, 0, KIND.skin), B).ball([e * 0.077, 0.098, 0.004], [0.01, 0.022, 0.014], 8);
     }
     b.use(skin([s.look.skin[0] * 0.72, s.look.skin[1] * 0.55, s.look.skin[2] * 0.52], 0.7, 0), B).box([0, 0.046, -0.0855], 0.036, 0.0055, 0.008, 0.002);
     if (s.helm !== "none") return;

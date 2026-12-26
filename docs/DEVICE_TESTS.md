@@ -394,6 +394,14 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 - [ ] An hour of play without a reload: F3's frame time (and memory, in Chrome) at the start and the end.
 - [ ] Shoulder camera against first person: which one do people keep? Does anyone feel sick in either?
 
+### Sunbound, Reenacted
+
+- [ ] Someone who has never seen it plays the first seven minutes with no help. Ask afterwards: what did you just save, whose voice did you hear, where are you going next?
+- [ ] With a phone: the brake, the tow with the thumb stick, both cuts on the fork, the berth. Did moving the blade ever turn the view?
+- [ ] Listen, with speakers and then with headphones: the two taps, the wire on the pulley, the three bells, the recorded voice's static, the silence of the orbit shot. Then play the opening muted. Is anything lost?
+- [ ] The orbit shot, the ships in the market's sky and the last landing: does any of it make anyone feel sick? Again with reduced motion.
+- [ ] Original on one screen, Reenacted on another, the same browser after a day: both Continue where they were.
+
 ### Sunbound with friends
 
 Nothing here has been tried with real people, real phones or separate computers. So far: scripted players, and browser pages on one Mac.

@@ -231,6 +231,13 @@ Places and numbers are in `src/shared/sunboundplaces.ts`, scenes in `src/server/
 | take, free | The Crowned Exile | Stools in a circle. The chair is bolted down. Nahl slides an ordinary stool into the gap |
 | take, bind | The New Sun | Five streets open their shutters at once. A hand waits for a bell before it turns a cup |
 
+### Reenacted
+A second campaign with its own slot. The script is [SUNBOUND_REENACTED.md](SUNBOUND_REENACTED.md). `r_lift → r_quay → r_witness → ashes → the usual route → r_market → r_return → r_line`. One idea each: balancing a load for people you can't see; evidence that somebody lives here; two recordings that only agree side by side; paper sold for water; an order that answers to nobody living; a landing that people vote on.
+
+- Two more answers, `witness` (sealed or public) and `market` (a name or nobody), which only this campaign's reader accepts. The six missions give no skill points.
+- `campaign` is in the save (`c`) and in every snapshot. Without it, a save is Original's. The page writes a snapshot's save only to the slot it names.
+- A lever, guard or steering window is never frozen for a picture.
+
 **Progress.** One skill point a mission, six skills, always re-spendable. Three blades, each with a price. The war map shows who holds each of Veyra's eight regions.
 
 **Later systems.** Territories; resources (Helion, water, credits, loyalty, influence); recruitable troops with simple orders; factions that remember; armour, clothing and weapons (Dusk Fang, Sunbreaker, Hollow Moon, Twin Embers, The Sovereign's Edge); Samurai Trials, Sahrakai Trials, Sky Trials, Conquest, Daily Challenge.
@@ -321,6 +328,12 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/client/sunboundscreen.ts` | Fullscreen and its fallback |
 | `src/client/sunboundperf.ts` | Graphics timer and the F3 display |
 | `src/client/sunboundline.ts`, `src/server/wire.ts` | The open line (WebSocket) for input, and the server's end of it; HTTP when it can't be had |
+| `src/shared/sunboundorris.ts`, `sunboundafter.ts` | Reenacted: places, sizes and timings of the missions before the fall, and after the throne |
+| `src/server/sunboundreenacted.ts`, `sunboundafter.ts` | Their scenes |
+| `src/server/sunboundhands.ts` | Things two people can work: wheels, dials, latches |
+| `src/server/sunboundcallbacks.ts` | What the nineteen say and do because of Orris |
+| `src/client/sunboundorris.ts` | What Reenacted draws, and its picture cameras; hands over to `sunboundquay.ts`, `sunboundarchive.ts`, `sunboundafter.ts` and `sunboundagain.ts` (the nineteen), each with its `…mesh.ts` |
+| `src/client/sunboundskies.ts` | Shaders for cloud sheets, reflecting water, the planet from outside, breath on glass |
 | `src/shared/sunbounddelta.ts` | Only what changed, for the pictures of the world |
 | `src/client/sunboundmesh.ts` | Models |
 | `src/client/sunboundgunmesh.ts`, `sunboundgunview.ts` | Models of guns and gear; how they are held, and the light they leave |

@@ -525,7 +525,7 @@ Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing
 
 Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one to four players: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
 
-**What is built.** Nineteen missions on five worlds with four endings, seven short lessons and a training ground:
+**What is built.** Two campaigns, seven short lessons and a training ground. **Original** has nineteen missions on five worlds with four endings. **Reenacted** tells the same war with six more: three aboard and below the flying city of Orris before the fall, and three after the throne. Start asks which; each keeps its own save, war map and choices, and neither needs the other.
 
 - **Learn the blade**: cuts, guard, parry, dodge and gathered light, about three minutes. Enter skips a lesson.
 - **From the Ashes**: the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai.
@@ -547,6 +547,11 @@ Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A fir
 - **The Broken Moon**: light jumps from shard to shard, three relays, a beacon to hold.
 - **The Golden Descent** and **The Last Sovereign** (Aurelion): dive on the palace, cut its seals, end the war, say what comes after.
 
+Only in Reenacted:
+
+- **Seven Above Us**, **Everybody Downstairs**, **In My Name**: hold a city's seventh cable, prove with three bells that people live there, and find out who is giving orders in your voice.
+- **The Tomorrow Market**, **A Voice With No Lungs**, **The Eighth Line**: a market that sells water it hasn't got, seven ships obeying a dead voice, and a city that decides where to land.
+
 Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. The Field of Mirrors is optional. Decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later, what people say to you, and what you see at the end.
 
 **Where to go next.** A small crystal marks the next step, with one line of words. In Settings choose **Guided** (always there), **Subtle** (short reminders, clues before answers) or **Off**; *Show route* on the keyboard or the phone calls it at any time. Each mission opens with three short pictures of the place; a cut or a step skips them.
@@ -555,7 +560,7 @@ Missions open in order on the **war map**, which also shows who holds each regio
 
 ### Set up and play
 
-1. Keyboard and mouse need nothing else: `npm ci`, `npm run dev`, open `http://localhost:3000/sunbound`, press **Start campaign**. It needs WebGL 2.
+1. Keyboard and mouse need nothing else: `npm ci`, `npm run dev`, open `http://localhost:3000/sunbound`, press **Start campaign** and pick one. It needs WebGL 2.
 2. A phone shares its motion only with a trusted HTTPS page. Use `npm run tunnel` for a temporary address or follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Open that address on the display, not localhost.
 3. **Connect controller** shows a QR code, a six-character room code and the address to type. The phone and display can be on different networks.
 4. On the phone: read the safety notice, tap **Allow motion** (iPhone asks once per page; on Android allow Motion sensors for the site), hold the phone upright like a hilt with the screen toward you and its top tipped toward the display, match the blade on screen, tap **Hold still, then tap**, then make three test cuts.
@@ -646,4 +651,4 @@ Orientation becomes a quaternion, and the blade is the phone's long axis. A cut 
 
 ### Tests
 
-`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-openings.mjs <folder> [missions]` pictures how each mission opens and `node scripts/dev/sunbound-moments.mjs <folder> [names]` the endings and the scenes that change with earlier answers; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players; `node scripts/dev/sunbound-phone-shots.mjs <folder>` pictures the phone page at ten sizes and fails if a button is off the screen, too small or too narrow for its words. `node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [checkout] [delay ms]` measures one thing at a time, on this checkout or an older one ([results](docs/SUNBOUND_PERFORMANCE.md)); `node scripts/dev/sunbound-late.mjs [0|1|2]` visits every stage of a third of the missions and lists models that weren't ready. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).
+`node --test tests/sunbound*.test.ts`, then `npm run test:sunbound` (real pages, synthetic sensors from scripts/sunbound-phone.mjs, tests only). `npm run test:sunbound:reenacted` plays the second campaign's opening at real pace with a keyboard alone, about five minutes; `node scripts/dev/sunbound-reenacted.mjs <folder> [names] [quality]` pictures its scenes. `node scripts/dev/sunbound-frames.mjs` measures frame times on the local GPU and compares the drawn terrain with the server's; `node scripts/dev/sunbound-shots.mjs <folder> [names]` takes screenshots; `node scripts/dev/sunbound-openings.mjs <folder> [missions]` pictures how each mission opens and `node scripts/dev/sunbound-moments.mjs <folder> [names]` the endings and the scenes that change with earlier answers; `node scripts/dev/sunbound-party.mjs shots <folder> [names]` and `… frames` do both with four players; `node scripts/dev/sunbound-phone-shots.mjs <folder>` pictures the phone page at ten sizes and fails if a button is off the screen, too small or too narrow for its words. `node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [checkout] [delay ms]` measures one thing at a time, on this checkout or an older one ([results](docs/SUNBOUND_PERFORMANCE.md)); `node scripts/dev/sunbound-late.mjs [0|1|2]` visits every stage of a third of the missions and lists models that weren't ready. **No physical phone has been tried yet:** see [the checklist](docs/DEVICE_TESTS.md#sunbound).

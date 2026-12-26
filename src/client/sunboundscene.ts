@@ -57,7 +57,7 @@ type Prop = { mesh: string; x: number; z: number; y?: number; q?: Q4; s?: number
 /** Lit dust in the air of a closed place, by how closed it is. */
 function indoors(v: SunView): number {
   if (v.mission === "ashes" && !v.props.gone && ["wake", "blade", "cut"].includes(v.stage)) return 0.03;
-  return ({ sleeping: 0.007, sovereign: 0.006, furnace: 0.004 } as Record<string, number>)[v.mission] ?? 0;
+  return ({ r_market: 0.0035, r_witness: 0.005, sleeping: 0.007, sovereign: 0.006, furnace: 0.004 } as Record<string, number>)[v.mission] ?? 0;
 }
 /** Suns, sky and air through the day. Angles in degrees: heading from north, height. */
 type Hour = { t: number; a: [number, number]; b: [number, number]; look: Omit<Look, "sunA" | "sunB"> };

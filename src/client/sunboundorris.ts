@@ -102,6 +102,17 @@ export class OrrisView {
   private clock(v: SunView) { return this.cue ? 0 : v.st; }
   /** Light, cloud, water and the planet. Changes `look`. */
   sky(v: SunView, look: Look, eye: V3, t: number, low: boolean): Partial<Frame> {
+    if (!v.mission.startsWith("r_")) return {};
+    const f = this.over(v, look, eye, t, low);
+    f.floor = v.y - eye[1];
+    if (f.pool && f.pool.lit === undefined) f.pool.lit = v.mission === "r_witness" ? 1 : 0.6;
+    // Weather over the open places. Where there is a sheet to be seen overhead, it is that sheet's own shadow.
+    const top = f.clouds?.layers[0];
+    if (top && top[0] > 0 && !f.orbit) f.veil = { at: [top[0], top[1], 0.55, top[3]], go: f.clouds!.go, gap: f.clouds!.gap };
+    else if (["r_quay", "r_market", "r_line"].includes(v.mission) && !f.orbit) f.veil = { at: [420, 0.5, v.mission === "r_market" ? 0.3 : 0.5, 11], go: [t * 13, t * 5], gap: [1e5, 1e5, 1, 1] };
+    return f;
+  }
+  private over(v: SunView, look: Look, eye: V3, t: number, low: boolean): Partial<Frame> {
     if (v.mission === "r_quay") return quaySky(v, OrrisView.P(v), look, eye, t, low);
     if (v.mission === "r_witness") return this.archive.sky(v, OrrisView.P(v), look, eye, t, low, this.cue, this.r);
     if (v.mission === "r_line" && !grounded(v)) return { ...quaySky(v, OrrisView.P(v), look, eye, t, low), ...afterSky(v, OrrisView.P(v), look, eye, t, low, this.cue, this.r) };

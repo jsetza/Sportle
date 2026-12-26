@@ -17,7 +17,7 @@ export type Clouds = {
   gap: [number, number, number, number];
 };
 /** Water lying on something flat: camera-relative x0, x1, z0, z1 and height, and rings spreading on it (x, z, age). */
-export type Pool = { box: [number, number, number, number]; y: number; rings: Float32Array; tint: V3; depth: number; shake: number };
+export type Pool = { box: [number, number, number, number]; y: number; rings: Float32Array; tint: V3; depth: number; shake: number; /** How much light it throws up at what stands round it (0..1). */ lit?: number };
 /** Breath on a pane that faces +z: its middle from the eye, half its size, how much has been wiped away and how much is left. */
 export type Breath = { at: V3; hw: number; hh: number; wipe: number; left: number };
 /** The planet, instead of the sky: how far the picture has pulled back (0..1), and seconds. */

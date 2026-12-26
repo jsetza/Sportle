@@ -239,6 +239,7 @@
   align-items: flex-start;
 }
 .side .back,
+#campaigns .back,
 .row button {
   margin-top: 26px;
   margin-right: 18px;
@@ -248,6 +249,7 @@
   cursor: pointer;
 }
 .side .back:hover,
+#campaigns .back:hover,
 .row button:hover {
   background: #d7a55a22;
 }

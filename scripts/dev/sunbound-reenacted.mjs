@@ -1,6 +1,6 @@
 // The second campaign, stopped at the moments that matter, to be looked at by eye. Tests only
 // (SPORTLE_TEST=1). Usage:
-//   node scripts/dev/sunbound-reenacted.mjs <outDir> [name,name…] [quality]
+//   node scripts/dev/sunbound-reenacted.mjs <outDir> [name,name…] [quality]   (BARE=1 for the picture alone, W and H for its size, CAMPAIGN=original)
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
@@ -27,6 +27,7 @@ try {
     page.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log("console:", m.text().slice(0, 900)));
     await page.addInitScript((q) => localStorage.setItem("pov-quality", q), quality);
     await page.goto(base + "/sunbound?debug=1");
+    if (process.env.BARE) await page.evaluate(() => { const s = new CSSStyleSheet(); s.replaceSync("body > *:not(#view) { opacity: 0 !important }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; });
     await page.waitForFunction(() => window.sun?.scene.times.length > 40);
     const made = page.waitForResponse((r) => r.url().endsWith("/api/create"));
     await page.click("#training");
@@ -37,7 +38,7 @@ try {
       const { m, stage, look, st = [], x, z, y = 0.05, yaw, pitch, props, more, wait = 1200, done = [], picks = {} } = MOMENTS[name],
         p = standOf(m) ?? { x: 0, z: 0, gy: x === undefined ? 0 : height(x, z) };
       await page.evaluate((m) => window.sun.scene.load(m), m);
-      await act({ campaign: "reenacted", mission: m, stage, picks, done, ...(look ? { look: 0 } : {}) });
+      await act({ campaign: process.env.CAMPAIGN || "reenacted", mission: m, stage, picks, done, ...(look ? { look: 0 } : {}) });
       await page.waitForFunction(([m, s]) => window.sun.scene.view?.mission === m && window.sun.scene.view.stage === s, [m, stage]);
       if (x !== undefined) await act({ at: [p.x + x, p.z + z, p.gy + y], yaw: yaw ?? 0, pitch: pitch ?? 0 });
       await act({ hp: 100, ...(props ? { props } : {}), ...more });

@@ -83,6 +83,10 @@ export type Frame = {
   clouds?: Clouds;
   pool?: Pool;
   breath?: Breath;
+  /** Cloud shadow on the ground, from the same weather as the sheets: height above the eye, cover, strength, which cloud; how far it has gone; and a gap in it. */
+  veil?: { at: [number, number, number, number]; go: [number, number]; gap: [number, number, number, number] };
+  /** The floor nearest the player, from the eye (m): soft things thin out where they meet it. */
+  floor?: number;
   orbit?: Orbit;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
@@ -394,6 +398,19 @@ float caustic(vec2 p, float deep){ float t = uClock*0.55; vec2 q = p*0.62+0.35*v
   float a = abs(vn(q+vec2(t*0.62,t*0.31))-0.5), b = abs(vn(q*1.37-vec2(t*0.41,t*0.57)+5.0)-0.5), n = smoothstep(0.17,0.0,a+b*0.55);
   return mix(1.0,0.62+2.4*n*n,smoothstep(0.0,0.7,deep)*exp(-deep*0.10)); }
 `;
+/** Light that isn't straight from a sun: the shadow of the weather overhead, and what a sheet of water throws up at the walls. */
+const WEATHER = `
+uniform vec4 uVeil, uVeilGap, uPoolAt; uniform vec2 uVeilGo, uPoolLit;
+float veil(vec3 p){
+  vec2 c = p.xz+uSunA.xz/max(uSunA.y,0.15)*(uVeil.x-p.y), q = c+uDrift+uVeilGo+uVeil.w*731.0; float cut = 1.0-uVeil.y;
+  float n = 0.50*vn(q*0.0024)+0.26*vn(q*0.0071+3.1)+0.12-0.7*smoothstep(uVeilGap.z+uVeilGap.w,uVeilGap.z-uVeilGap.w,length(c-uVeilGap.xy));
+  return 1.0-uVeil.z*smoothstep(cut-0.10,cut+0.20,n); }
+vec3 thrown(vec3 p, vec3 n){
+  vec2 d = max(max(vec2(uPoolAt.x-p.x,uPoolAt.z-p.z),vec2(p.x-uPoolAt.y,p.z-uPoolAt.w)),0.0); float up = p.y-uPoolLit.x, r = length(vec3(d,up));
+  if(up<0.03 || r>9.0) return vec3(0.0);
+  float net = caustic(abs(n.y)>0.7 ? p.xz+uDrift : vec2(p.x+p.z+uDrift.x+uDrift.y,p.y*1.3),0.9);
+  return (uColA*0.22+uAmbSky*0.8)*max(net-0.72,0.0)*uPoolLit.y*(0.55-0.45*n.y)*exp(-r*0.30)*smoothstep(9.0,6.0,r); }
+`;
 /**
  * One surface shader for everything solid. Each kind of material says its colour, its shine and its
  * relief (`h`, metres) from the same pattern, so a joint that is drawn dark is also a groove that
@@ -403,7 +420,7 @@ float caustic(vec2 p, float deep){ float t = uClock*0.55; vec2 q = p*0.62+0.35*v
 const SOLID_FS = (gone: boolean, worm = false) => `
 in vec3 vRel; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vO; in float vCloth; out vec4 fragColor;
 uniform float uSand, uGlow, uGone, uEyeY, uSea; uniform vec4 uFlash;
-${SKY}${TONE}${SHADOW}${CAUSTIC}${CLOSE}${worm ? WRAP : ""}
+${SKY}${TONE}${SHADOW}${CAUSTIC}${CLOSE}${worm ? WRAP : WEATHER}
 vec2 face(vec3 p, vec3 n){ vec3 a = abs(n); return a.y>a.x&&a.y>a.z ? p.xz : a.x>a.z ? p.zy : p.xy; }
 float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(L+V); float a=r*r, a2=a*a, d=max(dot(N,H),0.0); d=d*d*(a2-1.0)+1.0;
   float k=(r+1.0)*(r+1.0)/8.0, nl=max(dot(N,L),0.0), nv=max(dot(N,V),0.001);
@@ -420,7 +437,7 @@ void main(){
   if(!gl_FrontFacing) N = -N;
 ${gone ? "  float g=vn(vO.xy*9.0+vO.z*5.0)*0.7+vn(vO.zy*21.0)*0.3; if(g<uGone*1.1-0.05) discard;\n" : ""}  vec3 base = vC; float rough = vM.x, metal = vM.y, emit = vM.z; int kind = int(vM.w+0.02);
   // How open the spot is to the sky, worked out when the model was made (the fraction of its kind).
-  float ao = 1.0-fract(vM.w+0.02)*2.0+0.04, h = 0.0, sheer = 0.0; ao = min(ao,1.0);
+  float ao = 1.0-fract(vM.w+0.02)*2.0+0.04, h = 0.0, sheer = 0.0, soft = 0.0; ao = min(ao,1.0);
   float near = uFine.x>1.5 ? 1.0 : uFine.x>0.5 ? smoothstep(16.0,9.0,dist) : 0.0;
 ${
   worm
@@ -463,6 +480,8 @@ ${
     base *= (0.62+0.42*bed+0.26*thin)*(0.72+0.46*rub)*mix(0.45,1.0,crack); base = mix(base,base*vec3(0.52,0.46,0.46),smoothstep(0.5,0.8,vn(q*0.21+3.0))*0.6); ao *= mix(0.55,1.0,crack);
   } else if(kind==8){ // wood: gentle, or it turns to stripes
     float g = vn(vec2(q.x*31.0+vn(q*1.7)*3.0,q.y*1.9)); base *= 0.74+0.42*g; h = 0.0016*g; rough = clamp(rough+0.12*(g-0.5),0.4,1.0);
+  } else if(kind==13){ // skin: small, and light gets a little way into it
+    base *= 0.93+0.14*vn(q*70.0); rough = clamp(rough-0.12+0.2*vn(q*23.0),0.4,0.9); soft = 1.0;
   } else if(kind==10){ // water: broken-up sky, deep where you look straight down
     vec2 w = vRel.xz+uDrift; float f = smoothstep(90.0,8.0,dist), t = uClock;
     h = (0.050*vn(w*0.55+vec2(t*0.35,t*0.21))+0.022*vn(w*1.7-vec2(t*0.6,t*0.33))+0.007*vn(w*5.3+vec2(t*0.9,-t*0.7)))*f+0.05*vn(w*0.13+t*0.1);
@@ -482,7 +501,13 @@ ${
     float ta = ba>0.02 ? shadeA(vRel+uSunA*0.30,1.0) : 0.0, tb = bb>0.02 ? shadeB(vRel+uSunB*0.30,1.0) : 0.0;
     through = (uColA*ta*(ba*0.45+0.9*pow(max(dot(-V,uSunA),0.0),6.0))+uColB*tb*(bb*0.45+0.9*pow(max(dot(-V,uSunB),0.0),6.0)))*k*pow(base,vec3(0.72))*(base/(max(base.r,max(base.g,base.b))+0.05));
   }
-  vec3 F0 = mix(vec3(0.04),base,metal);
+${worm ? "" : `  if(uVeil.z>0.0){ float w = veil(vRel); sa *= w; sb *= 0.5+0.5*w; through *= w; }
+  if(soft>0.0){
+    // Red goes furthest: past the edge of the shadow, and right through whatever is thin against a sun.
+    float a0 = dot(N,uSunA), wa = max((a0+0.4)/1.4,0.0)-max(a0,0.0), rim = pow(1.0-max(dot(N,V),0.0),2.0), clear = shadeA(vRel+uSunA*0.14,1.0);
+    through += base*uColA*clear*(wa*0.55*vec3(1.0,0.34,0.20)+pow(max(dot(-V,uSunA),0.0),4.0)*rim*1.3*vec3(1.0,0.26,0.12));
+  }
+`}  vec3 F0 = mix(vec3(0.04),base,metal);
   float nv = max(dot(N,V),0.0), fr = pow(1.0-nv,5.0);
   vec3 F = F0+(1.0-F0)*fr*(1.0-rough*0.7);
   vec3 R = reflect(-V,N);
@@ -491,7 +516,7 @@ ${
   if(vRel.y<uSea){ float net = caustic(vRel.xz+uDrift,uSea-vRel.y); sa *= net; sb *= net; }
   vec3 c = base*(1.0-metal)*((uColA*la*sa+uColB*lb*sb)*open+mix(uAmbGround,uAmbSky,N.y*0.5+0.5)*ao);
   c += through;
-  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N)*open;
+${worm ? "" : "  if(uPoolLit.y>0.0) c += base*thrown(vRel,N)*ao;\n"}  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N)*open;
   c += F*env*mix(0.95,0.32,rough)*amb;
   c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)))*open;
   // Edges against a sun: a thin line of light, only where that sun reaches.
@@ -546,21 +571,21 @@ void main(){
 }`;
 const PUFF_VS = `
 layout(location=0) in vec2 aQuad; layout(location=1) in vec4 aP; layout(location=2) in vec4 aC; layout(location=3) in vec4 aV;
-uniform mat4 uVP; uniform vec3 uX, uY; out vec2 vQ; out vec4 vC; out float vK; out vec3 vRel;
+uniform mat4 uVP; uniform vec3 uX, uY; uniform float uFloor; out vec2 vQ; out vec4 vC; out float vK, vUp; out vec3 vRel;
 void main(){
   vec3 c = aP.xyz; vec3 x = uX, y = uY; float s = aP.w;
   float sp = length(aV.xyz);
   if(sp>0.001){ vec3 t = aV.xyz/sp; vec3 n = normalize(cross(t,normalize(c)+vec3(1e-4))); x = n; y = t*(1.0+sp); }
   else { float a = aV.w*6.2832; x = uX*cos(a)+uY*sin(a); y = uY*cos(a)-uX*sin(a); }
-  vRel = c + (x*aQuad.x + y*aQuad.y)*s; vQ = aQuad; vC = aC; vK = aV.w;
+  vRel = c + (x*aQuad.x + y*aQuad.y)*s; vQ = aQuad; vC = aC; vK = aV.w; vUp = c.y>uFloor&&s>0.12 ? (vRel.y-uFloor)/min(s*0.6,0.7) : 1.0;
   gl_Position = uVP*vec4(vRel,1.0);
 }`;
 const PUFF_FS = `
-in vec2 vQ; in vec4 vC; in float vK; in vec3 vRel; out vec4 fragColor; ${SKY}${TONE}
+in vec2 vQ; in vec4 vC; in float vK, vUp; in vec3 vRel; out vec4 fragColor; ${SKY}${TONE}
 void main(){
   float r = dot(vQ,vQ); if(r>1.0) discard;
   float a = (1.0-r); a *= a; vec3 c = vC.rgb;
-  if(vC.a>0.0){ a *= vC.a*(0.45+0.9*vn(vQ*1.7+vK*37.0+vRel.xz*0.05)); a *= smoothstep(0.25,1.6,length(vRel)); c *= uAmbSky*1.2+uColA*0.45+uColB*0.25; if(uDirect>0.5) c=pow(tone(c*uExpo),vec3(1.0/2.2)); fragColor = vec4(c*a,a); }
+  if(vC.a>0.0){ a *= smoothstep(0.0,1.0,vUp); a *= vC.a*(0.45+0.9*vn(vQ*1.7+vK*37.0+vRel.xz*0.05)); a *= smoothstep(0.25,1.6,length(vRel)); c *= uAmbSky*1.2+uColA*0.45+uColB*0.25; if(uDirect>0.5) c=pow(tone(c*uExpo),vec3(1.0/2.2)); fragColor = vec4(c*a,a); }
   else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.86,0.62)*hot,smoothstep(0.55,1.0,a)*smoothstep(2.2,6.0,hot)*0.5); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
 }`;
 const TRAIL_VS = `
@@ -1008,6 +1033,12 @@ export class SunGfx {
   private waters(p: WebGLProgram) {
     const f = this.frame;
     this.gl.uniform1f(this.r.u(p, "uSea"), f.sea ?? -1e9);
+    // Neither is worth its cost on the plainest setting.
+    const v = this.q.surface > 0 ? f.veil : undefined, lit = this.q.surface > 1 && f.pool?.lit ? f.pool.lit : 0;
+    this.gl.uniform4f(this.r.u(p, "uVeil"), ...(v?.at ?? [0, 0, 0, 0] as const));
+    if (v) this.gl.uniform4f(this.r.u(p, "uVeilGap"), ...v.gap), this.gl.uniform2f(this.r.u(p, "uVeilGo"), ...v.go);
+    this.gl.uniform2f(this.r.u(p, "uPoolLit"), f.pool?.y ?? 0, lit);
+    if (lit) this.gl.uniform4f(this.r.u(p, "uPoolAt"), ...f.pool!.box);
     // Patterns repeat every 256 cells: whole kilometres off keep their precision.
     this.gl.uniform2f(this.r.u(p, "uDrift"), f.eye[0] % 5120, f.eye[2] % 5120);
   }
@@ -1482,6 +1513,7 @@ export class SunGfx {
       gl.useProgram(p);
       this.air(p, ctx);
       gl.uniformMatrix4fv(r.u(p, "uVP"), false, m);
+      gl.uniform1f(r.u(p, "uFloor"), f.floor ?? -1e9);
       // Screen axes in the world, from the view's own matrix.
       const lx = Math.hypot(m[0], m[4], m[8]) || 1,
         ly = Math.hypot(m[1], m[5], m[9]) || 1;
