@@ -2,7 +2,7 @@
 
 ## Every other game: the richer look (2026-12-26)
 
-**On the local `kart-look` branch, not pushed, not live.** Asked for by the owner after Kart and SUNBOUND. Judged from pictures of the same moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played these by hand.** Rules, scoring and controls are unchanged.
+**In the `kart-look` pull request; the owner asked for it to go live on 2026-12-26.** Asked for by the owner after Kart and SUNBOUND. Judged from pictures of the same moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played these by hand.** Rules, scoring and controls are unchanged.
 
 - **Pickleball, Bowling, Boxing, Golf, Home Run Derby, Poker, Slice, Pulse** now draw with `surfaces.ts`: grass, clay, felt, canvas, oiled lane boards, brick, rock and leaves; skies with clouds, hills or stars; a lower sun; glossy figures; soft shade under them. Moods are in `src/client/looks.ts`, which also picks surfaces for map scenery from its shape and colour (`guessing()` in `scene.ts`). Slice's light used to come from below; the richer look has it right.
 - **Fishing, Rowing, Air Hockey** keep their own sky, water and particles and borrow the surfaces for banks, trees, rocks, docks and figures (`join()` in `scene.ts`). Hockey's first-person view has a dim room round the table.
@@ -16,7 +16,7 @@
 
 ## Kart: a richer look, and a surface module other games can use (2026-12-26)
 
-**On the local `kart-look` branch (cut from `sunbound-look`), not pushed, not live.** Asked for by the owner: the techniques of [GRAPHICS_NOTES.md](GRAPHICS_NOTES.md) in the other games after SUNBOUND. Kart is the first. Judged from pictures of the same bot-race moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has driven it by hand.** Driving, items and rules are unchanged.
+**In the same `kart-look` pull request.** Asked for by the owner: the techniques of [GRAPHICS_NOTES.md](GRAPHICS_NOTES.md) in the other games after SUNBOUND. Kart is the first. Judged from pictures of the same bot-race moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has driven it by hand.** Driving, items and rules are unchanged.
 
 - **Surfaces** (`src/client/surfaces.ts`): every track has its own road (rubbered court, damp neon street, sandy planks, scratched ice, stony dirt, cracked slabs, glass) with bumps that fade with distance; Low has the colours without the bumps. Grass, sand, rock, bark, leaves, walls, water, tyres, paint and metal too.
 - **Light** (`src/client/kartlook.ts`): a low sun, sky, clouds, skyline and haze for each track; shade under karts; flames that light the road. Sun shadows now follow each player's view; before, they only fell near the middle of the map.
