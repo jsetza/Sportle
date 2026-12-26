@@ -36,6 +36,7 @@ export const ACTIONS = [
   { id: "camera", name: "Change camera", group: "World", keys: ["KeyY"] },
   { id: "photo", name: "Photo mode", group: "World", keys: ["KeyP"] },
   { id: "map", name: "Map and mission", group: "World", keys: ["KeyM", "Tab"] },
+  { id: "route", name: "Show route", group: "World", keys: ["Digit6", "Backquote"] },
   { id: "full", name: "Fullscreen, in or out", group: "World", keys: ["KeyF"] },
   { id: "cutLeft", name: "Cut left", group: "Cut by key", keys: ["KeyJ"] },
   { id: "cutRight", name: "Cut right", group: "Cut by key", keys: ["KeyL"] },
@@ -201,6 +202,9 @@ const SLOTS: Record<string, { keys: readonly Action[]; phone: string }> = {
   dodge: { keys: ["dodge"], phone: "Dodge" },
   sprint: { keys: ["sprint"], phone: "Sprint" },
   map: { keys: ["map"], phone: "Pause" },
+  sheathe: { keys: ["sheathe"], phone: "Sheathe" },
+  route: { keys: ["route"], phone: "Route" },
+  recentre: { keys: ["reload"], phone: "Recentre" },
   move: { keys: ["forward", "left", "back", "right"], phone: "the stick" },
   sides: { keys: ["left", "right"], phone: "the stick" },
 };

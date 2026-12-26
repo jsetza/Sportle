@@ -13,7 +13,7 @@ import { missionOf } from "../shared/sunboundstory.ts";
 import { breakFoe, die, fell, hurt } from "./sunboundfight.ts";
 import { at, next, put, sledFrom, stepSled, type Scene } from "./sunboundmission.ts";
 import { ask, duel, lifts, muster, type Ask } from "./sunboundscenes.ts";
-import { SPECS, event, foeAlive, nearest, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
+import { SPECS, event, foeAlive, gapTo, nearest, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
 // ——— what every place shares ———
 const P = (g: Sun): Stand => standOf(g.mission)!;
@@ -213,7 +213,7 @@ function blown(g: Sun, s: Sun, p: Stand, dt: number) {
 // ——— finding the way, for one-handed play ———
 type Way = { x: number; z: number; run: boolean; hold?: boolean; jump?: boolean };
 const lee = (p: Stand, [x, z]: readonly [number, number, number]) => ({ x: p.x + x, z: p.z + z + 2 });
-const shardAt = (p: Stand, x: number, z: number) => SHARDS.findIndex(([sx, sz, w, d]) => Math.abs(x - p.x - sx) <= w / 2 + 0.3 && Math.abs(z - p.z - sz) <= d / 2 + 0.3);
+export const shardAt = (p: Stand, x: number, z: number) => SHARDS.findIndex(([sx, sz, w, d]) => Math.abs(x - p.x - sx) <= w / 2 + 0.3 && Math.abs(z - p.z - sz) <= d / 2 + 0.3);
 /** Which shard to leap to next on the way to another. */
 export function leapTo(a: number, b: number) {
   const back = new Map([[b, b]]),
@@ -809,6 +809,8 @@ export const SAGA: Record<string, Scene> = {
     step(g) {
       const inside = close(g, { x: 0, z: -56 }) < 14 && standing(g).some((p) => p.y > P(g).gy + 2.4);
       if (!inside && !g.props.band) return void aim(g, { x: 0, z: -52 }, sea(g));
+      // Whoever was left behind among the drowned houses: the sea has them. They would hold the next ones back.
+      if (!g.props.band) for (const f of g.foes) if (foeAlive(f) && standing(g).every((p) => gapTo(p, f) > 18)) (f.s = "dead"), (f.a = 0), (f.hp = 0);
       aim(g, { x: 0, z: -58 }, "");
       g.goal!.t = "Break the Throne's hold on the sluice";
       if (bands(g, [[["infantry", -10, -66], ["infantry", 10, -66], ["marksman", 0, -72]], [["guardian", 0, -70], ["duelist", 9, -64]]])) next(g);

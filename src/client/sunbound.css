@@ -707,6 +707,74 @@
     letter-spacing: 0.02em;
   }
 }
+#guide {
+  position: absolute;
+  left: 50%;
+  top: 26px;
+  transform: translateX(-50%);
+  max-width: min(60ch, 78vw);
+  text-align: center;
+  padding: 0.7em 3em;
+  background: radial-gradient(closest-side, #1a0a0480, #1a0a0452 50%, #1a0a0400);
+  text-shadow: 0 0 3px #000, 0 1px 10px #000c;
+}
+#guide.low {
+  top: 104px;
+}
+#guide[hidden],
+#revealHint[hidden],
+#sound[hidden] {
+  display: none;
+}
+#guide p {
+  margin: 0;
+  text-wrap: balance;
+}
+#guideT {
+  font-size: clamp(18px, 1.5vw, 25px);
+  font-weight: 550;
+}
+#guideW {
+  font-size: clamp(14px, 1.1vw, 18px);
+  color: #cdeee8;
+  margin-top: 3px !important;
+}
+#guide.warn #guideT {
+  color: #ffc98a;
+}
+#guide.warn #guideT::before {
+  content: "◆ ";
+}
+#revealHint {
+  position: absolute;
+  right: clamp(28px, 5vw, 80px);
+  bottom: 5vh;
+  margin: 0;
+  font-size: clamp(14px, 1.1vw, 18px);
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 3px #000, 0 1px 10px #000c;
+}
+#sound {
+  position: absolute;
+  left: 50%;
+  bottom: 16.5vh;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: clamp(15px, 1.15vw, 19px);
+  font-style: italic;
+  text-shadow: 0 0 3px #000, 0 1px 10px #000c;
+}
+#mapNow {
+  font-weight: 600;
+  color: #bff0e8;
+}
+#mapSaid {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  font-size: 0.9em;
+  opacity: 0.85;
+}
 #subtitle {
   position: absolute;
   left: 50%;

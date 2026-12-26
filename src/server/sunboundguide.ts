@@ -1,0 +1,591 @@
+/**
+ * SUNBOUND: the Helion guide. For each player it answers one question: what is the next thing to
+ * do, and where is the next place they can really get to? It reads the same conditions the scenes
+ * use to decide that a thing is done, and it only reads: nothing here moves a player, takes a
+ * press or changes the world. What is shown of it is the display's business.
+ */
+import { clamp } from "../shared/sunbound.ts";
+import {
+  BANNERS, BANNER_REACH, EYE_AT, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SADDLE, SHADES, SLABS, SLED_START, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, WRECK, YARD,
+  clearWay, courseOf, discAt, goneFrom, ground, height, inLight, pathTo, ridePoint, roundTo, siteAt, standOf, wayTo,
+} from "../shared/sunboundworld.ts";
+import { FIELD, TIES } from "../shared/sunboundfield.ts";
+import {
+  BARS, BELLOWS, BELLS, DOORS, ENGINES, GUST, HAMMERS, HAUL, HELM, HOLLOW, MASTS, NAMES, PIPES, PITS, RELAYS, SANCTUM, SHARDS, STEPS, TERRACES, VALVES, WALK_LENGTH, WINCHES,
+  calmLeft, dryFor, hammerAt, roadPoint, seaAt, walkPoint,
+} from "../shared/sunboundplaces.ts";
+import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
+import { BEAT } from "./sunboundmission.ts";
+import { crossing } from "./sunboundlight.ts";
+import { leapTo, sagaWish, shardAt } from "./sunboundsaga.ts";
+import { LESSON_NEED } from "./sunboundscenes.ts";
+import { SPECS, foeAlive, gapTo, leadOf, standing, type Foe, type Sun } from "./sunboundstate.ts";
+
+type Spot = { x: number; z: number; y?: number };
+/** One step as a scene describes it; routing and rounding come after. */
+type Step = Partial<Omit<Guide, "at" | "id" | "k" | "t">> & {
+  k: GuideKind;
+  /** Which of the stage's lines (sunboundguide.ts), or a line of its own. */
+  t?: number | string;
+  /** What it is about, so the same thing keeps the same mark. */
+  what?: string;
+  /** Where it is in the end. `lift`: how far above the ground there. */
+  spot?: Spot | null;
+  lift?: number;
+  /** Already a place that can be walked to: no way round is looked for. */
+  near?: boolean;
+};
+
+// ——— small questions ———
+const nearestFoe = (g: Sun, ok: (f: Foe) => boolean = () => true) => g.foes.filter((f) => foeAlive(f) && f.k !== "dummy" && f.k !== "partner" && ok(f)).sort((a, b) => gapTo(g, a) - gapTo(g, b))[0] as Foe | undefined;
+const alive = (g: Sun, ok: (f: Foe) => boolean = () => true) => g.foes.filter((f) => foeAlive(f) && ok(f)).length;
+const lead = (g: Sun) => leadOf(g);
+/** From a later place's own numbers to the world's, and back. */
+const at = (g: Sun, q: Spot): Spot => ({ x: standOf(g.mission)!.x + q.x, z: standOf(g.mission)!.z + q.z });
+const own = (g: Sun): Spot => ({ x: g.x - standOf(g.mission)!.x, z: g.z - standOf(g.mission)!.z });
+const off = (g: Sun, q: Spot) => gapTo(g, at(g, q));
+/** What was marked last, so two that are as good as each other don't take turns. */
+const HELD = new WeakMap<Sun, { key: string; id: string }>();
+function choose<T extends { id: string } & Spot>(g: Sun, list: readonly T[], key: string, far: (o: T) => number): T | undefined {
+  if (!list.length) return undefined;
+  const best = list.reduce((a, b) => (far(b) < far(a) ? b : a)),
+    was = HELD.get(g),
+    old = was?.key === key ? list.find((o) => o.id === was.id) : undefined;
+  // Something in reach wins at once; otherwise a new one has to be clearly nearer.
+  const pick = old && far(best) > 4 && far(best) > far(old) - 5 ? old : best;
+  HELD.set(g, { key, id: pick.id });
+  return pick;
+}
+const left = <T extends { id: string }>(g: Sun, list: readonly T[]) => list.filter((o) => !g.props[o.id]);
+/** The nearest thing still to be done on a list in a place's own numbers. */
+const todo = <T extends { id: string } & Spot>(g: Sun, list: readonly T[]) => choose(g, left(g, list), g.mission + "." + g.stage, (o) => off(g, o));
+const cutStep = (g: Sun, list: readonly ({ id: string } & Spot)[], t = 0, more: Partial<Step> = {}): Step | null => {
+  const o = todo(g, list);
+  return o ? { k: "cut", t, what: o.id, spot: at(g, o), n: list.length - left(g, list).length, of: list.length, ...more } : null;
+};
+const fight = (g: Sun, t: number | string, ok?: (f: Foe) => boolean, more: Partial<Step> = {}): Step => {
+  const f = nearestFoe(g, ok);
+  return { k: "fight", t, what: "foes", spot: f ? { x: f.x, z: f.z, y: f.y } : null, lift: f ? SPECS[f.k].h : 1, near: !f || reach(g, f), n: undefined, ...more };
+};
+/** Can they be walked straight up to? Otherwise the way to them is what is shown. */
+const reach = (g: Sun, f: Spot & { y: number }) => (g.mission === "shadow" ? wayTo(g.x, g.y, g.z, f.x, f.y, f.z)[0] === f.x : !standOf(g.mission) || clearWay(g.x, g.y, g.z, f.x, f.z, goneFrom(g)));
+const duel = (g: Sun): Step => ({ k: "duel", t: 0 });
+const choice = (): Step => ({ k: "choice", t: 0 });
+const auto = (t: number | string = 0): Step => ({ k: "auto", t });
+
+// ——— riding and gliding ———
+/** How far to lean, and the point ahead it would bring you to. */
+const lane = (g: Sun, s: number, want: number, t: number, more: Partial<Step> = {}): Step => ({ k: "steer", t, what: "lane", spot: ridePoint(s, want), lift: 9, near: true, lean: Math.round(want - g.ride!.off), ...more });
+/** The next rock in the way, and the nearer side of it. */
+function openLane(g: Sun, rocks: readonly (readonly [number, number, number])[]) {
+  const r = g.ride!;
+  for (const [s, o, w] of [...rocks].sort((a, b) => a[0] - b[0])) {
+    const d = s - r.s - SADDLE,
+      R = w + 11;
+    if (d < -4 || d > 170 || Math.abs(r.off - o) > R) continue;
+    // The side with room: not into the next one, and not off the edge.
+    const sides = [o - R - 2, o + R + 2].filter((v) => Math.abs(v) < RIDE.half && !rocks.some(([s2, o2, w2]) => (s2 !== s || o2 !== o) && Math.abs(s2 - s) < 40 && Math.abs(v - o2) < w2 + 9));
+    if (sides.length) return { s, off: sides.sort((a, b) => Math.abs(a - r.off) - Math.abs(b - r.off))[0] };
+  }
+  return null;
+}
+const lamps = (g: Sun): Step => {
+  const c = courseOf(g.mission),
+    s = g.sled;
+  if (!s) return auto();
+  const n = c.gates[Math.min(s.gate, s.of - 1)];
+  return { k: "steer", t: 0, what: "gate" + s.gate, spot: n, lift: 4, near: true, n: s.gate, of: s.of, left: Math.max(0, Math.ceil(lead(g).sled!.left)) };
+};
+
+// ——— shade ———
+const shaded = (g: Sun) => !inLight(g.x, g.y, g.z, goneFrom(g));
+const shadeNear = (g: Sun): Spot => {
+  const [x, z] = SHADES.reduce((a, b) => (Math.hypot(b[0] - g.x, b[1] - g.z) < Math.hypot(a[0] - g.x, a[1] - g.z) ? b : a));
+  const [wx, wz] = roundTo(g.x, g.y, g.z, x, z, goneFrom(g));
+  return { x: wx, z: wz };
+};
+
+/** The next stop on the way over open salt, or null when the last stretch is clear. */
+function cross(g: Sun, to: Spot, t: number, name: string): Step | null {
+  const w = crossing(g, to.x, to.z);
+  if (!w.go) return { k: "wait", t, what: "beam", quiet: true, why: "Wait: the light is on the way across", name };
+  if (Math.hypot(w.x - to.x, w.z - to.z) < 1) return null;
+  return { k: shaded(g) ? "route" : "danger", t, what: "shade" + Math.round(w.x) + "," + Math.round(w.z), spot: w, near: true, to: "to cover", name };
+}
+
+// ——— the later places ———
+/** Across the Black Storm: rib to rib, and only in a calm. */
+function storm(g: Sun, to: Spot, then: Step, waitT: number): Step {
+  const w = sagaWish(g, at(g, to));
+  if (!w) return then;
+  if (w.hold && gapTo(g, at(g, to)) > 3) {
+    // Until the wind has blown itself out and the next calm begins.
+    const all = GUST.calm + GUST.warn + GUST.blow,
+      wait = all - ((g.time + 2) % all);
+    return { k: "wait", t: waitT, what: "lee", quiet: true, left: Math.max(1, Math.ceil(wait)), why: "The next blow is coming", name: then.name };
+  }
+  const direct = Math.hypot(w.x - at(g, to).x, w.z - at(g, to).z) < 2;
+  return { ...then, spot: { x: w.x, z: w.z }, near: true, ...(direct ? {} : { to: "to cover" }) };
+}
+/** Over drowned streets: high ground, and the time there is. */
+function tide(g: Sun, to: Spot, then: Step, waitT: number, airT: number): Step {
+  const p = standOf(g.mission)!,
+    y = g.y - p.gy,
+    dry = dryFor(g.time, 1.1),
+    deep = seaAt(g.time) - y;
+  if (y < 2.6 && (deep > 1.2 || g.burn > 0.25 || (dry < 2.5 && off(g, to) > 4.5))) {
+    // The nearest dry top, by its own ramp.
+    const t = [...TERRACES, [SANCTUM.x, SANCTUM.z + 4, 34, 32] as const].map(([x, z]) => ({ x, z })).sort((a, b) => off(g, a) - off(g, b))[0];
+    return { k: "danger", t: airT, what: "air", spot: at(g, t), left: g.burn > 0 ? Math.max(1, Math.ceil((1 - g.burn) * 7)) : undefined, to: "to high ground" };
+  }
+  const w = sagaWish(g, at(g, to));
+  if (w?.hold && y > 2.6 && off(g, to) > 4) return { k: "wait", t: waitT, what: "ebb", quiet: true, left: ebb(g.time), why: "The streets are under water", name: then.name };
+  return dry > 0 && y < 2.6 ? { ...then, why: "Dry for " + Math.ceil(dry) + " s" } : then;
+}
+const ebb = (t: number) => {
+  for (let s = 0; s < 26; s++) if (seaAt(t + s) < 0.6) return s;
+  return 26;
+};
+/** From shard to shard over nothing. */
+function leaps(g: Sun, to: Spot, then: Step, edgeT: number, airT: number): Step {
+  const p = standOf(g.mission)!,
+    goal = at(g, to),
+    b = shardAt(p, goal.x, goal.z),
+    a = shardAt(p, g.x, g.z);
+  if (!g.floor) {
+    const w = sagaWish(g, goal);
+    return { ...then, k: "route", t: airT, what: "land" + (w ? shardAt(p, w.x, w.z) : ""), spot: w && { x: w.x, z: w.z }, near: true, to: "to the shard" };
+  }
+  if (a < 0 || b < 0 || a === b) return then;
+  const n = leapTo(a, b),
+    [x, z] = SHARDS[n],
+    w = sagaWish(g, goal);
+  // The take-off edge first, then the landing.
+  return w && !w.jump ? { ...then, k: "route", t: edgeT, what: "edge" + a + "-" + n, spot: { x: w.x, z: w.z }, near: true, to: "to the edge" } : { ...then, k: "route", t: airT, what: "land" + n, spot: { x: p.x + x, z: p.z + z }, near: true, to: "to the next shard" };
+}
+/** A dark corner to stand in while they look: behind something solid, away from the lamps. */
+function corner(g: Sun, from: Spot): Spot | null {
+  const p = standOf(g.mission)!;
+  const spots = [...p.posts.map((q) => ({ x: q.x, z: q.z, r: q.r })), ...p.boxes.filter((b) => b.k === "crate").map((b) => ({ x: b.x, z: b.z, r: Math.max(b.w, b.d) / 2 }))].map((q) => {
+    const x = p.x + q.x,
+      z = p.z + q.z,
+      d = Math.hypot(x - from.x, z - from.z) || 1;
+    return { x: x + ((x - from.x) / d) * (q.r + 0.7), z: z + ((z - from.z) / d) * (q.r + 0.7) };
+  });
+  const lit = (q: Spot) => p.lamps.some(([x, z], i) => !g.props["lamp" + i] && Math.hypot(p.x + x - q.x, p.z + z - q.z) < 8);
+  return spots.filter((q) => gapTo(g, q) < 13 && gapTo(g, q) > 1.2 && !lit(q)).sort((a, b) => gapTo(g, a) - gapTo(g, b))[0] ?? null;
+}
+const wave = (g: Sun, of: number): Partial<Step> => ({ n: Math.min(of, g.props.band ?? 1), of });
+/** Beside the hauler, out from under its wheels. */
+const flank = (g: Sun, ahead: number): Spot => {
+  const p = roadPoint((g.props.haul ?? 4) + ahead);
+  return at(g, { x: p.x + Math.cos(p.h) * 4.4, z: p.z + Math.sin(p.h) * 4.4 });
+};
+const byWheel = (g: Sun) => standing(g).some((p) => gapTo(p, at(g, roadPoint(g.props.haul ?? 4))) < HAUL.near);
+/** How the hauler is, and how many are at it. */
+const hull = (g: Sun) => {
+  const o = at(g, roadPoint(g.props.haul ?? 4)),
+    n = alive(g, (f) => Math.hypot(f.x - o.x, f.z - o.z) < 9);
+  return "Hauler " + Math.round((g.props.hull ?? 1) * 100) + "%" + (n ? " · " + n + " at her" : "");
+};
+/** Behind which pillar the Sovereign's light can't reach: only ones that really stand between. */
+function pillar(g: Sun, f: Foe): Spot | null {
+  const p = standOf(g.mission)!;
+  return p.posts.map((c) => {
+    const x = p.x + c.x,
+      z = p.z + c.z,
+      d = Math.hypot(x - f.x, z - f.z) || 1;
+    return { x: x + ((x - f.x) / d) * (c.r + 1), z: z + ((z - f.z) / d) * (c.r + 1) };
+  }).filter((q) => gapTo(g, q) < 13 && clearWay(g.x, g.y, g.z, q.x, q.z, goneFrom(g))).sort((a, b) => gapTo(g, a) - gapTo(g, b))[0] ?? null;
+}
+const bout = (g: Sun, t: number, done: number): Step => {
+  const n = alive(g);
+  return n ? { ...fight(g, t), why: n > 1 ? n + " still standing" : undefined } : auto(done);
+};
+
+function banner(g: Sun, i: number): Step {
+  const b = BANNERS[i],
+    spot = { x: b.x, z: b.z },
+    names = ["the bread oven", "the rope lift", "the unfinished house"];
+  if (g.props.raised) return auto(2);
+  if (g.props.standard) return { k: "cut", t: 0, what: "standard", spot, name: "the standard by " + names[i] };
+  const inside = gapTo(g, b) < BANNER_REACH,
+    held = standing(g).some((p) => gapTo(p, b) < BANNER_REACH),
+    near = g.foes.filter((f) => foeAlive(f) && Math.hypot(f.x - b.x, f.z - b.z) < BANNER_REACH),
+    pct = Math.round(clamp(g.props.hold ?? 0, 0, 1) * 100),
+    up = g.allies.filter((a) => a.s !== "dead" && a.s !== "broken").length,
+    warn = up === 1 && g.allies.length > 1 ? "One ally left standing" : undefined;
+  if (near.length && held) return { ...fight(g, "Clear the cloth ring", (f) => near.includes(f)), pct, ring: BANNER_REACH, why: near.length + " inside the ring" };
+  return { k: inside ? "hold" : "route", t: held || inside ? 1 : "Return to the cloth ring", what: "ring", spot, pct, ring: BANNER_REACH, name: names[i], why: held ? warn : "It slips while nobody is there" };
+}
+
+const AT_TOLL = (x: number, z: number, y = TOLL.y): Spot => ({ x: TOLL.x + x, z: TOLL.z + z, y });
+const within = (g: Sun) => Math.abs(g.x - TOLL.x) < 31 && Math.abs(g.z - TOLL.z) < 27;
+const PLACED: Record<string, (g: Sun) => Step> = {
+  // ——— Act I ———
+  "ashes.fall": (g) => (g.st > 17.5 && g.st < 25.5 && !g.props.lever ? { k: "act", t: 1, what: "lever", left: Math.ceil(25.5 - g.st) } : auto()),
+  "ashes.wake": (g) => (g.st > 5 ? { k: "act", t: 0, what: "blade", spot: { x: 0.95, z: 3.4, y: WRECK.y }, near: true, name: "Mourning Star, by the console" } : auto("Wake")),
+  "ashes.blade": (g) => (g.props.katana ? auto("Match your grip") : { k: "act", t: 0, what: "grip" }),
+  "ashes.cut": (g) => {
+    const i = OBSTACLES.findIndex((o) => !g.props[o.id]),
+      o = OBSTACLES[i];
+    if (!o) return { k: "route", t: 3, what: "out", spot: { x: 0, z: -16 }, near: true, name: "the way out of the hull" };
+    return { k: "cut", t: i, what: o.id, spot: { x: 0, z: o.z, y: WRECK.y }, near: true, lift: 1.5, n: i, of: 3, line: o.need === "down" ? Math.PI / 2 : o.need === "side" ? 0 : undefined, name: o.name.toLowerCase() };
+  },
+  "ashes.supplies": (g) => {
+    const o = choose(g, left(g, SUPPLIES), "supplies", (s) => gapTo(g, s));
+    return o ? { k: "act", t: 0, what: o.id, spot: o, lift: 0.5, n: SUPPLIES.length - left(g, SUPPLIES).length, of: SUPPLIES.length, name: "the " + o.name.toLowerCase() } : auto("All four. Look up");
+  },
+  "ashes.patrol": (g) => ({ ...fight(g, g.props.wave2 ? 1 : 0), why: !g.props.wave1 ? "They are still landing" : alive(g) ? alive(g) + " left" : undefined }),
+  "ashes.cross": (g) => {
+    if (g.z > -188) return { k: "route", t: 0, what: "gate", spot: { x: 40, z: -190 }, name: "the stone arch" };
+    const up = g.y > TEMPLE.y - 0.3,
+      foot = { x: TEMPLE.x, z: TEMPLE.z + TEMPLE.d / 2 + TEMPLE.stairs + 1.5 };
+    if (up && Math.hypot(g.x - TEMPLE.x, g.z - TEMPLE.z) < 15) return { ...fight(g, 2, (f) => f.seen && gapTo(g, f) < 16), why: "Nobody may follow you onto the stone" };
+    const lane = Math.abs(g.x - TEMPLE.x) < 6.5 && g.z < foot.z + 1.5;
+    return up || lane ? { k: "route", t: 1, what: "temple", spot: { x: TEMPLE.x, z: TEMPLE.z + 12, y: TEMPLE.y }, near: true, name: "the temple platform" } : { k: "route", t: 1, what: "temple", spot: foot, to: "to the steps", name: "the temple steps" };
+  },
+  "ashes.boss": duel,
+  "ashes.swallow": (g) => (g.st < 24 ? { k: "danger", t: 0, what: "stone", spot: g.y < TEMPLE.y - 1.2 ? { x: TEMPLE.x, z: TEMPLE.z + 12, y: TEMPLE.y } : null, quiet: true, name: "the temple platform" } : auto(1)),
+
+  "horizon.mount": () => ({ k: "act", t: 0, what: "sled", spot: SLED_START, name: "the Drift Sled" }),
+  "horizon.run": lamps,
+  "horizon.arrive": (g) => {
+    const w = siteAt("well");
+    if (!g.props.given) return { k: "act", t: 0, what: "well", spot: w, name: "Seli, at the well" };
+    if (!g.props.noon || g.props.shot) return auto(2);
+    const i = choose(g, JUGS.flatMap((j, k) => (g.props["jug" + k] ? [] : [{ id: "jug" + k, x: j[0], z: j[2], y: j[1] - 1.75 }])), "jugs", (j) => gapTo(g, j));
+    return { k: "aim", t: 1, what: i?.id ?? "well", spot: i ?? w, lift: i ? 1.75 : 1, near: true, soft: true, n: JUGS.filter((_, k) => g.props["jug" + k]).length, of: JUGS.length, why: g.st - g.props.given > 12.5 ? "Optional. Seli is by the well" : "Optional" };
+  },
+
+  "master.stones": (g) => {
+    const s = choose(g, left(g, SLABS), "slabs", (o) => gapTo(g, o));
+    return s ? { k: "cut", t: 0, what: s.id, spot: s, lift: 1.9, line: s.line, n: 3 - left(g, SLABS).length, of: 3, name: ["the lintel stone", "the needle stone", "the split stone"][SLABS.indexOf(s)] } : auto(1);
+  },
+  "master.circle": (g) => {
+    const d = Math.hypot(g.x - THAL.x, g.z - THAL.z);
+    // The middle of a side: the corners have pillars.
+    return d > 19 ? { k: "route", t: 0, what: "ring", spot: { x: THAL.x + clamp(g.x - THAL.x, -6, 6), z: THAL.z + 14 }, to: "to the entrance", name: "Nahl's ring" } : { k: "route", t: 0, what: "ring", spot: { x: THAL.x, z: THAL.z + 6, y: THAL.y }, name: "the middle of the ring" };
+  },
+  "master.nahl": duel,
+  "master.oath": choice,
+
+  "shadow.watch": (g) => ({ k: "route", t: 0, what: "gap", spot: AT_TOLL(28, 5.5), quiet: true, name: "the broken east wall", ...(g.drawn && !alive(g, (f) => f.seen) ? { why: "Sheathe with {sheathe}: a bare blade is seen" } : {}) }),
+  "shadow.cells": (g) => {
+    const c = choose(g, left(g, TOLL_CELLS), "cells", (o) => gapTo(g, o));
+    return c ? { k: "cut", t: 0, what: c.id, spot: { x: c.x - 0.4, z: c.z, y: TOLL.y }, lift: 1.6, quiet: true, n: 3 - left(g, TOLL_CELLS).length, of: 3, name: "the cells on the east side" } : auto("All three. Go");
+  },
+  "shadow.mark": (g) => {
+    const f = g.foes.find((q) => q.k === "castellan");
+    if (!f || !foeAlive(f)) return auto(2);
+    if (f.seen) return { ...fight(g, 1, (q) => q === f), what: "dray" };
+    const near = gapTo(g, f) < 9 && g.y > TOLL.y + 1.2;
+    return { k: "aim", t: near ? 1 : 0, what: "dray", spot: { x: f.x, z: f.z, y: f.y }, lift: near ? SPECS.castellan.h : 0.9, quiet: true, name: "the terrace, up the ramp", ...(near && !g.drawn ? { why: "From behind, sheathed: one cut" } : {}) };
+  },
+  "shadow.ledger": (g) => (!g.props.readAt ? { k: "act", t: 0, what: "order", spot: { x: TERRACE.x + 7, z: TERRACE.z - 2.5, y: TOLL.y + TOLL.terrace }, quiet: true, name: "the desk on the terrace" } : g.choice ? { k: "choice", t: 1 } : auto(g.props.sworn ? "It is done" : "Read on")),
+  "shadow.out": (g) => {
+    if (g.props.leaving) return auto(2);
+    const inn = within(g);
+    return { k: "route", t: inn ? 0 : 1, what: inn ? "gap" : "rocks", spot: inn ? AT_TOLL(33, 5.5) : AT_TOLL(96, 30), name: inn ? "the broken east wall" : "the rocks beyond the wall" };
+  },
+
+  // ——— Act II ———
+  "mirrors.ridge": (g) => {
+    const posts = g.foes.filter((f) => foeAlive(f) && f.tag === "post"),
+      f = choose(g, posts.map((q) => ({ id: "post" + q.id, x: q.x, z: q.z, y: q.y })), "posts", (q) => gapTo(g, q)),
+      n = { n: 4 - posts.length, of: 4 };
+    // Once it is awake they are reached the way everything else out there is: shade to shade.
+    if (f && g.props.alarm && (g.beam?.on ?? 0) > 0.3) {
+      const c = cross(g, f, 1, "the next lookout");
+      if (c) return { ...c, ...n };
+    }
+    return f ? { k: "aim", t: 0, what: f.id, spot: f, lift: 2.2, near: true, quiet: !g.props.alarm, name: "the next lookout", ...n } : auto("All four are out");
+  },
+  "mirrors.glare": (g) => {
+    const t = choose(g, left(g, TIES).map((o) => ({ ...o, x: FIELD.x + o.x, z: FIELD.z + o.z })), "ties", (o) => gapTo(g, o)),
+      n = { n: 3 - left(g, TIES).length, of: 3 };
+    if (!t) return auto("All three are loose");
+    return { ...(cross(g, t, 0, "the next shade") ?? { k: "cut", t: 1, what: t.id, spot: { x: t.x, z: t.z }, near: true, lift: 1.2, name: "the rope behind the great mirror" }), ...n };
+  },
+  "mirrors.eye": (g) => {
+    const b = g.beam;
+    if (!b || b.lens >= 3) return auto(2);
+    const n = { n: b.lens, of: 3 };
+    if (b.open > 0.4) return { k: "aim", t: 1, what: "eye", spot: { x: EYE_AT[0], z: EYE_AT[2], y: EYE_AT[1] }, lift: 0, near: true, why: shaded(g) ? "Step out: it can only be hurt from its own light" : "Glass, a noon, or its own light off a raised blade", ...n };
+    return shaded(g) ? { k: "wait", t: 0, what: "eye", quiet: true, why: "Stay alive until it opens", ...n } : { k: "danger", t: 0, what: "shade", spot: shadeNear(g), near: true, to: "to cover", ...n };
+  },
+  "mirrors.dusk": () => auto(),
+
+  "back.prepare": () => ({ k: "act", t: 0, what: "drum", spot: siteAt("drum"), name: "the flat stone" }),
+  "back.call": (g) => ({ k: "beat", t: 0, n: g.ride?.hits ?? 0, of: BEAT.need, what: "drum" }),
+  "back.sprint": (g) => ({ k: "route", t: 0, what: "stone", spot: ridePoint(0), near: true, left: Math.max(0, Math.ceil(38 - g.st)), name: "the tall standing stone" }),
+  "back.board": (g) => (g.props.up ? auto("Up") : { k: "beat", t: 0, n: g.ride?.anchors ?? 0, of: 2, what: "anchor" }),
+  "back.rocks": (g) => {
+    const o = g.ride && openLane(g, RIDE_ROCKS);
+    return o ? lane(g, o.s, o.off, 0, { what: "fin" + o.s }) : { k: "steer", t: 0, what: "open", lean: 0 };
+  },
+  "back.ravine": (g) => {
+    if (!g.ride || g.props.over) return { k: "steer", t: 0, what: "over", lean: 0, why: "Across" };
+    return lane(g, RAVINE.s, RAVINE.gap, 0, { what: "bridge", why: "The bridge is right of the middle" });
+  },
+  "back.storm": (g) => {
+    const w = g.ride?.warn ?? 0;
+    return { k: "steer", t: 0, what: "wind", lean: Math.abs(w) > 0.2 ? -Math.round(w * 20) || 0 : 0 };
+  },
+  "back.guns": (g) => ((g.ride?.bolt ?? 0) > 0 ? { k: "danger", t: 0, what: "bolt" } : { k: "steer", t: 0, what: "guns", lean: 0, why: g.props.blind ? "It is blind" : undefined }),
+  "back.crest": (g) => ({ k: "steer", t: 0, what: "crest", spot: ridePoint(RIDE.crest + 30), lift: 9, near: true, lean: 0, pct: undefined }),
+  "back.arrive": () => auto(),
+
+  "banners.saddle": (g) => (g.props.wall || !g.ride ? auto(1) : (() => {
+    const o = openLane(g, PYLONS);
+    return o && LINE.s - g.ride.s > 130 ? lane(g, o.s, o.off, 0, { what: "pylon" + o.s }) : lane(g, LINE.s, LINE.gap, 0, { what: "lamps", name: "the two red lamps" });
+  })()),
+  "banners.first": (g) => banner(g, 0),
+  "banners.second": (g) => banner(g, 1),
+  "banners.third": (g) => banner(g, 2),
+  "banners.marshal": duel,
+  "banners.garrison": (g) => (g.choice || g.st < 3 ? choice() : auto("It is done")),
+
+  "tempest.shelter": (g) => storm(g, { x: -8, z: 11 }, { k: "route", t: 1, what: "rib", spot: at(g, { x: -8, z: 11 }), name: "the last rib before the masts", left: Math.ceil(calmLeft(g.time)) || undefined }, 0),
+  "tempest.masts": (g) => {
+    const m = todo(g, MASTS);
+    if (!m) return { ...fight(g, 1, (f) => f.tag === "w"), why: alive(g, (f) => f.tag === "w") + " left" };
+    return storm(g, { x: m.x, z: m.z + 1.4 }, { k: "cut", t: 0, what: m.id, spot: at(g, m), n: 3 - left(g, MASTS).length, of: 3, name: "the next mast" }, 2);
+  },
+  "tempest.hollow": (g) => {
+    if (g.props.heart) return auto(3);
+    if (g.props.bare) return { k: "cut", t: 2, what: "heart", spot: at(g, HOLLOW), name: "the storm's heart" };
+    if (off(g, HOLLOW) < HOLLOW.r || (g.props.guarded && off(g, HOLLOW) < HOLLOW.r + 8)) return { ...fight(g, 1), why: alive(g) + " left" };
+    return storm(g, { x: 0, z: HOLLOW.z + HOLLOW.r - 2 }, { k: "route", t: 0, what: "edge", spot: at(g, { x: 0, z: HOLLOW.z + HOLLOW.r - 2 }), name: "the still centre" }, 4);
+  },
+  "tempest.clearing": (g) => ({ k: "route", t: 0, what: "outlook", spot: at(g, { x: 0, z: -92 }), soft: true, name: "the overlook" }),
+
+  "sleeping.descend": (g) => ({ k: "route", t: 0, what: "entry", spot: at(g, { x: -6, z: 14 }), quiet: true, name: "the lower walkway" }),
+  "sleeping.valves": (g) => {
+    const v = todo(g, VALVES),
+      n = { n: 3 - left(g, VALVES).length, of: 3 };
+    if (!v) return auto("All three are running");
+    const f = nearestFoe(g, (q) => !q.seen && q.notice > 0.3);
+    // Advice, never an order: the wheel stays where it is.
+    if (f && gapTo(g, f) < 17 && !alive(g, (q) => q.seen)) {
+      const c = corner(g, f);
+      if (c) return { k: "route", t: 1, what: "cover", spot: c, to: "to cover", quiet: true, soft: true, why: "Someone heard the iron", ...n };
+    }
+    return { k: "act", t: 0, what: v.id, spot: at(g, v), quiet: true, name: ["the wheel marked with a hand", "the wheel marked with a grain stalk", "the wheel marked with a fish"][VALVES.indexOf(v)], ...n };
+  },
+  "sleeping.captain": (g) => {
+    const f = g.foes.find((q) => q.tag === "captain");
+    if (!f || !foeAlive(f)) return auto(1);
+    if (f.seen) return { ...fight(g, 0, (q) => q === f), what: "captain" };
+    // Up behind them, not at them.
+    return { k: "aim", t: 0, what: "captain", spot: { x: f.x - Math.sin(f.h) * 1.8, z: f.z + Math.cos(f.h) * 1.8, y: f.y }, lift: gapTo(g, f) < 9 ? SPECS[f.k].h : 0.9, quiet: true, name: "the captain's round, by the north wall", ...(gapTo(g, f) < 9 && !g.drawn ? { why: "From behind: one cut" } : {}) };
+  },
+  "sleeping.stair": (g) => (g.props.leaving ? auto(1) : { k: "route", t: 0, what: "stair", spot: at(g, { x: 20, z: -33 }), quiet: true, name: "the exit stair" }),
+
+  "caravan.depart": (g) => ({ k: "route", t: 0, what: "board", spot: flank(g, 0), name: "the running board" }),
+  "caravan.haul": (g) => {
+    const s = g.props.haul ?? 4,
+      bar = BARS.find((b) => !g.props[b.id] && b.s > s);
+    if (s >= HAUL.stuck && alive(g)) return { ...fight(g, 3), why: alive(g) + " left · " + hull(g) };
+    if (bar && bar.s - s < 26) return { k: "cut", t: 1, what: bar.id, spot: at(g, roadPoint(bar.s - 2)), why: hull(g), name: "the barricade across the road" };
+    return byWheel(g) ? { k: "hold", t: 0, what: "wheel", spot: flank(g, 4), near: gapTo(g, flank(g, 4)) < 4, why: hull(g), name: "the hauler" } : { k: "route", t: 2, what: "wheel", spot: flank(g, 0), why: "It only rolls while you are beside it", name: "the hauler" };
+  },
+  "caravan.stuck": (g) => {
+    const pct = Math.round((g.props.mend ?? 0) * 100);
+    if (pct >= 100) return { ...fight(g, 2), why: alive(g) ? alive(g) + " left · " + hull(g) : hull(g) };
+    return byWheel(g) ? { k: "hold", t: 0, what: "axle", spot: flank(g, 2), near: gapTo(g, flank(g, 2)) < 4, pct, why: hull(g), name: "the hauler" } : { k: "route", t: 1, what: "axle", spot: flank(g, 2), pct, why: "The work stops while nobody is near", name: "the hauler" };
+  },
+  "caravan.home": (g) => (g.props.leaving ? auto(2) : byWheel(g) ? { k: "hold", t: 0, what: "wheel", spot: flank(g, 4), near: gapTo(g, flank(g, 4)) < 4, why: hull(g), name: "the hauler" } : { k: "route", t: 1, what: "wheel", spot: flank(g, 0), why: "It only rolls while you are beside it", name: "the hauler" }),
+
+  "siege.field": (g) => {
+    const n = alive(g, (f) => f.tag === "w");
+    if (standing(g).some((p) => off(p, { x: 0, z: 26 }) < 7) && n > 1) return { ...fight(g, 1, (f) => f.tag === "w"), why: n - 1 + (n > 2 ? " more must fall" : " more must fall") };
+    return { k: "route", t: 0, what: "approach", spot: at(g, { x: 0, z: 26 }), name: "the ground before the gate", why: alive(g, (f) => f.tag === "post" && f.seen) ? "Rifles on the wall: keep moving" : undefined };
+  },
+  "siege.winches": (g) => cutStep(g, WINCHES, 0, { name: "the pale chain housing" }) ?? auto(1),
+  "siege.yard": (g) => {
+    if (!standing(g).some((p) => off(p, { x: 0, z: 0 }) <= 24) && !g.props.band) return { k: "route", t: 0, what: "yard", spot: at(g, { x: 0, z: 6 }), name: "the yard behind the gate" };
+    return { ...fight(g, 1), ...wave(g, 3) };
+  },
+  "siege.vashkar": (g) => ({ ...duel(g), why: alive(g, (f) => f.tag !== "boss") ? "His guards are only in the way" : undefined }),
+  "siege.verdict": (g) => (g.choice || g.st < 2.2 ? choice() : auto("It is done")),
+
+  "fleet.boarding": (g) => (g.props.held && alive(g) ? { ...fight(g, 1), why: alive(g) + " left" } : { k: "route", t: g.props.held ? 1 : 0, what: "mark", spot: at(g, { x: -7, z: 32 }), name: "the painted mark on the port side" }),
+  "fleet.engines": (g) => cutStep(g, ENGINES, 0, { left: Math.max(0, Math.ceil(g.props.clock ?? 0)), name: "the next engine, out on the wing" }) ?? auto("She is falling quiet"),
+  "fleet.bridge": (g) => (g.props.band ? { ...fight(g, 1), ...wave(g, 2) } : { k: "route", t: 0, what: "bridge", spot: at(g, { x: 0, z: -50 }), name: "the bridge, forward" }),
+  "fleet.helm": (g) => (g.props.turned ? auto(1) : { k: "act", t: 0, what: "helm", spot: at(g, HELM), name: "the helm" }),
+
+  // ——— Act III ———
+  "furnace.hammers": (g) => {
+    const goal = { x: 0, z: 24 },
+      w = sagaWish(g, at(g, goal)),
+      z = own(g).z,
+      i = HAMMERS.findIndex((h) => z > h.z + 2.4 && z < h.z + 5.2),
+      n = HAMMERS.find((h) => h.z + 2.4 < z - 2.6);
+    if (w?.hold && i >= 0) {
+      // Until it has landed and is on its way up again.
+      const h = hammerAt(i, g.time);
+      return { k: "wait", t: 0, what: "stripe" + i, quiet: true, left: Math.max(1, Math.ceil(h.left < 2 ? h.left + 1 : 1)), why: "Go as it rises", name: "the far side" };
+    }
+    // Next stripe on this side of the next hammer, or the way out.
+    const stop = n && (i >= 0 || z > n.z + 5.2) ? { x: 0, z: n.z + 3.6 } : null;
+    return stop ? { k: "route", t: i >= 0 ? 1 : "Go to the stripe", what: "stripe" + HAMMERS.indexOf(n!), spot: at(g, stop), to: "to the stripe", name: "the far side" } : { k: "route", t: 1, what: "exit", spot: at(g, goal), name: "the forge floor" };
+  },
+  "furnace.bellows": (g) => cutStep(g, BELLOWS, 0, { name: "the next bellows" }) ?? { k: "route", t: 1, what: "pit", spot: at(g, { x: 0, z: -35 }), name: "the open door to the pit" },
+  "furnace.king": (g) => {
+    const f = g.foes.find((q) => q.k === "furnace" && foeAlive(q));
+    if (!f) return auto("Listen to it cool");
+    const cold = (g.props.quenched ?? 0) - g.time;
+    if (cold > 0) return { ...fight(g, 2, (q) => q === f), k: "duel", left: Math.ceil(cold) };
+    const ready = left(g, PIPES);
+    // One he is already beside is worth more than the closest one.
+    // It has to be well inside to be called, and right out to be called off.
+    const said = HELD.get(g),
+      by = ready.filter((q) => Math.hypot(f.x - at(g, q).x, f.z - at(g, q).z) < (said?.key === "pipe now" && said.id === q.id ? 8.5 : 7.6)),
+      q = choose(g, by.length ? by : ready, by.length ? "pipe now" : "pipe", (o) => off(g, o));
+    if (!q) {
+      const back = Math.min(...PIPES.map((o) => 22 - (g.st - (g.props[o.id + "At"] ?? 0))));
+      return { k: "wait", t: 3, what: "refill", left: Math.max(1, Math.ceil(back)) };
+    }
+    return by.length ? { k: "cut", t: 1, what: q.id, spot: at(g, q), ring: 8.5 } : { k: "aim", t: 0, what: q.id, spot: at(g, q), ring: 8.5, lift: 0.2, why: "He has to stand inside the ring" };
+  },
+  "furnace.choir": () => auto(),
+
+  "tide.landing": (g) => tide(g, { x: -17, z: 52 }, { k: "route", t: 0, what: "terrace", spot: at(g, { x: -17, z: 52 }), name: "the pale terrace with the ladder" }, 1, 2),
+  "tide.bells": (g) => {
+    const b = todo(g, BELLS);
+    return b ? tide(g, b, { k: "act", t: 0, what: b.id, spot: at(g, b), n: 3 - left(g, BELLS).length, of: 3, name: "the next bell" }, 1, 2) : auto("All of them");
+  },
+  "tide.sanctum": (g) => (g.props.band ? { ...fight(g, 1), ...wave(g, 2) } : tide(g, { x: 0, z: -52 }, { k: "route", t: 0, what: "sanctum", spot: at(g, { x: 0, z: -52 }), name: "the high hall at the end" }, 2, 3)),
+  "tide.surface": (g) => (g.props.opened2 ? auto(1) : { k: "act", t: 0, what: "sluice", spot: at(g, { x: 0, z: -70 }), name: "the sluice wheel" }),
+
+  "garden.path": (g) => {
+    const [x, z] = walkPoint(g.props.lantern ?? 5),
+      d = off(g, { x, z });
+    if ((g.props.lantern ?? 0) >= WALK_LENGTH && d < 6 && alive(g)) return { ...fight(g, 1), why: alive(g) + " left" };
+    return d > 10 ? { k: "danger", t: 2, what: "light", spot: at(g, { x, z }), why: "The mist is closing" } : { k: "hold", t: 0, what: "light", spot: at(g, { x, z }), ring: 7, name: "the lantern" };
+  },
+  "garden.names": (g) => {
+    const k = g.props.spoken ?? 0,
+      n = NAMES.find((q) => q.order === k);
+    if (!n) return auto(1);
+    const who = n.who.split(",")[0].replace(/^The /, "the ");
+    return { k: "cut", t: who.startsWith("the ") ? "Trace the three children's carving" : "Trace the carving for " + who, what: n.id, spot: at(g, n), lift: 1.5, line: n.line, n: k, of: NAMES.length, clue: true, why: alive(g) ? "Something is in the mist" : undefined, name: "the stone of " + who };
+  },
+  "garden.self": duel,
+  "garden.lanterns": (g) => (g.choice || g.st < 2.2 ? choice() : auto("It is done")),
+
+  "blades.pair": (g) => bout(g, 0, 1),
+  "blades.shields": (g) => bout(g, 0, 1),
+  "blades.ruin": (g) => bout(g, 0, 1),
+  "blades.closing": (g) => {
+    const edge = g.props.edge ?? PITS.r;
+    if (!alive(g)) return auto(2);
+    return off(g, PITS) > edge - 1.8 ? { k: "danger", t: 0, what: "fire", spot: at(g, PITS), ring: edge, to: "to safe ground" } : { ...bout(g, 1, 2), ring: Math.round(edge * 10) / 10 };
+  },
+  "blades.teacher": duel,
+  "blades.debt": (g) => (g.choice || g.st < 2.2 ? choice() : auto("It is done")),
+
+  "moon.drift": (g) => leaps(g, { x: 0, z: 8 }, { k: "route", t: 2, what: "hub", spot: at(g, { x: 0, z: 8 }), name: "the hub, by the beacon" }, 0, 1),
+  "moon.relays": (g) => {
+    const r = todo(g, RELAYS);
+    return r ? leaps(g, r, { k: "cut", t: 0, what: r.id, spot: at(g, r), n: 3 - left(g, RELAYS).length, of: 3, name: "the next relay" }, 1, 2) : auto("Silence");
+  },
+  "moon.beacon": (g) => {
+    const c = { x: 0, z: 4 },
+      pct = Math.round((g.props.call ?? 0) * 100),
+      here = standing(g).some((p) => off(p, c) < 14);
+    if (pct >= 100 && here) return { ...fight(g, 1), pct, why: alive(g) + " left" };
+    return here ? { k: "hold", t: 0, what: "beacon", spot: at(g, c), near: off(g, c) < 14, ring: 14, pct, why: alive(g) ? alive(g) + " around you" : undefined } : leaps(g, c, { k: "route", t: 2, what: "beacon", spot: at(g, c), pct, why: "The message stops while nobody is near", name: "the beacon" }, 2, 2);
+  },
+  "moon.answer": () => auto(),
+
+  // ——— Act IV ———
+  "descent.dive": lamps,
+  "descent.steps": (g) => (!g.props.band ? { k: "route", t: 0, what: "stair", spot: at(g, { x: 0, z: 14 }), name: "the main stair" } : { ...fight(g, 1), ...wave(g, 3) }),
+  "descent.threshold": (g) => (g.props.leaving ? auto(1) : { k: "route", t: 0, what: "door", spot: at(g, STEPS), name: "the palace door" }),
+  "sovereign.seals": (g) => {
+    const n = 3 - left(g, DOORS).length,
+      d = DOORS[n];
+    return d ? { k: "cut", t: 0, what: d.id, spot: at(g, { x: 0, z: d.z + 1.2 }), lift: 1.7, line: d.line, n, of: 3, name: ["the outer door", "the second door", "the last door"][n] } : { k: "route", t: 1, what: "hall", spot: at(g, { x: 0, z: -18 }), name: "the hall" };
+  },
+  "sovereign.throne": (g) => {
+    const f = g.foes.find((q) => q.k === "sovereign" && foeAlive(q));
+    if (!f || !g.props.lifting) return duel(g);
+    const c = pillar(g, f);
+    return { k: "danger", t: 1, what: "edict", left: Math.max(1, Math.ceil(g.props.edict - g.st)), ...(c ? { spot: c, near: true, to: "to cover" } : {}) };
+  },
+  "sovereign.crown": (g) => (g.choice || g.st < 3 ? choice() : auto("Let it land")),
+  "sovereign.people": (g) => (g.choice || g.st < 3 ? choice() : auto("Let it land")),
+  "sovereign.dawn": () => auto(),
+
+  // ——— the training grounds ———
+  "lessons.walk": (g) => {
+    const i = Math.min(1, g.props.n ?? 0),
+      [x, z] = ([[-6.5, 2], [6.5, -3]] as const)[i];
+    return { k: "route", t: 0, what: "light" + i, spot: { x: YARD.x + x, z: YARD.z + z, y: YARD.y }, near: true, n: g.props.n ?? 0, of: 2, name: "the light" };
+  },
+  "lessons.across": (g) => lesson(g, "across", { line: 0, lean: g.props.left && !g.props.right ? 1 : g.props.right && !g.props.left ? -1 : undefined, why: g.props.left && !g.props.right ? "Now to the right" : g.props.right && !g.props.left ? "Now to the left" : undefined }),
+  "lessons.along": (g) => lesson(g, "along", { line: g.foes[0]?.g ?? 0, lift: 1.3, why: ["Level", "Upright", "Diagonal"][(g.props.n ?? 0) % 3] }),
+  "lessons.guard": (g) => lesson(g, "guard", { k: "duel" }),
+  "lessons.parry": (g) => lesson(g, "parry", { k: "duel", why: g.props.blocks ? "Later: as it falls, not before" : undefined }),
+  "lessons.dodge": (g) => lesson(g, "dodge", { k: "duel", why: "Aside, left or right" }),
+  "lessons.still": (g) => lesson(g, "still", g.focus >= 1 ? { why: "Lit. Strike now" } : { k: "hold", pct: Math.round(g.focus * 100), why: "Not lit yet" }),
+  "training.ring": (g) => ({ k: "free", t: 0, what: "disc", spot: { x: discAt(0)[0], z: discAt(0)[2], y: discAt(0)[1] }, near: true, lift: 0, name: "the nearest disc" }),
+};
+const lesson = (g: Sun, id: string, more: Partial<Step>): Step => ({ k: "cut", t: 0, what: "post", spot: { x: YARD.x, z: YARD.z - 3, y: YARD.y }, near: true, lift: 1.3, n: Math.min(LESSON_NEED[id], g.props.n ?? 0), of: LESSON_NEED[id], ...more });
+
+// ——— from a step to something that can be drawn ———
+/** The next place on the way that can really be stood on. */
+function way(g: Sun, s: Spot): { x: number; z: number; to?: string } {
+  if (g.mission === "shadow") {
+    const high = (s.y ?? TOLL.y) > TOLL.y + 1.2,
+      [x, z] = wayTo(g.x, g.y, g.z, s.x, s.y ?? TOLL.y, s.z);
+    return x === s.x && z === s.z ? { x, z } : { x, z, to: high && g.y < TOLL.y + 1.2 && z - TOLL.z < -7 ? "to the ramp" : "to the way round" };
+  }
+  if (standOf(g.mission)) {
+    const [x, z] = pathTo(g.mission, g.x, g.y, g.z, s.x, s.z, goneFrom(g));
+    return Math.hypot(x - s.x, z - s.z) < 2.4 ? { x: s.x, z: s.z } : { x, z, to: "to the way round" };
+  }
+  // Things to use have bodies of their own: stopping just short of one is being there.
+  const d = Math.hypot(s.x - g.x, s.z - g.z) || 1,
+    k = Math.max(0, d - 2.2) / d,
+    tx = g.x + (s.x - g.x) * k,
+    tz = g.z + (s.z - g.z) * k,
+    [x, z] = roundTo(g.x, g.y, g.z, tx, tz, goneFrom(g));
+  return x === tx && z === tz ? { x: s.x, z: s.z } : { x, z, to: "to the way round" };
+}
+const r1 = (v: number) => Math.round(v * 10) / 10;
+/** The guide for one player, worked out now. */
+export function guide(g: Sun): Guide | null {
+  if (g.phase !== "play" || !g.mission) return null;
+  const key = g.mission + "." + g.stage;
+  if (g.down) return { id: key + ":down", k: "down", t: standing(g).length ? "A friend can lift you up" : "Hold on" };
+  const s = PLACED[key]?.(g);
+  if (!s) return null;
+  const t = typeof s.t === "string" ? s.t : WORDS[key][s.t ?? 0],
+    out: Guide = { id: key + ":" + (s.what ?? s.k), k: s.k, t };
+  const copy = <K extends keyof Guide>(k: K, v: Guide[K] | undefined) => void (v !== undefined && v !== false && (out[k] = v));
+  for (const k of ["why", "n", "of", "pct", "left", "name", "ring", "lean", "soft", "clue", "quiet", "to"] as const) copy(k, s[k] as never);
+  if (s.line !== undefined) out.line = Math.round(s.line * 1000) / 1000;
+  // One opponent is never a place to travel to.
+  if (!s.spot || s.k === "duel") return out;
+  const w = s.near || g.mode !== "walk" ? { x: s.spot.x, z: s.spot.z, to: undefined } : way(g, s.spot),
+    round = !!w.to,
+    base = round || s.spot.y === undefined ? ground(w.x, w.z, g.mode === "walk" ? (round ? g.y + 1.2 : Math.max(g.y + 3.3, height(w.x, w.z) + 1)) : 1e4) : s.spot.y;
+  out.at = [r1(w.x), r1(base + (round ? 0.9 : (s.lift ?? 0.9))), r1(w.z)];
+  if (w.to && !out.to) out.to = w.to;
+  return out;
+}
+type Kept = { at: number; key: string; g: Guide | null };
+const KEPT = new WeakMap<Sun, Kept>();
+/** The same, at most ten times a second unless something has changed: finding a way costs a little. */
+export function guideFor(g: Sun): Guide | null {
+  const key = [g.phase, g.mission, g.stage, g.down > 0, g.mode, g.prompt?.t, g.choice?.id, g.choice?.sworn, g.lit, g.sled?.gate].join("|"),
+    old = KEPT.get(g);
+  if (old && old.key === key && g.time >= old.at && g.time - old.at < 0.1) return old.g;
+  const now = { at: g.time, key, g: guide(g) };
+  KEPT.set(g, now);
+  return now.g;
+}
+export const guided = (key: string) => key in PLACED;

@@ -7,6 +7,7 @@
  * View space is GL's: x right, y up, -z forward. The blade is modelled along +y with its edge
  * toward -z, so a "blade quaternion" is the blade's rotation in view space.
  */
+import type { Guide, Reveal } from "./sunboundguide.ts";
 import type { ArmId, GearId, GunId, KitView, MirageView, PoolView, StoneView } from "./sunboundarms.ts";
 export const TITLE = "SUNBOUND";
 export const SUBTITLE = "The Shattered Dominion";
@@ -350,7 +351,7 @@ export function sweepBlade(a0: V3, b0: V3, a1: V3, b1: V3, c0: V3, c1: V3, radiu
 // ——— input ———
 export type Slash = { id: number; dx: number; dy: number; p: number; k: "slash" | "thrust" };
 /** Buttons are sent as running counts, so a lost or repeated packet never loses or doubles a press. */
-export const BUTTONS = ["dodge", "interact", "ability", "lock", "recentre", "sheathe", "select", "fire", "reload", "throw", "gear", "drink", "arm"] as const;
+export const BUTTONS = ["dodge", "interact", "ability", "lock", "recentre", "sheathe", "select", "fire", "reload", "throw", "gear", "drink", "arm", "route"] as const;
 export type Button = (typeof BUTTONS)[number];
 /** Pages from before the guns send only the first seven. The rest count as never pressed. */
 const FEWEST = 7;
@@ -495,7 +496,7 @@ export type SunEvent = {
   k:
     | "swing" | "hit" | "block" | "parry" | "clash" | "guard" | "hurt" | "break" | "down" | "dodge" | "ability" | "pickup" | "cut" | "step" | "say"
     | "impact" | "quake" | "breach" | "swallow" | "drum" | "anchor" | "gate" | "boost" | "bolt" | "ship" | "wake" | "ready" | "checkpoint" | "roar" | "lever" | "echo" | "charge" | "sheathe" | "draw" | "whoosh" | "fail" | "tired" | "land" | "refuse" | "evade" | "warn" | "click" | "salute" | "alarm" | "banner" | "swear" | "lesson" | "shot"
-    | "fire" | "struck" | "empty" | "load" | "swap" | "throw" | "sip" | "pool" | "mirage";
+    | "route" | "cue" | "fire" | "struck" | "empty" | "load" | "swap" | "throw" | "sip" | "pool" | "mirage";
   x: number;
   y: number;
   z: number;
@@ -572,6 +573,9 @@ export type SunView = {
   props: Record<string, number>;
   goal: { t: string; x: number; z: number; n?: string } | null;
   prompt: Prompt;
+  /** The next step and where it is, and the look at the place that is playing (sunboundguide.ts). */
+  guide: Guide | null;
+  reveal: Reveal | null;
   /** Fraction of the view closed by black (fades), and letterbox bars. */
   fade: number;
   bars: number;
@@ -642,6 +646,12 @@ export type SunPhone = {
   cool: number[];
   prompt: string;
   goal: string;
+  /** The next step, with its count. */
+  guide: string;
+  /** A look at the place is playing: the leader may end it. */
+  reveal: boolean;
+  /** All but at the place they were sent to. */
+  near: boolean;
   buzz: { id: number; k: string; t?: string } | null;
   lock: boolean;
   drawn: boolean;

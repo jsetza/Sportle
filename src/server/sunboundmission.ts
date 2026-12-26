@@ -14,6 +14,7 @@ import { bossPhase } from "./sunboundai.ts";
 import { MORE } from "./sunboundscenes.ts";
 import { FIELD_SCENES } from "./sunboundlight.ts";
 import { SAGA, stepSaga } from "./sunboundsaga.ts";
+import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
 import { SPECS, byPhone, event, foeAlive, gapTo, leadOf, nearest, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
@@ -129,6 +130,7 @@ function enter(g: Sun, s: string, resumed: boolean) {
   const was = [g.x, g.z],
     mode = g.mode;
   sceneOf(g)?.enter?.(g, resumed);
+  offerReveal(g, resumed && order(g)[0] !== s);
   if (!together(g)) return;
   // Friends follow when the scene moves its leader, changes how they travel, or leaves them far behind.
   const moved = Math.hypot(g.x - was[0], g.z - was[1]) > 4;

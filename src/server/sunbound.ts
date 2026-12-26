@@ -7,6 +7,7 @@
 import { TUNE, BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView, isPose, POSE_LIST } from "../shared/sunbound.ts";
 import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
 import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
+import { REVEALS } from "../shared/sunboundguide.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
 import { courseOf, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
@@ -15,9 +16,11 @@ import { askPose } from "./sunboundaura.ts";
 import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
+import { guideFor } from "./sunboundguide.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
+import { dimmed, dismissed, endReveal, held, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
 import { apart, crewOf, dodgeOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover, poseOf } from "./sunboundparty.ts";
-import { SPECS, byPhone, leadOf, newControl, newSun, spawn, together, type Control, type Sun } from "./sunboundstate.ts";
+import { SPECS, byPhone, event, leadOf, newControl, newSun, spawn, together, type Control, type Sun } from "./sunboundstate.ts";
 export { joinParty, leaveParty, leadOf, newSun, type Sun };
 
 /** A phone took the katana (again). Presses it made before the drop are not replayed. */
@@ -59,6 +62,7 @@ export function displayJoins(g: Sun) {
 }
 export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown>, now = Date.now()) {
   const c: Control = g[from];
+  const was = c.seen;
   const i = parseInput(a);
   if (!i || i.seq <= c.seq || i.t <= c.last || i.t > now + C.future || now - i.t > C.stale) return false;
   if (now - c.window >= 1000) {
@@ -87,10 +91,13 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   c.still = i.still;
   c.hold = i.hold;
   c.lob = i.lob;
+  // A look at the place is playing: nothing reaches the game but the wish to get on with it.
+  const wait = !!g.reveal;
+  if (g.reveal && g.phase === "play" && !g.paused) pushed(g, i.mv, now - was);
   // How old the picture was that they were looking at. A phone's owner watches the same display.
   if (from === "tv" && i.view) g.kit.back = clamp(g.time - i.view, 0, 0.35);
   // Looking is sent as running totals; apply what is new. The view on the display already turned.
-  if (c.look && g.phase === "play" && !g.paused) {
+  if (c.look && g.phase === "play" && !g.paused && !wait) {
     const dx = clamp(i.look[0] - c.look[0], -1.6, 1.6),
       dy = clamp(i.look[1] - c.look[1], -1.2, 1.2);
     g.yaw = wrap(g.yaw + dx);
@@ -98,11 +105,13 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   }
   c.look = i.look;
   c.ack = i.look;
-  const live = g.phase === "play" && !g.paused;
+  const live = g.phase === "play" && !g.paused && !wait;
   if (c.btn)
     BUTTONS.forEach((b, k) => {
       const n = clamp(i.btn[k] - c.btn![k], 0, 3);
       if (!n) return;
+      if (b === "route") return void (g.phase === "play" && event(g, "route"));
+      if (b !== "recentre" && !g.paused && g.phase === "play" && wait) return void dismissed(g);
       if (g.phase === "dead" && (b === "interact" || b === "dodge") && g.st > 1.2) retry(g);
       else if (live) g.press[b] = Math.min(3, (g.press[b] ?? 0) + n);
       if (from === "tv" && b !== "recentre" && b !== "interact") touchKeys(g);
@@ -118,6 +127,7 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
     c.slash = i.slash.id;
     // A weapon asked for after this cut is a new wish, even if it is the same weapon as before it.
     c.arm = 0;
+    if (wait && !g.paused) dismissed(g);
     if (live && (from === "tv" || meant(g.kit.arm, i.hold, i.slash.p))) {
       if (from === "tv") touchKeys(g);
       startSwing(g, i.slash, now);
@@ -138,13 +148,21 @@ function touchKeys(g: Sun) {
 }
 export function sunAct(g: Sun, a: Record<string, unknown>) {
   const act = String(a.do ?? "");
-  if (act === "start" || act === "continue" || act === "restart" || act === "menu") g.soon = "";
+  if (act === "start" || act === "continue" || act === "restart" || act === "menu") {
+    g.soon = "";
+    g.show = false;
+    g.reveal = null;
+  }
   if (act === "start") {
     if (a.save !== undefined) g.save = readSave(a.save);
+    g.show = a.reveal === true;
     startMission(g, String(a.mission ?? "ashes"));
   } else if (act === "continue") {
     if (a.save !== undefined) g.save = readSave(a.save);
     if (!g.save.at) throw Error("No checkpoint saved yet");
+    // Only one that is still ahead: coming back to a place is not arriving there.
+    const stages = missionOf(g.save.at.m)!.stages.map((s) => s.id);
+    g.show = a.reveal === true && stages.indexOf(REVEALS[g.save.at.m]?.stage) > stages.indexOf(g.save.at.s);
     startMission(g, g.save.at.m, g.save.at.s);
   } else if (act === "retry") {
     if (g.phase === "dead") retry(g);
@@ -169,8 +187,10 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     g.card = null;
     g.queue = [];
   } else if (act === "skip") {
-    // Only scenes with nothing to do can be skipped.
-    if (g.phase === "play" && g.stage === "fall" && g.st < 30) g.st = 30;
+    // Only scenes with nothing to do can be skipped, and a look at the place is one of them.
+    if (g.reveal && g.phase === "play") {
+      if (!g.seat) endReveal(g);
+    } else if (g.phase === "play" && g.stage === "fall" && g.st < 30) g.st = 30;
     else if (g.phase === "play" && g.mission === "lessons") next(g);
   } else if (act === "pause" || act === "resume") {
     if (g.phase === "play") {
@@ -226,6 +246,11 @@ function testAid(g: Sun, a: Record<string, unknown>) {
       if (g.stage !== a.stage) resume(g, a.stage);
     }
   }
+  // The opening pictures, held at one moment of them.
+  if (typeof a.look === "number") {
+    if (!g.reveal) (g.show = true), offerReveal(g, false);
+    if (g.reveal) g.reveal.t = a.look;
+  }
   if (Array.isArray(a.at)) {
     g.x = Number(a.at[0]);
     g.z = Number(a.at[1]);
@@ -265,10 +290,16 @@ function testAid(g: Sun, a: Record<string, unknown>) {
 /** What a friend's own screen may ask for: their settings, and a way back to the others. */
 export const FRIEND_ACTS: readonly string[] = ["options", "retry", "regroup", "ready", "tune"];
 export function stepSun(g: Sun, now = Date.now()) {
+  stepOnce(g, now);
+  // Someone skipped a look that plays over a moving scene: its last seconds, all at once.
+  while (g.reveal?.rush && g.phase === "play" && !g.paused) stepOnce(g, now);
+}
+function stepOnce(g: Sun, now: number) {
   const many = together(g);
   if (many) minded(g, now);
   missing(g, now);
   if (g.paused || g.phase === "menu" || g.phase === "done") return;
+  if (stepReveal(g)) return;
   let dt: number = C.dt;
   g.time += dt;
   g.st += dt;
@@ -342,7 +373,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     dodge: dodgeOf(g), wait: r2(Math.max(0, g.dodgeAt - g.time)), evade: r2(g.evade), counter: r2(Math.max(0, g.counter - g.time)),
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
     foes: g.foes.map(foe), allies: g.allies.map(foe), choice: g.choice ? { id: g.choice.id, q: g.choice.q, a: g.choice.a, an: g.choice.an, b: g.choice.b, bn: g.choice.bn, on: g.choice.on } : null, level: g.level, blade: g.save.blade ?? "star", lag: Math.round(g.phone.lag),
-    props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + g.sled!.of } : g.goal, prompt: g.prompt, fade: r3(g.fade), bars: r3(g.bars), sub: g.sub, card: g.card, events: g.events,
+    props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + g.sled!.of } : g.goal, prompt: g.prompt, guide: held(g) ? null : guideFor(g), reveal: g.reveal ? { id: g.reveal.id, n: g.reveal.n, t: r3(g.reveal.t), of: g.reveal.of, over: g.reveal.over, ...(ahead(g) ?? {}) } : null, fade: r3(dimmed(leadOf(g))), bars: r3(g.bars), sub: held(g) ? "" : g.sub, card: g.card, events: g.events,
     worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
@@ -355,12 +386,19 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit,
   };
 }
+const ahead = (g: Sun) => { const to = guideFor(g)?.at; return to ? { to: to.map(r2) as [number, number, number] } : null; };
+const near = (g: Sun) => { const at = held(g) ? null : guideFor(g)?.at; return !!at && Math.hypot(at[0] - g.x, at[2] - g.z) < 4; };
+/** The next step on a phone's small screen: the words and the count. */
+function said(g: Sun) {
+  const s = held(g) ? null : guideFor(g);
+  return !s ? "" : s.t + (s.of ? "  ·  " + (s.n ?? 0) + " of " + s.of : "") + (s.pct !== undefined ? "  ·  " + s.pct + "%" : "") + (s.left !== undefined ? "  ·  " + s.left + " s" : "");
+}
 export function sunPhone(g: Sun): SunPhone {
   const k = kitView(g);
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
     seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), wait: r2(Math.max(0, g.dodgeAt - g.time)), breath: g.sta >= DODGE.cost * 0.5, counter: g.counter > g.time, focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
-    prompt: g.prompt?.t ?? "", goal: g.goal?.t ?? "", buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
+    prompt: g.prompt?.t ?? "", goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
     arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0,
   };
 }

@@ -37,6 +37,8 @@ type Host = {
   map: () => void;
   camera: () => void;
   photo: () => void;
+  /** Show the way again. */
+  route: () => void;
   pose: (i: number) => void;
 };
 /** Radians the view turns for one count of the mouse at speed 1. */
@@ -317,7 +319,7 @@ export class Controls {
     const a = this.keys.of(code);
     if (!a) return false;
     if (this.down.has(code)) return true;
-    if (a === "map" || a === "camera" || a === "photo") {
+    if (a === "map" || a === "camera" || a === "photo" || a === "route") {
       this.host[a]();
       return true;
     }

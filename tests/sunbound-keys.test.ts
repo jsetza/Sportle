@@ -47,7 +47,7 @@ function desk(o: { opt?: Partial<HandOptions>; keys?: Bindings; mission?: string
         state.look[0] += x;
         state.look[1] += y;
       },
-      send, skip: () => {}, pause: () => void state.paused++, map: () => void state.map++, camera: () => {}, photo: () => {}, pose: () => {},
+      send, skip: () => {}, pause: () => void state.paused++, map: () => void state.map++, camera: () => {}, photo: () => {}, route: () => {}, pose: () => {},
     },
     o.keys ?? new Bindings(),
   );
