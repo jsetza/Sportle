@@ -30,7 +30,7 @@
 
 ## SUNBOUND: a richer look and a new Sahrakai (2026-12-25)
 
-**On the local `sunbound-look` branch, committed, not pushed, not live.** Asked for by the owner: the techniques of the graphics notes, and the sandworm rebuilt after a picture. Compared by eye at fixed cameras, before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played it by hand.**
+**On the `sunbound-look` branch, in an open pull request, not merged, not live.** Asked for by the owner: the techniques of the graphics notes, and the sandworm rebuilt after a picture. Compared by eye at fixed cameras, before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played it by hand.**
 
 - **Surfaces:** bumps from the same pattern as the seams on stone, rock, hull, wood, shell and cloth; rust, bare steel, lacquer and dust shine differently. Every model carries baked shade in its corners and at its foot; people near the camera have a soft patch under them.
 - **Light:** cloth glows with a sun behind it, banners have torn edges, haze thickens toward the suns, the hottest fire is white at the middle. Faint shafts of light in the wreck, the cistern, the foundry and the throne room, on High and Ultra only. Patterns of light under the drowned city's water.
