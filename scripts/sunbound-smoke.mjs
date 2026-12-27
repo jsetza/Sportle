@@ -378,18 +378,24 @@ try {
   assert.equal(picture.suggestedFilename(), "sunbound.png");
   await shot(tv, "photo");
   // The answer to "go on" is held back, as a slow line would: Escape in that moment still counts.
-  await tv.route(/resume$/, async (r) => {
+  let answered = false;
+  await tv.route(/\/resume(\?|$)/, async (r) => {
     const response = await r.fetch();
     await sleep(slow(700));
     await r.fulfill({ response });
+    answered = true;
   });
   await tv.click("#phBack");
   await until("and goes on after it", async () => !(await state()).paused, 6000);
   await tv.keyboard.press("Escape");
   await tv.waitForSelector("#pauseScreen:visible");
-  await tv.unroute(/resume$/);
   await tv.click("#pauseReplay");
   await tv.waitForSelector("#replay:visible");
+  // The late answer comes while the replay is open, and never closes it. (Let go of the route only after it: a held request let go of is sent twice.)
+  await until("the held answer comes", () => answered, 9000);
+  await tv.unroute(/\/resume(\?|$)/);
+  await sleep(slow(3600));
+  assert.ok(await tv.isVisible("#replay"), "a late answer never closes the replay");
   await tv.selectOption("#rpAngle", "orbit");
   await tv.fill("#rpAt", "0.9");
   await shot(tv, "replay");
