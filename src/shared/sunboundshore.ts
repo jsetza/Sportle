@@ -44,6 +44,11 @@ export const PORT = {
   stairs: { x: 38, z0: 20, z1: -20 }, incline: { x: 38, z0: -66, z1: -26 }, slab: { x: 47, z: -23 }, spindle: { x: 66, z: -12 }, captain: { x: 60, z: -20 },
   railRing: 10, railHold: 30, train: { x: 0, z0: -420, z1: -92 },
 } as const;
+/** A year on: who is asked about what, the two wheels of the receiver in the wall, the table the councils are heard at, and what is left to do. */
+export const HOME = {
+  yard: { x: -31, z: 8 }, pump: { x: 31, z: 23 }, plate: { x: 6.6, z: 100.5 },
+  wheels: [{ x: -9.4, z: 51.4 }, { x: 9.4, z: 51.4 }], start: [4, 1], meet: [1, 3], table: { x: 0, z: 12 }, deed: { x: 0, z: 84.5 + 5.6 },
+} as const;
 /** The skimmer, k of the way through the yard. */
 export const skimmerAt = (k: number) => lerp(PORT.skimmer.z0, PORT.skimmer.z1, k);
 
@@ -74,7 +79,7 @@ export function landAt(x: number, z: number): number {
     y = lerp(y, behind, smooth(60, lerp(56.5, 20, west), z));
   }
   // The yard is dug down to the tide.
-  const yard = smooth(-104, -101, x) * (1 - smooth(-38, -35, x)) * smooth(-36, -33, z) * (1 - smooth(35, 38, z));
+  const yard = smooth(-104, -101, x) * (1 - smooth(-43, -35, x)) * smooth(-36, -33, z) * (1 - smooth(35, 38, z));
   y = lerp(y, PORT.low, yard);
   // The east plateau, eighteen metres over the yard, all the way along.
   if (x > 40) {
@@ -86,6 +91,8 @@ export function landAt(x: number, z: number): number {
       ramp = smooth(78, -28, z);
     y = lerp(y, PORT.plateau + 1.4 * lumps(x / 40, z / 40) * smooth(90, 160, x), lerp(up, ramp, slope));
   }
+  // Under the landing where the stairs and the incline meet, solid rock: nobody walks out of it into a cliff face.
+  if (x > 34 && x < 46 && z > -27 && z < -19) y = Math.max(y, lerp(y, PORT.plateau - 0.1, smooth(34.6, 36, x) * smooth(-26.4, -25.6, z) * (1 - smooth(-20.4, -19.8, z))));
   for (const [rx, rz, r, h] of ROCKS) {
     const d = Math.hypot(x - rx, z - rz);
     if (d < r) y = Math.max(y, lerp(y, h, 1 - smooth(r * 0.55, r, d)) + (lumps(x / 2.7, z / 2.7) - 0.5) * smooth(r, r * 0.8, d));
@@ -156,9 +163,9 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
     // The fallen walkway: a way over the shallows on the right.
     deck(PORT.right.x, 92.5, 3.4, 8, 2, "none", 0), deck(PORT.right.x, 82, 3.4, 13.2, 2, "none"), deck(PORT.right.x, 72.4, 3.4, 6.2, 1.2, "none", 2),
     // Stairs and incline, and the landing where they meet.
-    deck(PORT.stairs.x, 0, 8.4, 40, PORT.plateau, "stone", PORT.mid), deck(PORT.incline.x, -46, 8.4, 40, 4, "stone", PORT.plateau), deck(PORT.incline.x + 1.8, -23, 12.6, 6.2, PORT.plateau, "none"),
+    deck(PORT.stairs.x, 0, 8.4, 40, PORT.plateau, "none", PORT.mid), deck(PORT.incline.x, -46, 8.4, 40, 4, "none", PORT.plateau), deck(PORT.incline.x + 1.8, -23, 12.6, 6.2, PORT.plateau, "none"),
   ],
-  posts: [post(PORT.standard.x + 3.4, PORT.standard.z, 0.3, 9, "wood"), post(-60, 26, 0.8, 9, "wood"), post(-60, -8, 0.8, 9, "wood"), post(-78, 26, 0.8, 9, "wood"), post(-78, -8, 0.8, 9, "wood"), ...ROCKS.map(([x, z, r]): PPost => post(x, z, r * 0.72, 14, "none"))],
+  posts: [post(PORT.standard.x + 3.4, PORT.standard.z, 0.3, 9, "none"), post(-60, 26, 0.8, 9, "none"), post(-60, -8, 0.8, 9, "none"), post(-78, 26, 0.8, 9, "none"), post(-78, -8, 0.8, 9, "none"), ...ROCKS.map(([x, z, r]): PPost => post(x, z, r * 0.72, 14, "none"))],
 });
 
 // ——— High Orris ———
@@ -182,8 +189,8 @@ const PL = CITY.plaza;
 const crown = place("crown", SHORE.x + CROWN.x, SHORE.z + CROWN.z, 0, 1, {
   up: CROWN.up, gy: CROWN.up, hw: 44, hd: 126,
   boxes: [
-    // Seven's own cabin again, turned as she lies: nose to the bridge.
-    ...SEVEN_BOXES.filter((b) => b.id !== "hatch").slice(0, 14).map((b) => ({ ...b, z: b.z - SEVEN.z + CITY.dock.z + 8, y: b.y - D })), none(2.7, 116, 0.4, 3, 3),
+    // Seven lies side on to the bridge with her hatch let down on it: her plates behind you, a rail to each side.
+    none(0, 105.4, 12, 0.4, 3), none(-2.7, 98.6, 0.4, 13.4, 1.2), none(2.7, 98.6, 0.4, 13.4, 1.2),
     // Bridge rails, and the barrier across the middle that has to be lifted.
     none(-CITY.bridge.w / 2, 66, 0.4, 52, 1.2), none(CITY.bridge.w / 2, 66, 0.4, 52, 1.2), none(0, CITY.barrier.z, 8.6, 0.6, 2.6, 0, "barrier"),
     // The gatehouse: two rooms with a wheel each, and the arch that folds into the street.
@@ -195,7 +202,7 @@ const crown = place("crown", SHORE.x + CROWN.x, SHORE.z + CROWN.z, 0, 1, {
     none(-26, 12, 1, 12, 1.1), none(26, 6, 1, 12, 1.1), none(CITY.relay.x, CITY.relay.z, 2.6, 2.6, 3.4),
   ],
   floors: [
-    deck(0, CITY.dock.z + 9, 5.4, 18, 0, "none"), deck(0, 95, 5, 7, 0, "none"), deck(0, 66, CITY.bridge.w, 52.4, 0, "none"), deck(0, 33, 29, 14.6, 0, "none"), deck(PL.x, PL.z, 70, 82, 0, "none"),
+    deck(0, 98.4, 5, 14, 0, "none"), deck(0, 66, CITY.bridge.w, 52.4, 0, "none"), deck(0, 33, 29, 14.6, 0, "none"), deck(PL.x, PL.z, 70, 82, 0, "none"),
     deck(CITY.dais.x, -50, 24, 10.4, 1.2, "none"), deck(CITY.dais.x, -43.4, 12, 3, 1.2, "none", 0), deck(37, -50, 6, 7, 0, "none"),
   ],
   posts: [post(CITY.column.x, CITY.column.z, 1.3, 9, "none"), ...[-24, -8, 8].flatMap((z) => [post(-28, z, 0.8, 9, "none"), post(28, z, 0.8, 9, "none")])],

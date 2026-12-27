@@ -18,6 +18,7 @@ import { PRESETS, type Gfx } from "./sunboundquality.ts";
 
 export const SOLID_STRIDE = 14;
 /** `r`: how far its vertices reach from their own bone. */
+import { PLANET_FS, type Planet } from "./sunboundwarsky.ts";
 import { BREATH_FS, BREATH_VS, CLOUD_FS, ORBIT_FS, POOL_FS, POOL_VS, mirrored, type Breath, type Clouds, type Orbit, type Pool } from "./sunboundskies.ts";
 
 export type Mesh = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; r: number };
@@ -56,7 +57,16 @@ export type Look = {
   stars: number;
   exposure: number;
 };
+/**
+ * Many of the same thing in one go: a rank of soldiers, a flight of ships. Twelve numbers each:
+ * where it is from the eye and its size; how it is turned; which picture of the shared movements it
+ * is in (below 0: a stiff thing), how bright its lights are, how light its colours, and nothing yet.
+ */
+export type Host = { mesh: Mesh; n: number; data: Float32Array; shadow?: boolean; far?: boolean; /** False: not worth showing in the water. */ still?: boolean };
+export const HOST_STRIDE = 12;
+const CLIP_UNIT = 9;
 export type Frame = {
+  hosts?: Host[];
   /** Camera position in the world (full precision). */
   eye: V3;
   /** Projection × view rotation (no translation), and the closer one for the hands. */
@@ -88,6 +98,10 @@ export type Frame = {
   /** The floor nearest the player, from the eye (m): soft things thin out where they meet it. */
   floor?: number;
   orbit?: Orbit;
+  /** Orris from outside, all round, instead of the sky. */
+  planet?: Planet;
+  /** The colour of this place's lamps, when it isn't a warm one. */
+  lampTint?: V3;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
   /** What the ground is made of instead of red sand: a colour, and how much of it. */
@@ -98,11 +112,11 @@ export type Frame = {
 const SKY = `
 uniform vec3 uSunA, uColA, uSunB, uColB, uZenith, uHorizon, uAmbSky, uAmbGround;
 uniform float uHaze, uStars, uClock, uWind; uniform vec4 uStorm;
-uniform vec4 uLamp[6]; uniform int uLamps;
+uniform vec4 uLamp[6]; uniform int uLamps; uniform vec3 uLampC;
 // Lamps: small warm lights with no shadows, for night yards.
 vec3 lamps(vec3 rel, vec3 n){ vec3 c = vec3(0.0);
   for(int i=0;i<uLamps;i++){ vec3 l = uLamp[i].xyz-rel; float d = length(l);
-    c += vec3(1.0,0.52,0.2)*uLamp[i].w*(max(dot(n,l/d),0.0)*0.85+0.15)*smoothstep(15.0,2.0,d)/(1.0+d*d*0.06); }
+    c += uLampC*uLamp[i].w*(max(dot(n,l/d),0.0)*0.85+0.15)*smoothstep(15.0,2.0,d)/(1.0+d*d*0.06); }
   return c; }
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 // Smooth noise from a small table of random numbers: the card blends the four corners itself.
@@ -292,7 +306,7 @@ void main(){
   c = fogged(c, vRel, vRel.y+uEye.y);
   fragColor = finish(c);
 }`;
-const SOLID_VS = (worm: boolean) => `
+const SOLID_VS = (worm: boolean, host = false) => `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec3 aColor;
 layout(location=3) in vec4 aMat; layout(location=4) in float aBone;
 uniform mat4 uVP; uniform float uClock, uWind;
@@ -305,7 +319,15 @@ vec3 cr(float s, out vec3 t){ float u=clamp(s,0.0,0.9999)*16.0; int i=int(u); fl
   if(i==0) a=2.0*b-c; if(i>=15) d=2.0*c-b;
   t = normalize(0.5*((c-a)+(2.0*(2.0*a-5.0*b+4.0*c-d))*k+(3.0*(3.0*b-3.0*c+d-a))*k*k)+vec3(1e-5,0.0,0.0));
   return 0.5*(2.0*b+(c-a)*k+(2.0*a-5.0*b+4.0*c-d)*k*k+(3.0*b-3.0*c+d-a)*k*k*k); }`
-    : `uniform mat4 uBones[24];`
+    : host
+      ? `layout(location=5) in vec4 iAt; layout(location=6) in vec4 iTurn; layout(location=7) in vec4 iHow;
+uniform highp sampler2D uClips;
+// One joint of one body: three rows of a turn and a move, between two pictures of a movement.
+mat4 joint(int b, float f){ int a = int(f), y = a; float k = f-float(a); mat4 m = mat4(1.0);
+  vec4 r0 = mix(texelFetch(uClips,ivec2(b*3,y),0),texelFetch(uClips,ivec2(b*3,y+1),0),k), r1 = mix(texelFetch(uClips,ivec2(b*3+1,y),0),texelFetch(uClips,ivec2(b*3+1,y+1),0),k), r2 = mix(texelFetch(uClips,ivec2(b*3+2,y),0),texelFetch(uClips,ivec2(b*3+2,y+1),0),k);
+  return transpose(mat4(r0,r1,r2,vec4(0.0,0.0,0.0,1.0))); }
+vec3 spun(vec4 q, vec3 v){ return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v); }`
+      : `uniform mat4 uBones[24];`
 }
 void main(){
   vec3 p = aPos; ${worm ? `float cloth = 0.0;` : `float bone = floor(aBone+0.0001); float cloth = fract(aBone+0.0001)*1.02;`} vCloth = cloth;
@@ -333,10 +355,15 @@ void main(){
     float t = uClock*(2.2+uWind*2.4);
     p += vec3(sin(t+p.y*3.1+p.x*2.0)*0.10, sin(t*0.7+p.x*4.0)*0.02, (0.45+0.55*sin(t*0.8+p.y*2.4+p.x*1.3))*0.20)*cloth*cloth*(0.35+uWind);
   }
-  mat4 M = uBones[int(bone)];
+  ${
+    host
+      ? `vec3 n = aNormal; if(iHow.x>=0.0){ mat4 M = joint(int(bone),iHow.x); p = (M*vec4(p,1.0)).xyz; n = mat3(M)*n; }
+  vRel = iAt.xyz+spun(iTurn,p*iAt.w); vN = normalize(spun(iTurn,n)); vO = aPos;`
+      : `mat4 M = uBones[int(bone)];
   vRel = (M*vec4(p,1.0)).xyz; vN = normalize(mat3(M)*aNormal); vO = p;`
+  }`
   }
-  vC = pow(aColor,vec3(2.2)); vM = aMat;
+  vC = pow(aColor,vec3(2.2)); vM = aMat;${host ? ` vC *= iHow.z; vM.z *= iHow.y;` : ``}
   gl_Position = uVP*vec4(vRel,1.0);
 }`;
 
@@ -552,6 +579,11 @@ void main(){
     k += uColA*(smoothstep(0.99925,0.99965,da)*16.0+pow(max(da,0.0),900.0)*1.4+pow(max(da,0.0),60.0)*0.05);
     fragColor = finish(k); return; }
   vec3 c = air(d);
+  if(uStars<-0.5){
+    // Under heavy weather, over water. The sun is only a paler place in it, and the sea takes over where the air stops.
+    c += uColA*pow(max(dot(d,uSunA),0.0),40.0)*0.12;
+    c = mix(c,uHorizon*vec3(0.30,0.36,0.40),smoothstep(-0.004,-0.30,d.y)*smoothstep(0.0011,0.00062,uHaze));
+    fragColor = finish(c); return; }
   float up = smoothstep(-0.01,0.12,d.y);
   if(uStars>0.01 && d.y>0.0){ vec2 g = d.xz/(d.y+0.35)*110.0; vec2 i=floor(g); float s=h21(i); vec2 o=fract(g)-0.5; c += vec3(1.0,0.92,0.8)*step(0.985,s)*smoothstep(0.22,0.0,length(o))*uStars*up*(0.4+0.6*sin(uClock*2.0+s*900.0)); }
   c = moon(c,d,normalize(vec3(0.52,0.36,-0.78)),0.135,uHorizon*0.55+vec3(0.10,0.085,0.07),2.0);
@@ -754,7 +786,7 @@ export class SunGfx {
   private mapsFor = -1;
   private beat = 0;
   private dummy: WebGLTexture;
-  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "sky" | "puff" | "trail" | "near" | "shafts" | "over" | "clouds" | "orbit" | "pool" | "breath", WebGLProgram>;
+  private p: Record<"bake" | "terrain" | "terrainDepth" | "solid" | "gone" | "solidDepth" | "worm" | "wormDepth" | "host" | "hostDepth" | "sky" | "puff" | "trail" | "near" | "shafts" | "over" | "clouds" | "orbit" | "planet" | "pool" | "breath", WebGLProgram>;
   private terrainOnce = -1;
   drawn = 0;
   readonly timer: GpuTimer;
@@ -777,6 +809,8 @@ export class SunGfx {
       solid: r.program(SOLID_VS(false), SOLID_FS(false)),
       gone: r.program(SOLID_VS(false), SOLID_FS(true)),
       solidDepth: r.program(SOLID_VS(false), DEPTH_FS),
+      host: r.program(SOLID_VS(false, true), SOLID_FS(false)),
+      hostDepth: r.program(SOLID_VS(false, true), DEPTH_FS),
       worm: r.program(SOLID_VS(true), SOLID_FS(false, true)),
       wormDepth: r.program(SOLID_VS(true), DEPTH_FS),
       sky: r.program(QUAD_VS, SKY_FS),
@@ -787,6 +821,7 @@ export class SunGfx {
       over: r.program(QUAD_VS, OVER_FS),
       clouds: r.program(QUAD_VS, CLOUD_FS(SKY, TONE)),
       orbit: r.program(QUAD_VS, ORBIT_FS(SKY, TONE)),
+      planet: r.program(QUAD_VS, PLANET_FS(SKY, TONE)),
       pool: r.program(POOL_VS, POOL_FS(SKY, TONE)),
       breath: r.program(BREATH_VS, BREATH_FS(SKY, TONE)),
     };
@@ -1020,6 +1055,7 @@ export class SunGfx {
     gl.uniform4fv(r.u(p, "uStorm"), f.storm);
     const n = Math.min(6, (f.lamps?.length ?? 0) / 4);
     gl.uniform1i(r.u(p, "uLamps"), n);
+    gl.uniform3f(r.u(p, "uLampC"), ...(f.lampTint ?? ([1, 0.52, 0.2] as V3)));
     if (n) gl.uniform4fv(r.u(p, "uLamp[0]"), f.lamps!);
     gl.uniform1f(r.u(p, "uDirect"), ctx.direct ? 1 : 0);
     gl.uniform1f(r.u(p, "uExpo"), l.exposure);
@@ -1089,6 +1125,7 @@ export class SunGfx {
     }
     this.beat++;
     this.bake({ time: this.clock, w: 1, h: 1 } as FrameCtx);
+    this.muster();
     // The bake left its own state; the renderer's shadow target comes back at the end.
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.6, 2.5);
@@ -1113,6 +1150,7 @@ export class SunGfx {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       if (f.terrain && i !== 0 && i !== 3) this.terrain(this.p.terrainDepth, map.vp, i === 1 ? 2 : 4, i === 1 ? 7 : this.levels.length);
       this.solids(this.p.solidDepth, this.p.wormDepth, map.vp, i === 2 ? "far" : "near", null);
+      this.many(map.vp, i === 2 ? "far" : "near", null);
     });
     gl.disable(gl.POLYGON_OFFSET_FILL);
     if (f.pool) this.reflection(f.pool);
@@ -1163,6 +1201,7 @@ export class SunGfx {
     if (f.clouds) this.clouds(f.clouds, ctx, f.invVP, null);
     gl.frontFace(gl.CW);
     this.solids(this.p.solid, this.p.worm, vp, "all", ctx);
+    this.many(vp, "all", ctx, true);
     gl.frontFace(gl.CCW);
     gl.depthRange(0, 1);
     f.invVP = was;
@@ -1208,6 +1247,7 @@ export class SunGfx {
     gl.uniform1f(r.u(p, "uY"), o.y);
     gl.uniform1f(r.u(p, "uEyeY"), f.eye[1]);
     gl.uniform1f(r.u(p, "uShake"), o.shake);
+    gl.uniform1f(r.u(p, "uSwell"), o.swell ?? 0);
     gl.uniform4f(r.u(p, "uTint"), ...o.tint, o.depth);
     gl.uniform2f(r.u(p, "uSize"), ctx.w, ctx.h);
     gl.uniform2f(r.u(p, "uDrift"), f.eye[0] % 5120, f.eye[2] % 5120);
@@ -1313,6 +1353,72 @@ export class SunGfx {
     for (let k = 0; k < n; k++) if (near(k, 0.5)) return true;
     return false;
   }
+  private clips: WebGLTexture | null = null;
+  private crowds = new Map<Mesh, { vao: WebGLVertexArrayObject; buf: WebGLBuffer; room: number }>();
+  /** The movements a crowd shares: a row for each picture, three numbers-of-four for each joint. */
+  setClips(data: Float32Array, wide: number) {
+    const gl = this.gl;
+    this.clips ??= gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.clips);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, wide, data.length / 4 / wide, 0, gl.RGBA, gl.FLOAT, data);
+    for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+  }
+  /** This frame's many-of-the-same, sent to the card once and drawn in every pass. */
+  private muster() {
+    const gl = this.gl;
+    for (const h of this.frame.hosts ?? []) {
+      if (!h.n) continue;
+      let c = this.crowds.get(h.mesh);
+      if (!c) {
+        c = { vao: gl.createVertexArray()!, buf: gl.createBuffer()!, room: 0 };
+        gl.bindVertexArray(c.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, h.mesh.buf);
+        for (const [i, n, o] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 4, 36], [4, 1, 52]]) gl.enableVertexAttribArray(i), gl.vertexAttribPointer(i, n, gl.FLOAT, false, SOLID_STRIDE * 4, o);
+        gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+        for (const i of [0, 1, 2]) gl.enableVertexAttribArray(5 + i), gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, HOST_STRIDE * 4, i * 16), gl.vertexAttribDivisor(5 + i, 1);
+        this.crowds.set(h.mesh, c);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+      if (h.n > c.room) gl.bufferData(gl.ARRAY_BUFFER, (c.room = Math.ceil(h.n * 1.4) + 8) * HOST_STRIDE * 4, gl.DYNAMIC_DRAW);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, h.data, 0, h.n * HOST_STRIDE);
+    }
+    gl.bindVertexArray(this.r.vao!);
+  }
+  private many(vp: number[], pass: "all" | "near" | "far" | "depth", ctx: FrameCtx | null, mirror = false) {
+    const list = this.frame.hosts;
+    if (!list?.length) return;
+    const gl = this.gl, r = this.r, p = ctx ? this.p.host : this.p.hostDepth;
+    let begun = false;
+    for (const h of list) {
+      if (!h.n || (!ctx && pass !== "depth" && !h.shadow) || (pass === "far" && !h.far) || (mirror && h.still === false)) continue;
+      if (!begun) {
+        begun = true;
+        gl.useProgram(p);
+        gl.uniformMatrix4fv(r.u(p, "uVP"), false, vp);
+        if (ctx) {
+          this.air(p, ctx);
+          this.bindShadows(p);
+          gl.uniform1f(r.u(p, "uEyeY"), this.frame.eye[1]);
+          this.waters(p);
+          gl.uniform1f(r.u(p, "uSand"), 0.05);
+          gl.uniform1f(r.u(p, "uGlow"), 1);
+          gl.uniform1f(r.u(p, "uGone"), 0);
+          gl.uniform4f(r.u(p, "uFlash"), 0, 0, 0, 0);
+        } else gl.uniform1f(r.u(p, "uClock"), this.clock), gl.uniform1f(r.u(p, "uWind"), this.frame.wind);
+        gl.activeTexture(gl.TEXTURE0 + CLIP_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, this.clips);
+        gl.uniform1i(r.u(p, "uClips"), CLIP_UNIT);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      gl.bindVertexArray(this.crowds.get(h.mesh)!.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, h.mesh.count, h.n);
+      this.count.calls++;
+      this.count.tris += (h.mesh.count / 3) * h.n;
+      if (ctx) this.drawn += h.n;
+    }
+    gl.bindVertexArray(r.vao!);
+  }
   private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands" | "depth", ctx: FrameCtx | null) {
     const gl = this.gl,
       r = this.r;
@@ -1357,8 +1463,14 @@ export class SunGfx {
   private sky(ctx: FrameCtx) {
     const gl = this.gl,
       o = this.frame.orbit,
-      p = o ? this.p.orbit : this.p.sky;
+      w = this.frame.planet,
+      p = o ? this.p.orbit : w ? this.p.planet : this.p.sky;
     gl.useProgram(p);
+    if (w && !o) {
+      gl.uniform3f(this.r.u(p, "uFrom"), ...w.eye);
+      gl.uniform4f(this.r.u(p, "uWorld"), w.t, w.air, w.flash, w.threads);
+      gl.uniform1fv(this.r.u(p, "uCity[0]"), w.cities as number[]);
+    }
     if (o) gl.uniform3f(this.r.u(p, "uOrbit"), ctx.w / Math.max(1, ctx.h), o.k, o.t);
     this.air(p, ctx);
     gl.uniformMatrix4fv(this.r.u(p, "uInv"), false, this.frame.invVP);
@@ -1384,10 +1496,12 @@ export class SunGfx {
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(1, 2);
       this.solids(this.p.solidDepth, this.p.wormDepth, f.vp, "depth", null);
+      this.many(f.vp, "depth", null);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.colorMask(true, true, true, true);
     }
     this.solids(this.p.solid, this.p.worm, f.vp, "all", ctx);
+    this.many(f.vp, "all", ctx);
     if (f.terrain) {
       const p = this.p.terrain;
       gl.useProgram(p);

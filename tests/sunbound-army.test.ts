@@ -130,7 +130,7 @@ test("left to themselves some companies are pushed back, come again, and others 
 });
 
 test("the same seed and the same orders give the same day; another seed another one", () => {
-  const go = (seed: number) => { const a = muster(seed); order(a, "beach"); runOn(a, 90); order(a, "wall"); runOn(a, 30); return written(a) + a.view.b.join(""); };
+  const go = (seed: number) => { const a = muster(seed); order(a, "beach"); runOn(a, 90); order(a, "wall"); runOn(a, 30); return written(a) + [0, 1, 2, 3].map((i) => a.view["b" + i]).join(""); };
   assert.equal(go(9), go(9));
   assert.notEqual(go(9), go(10));
 });

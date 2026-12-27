@@ -13,7 +13,8 @@ import { Unpack } from "../shared/sunbounddelta.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
 import { Warnings, sign, tellColour } from "./sunboundwarn.ts";
-import { FONT, KitHud, Tips, cap, type Pen } from "./sunboundhud.ts";
+import { FONT, KitHud, Tips, cap, yielded, type Pen } from "./sunboundhud.ts";
+import { OperationHud, heldOver, reportRows } from "./sunboundophud.ts";
 import { Controls } from "./sunboundinput.ts";
 import { ACTIONS, Bindings, GROUPS, nameOf, plain, usable, words, type Action } from "./sunboundkeys.ts";
 import { VIEWS, type View } from "./sunboundcine.ts";
@@ -88,7 +89,8 @@ function display() {
   net.onNote = (k, d) => k === "b" && scene.held2(d);
   line.onClear = () => send();
   let v: SunView | null = null;
-  const helion = new Helion();
+  const helion = new Helion(),
+    opHud = new OperationHud();
   let screen = "title";
   let origin = "",
     place = "/sunbound";
@@ -401,6 +403,22 @@ function display() {
     direct = false;
     if (!studio.replay()) return fail("There is nothing to look back at yet.");
     show("replay");
+  };
+  /** Paused in the middle of the war: what it has cost so far, counted from the roll itself. */
+  const operation = (s: SunView) => {
+    const box = $("opReport"),
+      sum = s.army ? scene.orris.front.ranks.count() : null;
+    box.hidden = !sum;
+    if (!sum) return;
+    const rows = reportRows(sum[0], sum[1], s.props.ships ?? 0),
+      mark = rows.join();
+    if (box.dataset.s === mark) return;
+    box.dataset.s = mark;
+    box.replaceChildren(...rows.map((r, i) => {
+      const tr = document.createElement("tr");
+      tr.append(...r.map((c, k) => { const e = document.createElement(i && k ? "td" : "th"); e.textContent = c; return e; }));
+      return tr;
+    }));
   };
   const home = () => (v && v.phase !== "menu" ? (v.phase === "dead" ? "deadScreen" : v.phase === "done" ? "doneScreen" : v.paused || aside ? "pauseScreen" : "") : guest() ? "party" : "title");
   const goBack = () => {
@@ -929,6 +947,7 @@ function display() {
     if (["pairing", "options", "keysScreen", "campaigns", "missions", "party", "photo", "replay"].includes(screen) && (s.phase === "menu" ? !(s.seat && screen === "party") : s.paused || aside)) return;
     if (screen === "mapScreen" && !want) return;
     if (want === "pauseScreen") {
+      operation(s);
       text("pauseTitle", s.lost ? "The katana slipped away" : "Paused");
       text("pauseText", s.lost ? "The phone stopped answering. Wake it and it takes the blade back, or resume with the keyboard and mouse." : (missionOf(s.mission)?.name ?? "") + ". " + (s.guide ? plain(s.guide.t, s.input === "phone" ? null : keys) : (s.goal?.t ?? "")));
       const boss = s.crew[0]?.n ?? "";
@@ -1558,14 +1577,11 @@ function display() {
       text("choiceHint", s!.seat ? s!.crew[0].n + " answers for the party." : phone ? (ch.on ? "Cut the same way again to swear it. Cut the other way to change your mind." : "Answer with the blade: cut left, or cut right.") : ch.on ? "Enter, or the same way again, to swear it. The other way to change your mind." : missed ? "Left or right: press ← or →, or flick the mouse that way as you click." : "Press ← or →, or flick the mouse that way as you click.");
     }
     canvas.classList.toggle("aim", !screen && !(ch && !document.pointerLockElement));
-    // The title: small and beside the edge of the world, and again when the door opens on the city.
-    const pic = hold ? scene.showing : null,
-      tk = !s || busyNow ? 0 : pic && s.reveal!.id === "r_lift.survey" ? smooth(12.4, 13.4, pic.t) * (1 - smooth(15.2, 15.8, pic.t)) : s.mission === "r_quay" && s.stage === "step" && !hold ? smooth(0.3, 1.2, s.st) * (1 - smooth(3.6, 4.6, s.st)) : 0;
-    $("cueTitle").hidden = tk < 0.01;
-    $("cueTitle").style.opacity = String(tk);
-    $("cueTitle").classList.toggle("door", s?.mission === "r_quay");
+    const pic = hold ? scene.showing : null;
     if (s && !busyNow && pic) audio.picture(s.reveal!.id, scene.passed(s.reveal!.n) ? 1e9 : pic.t);
-    const card = s && !busyNow && !(hold && s.reveal!.id in CUES) ? s.card : null;
+    // Ground held is written over the ground itself while it can be seen, and on the card when it cannot.
+    const over = s && !busyNow && !hold ? heldOver(s, (p) => scene.project(...p)) : null;
+    const card = s && !busyNow && !(hold && s.reveal!.id in CUES) && !(over && opHud.held(pencil, s, { x: over.x * w, y: over.y * h })) ? s.card : null;
     if (card ? $("card").dataset.s !== card.join() : !$("card").hidden) {
       $("card").hidden = !card;
       $("card").dataset.s = card?.join() ?? "";
@@ -1579,7 +1595,7 @@ function display() {
     hud.style.opacity = busyNow ? "0" : "1";
     // While the place is being shown: how to get on with it, and nothing else.
     const mine = hold && scene.passed(s!.reveal!.n);
-    text("revealHint", !hold || (s!.reveal!.t < 0.6 && !mine) ? "" : mine ? "Begins in " + Math.max(1, Math.ceil(s!.reveal!.of - s!.reveal!.t)) : phone ? "Cut to begin" : keys.label("Enter") + (guest() ? " for your own view" : " to begin"));
+    text("revealHint", !hold || (s!.reveal!.t < 0.6 && !mine) ? "" : mine ? "Begins in " + Math.max(1, Math.ceil(s!.reveal!.of - s!.reveal!.t)) : phone ? (s!.reveal!.id in CUES ? "Cut to go on" : "Cut to begin") : keys.label("Enter") + (guest() ? " for your own view" : s!.reveal!.id in CUES ? " to go on" : " to begin"));
     $("revealHint").hidden = !hold || !$("revealHint").textContent;
     const heard2 = !busyNow && t - heardOf.at < 2200 ? heardOf.t : "";
     $("sound").hidden = !heard2;
@@ -1593,6 +1609,7 @@ function display() {
       $("guide").classList.toggle("warn", told.warn);
       $("guide").classList.toggle("low", s!.foes.some((f) => BOSS_BAR[f.k] && f.seen && f.s !== "dead"));
     }
+    if (s && !busyNow && hold && s.reveal!.id === "r_crown.victory") opHud.won(pencil, s, scene.showing.t);
     if (busyNow || !s || hold) return;
     const plain = !opt.immersive;
     kitHud.scorch(pencil, s, dt, t);
@@ -1641,8 +1658,9 @@ function display() {
     }
     // Where a shot would go, and what the last one did.
     const at = scene.aimAt(s);
-    if (at) kitHud.reticle(pencil, s, at.x * w, at.y * h, at.per * h, dt, t);
+    if (at) kitHud.reticle(pencil, s, at.x * w, at.y * h, at.per * h, dt, t), opHud.heat(pencil, s, at.x * w, at.y * h, t);
     else kitHud.rest();
+    opHud.named(pencil, s, w / 2, h / 2);
     // ——— friends: a name over each head, an arrow to the ones out of sight, and who needs help ———
     s.friends.forEach((f, i) => {
       const c = SEAT[f.seat];
@@ -1686,7 +1704,8 @@ function display() {
     const danger = s.guide?.k === "danger";
     if (!opt.hud || danger) helion.draw(pencil, s, scene.sight(s, opt.calm, foes.length > 0), t, foes.some((f) => BOSS_BAR[f.k] && s.guide?.k !== "danger" && s.guide?.k !== "cut" && s.guide?.k !== "aim"));
     if (opt.hud) return;
-    if (!hold && ((s.stage === "trim" && s.mission === "r_lift") || (s.stage === "tow" && s.props.atBay && (s.props.wave ?? 0) < 3) || (s.mission === "r_line" && s.stage === "descent" && !s.props.level))) trimMarks(s, w, h, u);
+    if (!hold && s.mission === "r_drop" && s.stage === "storm") opHud.needles(pencil, s, opt.calm);
+    if (!hold && ((s.mission === "r_shore" && !!s.props.spinBy) || (s.mission === "r_crown" && s.stage === "climb" && s.props.waveAt !== undefined && (s.props.wave ?? 0) < 3) || (s.stage === "tow" && s.props.atBay && (s.props.wave ?? 0) < 3) || (s.mission === "r_line" && s.stage === "descent" && !s.props.level))) trimMarks(s, w, h, u);
     // ——— body: shown only while it matters ———
     shown.hp += (s.hp - shown.hp) * (1 - Math.exp(-dt * 9));
     shown.sta += (s.sta - shown.sta) * (1 - Math.exp(-dt * 14));
@@ -1793,9 +1812,10 @@ function display() {
         // Down, and how long is left to reach them.
         label("Down", p.x * w, p.y * h - 9 * u, 15 * u, 1, "center", "#9fe0d2");
         bar(p.x * w - 24 * u, p.y * h, 48 * u, 1 - a.f, "#ff8a5c", 1, 4);
-      } else bar(p.x * w - q / 2, p.y * h, q, a.hp, "#7fd0c0", 0.8, 3);
+        // On a beach with a thousand friends on it, nobody has a mark over their head.
+      } else if (a.man === undefined || a.man < 0) bar(p.x * w - q / 2, p.y * h, q, a.hp, "#7fd0c0", 0.8, 3);
     }
-    const boss = foes.find((f) => BOSS_BAR[f.k] && f.hp > 0 && !s.choice && s.stage !== "oath" && (f.k !== "castellan" || Math.hypot(f.x - s.x, f.z - s.z) < 22));
+    const boss = foes.find((f) => BOSS_BAR[f.k] && f.hp > 0 && !yielded(s, f) && !s.choice && s.stage !== "oath" && (f.k !== "castellan" || Math.hypot(f.x - s.x, f.z - s.z) < 22));
     if (boss) {
       const bw = Math.min(560, w * 0.46);
       label(BOSS_BAR[boss.k].name, w / 2, 50 * u, 21 * u, 1);

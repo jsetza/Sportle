@@ -483,7 +483,7 @@ export const FIELD_SCENES: Record<string, Scene> = {
       }
       // Somebody pushes a cart out into the road, and somebody smaller goes ahead of it.
       if (g.st > 14.6 && !g.props.crossed) (g.props.crossed = 1), converse(g, "crossing", 1.4);
-      const more = g.save.picks?.witness ? longer(g, 7, "r_witness") : 0;
+      const more = g.save.picks?.witness ? longer(g, 7, "r_crown") : 0;
       g.fade = smooth(26 + more, 28.5 + more, g.st);
       if (g.st > 29 + more) next(g);
     },

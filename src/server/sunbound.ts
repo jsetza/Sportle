@@ -386,7 +386,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     return { tell: tellOf(a), at: f.mark ? -1 : many && inPath(g, f) ? g.seat : f.prey, in: r3(t), ...(a.ring || a.raw ? { area: r2(a.ring ?? danger(a)), wide: r2(spread(a)) } : {}) };
   };
   const foe = (f: Sun["foes"][number]): FoeView => ({
-    id: f.id, k: f.k, x: r2(f.x), y: r2(f.y), z: r2(f.z), h: r3(f.h), s: f.s, f: r3(f.span ? Math.min(1, f.a / f.span) : 0), a: r2(f.a),
+    id: f.id, ...(f.man >= 0 ? { man: f.man } : {}), k: f.k, x: r2(f.x), y: r2(f.y), z: r2(f.z), h: r3(f.h), s: f.s, f: r3(f.span ? Math.min(1, f.a / f.span) : 0), a: r2(f.a),
     hp: r3(clamp(f.hp / SPECS[f.k].hp, 0, 1)), g: f.g === null ? null : r2(f.g), c: r2(f.atk?.line ?? 9), heavy: !!f.atk?.raw, seen: f.seen, v: f.v === null || g.time - f.vAt > 5 ? null : r2(f.v),
     sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice), ...signal(f), ...(f.ward > 0 ? { ward: r2(f.ward / WARD.time) } : {}), ...(f.rage ? { rage: true } : {}), ...(f.last && f.s === "broken" ? { last: true } : {}), ...(f.fin ? { fin: f.fin.map(r2) as [number, number, number], finBy: f.finBy } : {}),
   });
@@ -410,7 +410,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     blasts: g.blasts.filter((b) => b.t > 0 && !b.done).map((b) => ({ id: b.id, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.r), f: r3(Math.min(1, b.t / BLAST.wait)) })),
     mirages: g.mirages.map((m) => ({ id: m.id, x: r2(m.x), y: r2(m.y), z: r2(m.z), h: r2(m.h), f: r3(Math.max(0, 1 - m.t / MIRAGE.life)), seat: m.seat })),
     stones: g.stones.map((s) => ({ id: s.id, k: s.k, x: r2(s.p[0]), y: r2(s.p[1]), z: r2(s.p[2]) })),
-    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit,
+    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit, army: g.army?.view ?? null,
   };
 }
 const pastOf = (g: Sun) => [...Object.keys(g.save.done), ...Object.entries(g.save.picks ?? {}).map(([k, v]) => k + "=" + v)].join();

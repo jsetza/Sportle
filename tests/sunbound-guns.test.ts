@@ -129,7 +129,7 @@ test("a gun is in hand at once, fires on a press, runs dry and drinks sand", () 
 });
 test("the holstered Sandglass and the suns do their own refilling", () => {
   const { g, p } = field();
-  g.kit.mags = { glass: 0, noon: 0 };
+  g.kit.mags = { glass: 0, noon: 0, helion: 99 };
   g.tod = 0.5;
   p.run(CHARGE + 0.2);
   assert.equal(g.kit.mags.noon, 1, "one noon in " + CHARGE + " s of midday");

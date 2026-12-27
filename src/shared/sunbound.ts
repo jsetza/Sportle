@@ -445,12 +445,14 @@ export const DISCIPLINES = [
 ] as const;
 
 // ——— snapshots ———
-export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "warden", "mirror", "marksman", "nahl", "castellan", "marshal", "governor", "furnace", "reflection", "champion", "ilsabet", "sovereign", "ally", "dummy", "partner"] as const;
+export const FOES = ["infantry", "duelist", "sentinel", "stalker", "guardian", "executioner", "warden", "mirror", "marksman", "nahl", "castellan", "marshal", "governor", "furnace", "reflection", "champion", "ilsabet", "sovereign", "ally", "dummy", "partner", "valech"] as const;
 export type FoeKind = (typeof FOES)[number];
 export type FoeState =
   | "patrol" | "alert" | "chase" | "circle" | "wind" | "strike" | "recover" | "stagger" | "broken" | "retreat" | "under" | "leap" | "dead" | "idle";
 export type FoeView = {
   id: number;
+  /** Which of the two thousand they are, when they are one of them. */
+  man?: number;
   k: FoeKind;
   x: number;
   y: number;
@@ -627,6 +629,8 @@ export type SunView = {
   /** How hot that light has made you (at 1 it burns), and whether the tower can see you. */
   burn: number;
   lit: boolean;
+  /** The two armies, while they are on the field: eighty companies and what has become of everybody (sunboundarmy.ts). */
+  army: Record<string, string> | null;
 };
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };

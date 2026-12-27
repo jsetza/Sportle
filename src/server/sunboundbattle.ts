@@ -60,7 +60,7 @@ export function muster(seed: number): Army {
   const cos: Company[] = [];
   for (const side of [0, 1] as const)
     for (let no = 1; no <= ARMY.companies; no++) cos.push({ side, no, x: 0, z: 0, h: 0, front: 0, st: ADVANCE, lane: 0, s: 0, u: 0, n: 25, morale: 1, foe: -1, rest: 0, to: 0 });
-  const a: Army = { seed, rng: (seed ^ 0x5f3759df) >>> 0, t: 0, tick: 0, fate: new Uint8Array(ARMY.all), cos, cap: FRONTS.map((_, i) => lengthOf(i)), keep: FRONTS.map(() => 0), push: FRONTS.map(() => [0, 0]), held: new Map(), view: { b: [], r: [] }, dirty: Array(PARTS.roll).fill(true) };
+  const a: Army = { seed, rng: (seed ^ 0x5f3759df) >>> 0, t: 0, tick: 0, fate: new Uint8Array(ARMY.all), cos, cap: FRONTS.map((_, i) => lengthOf(i)), keep: FRONTS.map(() => 0), push: FRONTS.map(() => [0, 0]), held: new Map(), view: {}, dirty: Array(PARTS.roll).fill(true) };
   FRONTS.forEach((f, i) => {
     const meet = f.meet * lengthOf(i);
     f.free.forEach((no, k) => { const c = at(a, 0, no); file(c, i, k); c.s = Math.max(0, meet - 2 - Math.floor(k / f.lanes) * 11); });
@@ -160,6 +160,16 @@ function think(a: Army, c: Company) {
   }
   placed(c);
 }
+/** A player has cut down one of theirs, in front of the rest. Three or four of those and they fall back out of it. */
+export function shaken(a: Army, side: 0 | 1, no: number) {
+  const c = at(a, side, no);
+  if (!active(c) || c.st === BACK || c.st === REGROUP) return;
+  c.morale = Math.max(0, c.morale - 0.24);
+  if (c.morale > 0.3) return;
+  c.st = BACK;
+  c.foe = -1;
+  c.to = clamp(c.s + (side ? 1 : -1) * (24 + roll(a) * 14), 0, lengthOf(c.front));
+}
 /** One tick of the simulation. Eighty companies, a fifteenth of them at a time. */
 export function stepArmy(a: Army, dt: number) {
   a.t += dt;
@@ -174,8 +184,10 @@ export function runOn(a: Army, seconds: number) {
 }
 function publish(a: Army, all: boolean) {
   const n = a.cos.length / PARTS.blocks, people = ARMY.all / PARTS.roll;
-  for (let i = 0; i < PARTS.blocks; i++) if (all || a.tick % 32 === i * 8) a.view.b[i] = a.cos.slice(i * n, i * n + n).map(writeBlock).join("");
-  for (let i = 0; i < PARTS.roll; i++) if (all || (a.dirty[i] && a.tick % 24 === i * 3)) (a.view.r[i] = writeRoll(a.fate, i * people, people)), (a.dirty[i] = false);
+  for (let i = 0; i < PARTS.blocks; i++) if (all || a.tick % 32 === i * 8) a.view["b" + i] = a.cos.slice(i * n, i * n + n).map(writeBlock).join("");
+  for (let i = 0; i < PARTS.roll; i++) if (all || (a.dirty[i] && a.tick % 24 === i * 3)) (a.view["r" + i] = writeRoll(a.fate, i * people, people)), (a.dirty[i] = false);
+  // Its own clock, so a display has everybody where the server has them.
+  if (all || a.tick % 120 === 0) a.view.t = a.t.toFixed(2);
 }
 
 // ——— orders: what a taken place changes ———
@@ -219,8 +231,8 @@ export type Order = "beach" | "wall" | "customs" | "yard" | "battery" | "rail" |
 export function order(a: Army, o: Order) {
   const C = FRONT.customs;
   if (o === "beach") {
-    a.cap[C] = customsAt(82);
-    a.keep[C] = customsAt(104);
+    a.cap[C] = customsAt(72);
+    a.keep[C] = customsAt(86);
     a.cap[FRONT.yard] = 128;
     a.cap[FRONT.cliff] = 92;
     a.cap[FRONT.rail] = 0.52 * lengthOf(FRONT.rail);
@@ -336,21 +348,21 @@ export function landed(a: Army, l: Ledger, fly: number) {
 // ——— the few who are close enough to matter ———
 const spot: Stand = { x: 0, z: 0, h: 0, pace: 0, beat: 0 };
 /** Where somebody on the roll is in the world just now. */
-export function whereIs(a: Army, id: number): { x: number; y: number; z: number; h: number } {
+export function whereIs(a: Army, id: number, t = a.t): { x: number; y: number; z: number; h: number } {
   const w = whoIs(id), c = at(a, w.side, w.company);
-  standing(id, c, a.t, spot);
+  standing(id, c, t, spot);
   const x = SHORE.x + spot.x, z = SHORE.z + spot.z;
   return { x, z, h: spot.h, y: ground(x, z, footing(c.front, spot.x, spot.z, CROWN.up) + 1) };
 }
 /** People of one side still in the battle near a spot (shore coordinates), closest first. */
-export function around(a: Army, side: 0 | 1, x: number, z: number, r: number): number[] {
+export function around(a: Army, side: 0 | 1, x: number, z: number, r: number, t = a.t): number[] {
   const got: [number, number][] = [];
   for (let i = side * 40, e = i + 40; i < e; i++) {
     const c = a.cos[i];
     if (!active(c) || c.st === BACK || Math.abs(c.x - x) > r + 16 || Math.abs(c.z - z) > r + 16) continue;
     for (let id = idOf(side, c.no, 0, 0), end = id + 25; id < end; id++) {
       if (a.fate[id] || a.held.has(id)) continue;
-      standing(id, c, a.t, spot);
+      standing(id, c, t, spot);
       const d = Math.hypot(spot.x - x, spot.z - z);
       if (d < r) got.push([d, id]);
     }

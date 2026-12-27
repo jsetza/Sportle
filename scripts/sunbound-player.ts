@@ -8,10 +8,10 @@ import { ARMS, GUN, type GunId } from "../src/shared/sunboundarms.ts";
 import { FIELD, RIDGE } from "../src/shared/sunboundfield.ts";
 import { BANNERS, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, TEMPLE, TOLL, TOLL_CELLS, EYE_AT, SHADES, castWorld, ground, gunshipAt, inLight, roundTo, siteAt, wayTo, skirt, goneFrom, clearWay, courseOf, pathTo, standOf } from "../src/shared/sunboundworld.ts";
 import { NAMES } from "../src/shared/sunboundplaces.ts";
-import { ARCHIVE, RINGS } from "../src/shared/sunboundorris.ts";
 import { sagaCuts, sagaWish } from "../src/server/sunboundsaga.ts";
 import { sunInput, stepSun, type Sun } from "../src/server/sunbound.ts";
 import { hasGun } from "../src/server/sunboundguns.ts";
+import { flightMarks } from "../src/server/sunboundassault.ts";
 import { crossing } from "../src/server/sunboundlight.ts";
 import { guide } from "../src/server/sunboundguide.ts";
 import { SPECS, eyeOf, foeAlive } from "../src/server/sunboundstate.ts";
@@ -181,18 +181,6 @@ export class Player {
         this.last = g.time;
         this.cut(0, -1);
       }
-      return;
-    }
-    if (g.mission === "r_witness" && g.stage === "compare" && g.props.matched === undefined) {
-      // Hold one wheel, turn it until its mark is right, let go, and then the other.
-      const i = [0, 1].find((k) => g.props["hands" + k]),
-        gap = i === undefined ? 0 : RINGS.meet[i] - g.props["ring" + i];
-      this.mv = [Math.sign(gap), 0];
-      if (gap) return;
-      const bad = [0, 1].find((k) => g.props["ring" + k] !== RINGS.meet[k]);
-      if (i === undefined && bad !== undefined && !this.walkTo(standOf(g.mission)!.x + ARCHIVE.wheels[bad].x, standOf(g.mission)!.z + ARCHIVE.wheels[bad].z + 0.8, 0.9)) return;
-      this.mv = [0, 0];
-      if (g.time - this.last > 0.7) (this.last = g.time), this.press("interact");
       return;
     }
     if (g.prompt?.act === "interact") this.press("interact");
@@ -401,7 +389,8 @@ export class Player {
     this.mv = [0, 0];
     this.arm = 0;
     if (g.phase !== "play" || !s) return;
-    const dials = (g.mission === "r_witness" && g.stage === "compare") || (g.mission === "r_market" && g.stage === "audit");
+    if (g.props.mount) return this.gunner();
+    const dials = ["r_crown.bridge", "r_market.audit", "r_line.cutoff"].includes(g.mission + "." + g.stage);
     if (g.prompt?.act === "interact" && !g.prompt.t.startsWith("Read the echo") && !(s.k === "steer" && dials)) {
       // A wheel is taken and let go with the same button: once is enough.
       if (!dials || g.time - this.last > 0.5) (this.last = dials ? g.time : this.last), this.press("interact");
@@ -437,7 +426,7 @@ export class Player {
       return void run(0.4);
     }
     // Whoever is close and has seen us comes first, whatever else there is to do.
-    const by = g.mission !== "lessons" && g.foes.some((f) => foeAlive(f) && f.seen && Math.hypot(f.x - g.x, f.z - g.z) < 7 && Math.abs(f.y - g.y) < 2.5 && (!standOf(g.mission) || clearWay(g.x, g.y, g.z, f.x, f.z, goneFrom(g))));
+    const by = g.mission !== "lessons" && !g.props.yield && g.foes.some((f) => foeAlive(f) && f.seen && Math.hypot(f.x - g.x, f.z - g.z) < 7 && Math.abs(f.y - g.y) < 2.5 && (!standOf(g.mission) || clearWay(g.x, g.y, g.z, f.x, f.z, goneFrom(g))));
     if (s.k === "duel" || s.k === "fight" || by) {
 
       if (g.mission === "lessons" || s.k === "duel" || by) {
@@ -473,6 +462,15 @@ export class Player {
     const edge = s.to === "to the next shard" || s.to === "to the next platform";
     run(s.k === "aim" ? 1.6 : 0.5);
     if (edge) this.press("dodge");
+  }
+  /** In the glass: bring the sight onto whatever can be hit and hold the trigger while it is there. */
+  gunner() {
+    const g = this.g, e = eyeOf(g), m = flightMarks(g, 0).sort((a, b) => dist(a.at, e) - dist(b.at, e))[0];
+    if (!m) return;
+    const yaw = wrap(yawTo(e[0], e[2], m.at[0], m.at[2]) - g.yaw), pitch = Math.atan2(m.at[1] - e[1], Math.hypot(m.at[0] - e[0], m.at[2] - e[2])) - g.pitch;
+    this.look[0] += Math.max(-0.12, Math.min(0.12, yaw * 0.6));
+    this.look[1] += Math.max(-0.12, Math.min(0.12, pitch * 0.6));
+    if (Math.hypot(yaw, pitch) < (m.r / dist(m.at, e)) * 0.8 && !g.kit.vent) this.press("fire");
   }
   /** Which way it answers the game's questions: -1 left, 1 right. */
   answer = -1;

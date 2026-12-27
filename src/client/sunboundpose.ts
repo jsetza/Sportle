@@ -165,7 +165,7 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
 }
 
 // ——— enemies ———
-export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1, warden: 1.07, mirror: 1.05, marksman: 1, nahl: 1, castellan: 1.03, marshal: 1.22, governor: 1.05, furnace: 1.6, reflection: 1, champion: 1.1, ilsabet: 0.99, sovereign: 1.18, ally: 1 };
+export const LONG: Record<FoeKind, number> = { infantry: 1, duelist: 1, sentinel: 1.14, stalker: 1, guardian: 1.5, executioner: 1.18, dummy: 1, partner: 1, warden: 1.07, mirror: 1.05, marksman: 1, nahl: 1, castellan: 1.03, marshal: 1.22, governor: 1.05, furnace: 1.6, reflection: 1, champion: 1.1, ilsabet: 0.99, sovereign: 1.18, ally: 1, valech: 1.04 };
 /** The line of an attack on the player's screen, as the way the foe itself swings. */
 export function foeCut(line: number): [number, number] {
   let x = -Math.cos(line),
@@ -199,9 +199,10 @@ const IDLE: Record<string, Q4> = {
   ilsabet: bladeFrom([0.3, -0.78, -0.5], [0, -0.6, -0.8]),
   sovereign: bladeFrom([0.24, -0.86, -0.42], [0, -0.5, -0.86]),
   ally: bladeFrom([0.2, -0.7, -0.6], [0, -0.7, -0.7]),
+  valech: bladeFrom([0.3, -0.8, -0.42], [0, -0.6, -0.8]),
 };
 /** They wait with the blade held low. */
-const LOW: ReadonlySet<string> = new Set(["duelist", "executioner", "castellan", "ally", "nahl", "governor", "reflection", "champion", "ilsabet", "sovereign"]);
+const LOW: ReadonlySet<string> = new Set(["duelist", "executioner", "castellan", "ally", "nahl", "governor", "reflection", "champion", "ilsabet", "sovereign", "valech"]);
 const LEVEL: Q4 = bladeFrom([0, 0.02, -1], [0, -1, 0]);
 const READY: Q4 = bladeFrom([-0.12, 0.74, -0.66], [0, -0.66, -0.75]);
 /** Hand and weapon for a foe in a state, `f` through it. */

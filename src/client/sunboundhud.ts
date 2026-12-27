@@ -285,7 +285,9 @@ export class KitHud {
 // ——— tips: each one once, when it is first of use ———
 /** `arm`: the tip is about this weapon, and leaves when something else is in the hand. */
 type Tip = { id: string; arm?: ArmId; keys: string; phone?: string; when: (v: SunView) => boolean };
-const near = (v: SunView, r: number) => v.foes.filter((f) => f.seen && f.s !== "dead" && f.s !== "under" && f.k !== "dummy" && f.k !== "partner" && Math.hypot(f.x - v.x, f.z - v.z) < r);
+/** Somebody who has laid the blade down is not a foe any longer. */
+export const yielded = (v: SunView, f: { k: string }) => f.k === "valech" && (!!v.props.yield || v.stage === "claim" || v.stage === "record");
+const near = (v: SunView, r: number) => v.foes.filter((f) => !yielded(v, f) && f.seen && f.s !== "dead" && f.s !== "under" && f.k !== "dummy" && f.k !== "partner" && Math.hypot(f.x - v.x, f.z - v.z) < r);
 export const TIPS: readonly Tip[] = [
   { id: "cut", arm: "blade", keys: "{attack} cuts. Flick the mouse as you click and the blade goes that way.", when: (v) => v.kit.arm === "blade" && near(v, 11).length > 0 },
   { id: "red", keys: "A red cross goes through any guard. {dodge} takes you clear of it. Hold {sides} to choose the side.", phone: "A red cross goes through any guard. Press Dodge. Push the stick to choose the side.", when: (v) => near(v, 5).some((f) => f.tell === 2) },

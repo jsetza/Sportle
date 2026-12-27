@@ -7,8 +7,9 @@ import { TUNING, add, clamp, cross, lerp, mul, norm, smooth, type V3 } from "./s
 import type { Save } from "./sunboundstory.ts";
 
 // ——— what can be in the hand ———
-export const ARMS = ["blade", "glass", "noon"] as const;
+export const ARMS = ["blade", "glass", "noon", "helion"] as const;
 export type ArmId = (typeof ARMS)[number];
+/** The last of them is bolted to a ship: whoever sits at it has it, and nobody carries it. */
 export type GunId = Exclude<ArmId, "blade">;
 export type GunDef = {
   name: string;
@@ -49,6 +50,10 @@ export const GUN: Record<GunId, GunDef> = {
     name: "Long Noon", note: "A lens with three noons stored in it. One shot goes through a line of men, almost without a sound. Only the suns refill it.",
     from: "horizon", mag: 3, every: 0.95, damage: 60, head: 1.9, poise: 58, full: 190, range: 190, least: 1, hip: 0.045, aim: 0, bloom: 0.02, loud: 9, pierce: 3, zoom: 0.4, walk: 0.5, kick: 0.02,
   },
+  helion: {
+    name: "Twin Helion", note: "Two barrels, one after the other. They glow when they have had enough: let go, and they breathe.",
+    from: "", mag: 99, every: 0.12, damage: 20, head: 1, poise: 30, full: 3000, range: 3000, least: 1, hip: 0.0025, aim: 0.0008, bloom: 0.0012, loud: 200, pierce: 1, zoom: 0.72, walk: 0, kick: 0.004,
+  },
 };
 export const isArm = (v: unknown): v is ArmId => ARMS.includes(v as ArmId);
 export const isGun = (v: ArmId): v is GunId => v !== "blade";
@@ -83,7 +88,7 @@ export const THROW = { speed: 13.5, up: 0.2, gravity: 13, fuse: 2.2 };
 export const owns = (saves: readonly Save[], from: string, id: string, found: Record<string, number>, mission: string) =>
   mission === "training" || !!found[id] || saves.some((s) => !!s.all || !!s.done[from]);
 /** Places where only steel is welcome: the Thalari ring, and the lessons about the sword. */
-export const bladesOnly = (mission: string) => ["master", "lessons", "r_lift", "r_quay", "r_witness"].includes(mission);
+export const bladesOnly = (mission: string) => ["master", "lessons", "r_drop", "r_shore", "r_crown"].includes(mission);
 
 // ——— aiming ———
 /** Which way a shot leaves: the middle of the view, moved by where a phone points. */
@@ -111,7 +116,7 @@ export const POINT = { x: 0.33, y: 0.22, gain: 0.9, cut: 0.45 };
 /** Whether a phone's cut is meant: waving a gun about, or jerking it with the trigger, is not a cut. */
 export const meant = (arm: ArmId, trigger: boolean, p: number) => !isGun(arm) || (!trigger && p >= POINT.cut);
 /** How close to a body a shot is drawn onto it (radians): a mouse needs a hair, a phone and one-handed play more. */
-export const HELP = { mouse: 0.013, phone: 0.06, lock: 0.09 };
+export const HELP = { mouse: 0.013, phone: 0.06, lock: 0.09, /** The big gun, at things the size of houses. */ mount: 0.03 };
 
 /** Where something thrown from `eye` is after `t` seconds. */
 export function thrown(eye: V3, yaw: number, pitch: number, t: number): V3 {
@@ -144,8 +149,9 @@ export type KitView = {
   /** Shots ready, and how far the next one has come (0..1). */
   n: number;
   next: number;
-  /** Refilling from the sand: 0..1, 0 when not. */
+  /** Refilling from the sand: 0..1, 0 when not. For the twin gun, how hot it is; `vent` while it has to breathe. */
   load: number;
+  vent?: boolean;
   /** Changing weapon: 1 as it begins, 0 when it is ready. */
   swap: number;
   /** Raised to the eye, 0..1. */

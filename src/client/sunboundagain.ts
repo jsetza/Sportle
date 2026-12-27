@@ -15,7 +15,7 @@ type More = { things?: Thing[]; souls?: Soul[] };
 /** Only in the second campaign, only there, and only if it was lived. */
 const when = (fact: string, stages: string[], more: (v: SunView) => boolean = () => true) => (v: SunView) =>
   v.campaign === "reenacted" && stages.includes(v.stage) && (!fact || knows(v, fact)) && more(v);
-const SEEN = "r_witness", CITY = "r_lift", QUAY = "r_quay";
+const SEEN = "r_crown", CITY = "r_drop", QUAY = "r_crown";
 
 const AGAIN: Record<string, () => More> = {
   // Beside the helmet, whether or not anybody asks it anything.

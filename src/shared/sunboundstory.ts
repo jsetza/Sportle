@@ -1,11 +1,12 @@
 /** SUNBOUND: missions, stages, spoken lines and saves. Words and order only; no simulation. */
 import { BLADES, CHOICES, MORE_CHOICES, isSkill, marksEarned, ownsBlade, type ChoiceId, type SkillId } from "./sunboundwar.ts";
+import { readOperation, type Operation } from "./sunboundoperation.ts";
 /** Two ways through the same war. A save without a name is the first one's. */
 export type CampaignId = "original" | "reenacted";
 export const isCampaign = (v: unknown): v is CampaignId => v === "original" || v === "reenacted";
 export const CAMPAIGNS: Record<CampaignId, { name: string; title: string; line: string }> = {
-  original: { name: "Original", title: "The Shattered Dominion", line: "Your ship is falling. Somewhere in the wreck is your sword." },
-  reenacted: { name: "Reenacted", title: "The City on the End of a Rope", line: "Seven ships carry a city through a storm. Someone aboard is giving orders in your voice." },
+  original: { name: "Original", title: "The Shattered Dominion", line: "Survive the fall of the Pale Heron. Find Mourning Star." },
+  reenacted: { name: "Reenacted", title: "The Hundred-Ship War", line: "Break through the storm. Land the army. Take Orris." },
 };
 export type StageDef = { id: string; goal: string; /** Dying or continuing comes back to here. */ cp?: boolean };
 /** What a mission mostly asks of you, shown on the war map. */
@@ -353,54 +354,59 @@ export const BOSS_BAR: Record<string, { name: string; at: number[] }> = {
   champion: { name: "The Ring's Champion", at: [] },
   ilsabet: { name: "Ilsabet Orrin", at: [0.66, 0.33] },
   sovereign: { name: "The Sovereign", at: [0.66, 0.33] },
+  valech: { name: "Edrin Valech", at: [0.66, 0.33] },
 };
-/** Only in Reenacted: three before the fall, and three after the throne. */
+/** Only in Reenacted: three before the fall, and three after the throne. The first three are one operation, flown, landed and fought without a screen between. */
 export const OPENING: MissionDef[] = [
   {
-    id: "r_lift",
-    act: "PROLOGUE · THE CITY ON THE END OF A ROPE",
-    name: "Seven Above Us",
-    line: "Seven ships, one city, one cable gone slack. Yours is the nearest hand.",
-    kind: "A brake, a tow and a landing",
-    place: ["VEYRA", "OVER THE ORRIS PLATEAU", "17 DAYS AFTER THE FALL OF THE ORDER"],
+    id: "r_drop",
+    act: "PROLOGUE · THE HUNDRED-SHIP WAR",
+    name: "A Hundred Going In",
+    line: "A hundred ships, one storm. Yours is the seventh in.",
+    kind: "A gun, a dive and a landing",
+    place: ["ORRIS", "THE CROSSING", "16 DAYS AFTER THE FALL OF THE ORDER"],
     after: null,
     stages: [
-      { id: "brake", goal: "Pull the yellow brake", cp: true },
-      { id: "trim", goal: "Keep the two white marks together", cp: true },
-      { id: "fork", goal: "Cut the two red wraps", cp: true },
-      { id: "berth", goal: "Lock the fork when the jaws overlap", cp: true },
+      { id: "contact", goal: "Shoot the incoming shard", cp: true },
+      { id: "screen", goal: "Drive off the two interceptors", cp: true },
+      { id: "breach", goal: "Break the orbital lock", cp: true },
+      { id: "storm", goal: "Keep Seven in the descent lane", cp: true },
+      { id: "guns", goal: "Silence the two harbour guns", cp: true },
+      { id: "land", goal: "Lock your harness", cp: true },
+      { id: "exit", goal: "Cut both hatch catches", cp: true },
     ],
   },
   {
-    id: "r_quay",
-    act: "PROLOGUE · THE CITY ON THE END OF A ROPE",
-    name: "Everybody Downstairs",
-    line: "Six districts are on paper as empty. Go and count.",
-    kind: "A first fight, three bells, one wire to hold",
-    place: ["ORRIS", "THE HANGING QUAY", "SIX DISTRICTS, DECLARED EMPTY"],
-    after: "r_lift",
+    id: "r_shore",
+    act: "PROLOGUE · THE HUNDRED-SHIP WAR",
+    name: "The Black Shore",
+    line: "Two thousand people on one beach. Take the port they are standing in.",
+    kind: "A charge, three districts, a train",
+    place: ["ORRIS", "BREAKWATER PORT", "16 DAYS AFTER THE FALL OF THE ORDER"],
+    after: "r_drop",
     stages: [
-      { id: "step", goal: "Follow Tavi to the customs shed", cp: true },
-      { id: "shutters", goal: "Open the school shelter", cp: true },
-      { id: "count", goal: "Ring the occupied blocks", cp: true },
-      { id: "stay", goal: "Keep the receiver connected", cp: true },
-      { id: "lift", goal: "Take the freight lift below the reservoir", cp: true },
+      { id: "beach", goal: "Advance with Tavi to the customs wall", cp: true },
+      { id: "wall", goal: "Break the shield line", cp: true },
+      { id: "port", goal: "Take the fleet yard and the cliff battery", cp: true },
+      { id: "return", goal: "Hold the rail terminus", cp: true },
     ],
   },
   {
-    id: "r_witness",
-    act: "PROLOGUE · THE CITY ON THE END OF A ROPE",
-    name: "In My Name",
-    line: "Somebody aboard has been giving orders in your voice. It is on file.",
-    kind: "Two recordings, a warden, a decision",
-    place: ["ORRIS", "THE RESERVOIR ARCHIVE", "UNDER EVERYTHING ELSE"],
-    after: "r_quay",
+    id: "r_crown",
+    act: "PROLOGUE · THE HUNDRED-SHIP WAR",
+    name: "Take the Sky Throne",
+    line: "The capital is climbing out of reach. Get on.",
+    kind: "A boarding, a duel, a surrender",
+    place: ["HIGH ORRIS", "OVER THE CRATER", "THE NIGHT OF DAY 16"],
+    after: "r_shore",
     stages: [
-      { id: "listen", goal: "Find the original recording", cp: true },
-      { id: "compare", goal: "Align the two recordings", cp: true },
-      { id: "assessor", goal: "Get the cylinder past the guard", cp: true },
-      { id: "publish", goal: "Give every district a copy or send it under seal", cp: true },
-      { id: "depart", goal: "Get back to the Pale Heron", cp: true },
+      { id: "climb", goal: "Clear the boarding lane", cp: true },
+      { id: "bridge", goal: "Cross the bridge", cp: true },
+      { id: "square", goal: "Raise the command seal at the Hall of Tides", cp: true },
+      { id: "marshal", goal: "Defeat Marshal Valech", cp: true },
+      { id: "claim", goal: "Plant the fleet seal", cp: true },
+      { id: "record", goal: "Broadcast the true record or seal it", cp: true },
+      { id: "passage", goal: "Board the Pale Heron", cp: true },
     ],
   },
 ];
@@ -438,17 +444,17 @@ export const AFTER: MissionDef[] = [
   {
     id: "r_line",
     act: "AFTER THE THRONE",
-    name: "The Eighth Line",
-    line: "Orris has to come down somewhere. They would like to be asked.",
-    kind: "Three proposals, a runaway, a vote, a rope",
-    place: ["VEYRA", "ORRIS", "A YEAR AFTER THE FIRST LANDING"],
+    name: "The Occupation",
+    line: "A year ago you took this port. They would like it back.",
+    kind: "A walk back, a tower, a vote, a landing",
+    place: ["ORRIS", "BREAKWATER PORT", "A YEAR AFTER THE LANDING"],
     after: "r_return",
     stages: [
-      { id: "inspect", goal: "Hear the three proposals", cp: true },
-      { id: "cutoff", goal: "Latch both disconnects", cp: true },
-      { id: "vote", goal: "Hear each district answer", cp: true },
-      { id: "descent", goal: "Bring the city down", cp: true },
-      { id: "after", goal: "Walk through the landed city" },
+      { id: "inspect", goal: "Walk the old charge back to the beach", cp: true },
+      { id: "cutoff", goal: "Turn off the old invitation", cp: true },
+      { id: "vote", goal: "Hear the six councils", cp: true },
+      { id: "descent", goal: "Guide the ships home", cp: true },
+      { id: "after", goal: "Walk out to the arch" },
     ],
   },
 ];
@@ -469,11 +475,11 @@ export const CAMPAIGN = MISSIONS.filter((m) => m.id !== "training" && m.id !== "
 const ROUTES: Record<CampaignId, MissionDef[]> = { original: CAMPAIGN, reenacted: [...OPENING, ...CAMPAIGN, ...AFTER] };
 /** A campaign's missions in order. */
 /** Reenacted: what follows straight on, with no screen between. */
-export const FLOWS: Readonly<Record<string, string>> = { r_lift: "r_quay", r_quay: "r_witness", r_witness: "ashes" };
+export const FLOWS: Readonly<Record<string, string>> = { r_drop: "r_shore", r_shore: "r_crown", r_crown: "ashes" };
 export const routeOf = (c: CampaignId | undefined) => ROUTES[c ?? "original"];
 export const campaignOf = (s: Pick<Save, "c">): CampaignId => s.c ?? "original";
 /** What has to be finished before a mission, on this campaign's road. */
-export const afterOf = (c: CampaignId | undefined, id: string) => (c === "reenacted" && id === "ashes" ? "r_witness" : (missionOf(id)?.after ?? null));
+export const afterOf = (c: CampaignId | undefined, id: string) => (c === "reenacted" && id === "ashes" ? "r_crown" : (missionOf(id)?.after ?? null));
 
 export type Save = {
   v: 1;
@@ -481,11 +487,13 @@ export type Save = {
   c?: "reenacted";
   /** Finished missions: best time (s) and deaths in that run. */
   done: Record<string, { t: number; d: number }>;
-  at: { m: string; s: string; t: number; d: number } | null;
+  at: { m: string; s: string; t: number; d: number; /** The assault on Orris as it stood here. */ o?: Operation } | null;
   echoes: string[];
   /** Answers given with the blade. */
   picks?: Partial<Record<ChoiceId, string>>;
   skills?: SkillId[];
+  /** What became of the assault on Orris: kept once the planet is taken, whatever is played again afterwards. */
+  war?: Operation;
   /** Blade in hand, when it isn't the first one. */
   blade?: string;
   /** First Lessons finished. */
@@ -502,6 +510,13 @@ export function readSlot(raw: unknown, c: CampaignId): Save {
   const s = readSave(raw);
   return campaignOf(s) === c ? s : emptySave(c);
 }
+/** Reenacted's first opening was another story. Whoever finished some of it has finished as much of this one, and begins again at a door that is always open. */
+const WAS: Readonly<Record<string, [string, string]>> = { r_lift: ["r_drop", "contact"], r_quay: ["r_shore", "beach"], r_witness: ["r_crown", "climb"] };
+function renamed(s: Record<string, unknown>) {
+  const done = s.done && typeof s.done === "object" ? { ...(s.done as Record<string, unknown>) } : s.done, at = s.at as Save["at"];
+  if (done) for (const k of Object.keys(WAS)) if (Object.hasOwn(done as object, k)) (done as Record<string, unknown>)[WAS[k][0]] ??= (done as Record<string, unknown>)[k];
+  return { ...s, done, at: at && typeof at === "object" && Object.hasOwn(WAS, String(at.m)) ? { ...at, m: WAS[at.m][0], s: WAS[at.m][1] } : at } as Record<string, unknown>;
+}
 /** A save from the browser, checked piece by piece: anything unknown is dropped. */
 export function readSave(raw: unknown): Save {
   let out = emptySave();
@@ -515,7 +530,7 @@ export function readSave(raw: unknown): Save {
     }
   }
   if (!a || typeof a !== "object" || (a as Save).v !== 1) return out;
-  const s = a as Record<string, unknown>;
+  const s = (a as Save).c === "reenacted" ? renamed(a as Record<string, unknown>) : (a as Record<string, unknown>);
   // A campaign this version doesn't know is not the original.
   if (s.c !== undefined && !isCampaign(s.c)) return out;
   const c: CampaignId = s.c ?? "original",
@@ -528,6 +543,11 @@ export function readSave(raw: unknown): Save {
     }
   const at = s.at as Save["at"];
   if (at && typeof at === "object" && route.some((m) => m.id === at.m) && stageOf(String(at.m), String(at.s))) out.at = { m: at.m, s: checkpointFor(at.m, at.s), t: count(at.t, 1e6), d: count(at.d, 9999) };
+  if (c === "reenacted") {
+    const war = readOperation(s.war), kept = out.at && OPENING.some((m) => m.id === out.at!.m) ? readOperation(at?.o) : null;
+    if (war) out.war = war;
+    if (kept) out.at!.o = kept;
+  }
   if (Array.isArray(s.echoes)) out.echoes = [...new Set(s.echoes.filter((e): e is string => Object.hasOwn(ECHO_LINES, e as string)))];
   const asked: Partial<Record<ChoiceId, readonly unknown[]>> = c === "reenacted" ? { ...CHOICES, ...MORE_CHOICES } : CHOICES;
   if (s.picks && typeof s.picks === "object")

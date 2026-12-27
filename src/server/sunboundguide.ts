@@ -15,9 +15,12 @@ import {
   calmLeft, dryFor, hammerAt, roadPoint, seaAt, walkPoint,
   LANDING,
 } from "../shared/sunboundplaces.ts";
-import { ARCHIVE, BELLS_OF, HERON, QUAY, RINGS } from "../shared/sunboundorris.ts";
-import { DIALS, DOCK, LAND, LATCHES, MARKET, PULSE, SITES, cartAt, padAt } from "../shared/sunboundafter.ts";
+import { CITY, GATE, HOME, PORT, SEVEN, skimmerAt } from "../shared/sunboundshore.ts";
+import { DOWN, DRUMS, LOCK, faceOf, showing } from "../shared/sunboundfleet.ts";
+import { DIALS, DOCK, MARKET, PULSE, cartAt, padAt } from "../shared/sunboundafter.ts";
 import { endingOf } from "./sunboundafter.ts";
+import { asked } from "./sunboundoccupation.ts";
+import { wanted } from "./sunboundassault.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
@@ -48,8 +51,6 @@ const lead = (g: Sun) => leadOf(g);
 const at = (g: Sun, q: Spot): Spot => ({ x: standOf(g.mission)!.x + q.x, z: standOf(g.mission)!.z + q.z });
 const own = (g: Sun): Spot => ({ x: g.x - standOf(g.mission)!.x, z: g.z - standOf(g.mission)!.z });
 const off = (g: Sun, q: Spot) => gapTo(g, at(g, q));
-/** The height of the quay's lower tier. */
-const low = (g: Sun) => standOf(g.mission)!.gy + QUAY.low;
 /** Two needles and what they lean toward: the opening's trim, and every tow after it. */
 const needles = (g: Sun): Step => {
   const p = lead(g).props, gap = (p.pull ?? 0) - (p.mark ?? 0), inside = Math.abs(gap) < (p.band ?? 0.2);
@@ -97,6 +98,14 @@ const choice = (): Step => ({ k: "choice", t: 0 });
 /** The question once it has been put; until then, and after, nothing is asked. */
 const answer = (g: Sun): Step => (g.choice ? choice() : auto(g.props.sworn ? "It is done" : "Listen"));
 const auto = (t: number | string = 0): Step => ({ k: "auto", t });
+/** Whoever the scene itself has put in the way. */
+const casts = (g: Sun) => alive(g, (f) => f.tag === "cast");
+/** A ground to be held: who is in the way of it, or how long it still has to be. */
+const circle = (g: Sun, q: Spot, r: number, need: number, hold: number, clear: number, name: string): Step => {
+  const p = lead(g).props, spot = at(g, q), inside = gapTo(g, spot) < r, here = standing(g).some((s) => gapTo(s, spot) < r), left = Math.ceil(need - (p.hold ?? 0)), f = p.block ? g.foes.find((o) => o.id === p.block) : undefined;
+  if (f && foeAlive(f)) return { ...fight(g, clear, (o) => o === f), ring: r, left, why: (f.k === "warden" ? "A shield-bearer" : f.k === "duelist" ? "A duelist" : "One of the Guard") + " is inside the circle" };
+  return { k: here ? "hold" : "route", t: hold, what: "ring", spot, ring: r, left, near: inside, name, ...(here ? {} : { why: "It slips while nobody is there" }) };
+};
 
 // ——— riding and gliding ———
 /** How far to lean, and the point ahead it would bring you to. */
@@ -248,77 +257,100 @@ const AT_TOLL = (x: number, z: number, y = TOLL.y): Spot => ({ x: TOLL.x + x, z:
 const within = (g: Sun) => Math.abs(g.x - TOLL.x) < 31 && Math.abs(g.z - TOLL.z) < 27;
 const PLACED: Record<string, (g: Sun) => Step> = {
   // ——— Act I ———
-  // ——— Reenacted: before the fall ———
-  "r_lift.brake": (g) => (g.props.brake === undefined ? { k: "act", t: 0, what: "brake", spot: at(g, HERON.brake), lift: HERON.brake.y, near: true, name: "the yellow handle on the right-hand sill" } : auto(1)),
-  "r_lift.trim": (g) => ((lead(g).props.wave ?? 0) > 2 ? auto("Level. Hold her there") : needles(g)),
-  "r_lift.fork": (g) => {
-    const i = HERON.wraps.findIndex((w) => !g.props[w.id]);
-    if (i < 0) return { k: "act", t: 2, what: "pedal", spot: at(g, HERON.pedal), lift: 0.3, near: true, name: "the pedal under the opening" };
-    const w = HERON.wraps[i];
-    return { k: "cut", t: i, what: w.id, spot: at(g, w), lift: 1.35, line: w.line, n: i, of: 2, near: Math.hypot(...Object.values(own(g)).map((v, j) => v - [w.x, w.z][j])) < 3.4 };
+  // ——— Reenacted: the assault on Orris ———
+  "r_drop.contact": (g) => (lead(g).props.shard === undefined ? { k: "aim", t: 0, what: "shard" } : auto(1)),
+  "r_drop.screen": (g) => {
+    const p = lead(g).props, n = [0, 1].filter((i) => p["rd" + i] !== undefined).length;
+    return n > 1 ? auto(1) : { k: "aim", t: 0, what: "raiders", n, of: 2 };
   },
-  "r_lift.berth": (g) => (g.props.latched !== undefined ? auto(2) : g.props.over ? { k: "act", t: 1, what: "latch", spot: at(g, HERON.jaw), lift: HERON.jaw.y, near: true } : { k: "wait", t: 0, what: "jaw", quiet: true }),
-  "r_quay.step": (g) => {
-    if (!g.props.bridgegate) return { k: "wait", t: 0, what: "bridge", spot: at(g, { x: 0, z: 74 }), near: true };
-    if (off(g, { x: 0, z: 64 }) > 3 && g.z > at(g, { x: 0, z: 64.4 }).z) return { k: "route", t: 1, what: "bridge", spot: at(g, { x: 0, z: 62 }), name: "the far end of the bridge" };
-    return { k: "route", t: 2, what: "shed", spot: at(g, { x: -13, z: 46 }), name: "the customs shed" };
+  "r_drop.breach": (g) => {
+    const p = lead(g).props, n = p.jn ?? 0;
+    return n >= LOCK.joints ? auto(2) : { k: showing(g.st, p.jc) > 0.25 ? "aim" : "wait", t: showing(g.st, p.jc) > 0.25 ? 0 : 1, what: "joint" + n, n, of: 3, quiet: true };
   },
-  "r_quay.shutters": (g) => {
+  "r_drop.storm": (g) => ((lead(g).props.wave ?? 0) > 2 ? auto(3) : (lead(g).props.waveAt ?? 9e9) > g.st ? { ...auto(2), n: lead(g).props.wave ?? 0, of: 3 } : needles(g)),
+  "r_drop.guns": (g) => {
+    const p = lead(g).props, left = DRUMS.map((d, i) => i).filter((i) => p[DRUMS[i].id] === undefined), any = left.some((i) => faceOf(i, g.time) > 0.25);
+    return left.length ? { k: any ? "aim" : "wait", t: any ? 0 : 1, what: "drums", n: 2 - left.length, of: 2, quiet: true } : auto(2);
+  },
+  "r_drop.land": (g) => {
+    const p = lead(g).props, spot = { x: g.x, z: g.z + 0.4, y: g.y };
+    if (!p.bar && !p.green) return { k: "act", t: 0, what: "bar", spot, lift: 0.9, near: true };
+    return p.green ? (p.bar ? { k: "act", t: 2, what: "release", spot, lift: 0.9, near: true } : auto(2)) : auto(p.fly >= DOWN ? 3 : 1);
+  },
+  "r_drop.exit": (g) => {
+    const p = lead(g).props, c = SEVEN.catches.findIndex((q) => !p[q.id]);
+    if (c >= 0) return { k: "cut", t: c, what: SEVEN.catches[c].id, spot: { ...at(g, SEVEN.catches[c]), y: standOf(g.mission)!.gy + SEVEN.deck }, lift: 1.35, line: SEVEN.catches[c].line, n: c, of: 2, near: true, name: "the side hatch" };
+    return casts(g) ? fight(g, 2, (f) => f.tag === "cast") : { k: "route", t: 3, what: "arch", spot: at(g, PORT.arch), name: "the basalt arch" };
+  },
+  "r_shore.beach": (g) => {
+    const p = lead(g).props, shelter = p.bellAt !== undefined && g.st - p.bellAt < 1.9, side = p.right ? PORT.right : PORT.left, me = own(g);
+    // Round the broken landing foot, on the side that is open, and then the wall.
+    const spot = me.z > 94 ? side : me.z > 78 && Math.abs(me.x) < 9 ? { x: side.x, z: 76 } : { x: 0, z: 67 };
+    return { k: "route", t: 0, what: "wall", spot: at(g, spot), near: true, name: "the opening by the white standard", ...(shelter ? { why: "The bell: get behind something" } : {}) };
+  },
+  "r_shore.wall": (g) => {
     const p = lead(g).props;
-    if (!p.ph) return { k: "act", t: 0, what: "baton", spot: at(g, QUAY.baton), lift: 1.1, name: "the baton on the customs counter" };
-    if (p.ph === 1) return fight(g, p.seen2 ? 2 : 1);
-    if (p.ph === 2) return { k: "cut", t: 3, what: "strap", spot: at(g, QUAY.strap), lift: 1.3, line: Math.PI / 2, near: off(g, QUAY.strap) < 3, name: "the striped strap on the shutter" };
-    return { k: "route", t: 4, what: "shelter", spot: at(g, { x: -27, z: 46 }), name: "the shelter behind the shutter" };
+    if (p.held) return auto(4);
+    if (!p.shield) return fight(g, 0, (f) => f.tag === "cast");
+    if (!p.standard) return { k: "cut", t: 1, what: "standard", spot: at(g, { x: PORT.standard.x + 3.4, z: PORT.standard.z }), lift: 1.4, name: "the iron standard" };
+    return circle(g, PORT.standard, PORT.ring, PORT.hold, 2, 3, "the customs wall");
   },
-  "r_quay.count": (g) => {
-    const p = lead(g).props,
-      n = BELLS_OF.filter((b) => p[b.id]).length,
-      more = { n, of: 3 };
-    if (n >= 3) return p.cloth ? auto(8) : p.zero ? { k: "act", t: 7, what: "cloth", spot: at(g, QUAY.court), lift: 1.4, name: "the receiver in the bell court" } : { k: "route", t: 6, what: "court", spot: at(g, { x: 0, z: 19.6 }), name: "the bell court" };
-    // Whichever is nearest: all three have to be rung, in any order.
-    const b = choose(g, BELLS_OF.filter((o) => !p[o.id]).map((o) => ({ ...o, ...o.at })), "bells", (o) => (p.cartOn && o.id === "bell1" ? 0 : p.clap && o.id === "bell2" ? 0 : off(g, o.at) + (Math.abs(standOf(g.mission)!.gy + o.y - g.y) > 3 ? 46 : 0)))!;
-    if (b.id === "bell0") {
-      const c = QUAY.clips.filter((o) => !p[o.id]).sort((a, d) => off(g, a) - off(g, d))[0];
-      return c ? { k: "act", t: 0, what: c.id, spot: at(g, c), lift: 1.6, ...more, name: "a striped clip in the laundry" } : { k: "act", t: 1, what: "rope", spot: at(g, QUAY.laundry), lift: 1.6, ...more, name: "the laundry's bell rope" };
+  "r_shore.port": (g) => {
+    const p = lead(g).props, me = own(g), base = standOf(g.mission)!.gy, more = { n: p.held ?? 1, of: 3 };
+    if (p.yard && p.battery) return { ...auto(10), ...more };
+    if (wanted(g) === "yard") {
+      if (me.x > -34) return { k: "route", t: 0, what: "yard", spot: at(g, PORT.yardGate), ...more, name: "the way down to the fleet yard" };
+      const c = choose(g, PORT.clamps.filter((q) => !p[q.id]), "clamps", (q) => off(g, q));
+      if (c) return { k: "act", t: 1, what: c.id, spot: { ...at(g, c), y: base + PORT.low }, lift: 1.3, ...more, name: "a red clamp on the grey skimmer" };
+      const s = { x: PORT.skimmer.x + 5.2, z: skimmerAt(p.skim ?? 0) };
+      return (p.skim ?? 0) < 1 ? { k: "hold", t: 2, what: "skimmer", spot: at(g, s), ring: 5, near: true, pct: Math.round((p.skim ?? 0) * 100), name: "beside the skimmer" } : fight(g, 3, (f) => f.tag === "cast");
     }
-    if (b.id === "bell1") {
-      const s = at(g, { x: QUAY.cart.x0 - (p.cart ?? 0) - 1.1, z: QUAY.cart.z });
-      return p.cartOn ? { k: "hold", t: 3, what: "walk", spot: s, ring: 1.7, near: true, ...more } : { k: "act", t: 2, what: "cart", spot: s, lift: 1, ...more, name: "the oxygen cart at the clinic" };
-    }
-    return p.clap ? { k: "act", t: 5, what: "ring", spot: { ...at(g, QUAY.schoolbell), y: low(g) }, lift: 1.6, ...more, name: "the school bell" } : { k: "act", t: 4, what: "clapper", spot: { ...at(g, QUAY.clapper), y: low(g) }, lift: 0.6, ...more, name: "the doorstop at the school, down the chalked ramp" };
+    const top = base + PORT.plateau;
+    if (p.spinBy) return p.spinBy === g.seat + 1 ? { ...needles(g), t: Math.abs((p.pull ?? 0) - (p.mark ?? 0)) < p.band && p.hold ? 8 : 7, n: (p.wave ?? 1) - 1, of: 2 } : auto("Cover the spindle");
+    if (g.y < top - 2) return { k: "route", t: 4, what: "stairs", spot: me.z < -30 ? at(g, { x: PORT.incline.x, z: PORT.incline.z0 + 1 }) : g.y > base + 4 ? { ...at(g, { x: PORT.stairs.x, z: PORT.stairs.z1 }), y: top } : at(g, { x: PORT.stairs.x, z: PORT.stairs.z0 + 1 }), ...more, name: "the stairs up from the market" };
+    if (p.capDown === undefined) return p.captain ? { ...fight(g, 5, (f) => f.tag === "cast"), ...more } : { k: "route", t: 4, what: "slab", spot: { ...at(g, { x: 57, z: -23 }), y: top }, ...more, name: "through the slab" };
+    return { k: "act", t: 6, what: "spindle", spot: { ...at(g, { x: PORT.spindle.x - 1.9, z: PORT.spindle.z + 0.6 }), y: top }, lift: 1.2, ...more, name: "the rotating spindle" };
   },
-  "r_quay.stay": (g) => {
+  "r_shore.return": (g) => {
     const p = lead(g).props;
-    if (p.done2 !== undefined) return auto(2);
-    if (p.loose) return { k: "act", t: 1, what: "clamp" + p.loose, spot: at(g, QUAY.clamps[p.loose - 1]), lift: 1.3, name: "the loose clamp on the receiver" };
-    return { k: "hold", t: 0, what: "receiver", spot: at(g, { x: 0, z: 24.6 }), ring: 6, near: true, pct: Math.min(100, Math.round(((p.sent ?? 0) / 20) * 100)) };
+    if (p.won) return { k: "act", t: 3, what: "seven", spot: at(g, { x: -64, z: 14 }), lift: 1.4, near: true, name: "Seven's open door" };
+    if ((p.hold ?? 0) >= PORT.railHold) return fight(g, 2, (f) => f.tag === "cast");
+    return circle(g, PORT.rail, PORT.railRing, PORT.railHold, 0, 1, "the rail terminus");
   },
-  "r_quay.lift": (g) => {
+  "r_crown.climb": (g) => {
+    const p = lead(g).props, n = [0, 1, 2].filter((i) => p["rd" + i] !== undefined).length;
+    if (n < 3) return p.ra0 === undefined ? auto(1) : { k: "aim", t: 0, what: "escorts", n, of: 3 };
+    if (p.locked) return auto(1);
+    if ((p.wave ?? 1) < 3) return (p.waveAt ?? 9e9) > g.st ? auto(1) : { ...needles(g), t: Math.abs((p.pull ?? 0) - (p.mark ?? 0)) < p.band && p.hold ? 3 : 2, n: (p.wave ?? 1) - 1, of: 2 };
+    return p.fist ? { k: "act", t: 5, what: "lock", spot: { x: g.x, z: g.z - 0.8, y: g.y }, lift: 1, near: true } : { k: "wait", t: 4, what: "fist", quiet: true };
+  },
+  "r_crown.bridge": (g) => {
     const p = lead(g).props;
-    if (p.ride !== undefined) return auto(2);
-    const s = { ...at(g, QUAY.lift), y: low(g) };
-    return off(g, QUAY.lift) < 12 ? { k: "route", t: 1, what: "lift", spot: s, near: true, name: "the freight lift" } : { k: "route", t: 0, what: "way", spot: s, name: "the freight lift, down the chalked ramp and past the school" };
+    if (!p.barrier) return casts(g) ? { ...fight(g, 0, (f) => f.tag === "cast"), pct: Math.min(99, Math.round((p.liftAt ?? 0) * 12.5)) } : { k: "route", t: 0, what: "barrier", spot: at(g, { x: 0, z: CITY.barrier.z + 6 }), name: "the jammed barrier" };
+    if (p.arch) return { k: "route", t: 6, what: "arch", spot: at(g, { x: 0, z: 20 }), name: "the fallen arch" };
+    if (casts(g)) return fight(g, 2, (f) => f.tag === "cast");
+    if (own(g).z > 46) return { k: "route", t: 1, what: "gatehouse", spot: at(g, { x: 0, z: 36 }), name: "the gatehouse" };
+    const w = wheel(g, CITY.wheels, GATE.meet, "wheel", { x: 0, z: 34 });
+    return { ...w, t: typeof w.t === "number" ? 3 + Math.min(2, w.t) : w.t };
   },
-  "r_witness.listen": (g) => {
-    const p = lead(g).props, todo2 = ARCHIVE.cylinders.filter((c) => !p[c.id]), more = { n: 2 - todo2.length, of: 2 };
-    if (p.playing) return { ...auto(1), ...more };
-    const c = choose(g, todo2, "cylinders", (o) => off(g, o));
-    return c ? { k: "act", t: 0, what: c.id, spot: at(g, c), lift: 1.5, ...more, name: "the " + c.id + " cylinder, where the light on the water ends" } : { k: "route", t: 2, what: "desk", spot: at(g, { x: 0, z: ARCHIVE.desk.z + 2 }), name: "the desk at the far side of the pool" };
+  "r_crown.square": (g) => {
+    const p = lead(g).props, left = CITY.standards.filter((s) => !p[s.id]), s = choose(g, left, "standards", (q) => off(g, q));
+    if (!s) return auto(2);
+    return { k: "cut", t: 0, what: s.id, spot: at(g, s), lift: 1.4, n: 2 - left.length, of: 2, name: "the iron standard" };
   },
-  "r_witness.compare": (g) => (lead(g).props.matched !== undefined ? auto(3) : wheel(g, ARCHIVE.wheels, RINGS.meet, "wheel", { x: 0, z: ARCHIVE.desk.z + 0.8 })),
-  "r_witness.assessor": (g) => {
+  "r_crown.marshal": (g) => (lead(g).props.yield ? auto("It is over") : duel(g)),
+  "r_crown.claim": (g) => {
     const p = lead(g).props;
-    if (p.done3) return auto(3);
-    if (!p.guard) return auto();
-    return fight(g, p.drain ? 2 : 1);
+    if (!p.sealed) return { k: "act", t: 0, what: "seal", spot: at(g, CITY.seal), lift: 0.4, name: "the command seal on the stones" };
+    if (!p.slot) return { k: "act", t: 1, what: "column", spot: at(g, { x: 0, z: CITY.column.z + 1.9 }), lift: 1.2, name: "the black column" };
+    if (!p.push) return { k: "act", t: 2, what: "handle", spot: at(g, { x: CITY.handles[1].x + 0.8, z: CITY.handles[1].z }), lift: 1.1, name: "the handle on the right" };
+    return { k: "auto", t: 3, what: "cities", n: p.cities ?? 0, of: 6 };
   },
-  "r_witness.publish": (g) => (g.choice ? { ...choice(), t: 1 } : auto()),
-  "r_witness.depart": (g) => {
-    const p = lead(g).props, [a, b] = ARCHIVE.locks;
-    if (p.lock1) return auto(4);
-    if (g.z > at(g, { x: 0, z: -43 }).z) return { k: "route", t: 0, what: "heron", spot: at(g, { x: 0, z: -48 }), name: "the emergency berth, through the pressure door" };
-    if (!p.lock0) return { k: "act", t: 1, what: "lock0", spot: at(g, a), lift: 1, name: "the lock on the left" };
-    return p.fist ? { k: "act", t: 3, what: "lock1", spot: at(g, b), lift: 1, name: "the lock on the right" } : { k: "wait", t: 2, what: "hand", spot: at(g, ARCHIVE.eska), lift: 1.7, near: true, quiet: true };
+  "r_crown.record": (g) => (g.choice ? { ...choice(), t: 1 } : auto(0)),
+  "r_crown.passage": (g) => {
+    const p = lead(g).props;
+    if (p.off) return auto(2);
+    return p.sabre ? { k: "act", t: 1, what: "heron", spot: at(g, { x: CITY.heron.x + 6, z: CITY.heron.z }), lift: 1.3, name: "the Pale Heron" } : { k: "act", t: 0, what: "sabre", spot: at(g, { x: CITY.heron.x, z: CITY.heron.z + 2.4 }), lift: 1.2, name: "Eska, by the rail" };
   },
   "r_market.paper": (g) => {
     const p = lead(g).props, left = MARKET.stalls.filter((s) => p[s.id] === undefined), more = { n: 3 - left.length, of: 3 };
@@ -365,41 +397,33 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     return { k: "hold", t: t > 0 ? 0 : 1, what: "pulse", spot: at(g, DOCK.stand), ring: 6, near: here, n, of: 3, ...(t > 0 ? { pct: Math.min(100, Math.round((t / (PULSE.warn + PULSE.fly)) * 100)) } : {}), name: "the middle of the cabin" };
   },
   "r_line.inspect": (g) => {
-    const p = lead(g).props, left = SITES.filter((s) => !p[s.id]), more = { n: 3 - left.length, of: 3 };
-    if (left.length && g.st - (p.siteAt ?? -9) <= 3) return { ...auto(1), ...more };
-    const y = standOf(g.mission)!.gy,
-      s = choose(g, left.map((o) => ({ ...o, ...o.at })), "sites", (o) => off(g, o.at) + (Math.abs(y + o.y - g.y) > 3 ? 46 : 0));
-    return s ? { k: "act", t: 0, what: s.id, spot: { ...at(g, s.at), y: y + s.y }, lift: 1.5, ...more, name: ["the laundry", "the clinic", "the school"][+s.id.slice(4)] } : { k: "route", t: 2, what: "court", spot: at(g, { x: 0, z: 24.6 }), name: "the bell court" };
+    const p = lead(g).props;
+    if (!p.stood) return g.st < 9 ? auto(0) : { k: "act", t: 1, what: "rise", spot: { x: g.x, z: g.z + 0.4, y: g.y }, lift: 0.9, near: true };
+    const s = asked(lead(g)), y = standOf(g.mission)!.gy;
+    if (!s) return auto(4);
+    if (g.st - (p.siteAt ?? -9) <= 3) return { ...auto(4), n: s.n, of: 3 };
+    return { k: "act", t: s.id === "site2" ? 3 : 2, what: s.id, spot: { ...at(g, s.at), y: y + s.y }, lift: 1.5, n: s.n, of: 3, name: { site0: "the yard keeper at the gate", site1: "the pump keeper at the foot of the stairs", site2: "the plate on the leg of the arch" }[s.id] };
   },
   "r_line.cutoff": (g) => {
-    const p = lead(g).props, left = LATCHES.filter((l) => !p[l.id]), l = choose(g, left, "latches", (o) => off(g, o));
-    if (l) return { k: "act", t: 0, what: l.id, spot: at(g, l), lift: 1.2, n: 2 - left.length, of: 2, name: "the old receiver's latch" };
-    return alive(g) ? fight(g, 1) : { k: "route", t: 2, what: "court", spot: at(g, { x: 0, z: 24.6 }), name: "the bell court" };
+    const p = lead(g).props;
+    if (p.revoked) return alive(g) ? fight(g, 0) : auto(4);
+    if (alive(g)) return fight(g, 0);
+    if (g.st < 4) return { k: "route", t: 0, what: "wall", spot: at(g, { x: 0, z: 66 }), name: "the customs wall" };
+    const w = wheel(g, HOME.wheels, HOME.meet, "wheel", { x: 0, z: 50 });
+    return { ...w, t: typeof w.t === "number" ? 1 + Math.min(2, w.t) : w.t };
   },
   "r_line.vote": (g) => {
-    const p = lead(g).props;
-    if (p.polled) return { ...auto(2), n: BELLS_OF.filter((b) => p[b.id]).length, of: 3 };
-    if (lead(g).save.picks?.market === "ren" && !p.taught) return { k: "act", t: 0, what: "teach", spot: at(g, QUAY.laundry), lift: 1.6, name: "the laundry's bell rope" };
-    return { k: "act", t: 1, what: "ask", spot: at(g, { x: 0, z: 23.6 }), lift: 1.4, name: "the bell court" };
+    const p = lead(g).props, k = lead(g).save.picks;
+    if (p.polled) return { ...auto(3), n: p.n ?? 0, of: 6 };
+    const t = k?.witness === "sealed" && !p.packet ? 0 : k?.market === "ren" && !p.taught ? 1 : 2;
+    return { k: "act", t, what: "table" + t, spot: at(g, HOME.table), lift: 1.2, name: "the table in the market" };
   },
-  "r_line.descent": (g) => {
-    const p = lead(g).props;
-    if (p.let) return auto(5);
-    if (p.level) return p.fist ? { k: "act", t: 4, what: "winch", spot: at(g, LAND.winch), lift: 1, near: true, name: "the winch" } : { k: "wait", t: 3, what: "fist", spot: at(g, LAND.tavi), lift: 1.7, near: true, quiet: true };
-    return (p.waveAt ?? 1e9) > g.st ? auto(2) : needles(g);
-  },
+  "r_line.descent": (g) => ((lead(g).props.wave ?? 0) > 2 ? auto(3) : (lead(g).props.waveAt ?? 9e9) > g.st ? { ...auto(2), n: lead(g).props.wave ?? 0, of: 3 } : needles(g)),
   "r_line.after": (g) => {
-    const p = lead(g).props, home = { k: "route", t: 6, what: "home", spot: at(g, LAND.home), name: "the house with the star in its window" } as const;
-    if (p.did !== undefined) return home;
-    switch (endingOf(g)) {
-      case "open": {
-        const left = LAND.bells.filter((b) => !p[b.id]), b = choose(g, left, "berths", (o) => off(g, o));
-        return b ? { k: "act", t: 0, what: b.id, spot: at(g, b), lift: 1.6, n: 3 - left.length, of: 3, name: "a berth with nobody in it yet" } : { k: "route", t: 1, what: "bridge", spot: at(g, LAND.far), name: "the footbridge" };
-      }
-      case "exile": return p.drawn ? home : p.stamp ? { k: "act", t: 3, what: "map", spot: at(g, LAND.map), lift: 1, near: true } : { k: "act", t: 2, what: "stamp", spot: at(g, { x: LAND.map.x + 3.4, z: LAND.map.z + 1 }), lift: 1, name: "the clerk at the map table" };
-      case "hollow": return p.opened ? home : { k: "act", t: 4, what: "crews", spot: at(g, LAND.crews), lift: 1.4, name: "the crews holding the lines" };
-      default: return p.lifted ? home : { k: "act", t: 5, what: "cloth", spot: at(g, LAND.receiver), lift: 1.5, name: "the receiver under its cloth" };
-    }
+    const p = lead(g).props;
+    if (p.whistle) return auto(5);
+    if (p.did) return { k: "route", t: 4, what: "arch", spot: at(g, { x: 0, z: 99 }), name: "the basalt arch" };
+    return { k: "act", t: ["open", "exile", "hollow", "sun"].indexOf(endingOf(g)), what: "deed", spot: at(g, HOME.deed), lift: 1.3, name: "the people waiting by the landing foot" };
   },
   "ashes.fall": (g) => (g.st > 17.5 && g.st < 25.5 && !g.props.lever ? { k: "act", t: 1, what: "lever", left: Math.ceil(25.5 - g.st) } : auto()),
   "ashes.wake": (g) => (g.st > 5 ? { k: "act", t: 0, what: "blade", spot: { x: 0.95, z: 3.4, y: WRECK.y }, near: true, name: "Mourning Star, by the console" } : auto("Wake")),

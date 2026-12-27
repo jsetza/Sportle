@@ -44,7 +44,7 @@ const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i)
 export const FRONTS: readonly Front[] = [
   { id: "west", name: "West tidal flats", path: [[-480, 176], [-478, 110], [-470, 40], [-450, -40], [-420, -110]], hw: 300, lanes: 8, meet: 0.34, free: range(20, 27), crown: range(21, 26) },
   { id: "yard", name: "Fleet yard", path: [[-120, 172], [-112, 112], [-84, 74], [-68, 40], [-68, 2], [-66, -30]], hw: 24, lanes: 3, meet: 0.42, free: [12, ...range(14, 19)], crown: range(13, 20) },
-  { id: "customs", name: "Customs beach", path: [[0, 158], [0, 118], [0, 88], [0, 66], [0, 40], [0, -20], [0, -64]], hw: 60, lanes: 6, meet: 0.26, free: [1, 2, 3, 4, 5, 6, 8, 9, 10, 7, 11, 13], crown: range(1, 12) },
+  { id: "customs", name: "Customs beach", path: [[0, 158], [0, 118], [0, 88], [0, 66], [0, 40], [0, -20], [0, -64]], hw: 60, lanes: 6, meet: 0.35, free: [1, 2, 3, 4, 5, 6, 8, 9, 10, 7, 11, 13], crown: range(1, 12) },
   { id: "cliff", name: "East cliff battery", path: [[326, 118], [318, 74], [306, 30], [280, -20], [190, -30], [92, -18]], hw: 34, lanes: 3, meet: 0.26, free: range(34, 40), crown: range(27, 32) },
   { id: "rail", name: "Rail and high road", path: [[-262, HIGH.z], [0, HIGH.z], [262, HIGH.z]], hw: 3.4, lanes: 1, meet: 0.4, free: range(28, 33), crown: range(33, 40) },
   { id: "city", name: "High Orris", path: [[0, CROWN.z + 90], [0, CROWN.z + 30], [0, CROWN.z - 40]], hw: 22, lanes: 2, meet: 0.5, free: [], crown: [] },
@@ -168,8 +168,8 @@ export function readBlock(s: string, i: number): Block {
   const k = VAL.get(s[i + 7]) ?? 7;
   return { x: back3(s, i) / 50 - 1000, z: back3(s, i + 3) / 50 - 2200, h: (VAL.get(s[i + 6]) ?? 0) * 0.09973, front: k >> 3, st: k & 7 };
 }
-/** How the displays hear of it: the eighty companies in four parts, the roll in eight. */
-export type ArmyView = { b: string[]; r: string[] };
+/** How the displays hear of it: the eighty companies in four parts (b0–b3), the roll in eight (r0–r7), so only the part that changed is sent. */
+export type ArmyView = Record<string, string>;
 export const PARTS = { blocks: 4, roll: 8 } as const;
 
 // ——— counting ———

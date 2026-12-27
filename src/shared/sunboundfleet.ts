@@ -11,7 +11,7 @@
  * nothing at all once she is down. Pure functions and tables: no DOM, no server state.
  */
 import { clamp, lerp, qaxis, qinv, qmul, qrot, smooth, viewRotation, type Q4, type V3 } from "./sunbound.ts";
-import { SEVEN, landAt } from "./sunboundshore.ts";
+import { CITY, SEVEN, landAt } from "./sunboundshore.ts";
 
 export const FLEET = 100;
 export type Role = "transport" | "interceptor" | "siege" | "command" | "courier";
@@ -109,21 +109,21 @@ const curve = (list: readonly (readonly number[])[], t: number, k: number) => {
  * open, and a wide circle round the stacks in front of the guns. Comes back to nothing by itself.
  */
 const weave = (stage: string, wait: number) => (stage === "guns" ? 0 : wait > 0 ? Math.sin(wait * 0.5) * smooth(0, 4, wait) : 0);
-/** Seven in the world outside. `lean` is what the player's hands are doing to her (-1..1), `wait` how long the clock has been waiting, `pass` the circle she is flying in front of the guns. */
-export function sevenAt(fly: number, stage = "", wait = 0, lean = 0): Pose {
+/** Seven in the world outside. `lean` is what the player's hands are doing to her (-1..1), `wait` how long the clock has been waiting, and `loose` how much of the waiting's own turns is left (it goes to nothing before she flies on). */
+export function sevenAt(fly: number, stage = "", wait = 0, lean = 0, loose = 1): Pose {
   const x = curve(DIVE, fly, 1), y = curve(DIVE, fly, 2), z = curve(DIVE, fly, 3);
   // Space: her own small movements. She is the middle of the formation, so only which way she points matters.
   const bank = (t0: number, t1: number, k: number) => k * smooth(t0, t0 + 1.6, fly) * (1 - smooth(t1 - 1.8, t1, fly));
   let yaw = bank(8.4, 14.6, -0.24) + bank(27, 38, 0.13) + bank(100, 112, 0.1),
     pitch = lerp(0, -0.62, smooth(52, 60, fly)) * (1 - smooth(86, 97, fly)) - 0.1 * smooth(96, 102, fly) * (1 - smooth(150, 172, fly)),
     roll = bank(8.4, 14.6, -0.52) + bank(27, 38, 0.2) + bank(60, 66, 0.16) + bank(100, 112, 0.24) + bank(120, 130, -0.2);
-  const w = weave(stage, wait);
+  const w = weave(stage, wait) * loose;
   yaw += w * 0.05;
   roll += w * 0.09 - lean * 0.3 * (1 - smooth(168, 178, fly));
   const p: V3 = [x, y, z];
   if (stage === "guns" && wait > 0) {
     // Out round the stacks and back in to the same line: the same view of the drums comes round again.
-    const a = (wait / 26) * Math.PI * 2, k = smooth(0, 3, wait);
+    const a = (wait / 26) * Math.PI * 2, k = smooth(0, 3, wait) * loose;
     p[0] += Math.sin(a) * 190 * k;
     p[2] += (1 - Math.cos(a)) * 130 * k;
     yaw += -Math.sin(a) * 0.12 * k;
@@ -138,6 +138,43 @@ export function sevenAt(fly: number, stage = "", wait = 0, lean = 0): Pose {
   if (fly >= DOWN) return { p: [0, 0, SEVEN.z], q: [0, 0, 0, 1] };
   return { p, q: qmul(viewRotation(yaw, pitch), qaxis([0, 0, 1], -roll)) };
 }
+/** High Orris's own frame: the same cabin, its deck level with the bridge. From the shore's to it. */
+export const ALOFT = { y: -SEVEN.deck, z: CITY.dock.z + 8 - SEVEN.z } as const;
+/** Up from the yard to the bridge: [clock, east, up, south], from where she locks on. The city climbs too: this is only what is between them. */
+const RISE: readonly (readonly [number, number, number, number])[] = [[0, -68, -880, 1500], [5, -64, -850, 1440], [15, 90, -620, 1080], [26, 260, -330, 640], [38, 150, -120, 330], [50, 30, -16, 118], [58, 4, -1, 19], [64, 0, 0, 0]];
+/** Where the climb's clock waits: for the lane to be clear, and for the bridge to be locked. */
+export const CLIMBING = { escorts: 38, bridge: 58, on: 64 } as const;
+export function climbAt(rise: number, wait = 0, lean = 0, loose = 1): Pose {
+  if (rise >= CLIMBING.on) return { p: [0, 0, 0], q: [0, 0, 0, 1] };
+  const p: V3 = [curve(RISE, rise, 1), curve(RISE, rise, 2), curve(RISE, rise, 3)], sway = weave("rise", wait) * loose,
+    pitch = 0.34 * smooth(2, 9, rise) * (1 - smooth(30, 46, rise)), yaw = 0.16 * smooth(5, 14, rise) * (1 - smooth(20, 34, rise)) - 0.12 * smooth(26, 34, rise) * (1 - smooth(40, 52, rise)) + sway * 0.05;
+  p[0] += sway * 5;
+  return { p, q: qmul(viewRotation(yaw, pitch), qaxis([0, 0, 1], sway * 0.1 + lean * 0.16 * (1 - smooth(56, 63, rise)) - 0.2 * smooth(7, 14, rise) * (1 - smooth(20, 34, rise)))) };
+}
+export type Carried = Pose & { /** What she turns about, in the place's own numbers. */ hub: V3; city: boolean };
+/** Seven as she is flying, or null while her deck is simply where it is. `p` is how far she is from where she comes to rest. */
+export function carried(mission: string, stage: string, q: Readonly<Record<string, number>>): Carried | null {
+  if (mission === "r_drop" && (q.fly ?? 0) < DOWN && stage !== "exit") {
+    const s = sevenAt(q.fly ?? 0, stage, q.wait ?? 0, q.lean ?? 0, q.loose ?? 1);
+    return { p: [s.p[0], s.p[1], s.p[2] - SEVEN.z], q: s.q, hub: HUB, city: false };
+  }
+  if (mission === "r_crown" && stage === "climb" && (q.rise ?? 0) < CLIMBING.on) return { ...climbAt(q.rise ?? 0, q.wait ?? 0, q.lean ?? 0, q.loose ?? 1), hub: [0, 0, HUB[2] + ALOFT.z], city: true };
+  // A year on: up between the ships that are coming home and the ones that are waiting to be told.
+  if (mission === "r_line" && stage === "descent" && (q.aloft ?? 0) > 0) {
+    const k = q.aloft;
+    return { p: [0, 96 * k, 330 * k], q: qmul(viewRotation(0, -0.05 * k), qaxis([0, 0, 1], (q.lean ?? 0) * 0.16 * k)), hub: HUB, city: false };
+  }
+  return null;
+}
+/** From the world outside to the cabin's still air, and back, in the place's own numbers. */
+export const aboard = (s: Carried, p: V3): V3 => {
+  const r = qrot(qinv(s.q), [p[0] - s.p[0] - s.hub[0], p[1] - s.p[1] - s.hub[1], p[2] - s.p[2] - s.hub[2]]);
+  return [r[0] + s.hub[0], r[1] + s.hub[1], r[2] + s.hub[2]];
+};
+export const outside = (s: Carried, p: V3): V3 => {
+  const r = qrot(s.q, [p[0] - s.hub[0], p[1] - s.hub[1], p[2] - s.hub[2]]);
+  return [r[0] + s.p[0] + s.hub[0], r[1] + s.p[1] + s.hub[1], r[2] + s.p[2] + s.hub[2]];
+};
 /** A point outside, as somebody in the cabin has it, in the shore's own coordinates; and the other way. Seven turns about her middle. */
 export const HUB: V3 = [0, SEVEN.deck, SEVEN.z];
 export const inward = (s: Pose, p: V3): V3 => {
@@ -308,10 +345,11 @@ export const SHARD = { near: 9, far: 330, time: 6, r: 3.4 } as const;
 /** Metres ahead of the glass, `t` seconds into the war. */
 export const shardAt = (t: number) => lerp(SHARD.far, SHARD.near, clamp(t / SHARD.time, 0, 1) ** 1.25);
 /** Two defenders cut across the formation. Each comes round until it has had enough; `t` seconds since it came. In the cabin's frame, from the gun. */
-export const RAIDER = { hits: 5, lap: 9, aim: 6 } as const;
+export const RAIDER = { hits: 8, lap: 9, aim: 6 } as const;
 export function raiderAt(i: number, t: number): V3 {
   const u = ((t % RAIDER.lap) / RAIDER.lap), s = i ? -1 : 1;
   // The first a long readable pass from side to side; the second dives on Twelve.
+  if (i === 2) return [70 * Math.sin(u * 6.28), 46 - 60 * u, lerp(-260, -96, Math.sin(u * Math.PI))];
   if (!i) return [lerp(-150, 170, u) * s, 26 * Math.sin(u * Math.PI) - 4, -150 + 46 * Math.sin(u * Math.PI)];
   return [lerp(120, -118, smooth(0, 1, u)), lerp(74, 12, smooth(0, 0.8, u)), lerp(-120, -300, u)];
 }
@@ -319,7 +357,10 @@ export function raiderAt(i: number, t: number): V3 {
 export const LAST_PASS = 21;
 /** The lock across the corridor: three plates on a slow wheel, one white joint each, bared in turn. */
 export const LOCK = { r: 58, z: -300, every: 5.4, open: 3.6, joints: 3, hits: 3 } as const;
-export const exposed = (t: number) => { const c = t % LOCK.every; return c < LOCK.open ? smooth(0, 0.5, c) * (1 - smooth(LOCK.open - 0.5, LOCK.open, c)) : 0; };
+export const exposed = (t: number) => { const c = (t + 2.9) % LOCK.every; return c < LOCK.open ? smooth(0, 0.5, c) * (1 - smooth(LOCK.open - 0.5, LOCK.open, c)) : 0; };
+/** One plate to a turn: whichever is next stays shut until the wheel has come round again. */
+export const showing = (t: number, last: number | undefined) => (last !== undefined && turnOf(t) <= last ? 0 : exposed(t));
+export const turnOf = (t: number) => Math.floor((t + 2.9) / LOCK.every);
 /** A joint, from the gun: the wheel turns, and each stays readable. */
 export function jointAt(i: number, t: number): V3 {
   const a = -Math.PI / 2 + (i * Math.PI * 2) / 3 + t * 0.1;
@@ -332,6 +373,8 @@ export const DRUM = { hits: 8, crack: 4, every: 7.2, open: 4.1, r: 24 } as const
 export const faceOf = (i: number, t: number) => { const c = (t + i * 3.4) % DRUM.every; return c < DRUM.open ? smooth(0, 0.7, c) * (1 - smooth(DRUM.open - 0.6, DRUM.open, c)) : 0; };
 /** Heat of the twin gun: what a shot adds, what a second takes off, and where it has to stop and breathe. */
 export const HEAT = { shot: 0.05, cool: 0.42, vent: 1, clear: 0.45 } as const;
+/** How high the eyes of somebody sitting are over the deck. */
+export const SEATED = 1.18;
 /** Where each seat's gun is, in the cabin, and the way it faces at first: the nose, the wings, and the tail. */
 export const MOUNTS: readonly { x: number; z: number; y: number; yaw: number; name: string }[] = [
   { x: 0, z: SEVEN.gun.z, y: SEVEN.gun.y, yaw: 0, name: "forward gun" },

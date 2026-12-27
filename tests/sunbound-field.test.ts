@@ -184,7 +184,7 @@ test("the eye: hard while it is shut; open, three ways to break a lens", () => {
   const { g, p } = field("eye");
   put(g, 9, -22);
   const once = (id: "noon" | "glass", mode: "shut" | "open", done: () => boolean) => {
-    g.kit.mags = { glass: 6, noon: 3 };
+    g.kit.mags = { glass: 6, noon: 3, helion: 99 };
     return p.run(4, () => {
       g.foes = [];
       set(g, mode);

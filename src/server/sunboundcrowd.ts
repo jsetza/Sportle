@@ -38,6 +38,7 @@ export const SCALE: Scale = {
 export const SCALE_OF: Partial<Record<FoeKind, Partial<Scale>>> = {
   // Duels of honour: nobody comes to help.
   nahl: { help: [0, 0, 0, 0], health: [1, 1.85, 2.75, 3.7] },
+  valech: { help: [0, 0, 0, 0], health: [1, 1.85, 2.75, 3.7] },
   ilsabet: { help: [0, 0, 0, 0], health: [1, 1.85, 2.75, 3.7] },
   reflection: { help: [0, 0, 0, 0] },
   // One of three in the ring, and there are already two more.
