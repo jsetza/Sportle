@@ -58,7 +58,7 @@ export function layDown(g: Sun) {
   }
   g.foes = g.foes.filter((f) => f.tag === "boss");
 }
-/** `most`: how many of theirs may be round you at once, over what a scene has brought itself. */
+/** `most`: under nothing, theirs keep out of it altogether (the machines' ground). Otherwise how many of theirs may be round you at once, over what a scene has brought itself. */
 export function stepRanks(g: Sun, most: number = ROUND[g.level]) {
   const a = g.army, q = g.props;
   if (!a || g.mode !== "walk") return;
@@ -76,6 +76,7 @@ export function stepRanks(g: Sun, most: number = ROUND[g.level]) {
     }
   }
   if (a.tick % 12) return;
+  if (most < 0) return void (g.foes.some((f) => f.tag === "rank" && foeAlive(f)) && dismiss(g, 1));
   const up = standing(g), all = up.length ? up : [g];
   // Close enough to touch: a body of their own, whatever the count and however tired everybody is.
   if (g.foes.filter(foeAlive).length < most + TOUCH.over + 2 * (all.length - 1)) for (const p of all) {

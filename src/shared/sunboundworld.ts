@@ -7,6 +7,7 @@ import { clamp, smooth, wrap, type V3 } from "./sunbound.ts";
 import { ALL_MIRRORS, FIELD, GREAT, TOWER, WAGON, WAGONS } from "./sunboundfield.ts";
 import { AT, DIVE, PLACES, type Place } from "./sunboundplaces.ts";
 import { SHORE, shoreGround } from "./sunboundshore.ts";
+import { SPIRE_HERE } from "./sunboundspire.ts";
 
 const hash = (x: number, z: number, s: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
@@ -265,6 +266,7 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   "@courts": (m) => m === "banners",
   "@deed": (m, s, p) => m === "r_line" && s === "after" && (p.end ?? 9) < 2,
   "@forty": (m, s, p) => m === "r_line" && s === "after" && p.end === 3,
+  ...SPIRE_HERE,
 };
 export type Gone = (id: string) => boolean;
 export const goneFrom = (g: { mission: string; stage: string; props: Readonly<Record<string, number>> }): Gone => (id) => (id[0] === "@" ? !(HERE[id]?.(g.mission, g.stage, g.props) ?? true) : !!g.props[id]);

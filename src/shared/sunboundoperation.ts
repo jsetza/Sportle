@@ -6,6 +6,7 @@
  */
 import { EXTRA, ledgerOf, surviving, tally, type HullState, type Ledger } from "./sunboundfleet.ts";
 import { ARMY, readRoll, type Count } from "./sunboundarmy.ts";
+import { SPIRE_MOST } from "./sunboundspire.ts";
 
 export type Operation = {
   /** The battle's seed. */
@@ -18,6 +19,8 @@ export type Operation = {
   n: number; o: 0 | 1;
   /** Both armies when they were last counted: fit, wounded, captured, withdrawn, lost, theirs after ours. */
   a?: number[];
+  /** Stormspire, while it is being fought: one whole number, read by `readSpire`. */
+  k?: number;
   /** Everybody's fate, only while it is still being decided. */
   r?: string;
 };
@@ -31,6 +34,8 @@ export function readOperation(raw: unknown): Operation | null {
   if (s === null || t === null || x === null || c === null || n === null || o === null || !PORTS.includes(q.p as "")) return null;
   if (o && (n < 6 || (q.p as string).length < 2)) return null;
   const out: Operation = { s, t: t as 0, x, c: c as 0, p: q.p as "", n, o: o as 0 };
+  const k = whole(q.k, SPIRE_MOST);
+  if (k) out.k = k;
   if (Array.isArray(q.a) && q.a.length === 10 && q.a.every((v) => whole(v, ARMY.side) !== null)) {
     const a = q.a as number[], sum = (i: number) => a.slice(i, i + 5).reduce((m, v) => m + v, 0);
     if (sum(0) === ARMY.side && sum(5) === ARMY.side) out.a = [...a];

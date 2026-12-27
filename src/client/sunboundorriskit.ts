@@ -68,3 +68,12 @@ export function house(b: Builder, r: () => number, w: number, h: number, d: numb
   // Shade over the door: cloth.
   if (r() < 0.4) b.use([SKIN.crimson, SKIN.linen, SKIN.umber][Math.floor(r() * 3)]).quad([-w * 0.4, 2.9, d / 2], [-w * 0.42, 2.3, d / 2 + 2], [w * 0.42, 2.3, d / 2 + 2], [w * 0.4, 2.9, d / 2], [0, 0.9, 0.3]);
 }
+/** What the Black Shore is made of. */
+export const BASALT: Skin = { ...SKIN.black, c: [0.1, 0.105, 0.11], rough: 0.42 },
+  WET: Skin = { ...SKIN.bareRock, c: [0.125, 0.125, 0.125], rough: 0.38 },
+  PIER: Skin = { ...SKIN.darkStone, c: [0.4, 0.42, 0.42], rough: 0.6 },
+  PALEWALL: Skin = { ...SKIN.sandstone, c: [0.58, 0.6, 0.58], rough: 0.62 },
+  RUSTY: Skin = { ...SKIN.hull, c: [0.36, 0.2, 0.13], metal: 0.4, rough: 0.75 },
+  SAND: Skin = { ...SKIN.hull, c: [0.6, 0.52, 0.4], metal: 0.2, rough: 0.6 },
+  SHINE: Skin = { ...AMBER, c: [1, 0.72, 0.4], glow: 2.6 },
+  COOL: Skin = { ...AMBER, c: [0.72, 0.9, 1], glow: 2.2 };

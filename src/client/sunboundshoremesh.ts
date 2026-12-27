@@ -6,16 +6,10 @@
 import { clamp, lerp, smooth, type V3 } from "../shared/sunbound.ts";
 import { BREAKWATERS, CITIES, COLUMNS, CRATES, CROWN, HIGH, HOMES, HUTS, PIERS, PORT, ROCKS, RUBBLE, SEAWALL, SHORE, STALLS, STREETLAMPS, TOWN, TRAPS, cliffZ, landAt } from "../shared/sunboundshore.ts";
 import { SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
-import { AMBER, DARKWIN, RED, WHITE, YELLOW, block, pane } from "./sunboundorriskit.ts";
+import { AMBER, BASALT, COOL, DARKWIN, PALEWALL, PIER, RUSTY, SAND, SHINE, WET, RED, WHITE, YELLOW, block, pane } from "./sunboundorriskit.ts";
+import { terminus } from "./sunboundspiremesh.ts";
 
-export const BASALT: Skin = { ...SKIN.black, c: [0.1, 0.105, 0.11], rough: 0.42 },
-  WET: Skin = { ...SKIN.bareRock, c: [0.125, 0.125, 0.125], rough: 0.38 },
-  PIER: Skin = { ...SKIN.darkStone, c: [0.4, 0.42, 0.42], rough: 0.6 },
-  PALEWALL: Skin = { ...SKIN.sandstone, c: [0.58, 0.6, 0.58], rough: 0.62 },
-  RUSTY: Skin = { ...SKIN.hull, c: [0.36, 0.2, 0.13], metal: 0.4, rough: 0.75 },
-  SAND: Skin = { ...SKIN.hull, c: [0.6, 0.52, 0.4], metal: 0.2, rough: 0.6 },
-  SHINE: Skin = { ...AMBER, c: [1, 0.72, 0.4], glow: 2.6 },
-  COOL: Skin = { ...AMBER, c: [0.72, 0.9, 1], glow: 2.2 };
+export { BASALT, COOL, PALEWALL, PIER, RUSTY, SAND, SHINE, WET } from "./sunboundorriskit.ts";
 
 // ——— the ground ———
 /** Lines across the map, close together where somebody walks and far apart where nobody can. */
@@ -30,7 +24,7 @@ const lines = (marks: readonly (readonly [number, number])[], end: number) => {
 const MUD = 14;
 export const shoreland = () => {
   const xs = lines([[-1100, 24], [-860, 11], [-300, 7], [-128, 2.6], [30, 1.1], [48, 2.6], [140, 6], [250, 4], [372, 11], [860, 24]], 1100),
-    zs = lines([[-620, 26], [-280, 12], [-126, 4], [-70, 2.3], [34, 1.5], [62, 2.3], [180, 8], [300, 26]], 700);
+    zs = lines([[-620, 26], [-280, 12], [-164, 2.8], [-70, 2.3], [34, 1.5], [62, 2.3], [180, 8], [300, 26]], 700);
   const nx = xs.length, nz = zs.length, h = new Float32Array(nx * nz), n = new Float32Array(nx * nz * 3), c = new Float32Array(nx * nz * 4);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = xs[i], z = zs[j], k = j * nx + i, y = (h[k] = landAt(x, z)), e = 0.6,
@@ -232,15 +226,8 @@ export function shoreDress(b: Builder) {
   b.use(SKIN.steel).at([PORT.battery.x, T, PORT.battery.z], null, () => b.lathe([[0.1, 9.4], [0.24, 9.4], [0.24, 9], [0.1, 9]], 40, true, false));
   for (const [x, z] of HUTS) { b.use(tint(PIER, 0.8)).box([x, T + 1.7, z], 7, 3.6, 6, 0.15).box([x, T + 3.7, z], 7.8, 0.4, 6.8, 0.1); b.use(RUSTY).box([x - 3.55, T + 1.3, z], 0.1, 2.4, 1.6, 0.03); lampOn(b, x - 4.6, T, z + 3); }
   // ——— the terminus ———
-  const zt = PORT.rail.z;
-  for (const [x, z, w, d] of [[-16, -84, 9, 14], [17, -84, 9, 14]]) { b.use(tint(PALEWALL, 0.7)).box([x, 6, z], w, 6.4, d, 0.12); b.use(RUSTY).box([x, 9.4, z], w + 1, 0.4, d + 1, 0.08); b.use(DARKWIN); for (let i = -2; i <= 2; i++) b.box([x + (x < 0 ? w / 2 : -w / 2) * 1.01, 6.6, z + i * 2.5], 0.06, 1.3, 1.1, 0.02); }
-  b.use(PIER).box([0, 4.6, -97], 44, 1.6, 1.4, 0.1);
   for (const x of [-31, 31]) courses(b, r, x, -66, x < 0 ? 14 : 1, 2, 1, 8, PIER, 0);
-  b.use(SKIN.steel);
-  for (const s of [-1.1, 1.1]) b.tube([[s, 4.12, zt + 10], [s, 4.12, -150], [s, 14, -240], [s, 38, -420]], 0.09, 5);
-  b.use(SKIN.wood);
-  for (let z = zt + 9; z > -148; z -= 1.3) b.box([0, 4.02, z], 3.2, 0.14, 0.4, 0.03);
-  b.use(PIER).at([0, 4, zt], null, () => b.lathe([[-0.1, PORT.railRing], [0.03, PORT.railRing], [0.04, PORT.railRing - 0.3]], 44, true));
+  terminus(b, r, PORT.rail.z, PORT.railRing);
   // ——— the high road ———
   b.use(PIER).box([0, HIGH.y - 0.7, HIGH.z], HIGH.x1 - HIGH.x0, 1.4, HIGH.w, 0.15);
   for (const s of [-1, 1]) b.use(tint(PIER, 0.85)).box([0, HIGH.y + 0.5, HIGH.z + s * (HIGH.w / 2 - 0.2)], HIGH.x1 - HIGH.x0, 1, 0.4, 0.05);

@@ -19,6 +19,7 @@ import { bandOf, heard, holds, once, pullAt, r3, speak, trimmed, turning } from 
 import { beside, cast, dismiss, draft, layDown, stepRanks } from "./sunboundranks.ts";
 import { offerCue } from "./sunboundreveal.ts";
 import { event, foeAlive, quiet, say, showCard, standing, together, type Foe, type Sun } from "./sunboundstate.ts";
+import { machineCuts } from "./sunboundspire.ts";
 import type { Mark } from "./sunboundguns.ts";
 
 const drop = (g: Sun, ...keys: string[]) => { for (const k of keys) delete g.props[k]; };
@@ -369,7 +370,7 @@ function disembark(g: Sun) {
 
 // ——— on foot ———
 /** On your own two feet with the issued sabre, on the same field as everyone else. */
-function ashore(g: Sun, resumed: boolean, x: number, z: number, yaw: number, y = 0) {
+export function ashore(g: Sun, resumed: boolean, x: number, z: number, yaw: number, y = 0) {
   g.mode = "walk";
   g.tod = 0.79;
   g.arena = null;
@@ -610,7 +611,8 @@ const SHORELINE: Record<string, Scene> = {
   "r_shore.return": {
     enter(g, resumed) {
       ashore(g, resumed, 0, -58, 0, PORT.mid);
-      drop(g, "volley", "hold", "empty", "block", "train", "push", "mixed", "won", "wonAt", "heldAt", "aboardAt");
+      drop(g, "volley", "hold", "empty", "block", "train", "stopped", "push", "mixed", "won", "wonAt", "heldAt", "aboardAt");
+      if (g.op) delete g.op.k;
       Object.assign(g.props, { standard: 1, stdAt: -1, held: 3, runner: -1, yard: -1, battery: -1, shutter: 1, skim: 1, clamp0: 1, clamp1: 1, turned: 1 });
       if (g.op) g.op.p ||= "yb";
       if (g.op && g.op.p.length < 2) g.op.p = "yb";
@@ -622,7 +624,7 @@ const SHORELINE: Record<string, Scene> = {
     step(g, dt) {
       const p = g.props, t = g.st;
       stepArmy(g.army!, dt);
-      if (!p.won) {
+      {
         stepRanks(g, 2);
         aim(g, PORT.rail);
         beside(g, KNOWN.tavi, "tavi", 2, -66);
@@ -630,30 +632,38 @@ const SHORELINE: Record<string, Scene> = {
         // The light comes first, in a perfectly straight line; it arrives with nobody aboard.
         const there = standing(g).some((q) => Math.hypot(q.x - P(g).x - PORT.rail.x, q.z - P(g).z - PORT.rail.z) < 24);
         if (!p.train && there) (p.train = r3(t)), heard(g, "train", 0, 5, -300);
+        // It is a thing in the way once it has stopped.
+        if (p.train && t > p.train + 7.4) p.stopped ??= 1;
         once(g, "empty1", !!p.train && t > p.train + 8, () => speak(g, [[0, "TAVI: It's empty. …Behind it! They're behind it!"]]));
         once(g, "push", !!p.train && t > p.train + 9.5, () => draft(g, 1, [5, 6, 7, 8], [[-6, -88, "warden"], [6, -89, "warden"], [0, -90, "infantry"], ...(together(g) ? [[-9, -86, "infantry"] as const] : [])]));
         once(g, "mixed", !!p.push && (p.hold ?? 0) > 13 && cast(g).length < 2, () => draft(g, 1, [5, 6, 7, 8], [[0, -90, "duelist"], [-8, -88, "infantry"], [8, -88, "infantry"], ...(g.party.length > 2 || g.level === "master" ? [[10, -82, "marksman"] as const] : [])]));
         const done = holding(g, PORT.rail, PORT.railRing, PORT.railHold, dt);
         if (!p.mixed || !done || cast(g).length) return;
-        p.won = r3(t);
-        give(g, "city");
-        speak(g, [[0.5, "MARO, radio: They're taking the whole city up."], [3.6, "TAVI: How high can you get us?"], [5.8, "MARO, radio: Get on."]]);
-        offerCue(g, "r_shore.victory");
-        // Seven has come round to the captured yard, and her door is open.
-        for (const f of g.allies) if (f.tag === "bird") f.route = [];
-        g.props.sevenYard = 1;
-        const at = [[-61.6, 14], [-60.2, 15.4], [-61.8, 16.6], [-59.4, 13]] as const;
-        g.party.forEach((q, i) => { const o = out(g, { x: at[i][0], z: at[i][1] }); q.x = o.x; q.z = o.z; q.y = ground(o.x, o.z, P(g).gy + 2.5); q.vx = q.vz = 0; q.yaw = -Math.PI / 2; q.pitch = 0.12; });
-        const tavi = g.allies.find((f) => f.tag === "tavi");
-        if (tavi) { const o = out(g, { x: -63.4, z: 12.4 }); Object.assign(tavi, { x: o.x, z: o.z, y: g.y, route: [[o.x, o.z]] }); }
-        return;
+        // The rail is theirs, and somebody has begun to cheer. Nothing else is given yet: see sunboundspire.ts.
+        heard(g, "cheer", 0, 5, -66);
+        next(g);
       }
-      aim(g, { x: -64, z: 14 });
-      p.up = r3(t - p.won);
     },
-    things: (g) => (g.props.won && g.st > g.props.won + 1 ? [need(-64, 14, "Run aboard Seven", 3.4, () => next(g))(g)] : []),
   },
 };
+/** The port is really won: only once the tower is down. The city begins to climb, and Seven comes round for them. */
+export function secured(g: Sun) {
+  const p = g.props;
+  if (p.won) return;
+  p.won = r3(g.st) || 0.001;
+  // Whatever button somebody was still hammering at the trigger doesn't put them aboard as well.
+  for (const q of g.party) q.press = {};
+  give(g, "city");
+  speak(g, [[0.5, "MARO, radio: They're taking the whole city up."], [3.6, "TAVI: How high can you get us?"], [5.8, "MARO, radio: Get on."]]);
+  offerCue(g, "r_shore.victory");
+  // Seven has come round to the captured yard, and her door is open.
+  for (const f of g.allies) if (f.tag === "bird") f.route = [];
+  p.sevenYard = 1;
+  const at = [[-61.6, 14], [-60.2, 15.4], [-61.8, 16.6], [-59.4, 13]] as const;
+  g.party.forEach((q, i) => { const o = out(g, { x: at[i][0], z: at[i][1] }); q.x = o.x; q.z = o.z; q.y = ground(o.x, o.z, P(g).gy + 2.5); q.vx = q.vz = 0; q.yaw = -Math.PI / 2; q.pitch = 0.12; });
+  const tavi = g.allies.find((f) => f.tag === "tavi");
+  if (tavi) { const o = out(g, { x: -63.4, z: 12.4 }); Object.assign(tavi, { x: o.x, z: o.z, y: g.y, route: [[o.x, o.z]] }); }
+}
 /** Which of the two districts to be led to: the one somebody is already in, or the nearer. */
 export function wanted(g: Sun): "yard" | "battery" {
   const p = g.props, x = g.x - P(g).x;
@@ -988,6 +998,7 @@ function conquered(g: Sun) {
 }
 /** Things to be cut in these three missions. */
 export function assaultCuts(g: Sun): Cut[] {
+  if (g.spire && g.stage.startsWith("spire")) return machineCuts(g);
   const p = P(g), at = (q: Spot & { id: string }, y: number, r: number, line: number | null = null, half = 0): Cut => ({ id: q.id, x: p.x + q.x, z: p.z + q.z, y: p.gy + y, half, r, line });
   if (g.stage === "exit" && !g.props.hatch) return SEVEN.catches.filter((c, i) => !g.props[c.id] && (i === 0 || g.props.catch0)).map((c) => at(c, SEVEN.deck, 1.2, c.line));
   if (g.mission === "r_shore" && g.stage === "wall" && g.props.shield && !g.props.standard) return [at({ id: "standard", x: PORT.standard.x + 3.4, z: PORT.standard.z }, ground(p.x + 3.4, p.z + PORT.standard.z, 9) - p.gy, 1.3)];

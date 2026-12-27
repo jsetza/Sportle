@@ -26,6 +26,13 @@ const mix = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[
 /** Cameras of the war's own pictures. */
 function frontShot(cue: string, r: number, calm: boolean): OrrisShot | null {
   const k = (a: number, b: number) => (calm ? (r < (a + b) / 2 ? 0 : 1) : smooth(a, b, r));
+  if (cue === "r_shore.spire") {
+    // Whoever wants a still picture sees it from where they are standing.
+    if (calm) return { eye: [0, 6, -70], at: [0, 40, -134], fov: 60, own: 1 };
+    // Their own eyes; then knee high over wet stone, between people running, up past the broken rail; both eyes and what they follow; the blue arch; and back.
+    const a = smooth(1, 1.7, r), b = smooth(1.6, 3.8, r), c = smooth(3.7, 5, r), d = smooth(4.9, 5.7, r);
+    return { eye: mix(mix(mix([-7, 4.5, -46], [-4.6, 5.1, -72], b), [-6.4, 8.6, -80], c), [-1.6, 6.4, -89.5], d), at: mix(mix(mix([1, 12, -110], [3, 58, -134], b), [2, 92, -134], c), [0, 5, -100], d), fov: lerp(lerp(62, 74, b), 50, d), roll: 0.02 * Math.sin(r * 1.3), own: 1 - a * (1 - smooth(6.2, 7, r)) };
+  }
   if (cue === "r_shore.victory") {
     const s = PORT.standard, up = cityUp(r - 2);
     if (calm) return r < 1.6 ? { eye: [9.5, 2.6, 70], at: [2.6, 5.4, 62], fov: 50 } : r < 3.4 ? { eye: [250, 92, 230], at: [-260, 0, 96], fov: 56 } : { eye: [60, 96, 190], at: [0, up * 0.62, CROWN.z], fov: 52 };

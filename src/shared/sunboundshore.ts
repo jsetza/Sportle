@@ -9,6 +9,7 @@
  */
 import { clamp, lerp, smooth } from "./sunbound.ts";
 import { box, deck, place, post, type PBox, type PFloor, type PPost, type Place } from "./sunboundplacekit.ts";
+import { BASIN, SPIRE_BOXES, SPIRE_FLOORS } from "./sunboundspire.ts";
 
 /** Middle of the shore in the world, and how far its own ground reaches. */
 export const SHORE = { x: 30000, z: -14000, hx: 1100, z0: -620, z1: 700 } as const;
@@ -77,10 +78,12 @@ export function landAt(x: number, z: number): number {
     shelf = z > 190 ? -0.055 * (z - 190) : 0;
   let y = beach + Math.max(-14, shelf);
   const mid = lerp(PORT.mid, 4, smooth(-52, -62, z)) + 34 * smooth(-150, -420, z) + 5 * smooth(-130, -200, z) * lumps(x / 60, z / 60);
+  // Behind the terminus the rain has nowhere to go: a basin, ankle deep, with the line running out through it.
   const west = smooth(-104, -150, x);
   if (z < 60) {
     const behind = lerp(mid, lerp(1.6, 9, smooth(20, -90, z)) + 26 * smooth(-150, -420, z), west);
     y = lerp(y, behind, smooth(60, lerp(56.5, 20, west), z));
+    if (z < BASIN.z1 + 1 && Math.abs(x) < BASIN.x + 3) y = lerp(y, BASIN.floor, smooth(BASIN.z1 + 1, BASIN.z1 - 0.6, z) * smooth(BASIN.x + 3, BASIN.x, Math.abs(x)) * smooth(BASIN.z0 - 14, BASIN.z0, z));
   }
   // The yard is dug down to the tide.
   const yard = smooth(-104, -101, x) * (1 - smooth(-43, -35, x)) * smooth(-36, -33, z) * (1 - smooth(35, 38, z));
@@ -176,7 +179,7 @@ const SCENERY: PBox[] = [
   ...HUTS.map(([x, z]) => none2(x, z, 7, 6, 3.8, PORT.plateau, 0)), ...PIERS.map((p) => none2(p.x, HIGH.z, 4.6, 6.8, HIGH.y - 1 - p.y + 2, p.y - 2, 0)),
 ];
 const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
-  hw: 820, hd: 330, gy: 0, walk: [-800, 560, -122, 178], nav: { hw: 108, hd: 160, top: 30 },
+  hw: 820, hd: 330, gy: 0, walk: [-800, 560, -152, 178], nav: { hw: 108, hd: 160, top: 30 },
   boxes: [
     ...SEVEN_BOXES,
     // The arch: two legs of basalt.
@@ -195,7 +198,7 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
     none(-90, 10, 7, 15, 3.6, 0), none(-47, -4, 6, 12, 3.2, 0),
     // Homes behind gates, the covered market's stalls, and the sheds at the terminus.
     ...HOMES.map(([x, z, w, d]) => none(x, z, w + 0.3, d + 0.3, 8, 1)), ...STALLS.map(([x, z]) => none(x, z, 3.4, 1.6, 1.1, PORT.mid)),
-    none(-16, -84, 9, 14, 6, 3), none(17, -84, 9, 14, 6, 3), none(-31, -66, 14, 2, 6, 2), none(31, -66, 1, 2, 6, 2), none(0, -97, 44, 1.4, 1.4, 4),
+    none(17, -84, 9, 14, 6, 3), none(-31, -66, 14, 2, 6, 2), none(31, -66, 1, 2, 6, 2), ...SPIRE_BOXES,
     // The slab: a gallery cut through one upright stone, its gate, and the rail of the battery.
     ...[-27.6, -18.4].flatMap((z) => [none(50, z, 8, 3.6, 13, PORT.plateau - 4), none(50, z, 14.6, 1.8, 13, PORT.plateau - 4)]), none(80, 26.6, 74, 0.6, 1.2, PORT.plateau), none(66, -13.6, 2.6, 2.2, 1.2, PORT.plateau),
     // The two ramps' rails.
@@ -203,7 +206,7 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
     ...cliffs, ...SCENERY,
   ],
   floors: [
-    ...SEVEN_FLOORS, ...RAMP,
+    ...SEVEN_FLOORS, ...RAMP, ...SPIRE_FLOORS,
     // The fallen walkway: a way over the shallows on the right.
     deck(PORT.right.x, 92.5, 3.4, 8, 2, "none", 0), deck(PORT.right.x, 82, 3.4, 13.2, 2, "none"), deck(PORT.right.x, 72.4, 3.4, 6.2, 1.2, "none", 2),
     // Stairs and incline, and the landing where they meet.

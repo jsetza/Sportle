@@ -1489,6 +1489,7 @@ export class SunScene {
     }
     const land = this.places.air(v, look, storm, eye, this.shownAt);
     if (land) wind = land.wind;
+    this.orris.front.bright = this.opt.flash;
     const sky = this.orris.sky(v, look, eye, this.t, this.lean);
     // ——— things ———
     const items: Item[] = [];

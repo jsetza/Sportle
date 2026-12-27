@@ -306,7 +306,7 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
 }
 
 // ——— things to cut ———
-export type Cut = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void };
+export type Cut = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void; stab?: boolean };
 const CUTS: Record<string, (g: Sun) => (Spot & { id: string; line?: number; r?: number; go?: () => void })[]> = {
   "tempest.masts": () => MASTS.map((m) => ({ ...m, r: 1.1 })),
   "tempest.hollow": (g) => (g.props.bare ? [{ id: "heart", ...HOLLOW, r: 1 }] : []),

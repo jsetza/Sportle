@@ -9,6 +9,7 @@ import { ground } from "../shared/sunboundworld.ts";
 import { SEATED } from "../shared/sunboundfleet.ts";
 import type { Operation } from "../shared/sunboundoperation.ts";
 import type { Army } from "./sunboundbattle.ts";
+import type { SpireState } from "./sunboundspire.ts";
 
 export type Attack = {
   name: string;
@@ -523,6 +524,8 @@ export type Sun = {
   beam: Beam | null;
   /** The two thousand, while they are on the field, and what this run remembers of the assault. */
   army: Army | null;
+  /** Stormspire, while it stands. */
+  spire: SpireState | null;
   op: Operation | null;
   /** Marked ground about to go up. */
   blasts: { id: number; x: number; y: number; z: number; r: number; t: number; done: boolean }[];
@@ -612,7 +615,7 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
     tune: { n: 0, by: "", sens: 1.15, smooth: 1, slash: 1, buzz: 1, again: 0 }, soon: "", ready: "",
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     guard: false, guardAt: -9, guardLine: null, pose: null, iai: 0, poseAsk: 0, auto: false, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
-    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
+    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, spire: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: slots[first], slots, seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0, show: false, cues: [], reveal: null, reveals: 0, opened: "",

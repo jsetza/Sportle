@@ -355,7 +355,7 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
     if (!c) continue;
     s.hit.add(o.id);
     const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
-    if (line !== null && (o.line === null || lineGap(line, o.line) < 0.5)) {
+    if (o.stab && line === null ? true : line !== null && (o.line === null || lineGap(line, o.line) < 0.5)) {
       g.props[o.id] = 1;
       event(g, "cut", c.at, 1, o.id);
       g.stop = 0.06;
@@ -388,7 +388,7 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
       return;
     }
 }
-type Cuttable = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void };
+type Cuttable = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void; /** A point does as well as an edge. */ stab?: boolean };
 /** Things the sword can change: jars of light, and whatever the stage adds. */
 const cuttable = (g: Sun): Cuttable[] => [...jarsIn(g.mission, g.props).map((j) => ({ ...j, half: 0, r: 0.4, line: null, go: () => burst(g, j) })), ...staged(g)];
 function staged(g: Sun): Cuttable[] {

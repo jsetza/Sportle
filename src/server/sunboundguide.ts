@@ -1,3 +1,9 @@
+/** Out of the stripes, with the way on straight back through them: stand still until they are done. */
+function passing(g: Sun, to: { x: number; z: number }): Step | null {
+  const l = own(g), d = Math.hypot(to.x - l.x, to.z - l.z), far = Math.min(d, 7);
+  for (let r = 0.4; r <= far + 0.4; r += 0.5) { const u = Math.min(r, far) / Math.max(0.01, d); if (hotAt(g, l.x + (to.x - l.x) * u, l.z + (to.z - l.z) * u, 0.45)) return { k: "wait", t: "Let it pass", what: "pass", spot: at(g, to), lift: 1, near: true }; }
+  return null;
+}
 /**
  * SUNBOUND: the Helion guide. For each player it answers one question: what is the next thing to
  * do, and where is the next place they can really get to? It reads the same conditions the scenes
@@ -21,6 +27,8 @@ import { DIALS, DOCK, MARKET, PULSE, cartAt, padAt } from "../shared/sunboundaft
 import { endingOf } from "./sunboundafter.ts";
 import { asked } from "./sunboundoccupation.ts";
 import { flightMarks, wanted } from "./sunboundassault.ts";
+import { bare, escape, gripOf, hotAt, stuckFor } from "./sunboundspire.ts";
+import { BLUE, RETREAT, SLED, VAULT, handleAt, inVault, sledAt } from "../shared/sunboundspire.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
@@ -105,6 +113,14 @@ const circle = (g: Sun, q: Spot, r: number, need: number, hold: number, clear: n
   const p = lead(g).props, spot = at(g, q), inside = gapTo(g, spot) < r, here = standing(g).some((s) => gapTo(s, spot) < r), left = Math.ceil(need - (p.hold ?? 0)), f = p.block ? g.foes.find((o) => o.id === p.block) : undefined;
   if (f && foeAlive(f)) return { ...fight(g, clear, (o) => o === f), ring: r, left, why: (f.k === "warden" ? "A shield-bearer" : f.k === "duelist" ? "A duelist" : "One of the Guard") + " is inside the circle" };
   return { k: here ? "hold" : "route", t: hold, what: "ring", spot, ring: r, left, near: inside, name, ...(here ? {} : { why: "It slips while nobody is there" }) };
+};
+
+// ——— Stormspire ———
+/** Standing in something that is about to land: out of it, whatever else there is to do. */
+const under = (g: Sun, rake: number | string, suns: number | string): Step | null => {
+  const e = escape(g, g), l = own(g);
+  if (!e && (g.stage === "spirewake" || g.stage === "spirerun") && hotAt(g, l.x, l.z, 1.2)) return { k: "wait", t: "Let it pass", what: "pass", quiet: true };
+  return e && { k: "danger", t: e.k === "suns" ? suns : rake, what: "out", spot: at(g, e.at), lift: 0.4, near: true, to: "out of it" };
 };
 
 // ——— riding and gliding ———
@@ -315,9 +331,60 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   },
   "r_shore.return": (g) => {
     const p = lead(g).props;
-    if (p.won) return { k: "act", t: 3, what: "seven", spot: at(g, { x: -64, z: 14 }), lift: 1.4, near: true, name: "Seven's open door" };
     if ((p.hold ?? 0) >= PORT.railHold) return fight(g, 2, (f) => f.tag === "cast");
     return circle(g, PORT.rail, PORT.railRing, PORT.railHold, 0, 1, "the rail terminus");
+  },
+  "r_shore.spirewake": (g) => under(g, 1, 1) ?? passing(g, { x: 0, z: BLUE.z + 2.4 }) ?? { k: "route", t: 0, what: "arch", spot: at(g, { x: 0, z: BLUE.z + 2.4 }), lift: 2, name: "the blue arch", ...(stuckFor(g) > 14 ? { why: "Go round either shed, and stop behind it when the stripes appear" } : {}) },
+  "r_shore.spirebase": (g) => {
+    const p = lead(g).props, d = under(g, 9, 9), n = (p.clasp0 ? 1 : 0) + (p.clasp1 ? 1 : 0);
+    if (d) return { ...d, t: "Get out of the marked strip" };
+    const list = (g.spire?.m ?? []).filter((m) => m.k === "crab" && m.s !== "dead"), m = choose(g, list.map((q) => ({ ...q, id: "crab" + q.id })), "crabs", (q) => off(g, q));
+    if (!m) return auto(0);
+    const real = list.find((q) => "crab" + q.id === m.id)!, open = bare(real);
+    if (m.s === "click" || m.s === "pounce") return { k: "wait", t: 1, what: m.id + "c", spot: at(g, m), lift: 0.7, near: true, n, of: 2 };
+    return { k: "cut", t: open ? 2 : 0, what: m.id, spot: at(g, m), lift: 0.7, near: off(g, m) < 6, n, of: 2, name: "a clamp on the sled", ...(stuckFor(g) > 8 ? { why: "Sidestep its leap: it bites the ground and shows its light" } : {}) };
+  },
+  "r_shore.spirepush": (g) => {
+    const p = lead(g).props, s = p.sled ?? 0, mine = gripOf(lead(g), g), d = under(g, mine === undefined ? 3 : 5, mine === undefined ? 4 : 5), m = { n: Math.floor(s), of: SLED.run, unit: "m" as const };
+    if (d) return { ...d, ...m };
+    const on = (g.spire?.m ?? []).find((q) => q.k === "crab" && q.s === "latch");
+    if (on) return { k: "cut", t: 2, what: "crab" + on.id, spot: at(g, on), lift: 0.7, near: true, ...m, why: "It holds the sled" };
+    // Something of theirs, open, within reach.
+    const soft = (g.spire?.m ?? []).find((q) => bare(q) && off(g, q) < 6.5);
+    if (soft && mine === undefined) return { k: "cut", t: soft.k === "kite" ? "Hit the open hinge" : soft.k === "ram" ? "Strike the vent at its back" : "Strike its lit underside", what: "soft" + soft.id, spot: at(g, soft.k === "ram" ? { x: soft.x - Math.sin(soft.h) * 2.2, z: soft.z + Math.cos(soft.h) * 2.2 } : soft), lift: soft.k === "kite" ? 2.4 : 0.8, near: true, ...m };
+    if (mine !== undefined) {
+      const to = SLED.catches.find((c) => c > s) ?? SLED.run;
+      return { k: "steer", t: 1, what: "catch" + to, spot: at(g, sledAt(to)), lift: 1.6, near: true, lean: Math.abs(p.sledx ?? 0) > 0.2 ? Math.round(-(p.sledx ?? 0) * 40) : 0, ...m, name: to === SLED.run ? "the lit cradle" : "the next brake catch" };
+    }
+    const i = p.grip0 && !p.grip1 ? 1 : 0, h = handleAt(s, i, p.sledx ?? 0);
+    if (p.grip0 && p.grip1) return { k: "free", t: "Cover them", what: "cover", ...m };
+    const wait = passing(g, h);
+    if (wait) return { ...wait, ...m };
+    return { k: "act", t: p.grip0 && standing(g).length > 1 ? "Push with them, or cover them" : 0, what: "handle", spot: at(g, h), lift: 1, name: "the sled's handle", ...m, ...(lead(g).props.hint && stuckFor(g) > 8 ? { why: "Let go and dodge when the water stripes appear, then take it again" } : {}) };
+  },
+  "r_shore.spirelock": (g) => {
+    const p = lead(g).props, mine = gripOf(lead(g), g), pct = Math.round(((p.seated ?? 0) / SLED.seat) * 100);
+    if (p.locked !== undefined) return auto(2);
+    if (mine !== undefined) return { k: "steer", t: 1, what: "seat", spot: at(g, sledAt(SLED.run + 1)), lift: 1.6, near: true, lean: 0, pct };
+    if (p.grip0 && p.grip1) return { k: "free", t: "Cover them", what: "cover", pct };
+    return { k: "act", t: 0, what: "handle", spot: at(g, handleAt(SLED.run, p.grip0 ? 1 : 0)), lift: 1, near: true, name: "the sled's handle", pct };
+  },
+  "r_shore.spirerun": (g) => {
+    const l = own(g), d = under(g, "Get out of the marked strip", "Get out of the rings"), all = lead(g).party, n = all.filter((q) => inVault(own(q).x, own(q).z)).length, many = all.length > 1 ? { n, of: all.length } : {};
+    if (d) return { ...d, ...many };
+    const hurt = all.find((q) => q.down && !q.away && q !== g);
+    if (hurt && gapTo(g, hurt) < 40) return { k: "act", t: 2, what: "lift" + hurt.seat, spot: { x: hurt.x, z: hurt.z, y: hurt.y }, lift: 1, ...many, name: hurt.name };
+    if (inVault(l.x, l.z)) return { ...auto(1), ...many };
+    // Along the lights, one after another, and then in.
+    const i = RETREAT.reduce((b, [x, z], k) => (Math.hypot(x - l.x, z - l.z) < Math.hypot(RETREAT[b][0] - l.x, RETREAT[b][1] - l.z) ? k : b), 0), to = i >= RETREAT.length - 1 ? [VAULT.x + 1, VAULT.z + 2] : RETREAT[i + 1];
+    const next = i >= RETREAT.length - 2 ? { x: VAULT.x + 1, z: VAULT.z + 2.4 } : { x: to[0], z: to[1] }, wait = passing(g, next);
+    if (wait) return { ...wait, ...many };
+    return { k: "route", t: 0, what: "door", spot: at(g, next), lift: 1.8, ...many, name: "the blast doors in the west shed" };
+  },
+  "r_shore.spirefall": (g) => {
+    const p = lead(g).props;
+    if (p.won) return { k: "act", t: 2, what: "seven", spot: at(g, { x: -64, z: 14 }), lift: 1.4, near: true, name: "Seven's open door" };
+    return p.boom !== undefined ? auto(1) : { k: "act", t: 0, what: "trigger", spot: at(g, { x: VAULT.trigger.x, z: VAULT.trigger.z + 0.9 }), lift: 0.6, near: true, name: "the trigger under the window" };
   },
   "r_crown.climb": (g) => {
     const p = lead(g).props, n = [0, 1, 2].filter((i) => p["rd" + i] !== undefined).length;
