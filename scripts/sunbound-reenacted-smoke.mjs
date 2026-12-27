@@ -4,7 +4,9 @@
 //          Nothing is placed or skipped; the script does what the guide on the screen says.
 //   slots: the two campaigns side by side: each keeps its own checkpoint through switches, a refresh
 //          and a new room; skipping either picture leaves the same thing to do; a friend joins it.
-//   node scripts/sunbound-reenacted-smoke.mjs [play|slots]
+//   odd:   reduced motion with guidance and sound off; the map of Orris; the twin gun pointed with a
+//          (synthetic) phone; the graphics context lost.
+//   node scripts/sunbound-reenacted-smoke.mjs [play|slots|odd]
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -12,6 +14,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { patientBrowser, slow } from "./patient.mjs";
+import { aim, cut, pairKatana } from "./sunbound-phone.mjs";
 const part = process.argv[2] || "both",
   port = String(32600 + (process.pid % 300)),
   base = "http://127.0.0.1:" + port,
@@ -42,7 +45,7 @@ async function display(name, at = "", viewport = { width: 960, height: 540 }) {
 const look = (p) => p.evaluate(() => {
   const s = window.sun.scene, v = s.view;
   const q = v?.guide?.at && s.project(...v.guide.at);
-  return v && { aim: q && [(q.x - 0.5) * 1.78, q.y - 0.5, q.d], fired: v.kit?.n, vent: !!v.kit?.vent, army: !!v.army, m: v.mission, stage: v.stage, st: v.st, phase: v.phase, x: v.x, z: v.z, yaw: s.yaw, hp: v.hp, props: v.props, guide: v.guide, prompt: v.prompt, reveal: v.reveal && !v.reveal.over ? v.reveal.id ?? "a picture" : null, campaign: v.campaign, foes: v.foes.map((f) => ({ x: f.x, z: f.z, s: f.s, k: f.k })), sub: v.sub };
+  return v && { aim: q && [(q.x - 0.5) * 1.78, q.y - 0.5, q.d], heat: v.kit?.load ?? 0, vent: !!v.kit?.vent, army: !!v.army, m: v.mission, stage: v.stage, st: v.st, phase: v.phase, x: v.x, z: v.z, yaw: s.yaw, hp: v.hp, props: v.props, guide: v.guide, prompt: v.prompt, reveal: v.reveal && !v.reveal.over ? v.reveal.id ?? "a picture" : null, campaign: v.campaign, foes: v.foes.map((f) => ({ x: f.x, z: f.z, s: f.s, k: f.k })), sub: v.sub };
 });
 /** Start a campaign from the title, and the room it was given. */
 async function begin(p, slot) {
@@ -182,11 +185,84 @@ async function slots() {
   assert.equal((await saved(p))[0].at.s, "patrol");
   console.log("SUNBOUND Reenacted slots passed: a picture skipped, two campaigns alternated twice, refresh, friend, new room");
 }
+async function odd() {
+  // ——— everything turned down: reduced motion, no guidance, no sound, the lightest picture ———
+  const c = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: "reduce" });
+  await c.addInitScript(() => {
+    localStorage.setItem("pov-quality", "performance");
+    localStorage.getItem("sunbound-options") ?? localStorage.setItem("sunbound-options", JSON.stringify({ guide: "off", sfx: 0, music: 0, calm: true, shake: 0, flash: 0 }));
+  });
+  const p = await c.newPage();
+  p.on("pageerror", (e) => errors.push("quiet: " + (e.stack || e)));
+  await p.goto(base + "/sunbound?debug=1", { timeout: slow(60_000) });
+  await p.waitForSelector("#title:visible");
+  const { code, credential } = await begin(p, "reenacted");
+  const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify(o) });
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  await until("the gun fires with everything turned down", async () => { await p.keyboard.press("Enter"); return (await look(p)).heat > 0.02; });
+  await sleep(1500);
+  assert.equal(await p.locator("#guide").isVisible(), false, "guidance is off");
+  for (const [mission, stage] of [["r_shore", "wall"], ["r_crown", "square"]]) {
+    await act({ do: "test", campaign: "reenacted", mission, stage });
+    await until(mission + " " + stage + " is drawn", async () => { const s = await look(p); return s.m === mission && s.stage === stage && s.army; }, 25000);
+    await sleep(800);
+    assert.equal(await p.locator("#guide").isVisible(), false, "guidance stays off in " + stage);
+  }
+  // ——— the war map: Orris over Veyra, with what this save has done ———
+  await p.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("sunbound-save-reenacted"));
+    s.done = { r_drop: { t: 190, d: 0 }, r_shore: { t: 420, d: 1 } };
+    localStorage.setItem("sunbound-save-reenacted", JSON.stringify(s));
+    sessionStorage.clear();
+  });
+  await p.goto(base + "/sunbound?debug=1", { timeout: slow(60_000) });
+  await p.waitForSelector("#title:visible");
+  await p.click("#start");
+  await p.click("#slotMap_reenacted");
+  await p.waitForSelector("#orrisMap:visible");
+  assert.ok((await p.locator("#orrisLine").innerText()).length > 10, "the map of Orris says something");
+  assert.ok(await p.evaluate(() => { const m = document.querySelector("#orrisMap"), d = m.getContext("2d").getImageData(0, 0, m.width, m.height).data; const s = new Set(); for (let i = 0; i < d.length; i += 404) s.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); return s.size > 20; }), "and is drawn");
+  if (process.env.SUNBOUND_SHOTS) await p.setViewportSize({ width: 1280, height: 720 }), await sleep(300), await p.screenshot({ path: join(process.env.SUNBOUND_SHOTS, "orris-map.png") });
+  assert.ok(await p.locator('[data-mission="r_crown"]').isEnabled());
+  await c.close();
+
+  // ——— the gun pointed with a phone (synthetic sensors): it turns, it fires, and the view stays where it was ———
+  const tv = await display("tv", "", { width: 640, height: 360 });
+  const made = tv.waitForResponse((r) => r.url().endsWith("/api/create")), paired = tv.waitForResponse((r) => r.url().includes("/api/pair"));
+  await tv.click("#connect");
+  const room = await (await made).json(), { pair } = await (await paired).json();
+  const phone = await pairKatana(browser, base, room.code, pair, (q) => q.on("pageerror", (e) => errors.push("phone: " + (e.stack || e))));
+  for (const way of ["down", "left"]) await cut(phone, way);
+  await phone.click("#pTestDone");
+  await phone.waitForSelector("#pPlay:visible");
+  await fetch(base + "/api/sunbound/act?room=" + room.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + room.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission: "r_drop", stage: "contact" }) });
+  await until("the drop, with a phone", async () => (await look(tv))?.m === "r_drop", 25000);
+  await phone.waitForSelector("#pFire:visible");
+  const v0 = await look(tv);
+  await aim(phone, { right: 14 });
+  await sleep(400);
+  const v1 = await look(tv);
+  assert.ok(Math.abs(v1.yaw - v0.yaw) < 0.01, "pointing the gun turned the view by " + (v1.yaw - v0.yaw));
+  assert.ok(v1.heat < 0.02, "not fired yet");
+  const box = await phone.locator("#pFire").boundingBox();
+  assert.ok(box && box.width >= 44 && box.height >= 44, "the trigger is big enough for a thumb");
+  await phone.locator("#pFire").dispatchEvent("pointerdown", { pointerId: 1, isPrimary: true, bubbles: true });
+  await until("the phone's trigger fires the twin gun", async () => (await look(tv)).heat > 0.02);
+  await phone.locator("#pFire").dispatchEvent("pointerup", { pointerId: 1, isPrimary: true, bubbles: true });
+  // ——— the picture lost under the game, as when a laptop changes its graphics card ———
+  await tv.evaluate(() => void (window.old = true));
+  await tv.evaluate(() => document.querySelector("#view").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+  await sleep(300);
+  await until("the same drop goes on after the page has fetched itself again", async () => { const s = await look(tv).catch(() => null); return s?.m === "r_drop" && !(await tv.evaluate(() => window.old)); }, 25000);
+  if (process.env.SUNBOUND_SHOTS) await tv.screenshot({ path: join(process.env.SUNBOUND_SHOTS, "lost.png") });
+  console.log("SUNBOUND Reenacted odd passed: everything turned down, the map of Orris, the gun by phone, a lost picture came back");
+}
 try {
   await until("server", () => fetch(base + "/healthz").then((r) => r.ok, () => false));
   browser = patientBrowser(await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.SUNBOUND_GPU ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }));
-  if (part !== "slots") await play();
-  if (part !== "play") await slots();
+  if (part === "both" || part === "play") await play();
+  if (part === "both" || part === "slots") await slots();
+  if (part === "both" || part === "odd") await odd();
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

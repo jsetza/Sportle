@@ -129,18 +129,18 @@ The page's own work stayed at 1.2 to 1.5 ms. Low, Medium and Ultra were not meas
 
 A hundred ships overhead and two armies of a thousand on the ground. One Apple M5 Mac, Chrome, each frame waited for until the graphics chip had finished it, one measurement at a time. Median / 95th percentile, ms. `REENACTED=1 LOOK=high node scripts/dev/sunbound-bench.mjs gpu`.
 
-| Place | Performance, 1400×784 | Medium, 2064×1160 | High, 2560×1440 | Ultra, 2560×1440 |
-| --- | --- | --- | --- | --- |
-| First exchange in orbit | 3.4 / 4.6 | 4.4 / 5.8 | 5.8 / 6.7 | 6.8 / 7.5 |
-| The storm | 2.7 / 4.5 | 3.1 / 4.7 | 3.9 / 6.0 | 5.1 / 7.2 |
-| Shore assault | 6.3 / 7.6 | 10.2 / 11.3 | 13.9 / 14.9 | 17.7 / 18.6 |
-| Shield wall | 6.6 / 7.9 | 10.6 / 11.8 | 14.6 / 15.3 | 18.9 / 20.4 |
-| Flooded square | 5.5 / 7.7 | 10.6 / 11.7 | 14.2 / 15.0 | 18.6 / 19.2 |
-| Victory from orbit | 2.5 / 3.8 | 2.9 / 3.6 | 4.0 / 4.7 | 5.0 / 5.7 |
+| Place | Performance, 1400×784 | Low, 1632×920 | Medium, 2064×1160 | High, 2560×1440 | Ultra, 2560×1440 |
+| --- | --- | --- | --- | --- | --- |
+| First exchange in orbit | 3.4 / 4.7 | 3.7 / 5.0 | 4.4 / 5.5 | 5.8 / 6.7 (6.8 / 7.6 on another run) | 6.8 / 7.5 |
+| The storm | 2.7 / 4.5 | undefined / undefined | 3.1 / 4.7 | 3.9 / 6.0 | 5.1 / 7.2 |
+| Shore assault | 6.3 / 7.6 | 7.5 / 9.3 | 9.4 / 10.2 | 13.9 / 14.9 | 17.7 / 18.6 |
+| Shield wall | 6.9 / 8.5 | 7.5 / 9.2 | 9.7 / 10.8 | 14.6 / 15.3 | 18.9 / 20.4 |
+| Flooded square | 5.5 / 7.7 | 6.3 / 9.0 | 9.7 / 14.1 | 14.2 / 15.0 | 18.6 / 19.2 |
+| Victory from orbit | 2.3 / 3.5 | 2.2 / 2.5 | 2.9 / 4.3 | 4.0 / 4.7 | 5.0 / 5.7 |
 
-**Ultra does not hold 60 frames a second in the ground battles** at this size on this Mac. High does, with about 1.5 ms to spare. Low was not measured. High is with two savings that came last: soldiers cast a simpler shape's shadow, and the flooded square reflects at half size. Performance and Medium were measured before the first of those; Ultra uses neither.
+**Ultra does not hold 60 frames a second in the ground battles** at this size on this Mac. High does, but barely: the heaviest place, the gate bridge, takes 15.1 / 16.4, with 17.0 at the 99th percentile. Two savings came last, for every look but Ultra: soldiers cast a simpler shape's shadow, and on High the flooded square reflects at half size.
 
-- **Also at High:** two waves 5.5 / 6.3, harbour guns 7.9 / 8.7, gate bridge 15.3 / 16.1 (before the savings), market 9.5 / 10.1, seven returns 4.1 / 5.1, a year after 12.3 / 13.2, last landing 12.3 / 13.3.
+- **Also at High,** before those savings: two waves 5.5 / 6.3, harbour guns 7.9 / 8.7, market 9.5 / 10.1, seven returns 4.1 / 5.1, a year after 12.3 / 13.2, last landing 12.3 / 13.3.
 - **The page's own work:** 1.1 to 1.8 ms, 95% within 3.2 ms.
 - **Hitches:** 13 places entered at the screen's own 60 Hz: no frame over 25 ms, the longest 22 ms.
 - **Memory:** 10.1 to 11.0 MB of page memory over 52 missions one after another; 225 models, steady.
