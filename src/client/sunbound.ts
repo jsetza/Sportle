@@ -21,7 +21,7 @@ import { VIEWS, type View } from "./sunboundcine.ts";
 import { SunScene } from "./sunboundscene.ts";
 import { Screen } from "./sunboundscreen.ts";
 import { report } from "./sunboundperf.ts";
-import { CUES, GUIDE_MODES, REVEALS, cuesOf, type GuideMode } from "../shared/sunboundguide.ts";
+import { CUES, GUIDE_MODES, REVEALS, amount, cuesOf, type GuideMode } from "../shared/sunboundguide.ts";
 import { Helion, caption, firstMode } from "./sunboundguide.ts";
 import { PRESETS, PRESET_NAME, cleanOver, isPreset, type Gfx, type Preset } from "./sunboundquality.ts";
 import { Studio } from "./sunboundstudio.ts";
@@ -61,7 +61,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; sfx: number; music: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
+type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; sfx: number; music: number; talk: number; amb: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -139,7 +139,7 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, sfx: 0.9, music: 0.7, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
+  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, sfx: 0.9, music: 0.7, talk: 0.9, amb: 0.8, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
   const usual = { ...opt };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
@@ -191,7 +191,7 @@ function display() {
     scene.gfx.gamma = clamp(opt.gamma, 0.6, 1.6);
     drawSigns();
     text("levelNote", LEVELS[opt.level as Level]?.note ?? "");
-    audio.levels(opt.sfx, opt.music);
+    audio.levels(opt.sfx, opt.music, opt.talk, opt.amb);
     helion.mode = opt.guide as GuideMode;
     $("diag").hidden = !opt.diag;
   };
@@ -201,7 +201,7 @@ function display() {
   bind("optCine", "cine"), bind("optSmooth", "smooth"), bind("optSteadyWorm", "steadyWorm"), bind("optSteadySled", "steadySled"), bind("optAuto", "auto");
   bind("optMode", "mode"), bind("optHand", "hand"), bind("optFov", "fov"), bind("optMouse", "mouse"), bind("optInvert", "invert"), bind("optCalm", "calm");
   bind("optLevel", "level"), bind("optView", "view"), bind("optShake", "shake"), bind("optFlash", "flash"), bind("optWiden", "widen");
-  bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optDiag", "diag");
+  bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optTalk", "talk"), bind("optAmb", "amb"), bind("optDiag", "diag");
   bind("optAim", "aimSpeed"), bind("optRaw", "raw"), bind("optSprint", "sprintTap"), bind("optGuard", "guardTap"), bind("optDraw", "draw"), bind("optTips", "tips");
   bind("optWarn", "warn"), bind("optTiming", "timing"), bind("optPalette", "palette"), bind("optAssist", "assist");
   bind("optBob", "bob"), bind("optBreath", "breath"), bind("optSway", "sway"), bind("optLanding", "landing"), bind("optRush", "rush"), bind("optTilt", "tilt");
@@ -902,6 +902,7 @@ function display() {
   // ——— snapshots ———
   /** The last few things said, for the map page. */
   let spoken: string[] = [];
+  let heardLine = "";
   function got(s: SunView, at: number, again = false) {
     const was = v;
     v = s;
@@ -941,6 +942,7 @@ function display() {
       store.set(SEEN[s.campaign], [...seen].join());
     }
     if (was?.mission !== s.mission) spoken = [];
+    if (s.sub !== heardLine) (heardLine = s.sub), s.sub && s.phase === "play" && audio.line(s.sub, /^[^a-z:{]{3,}, [a-z ]*radio/.test(s.sub));
     if (s.sub && s.sub !== spoken.at(-1)) spoken = [...spoken.slice(-5), s.sub];
     // Which screen the state asks for, unless the player has something else open on top.
     const want = home();
@@ -1277,7 +1279,7 @@ function display() {
     text("mapLine", m?.line ?? "");
     const n = v.guide,
       kb = v.input === "phone" ? null : keys;
-    text("mapNow", n ? plain(n.t, kb) + (n.of ? ": " + (n.n ?? 0) + " of " + n.of : "") + (n.name ? ". " + n.name.charAt(0).toUpperCase() + n.name.slice(1) : "") + (n.why ? ". " + plain(n.why, kb) : "") + "." : "");
+    text("mapNow", n ? plain(n.t, kb) + (n.of ? ": " + amount(n) : "") + (n.name ? ". " + n.name.charAt(0).toUpperCase() + n.name.slice(1) : "") + (n.why ? ". " + plain(n.why, kb) : "") + "." : "");
     $("mapSaid").replaceChildren(...spoken.slice(-4).map((s) => Object.assign(document.createElement("li"), { textContent: s })));
     const ol = $("mapStages");
     ol.textContent = "";

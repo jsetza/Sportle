@@ -61,11 +61,11 @@ export class SpireShow {
   // ——— the tower ———
   private tower(k: Kit, rise: number, boom: number | null) {
     const s = k.v.spire, t = boom ?? -1, base = lerp(-196, 0, rise), shake = rise < 1 ? Math.sin(k.t * 31) * 0.2 * (1 - rise) : 0;
-    if (t >= 8) return;
+    if (t >= 6.6) return;
     // It lifts, buckles inward at the foot, and folds toward the sea side, the top last.
     const lift = boom === null ? 0 : 2.6 * smooth(FALL.line, 0.5, t) * (1 - smooth(0.5, 0.85, t)), buckle = smooth(0.45, 1.6, t), lean = smooth(1.2, FALL.folds + 0.6, t) ** 1.7;
-    const drop = [0, 8 * smooth(0.7, 2, t), 0, 0], turn = [0, 0.5 * lean, 0.62 * lean, 0.8 * lean], m = new Float32Array(64), pose: { q: Q4; p: V3 }[] = [];
-    let q: Q4 = QI, at: V3 = [SPIRE.x + shake, F + base + lift, SPIRE.z];
+    const drop = [0, 8 * smooth(0.7, 2, t), 0, 0], turn = [0, 0.56 * lean, 0.74 * lean, 0.6 * lean], m = new Float32Array(64), pose: { q: Q4; p: V3 }[] = [];
+    let q: Q4 = QI, at: V3 = [SPIRE.x + shake, F + base + lift - 74 * smooth(3.7, 6, t) ** 1.4, SPIRE.z];
     for (let i = 0; i < 4; i++) {
       // Each length turns about where it meets the one below it, so the whole thing folds like a wrist.
       const piv = i ? LENGTHS[i - 1] : 0, pin = add(at, qrot(q, [0, piv, 0]));
@@ -240,9 +240,9 @@ export class SpireShow {
     this.flash = t < FALL.line ? 0 : smooth(FALL.line, 0.34, t) * Math.exp(-Math.max(0, t - 0.4) * 1.05);
     if (this.flash > 0.02) k.lamp(SPIRE.x, F + 9, SPIRE.z + 12, 420 * this.flash);
     const once = (id: string, at: number, fn: () => void) => { if (t >= at && !this.done.has(id)) (this.done.add(id), t < at + 0.8 && fn()); };
-    once("b0", 0.24, () => { k.blow([0, F + 4, SPIRE.z], 6); k.blow([-7, F + 9, SPIRE.z + 5], 4); k.blow([7, F + 12, SPIRE.z + 3], 4); });
-    once("b1", 1.1, () => { k.blow([3, F + 40, SPIRE.z], 5); });
-    once("b2", 1.9, () => { k.blow([-2, F + 60, SPIRE.z - 8], 6); });
+    once("b0", 0.24, () => { k.blow([0, F + 4, SPIRE.z], 5, 0.3); k.blow([-7, F + 9, SPIRE.z + 5], 3.4, 0.2); k.blow([7, F + 12, SPIRE.z + 3], 3.4, 0.2); });
+    once("b1", 1.1, () => { k.blow([3, F + 40, SPIRE.z], 2.6, 0.15); });
+    once("b2", 1.9, () => { k.blow([-2, F + 60, SPIRE.z - 8], 3, 0.15); });
     if (t > 0.3 && t < 5) this.boil(k, 24, 46);
     // One last streak, up into the cloud, at nobody.
     if (t > 2.4 && t < 2.9) { const u = (t - 2.4) / 0.5; k.line([6, 110 - 30 * u, -150], [90, 260, -60], 0.4, 1.6, k3(ORANGE, 1 - u), k3(ORANGE, 0.5 * (1 - u))); }
@@ -252,10 +252,18 @@ export class SpireShow {
       if (t < s.t - 1.5) return;
       const from: V3 = [s.x * 0.3, 74 + i * 22, SPIRE.z - 10], p: V3 = [lerp(from[0], s.x, u), lerp(from[1], F - 0.4, down), lerp(from[2], s.z, u)], q = qmul(ry(-s.yaw), qmul(rz((1 - u) * (1.4 + i * 0.7)), rx((1 - u) * (i ? -1.6 : 1.3))));
       k.put("spireshell", q, k.rel(...p), i === 2 ? 1.25 : 1, { far: true });
-      once("s" + i, s.t, () => { k.blow([s.x, F + 1, s.z], 3); for (let j = 0; j < (k.low ? 20 : 56); j++) { const a = Math.random() * TAU; k.puff({ x: s.x + Math.cos(a) * 7, y: W, z: s.z + Math.sin(a) * 4, vx: Math.cos(a) * 9, vy: 9 + Math.random() * 14, vz: Math.sin(a) * 9, life: 2.2, s0: 1, s1: 6, r: 0.55, g: 0.6, b: 0.62, a: 0.5, drag: 0.7, fall: 9 }); } k.ring(s.x, s.z + 8); });
+      once("s" + i, s.t, () => { k.blow([s.x, F + 1, s.z], 1.6, 0.2); for (let j = 0; j < (k.low ? 20 : 56); j++) { const a = Math.random() * TAU; k.puff({ x: s.x + Math.cos(a) * 7, y: W, z: s.z + Math.sin(a) * 4, vx: Math.cos(a) * 9, vy: 9 + Math.random() * 14, vz: Math.sin(a) * 9, life: 2.2, s0: 1, s1: 6, r: 0.55, g: 0.6, b: 0.62, a: 0.5, drag: 0.7, fall: 9 }); } k.ring(s.x, s.z + 8); });
     });
     // Steam: a wall of it, and then a break in the wall.
-    if (t > 1.6 && t < 12) for (let i = 0; i < k.dt * (k.low ? 7 : 20) * (t < 5.5 ? 1 : 0.35); i++) { const x = (Math.random() - 0.5) * 66; k.puff({ x, y: W + 1, z: SPIRE.z + (Math.random() - 0.4) * 24, vx: x * 0.05, vy: 4 + Math.random() * 5, vz: 1.4, life: 4.4, s0: 4, s1: 15, r: 0.36, g: 0.4, b: 0.43, a: t < 5 ? 0.34 : 0.16, drag: 0.3 }); }
+    if (t > 1.6 && t < 12) for (let i = 0; i < k.dt * (k.low ? 7 : 20) * (t < 5.5 ? 1 : 0.35); i++) { const x = (Math.random() - 0.5) * 66; k.puff({ x, y: W + 1, z: SPIRE.z + (Math.random() - 0.4) * 24, vx: x * 0.05, vy: (t < 3.6 ? 1.2 : 3) + Math.random() * 3, vz: 1.2, life: 4, s0: 3, s1: 12, r: 0.36, g: 0.4, b: 0.43, a: t < 2.6 ? 0.12 : t < 5 ? 0.3 : 0.14, drag: 0.3 }); }
+    // Roof sheets go up one after another as the wind gets to them, the nearest first; and it comes in at the window.
+    SHEETS.forEach(([x, y, z], i) => {
+      const u = t - FALL.front - (Math.hypot(x - SPIRE.x, z - SPIRE.z) - 20) / 46;
+      if (u > 3.4) return;
+      const a = Math.atan2(x - SPIRE.x, z - SPIRE.z), w = Math.max(0, u), far = 15 * (1 - Math.exp(-w * 1.3)), yy = Math.max(4.1, y + 9 * w - 5.4 * w * w), on = yy > 4.1 ? w : 0;
+      k.put("roofsheet", u <= 0 ? rx(0.02 * Math.sin(k.t * 40 + i) * smooth(-0.4, 0, u)) : qmul(ry(a), qmul(rx(on * (4 + (i % 3))), rz(on * (1 + (i % 2) * 2)))), k.rel(x + Math.sin(a) * far, yy, z + Math.cos(a) * far));
+    });
+    once("in", FALL.front + 0.5, () => { for (let i = 0; i < 46; i++) k.puff({ x: VAULT.x + (Math.random() - 0.5) * VAULT.slit.w, y: 4 + lerp(VAULT.slit.y0, VAULT.slit.y1, Math.random()), z: VAULT.z - VAULT.d / 2 + 0.8, vx: (Math.random() - 0.5) * 2, vy: Math.random(), vz: 5 + Math.random() * 7, life: 0.9, s0: 0.1, s1: 0.8, r: 0.4, g: 0.4, b: 0.38, a: 0.3, drag: 2.2 }); });
     if (t > FALL.folds - 0.4) k.put("spirestump", QI, k.rel(SPIRE.x, lerp(F - 5, F, smooth(FALL.folds - 0.4, FALL.folds, t)), SPIRE.z), 1, { far: true });
     if (t > 4.5 && t < 40) {
       // What is left of the light: broken pieces of gold on the water, and rings.
@@ -284,8 +292,8 @@ export class SpireShow {
     put("spirebuttress", 5, BUTTRESS.x, BUTTRESS.z, F, "butt", (i, u, c) => (i < 1 ? { q: rz(0.02 * c), p: [-0.4 * u, -0.6 * u, 0] } : { q: qmul(ry(u * (seeded(i, 7) - 0.5) * 2), rz(u * (0.5 + seeded(i, 8)) + c * 0.02)), p: [-u * (1.6 + i * 0.7), -u * i * 1.18, -u * (seeded(i, 9) - 0.2) * 3.4] }));
     put("spiregantry", 4, GANTRY.x, GANTRY.z, F, "gantry", (i, u) => (i === 1 ? { q: qmul(ry(-0.08 * u), rz(-0.0 - 0.12 * u * (1 - u))), p: [0.4 * u, -(GANTRY.h - 1.3) * u, -0.6 * u] } : i === 2 ? { q: rx(-1.5 * u), p: [0, u * 0.5, u * -0.4] } : { q: rx(u * 3), p: [0, -(GANTRY.h - 3.2) * u, 1.6 * u] }));
     // The railing goes first, on the pass that is only there to be looked at.
-    put("spireawning", 5, AWNING.x, AWNING.z, 4, "awning", (i, u) => (i === 0 ? { q: QI, p: [0, 0, 0] } : i === 4 ? { q: qmul(rx(-1.45 * u), rz(0.2 * u)), p: [0, 0.1 * u, -0.8 * u] } : { q: qmul(ry(u * 0.3 * (i - 2)), rz(-u * [0, 0.5, 0.95, 0.35][i])), p: [u * [0, 3.6, 3.2, 1.6][i], -u * [0, 3.1, 2.4, 2.9][i], u * [0, 1.6, 0.6, -0.4][i]] }));
-    if (year) k.put("patchroof", QI, k.rel(AWNING.x, 4 + AWNING.y + 0.2, AWNING.z));
+    put("spireawning", 5, AWNING.x, AWNING.z, 4, "awning", (i, u) => (year && i === 2 ? null : i === 0 ? { q: QI, p: [0, 0, 0] } : i === 4 ? { q: qmul(rx(-1.45 * u), rz(0.2 * u)), p: [0, 0.1 * u, -0.8 * u] } : { q: qmul(ry(u * 0.3 * (i - 2)), rz(-u * [0, 0.5, 0.95, 0.35][i])), p: [u * [0, 3.6, 3.2, 1.6][i], -u * [0, 3.1, 2.4, 2.9][i], u * [0, 1.6, 0.6, -0.4][i]] }));
+    if (year) k.put("patchroof", QI, k.rel(AWNING.x, 4 + AWNING.y + 0.1, AWNING.z));
     // It is still standing on the line when the thing comes up, and then it isn't.
     const off = k.cue && k.v.stage === "spirewake" ? smooth(3.9, 5, k.r) : 1;
     if (spire) THROWN.forEach((c, i) => k.put("railcar", qmul(ry(-c.yaw * off), rz([0.05, -0.12, 0.1][i] * off)), k.rel(lerp(0, c.x, off), lerp(4.1, (c.z > -97 ? 4 : F) - 0.35, off) + 2.4 * Math.sin(Math.PI * off), lerp(-86 - i * 13, c.z, off))));
@@ -384,5 +392,7 @@ export class SpireShow {
     if (st !== "spirerun") for (const s of [-0.7, 0.7]) k.person(s < 0 ? "free2" : "free", -8.6, y, z + s, h, { walk: T * 5 + s, stride: 0.35, lean: 0.14, left: [-0.24, 0.8, -0.1], hand: { p: [0.24, 0.8, -0.1], q: rx(-1.2) } } as Parameters<Kit["person"]>[5]);
   }
 }
+/** Loose sheets on the roofs round about. */
+const SHEETS: readonly V3[] = [[13, 9.75, -89.6], [-19, 9.6, -89.4], [18.6, 9.75, -86], [-13.4, 9.6, -84], [15, 9.75, -80], [21, 9.75, -78], [-18, 9.6, -78.6], [6, 7.75, -76], [10.4, 7.75, -75]];
 /** Every model any of this shows. */
-export const SPIRE_WANT = ["stormspire", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded"];
+export const SPIRE_WANT = ["stormspire", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "roofsheet", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded"];

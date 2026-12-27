@@ -17,7 +17,8 @@ import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
 import { guideFor } from "./sunboundguide.ts";
-import { spireView } from "./sunboundspire.ts";
+import { announce, bring, smash, spireView } from "./sunboundspire.ts";
+import type { Machine, MachineKind, SpireAttack } from "../shared/sunboundspire.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
 import { dimmed, dismissed, endReveal, held, offerCue, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
 import { apart, crewOf, dodgeOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover, poseOf } from "./sunboundparty.ts";
@@ -309,6 +310,14 @@ function testAid(g: Sun, a: Record<string, unknown>) {
     f.a = f.span * (o.f ?? 0);
     if (typeof o.hp === "number") f.hp = o.hp;
     if (a.ward) f.ward = WARD.time;
+  }
+  // Stormspire: machines in a chosen moment of a chosen state, something announced, something broken.
+  if (a.tower && typeof a.tower === "object" && g.spire) {
+    const o = a.tower as { m?: { k: MachineKind; x: number; z: number; h?: number; s?: Machine["s"]; a?: number; span?: number }[]; a?: Omit<SpireAttack, "id" | "at">; smash?: string[]; quiet?: boolean };
+    if (o.quiet) g.spire.due = g.spire.hook = 1e9, (g.spire.a = []), (g.spire.m = []), (g.props.rest = 0);
+    for (const q of o.m ?? []) { const m = bring(g, q.k, q.x, q.z); if (m) Object.assign(m, { h: q.h ?? 0, s: q.s ?? m.s, a: q.a ?? 0, span: q.span ?? 9e3 }); }
+    if (o.a) announce(g, { ...o.a, at: g.time });
+    for (const id of o.smash ?? []) smash(g, id, true);
   }
   if (Array.isArray(a.blasts)) for (const [x, z, t] of a.blasts as number[][]) g.blasts.push({ id: ++g.foeId, x: g.x + x, z: g.z + z, y: ground(g.x + x, g.z + z, g.y + 1), r: BLAST.r, t: t * BLAST.wait, done: false });
   if (typeof a.stop === "number") g.stop = a.stop;

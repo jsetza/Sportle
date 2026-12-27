@@ -41,7 +41,8 @@ export type FlightStage = keyof typeof FLY;
 export const isFlight = (stage: string): stage is FlightStage => Object.hasOwn(FLY, stage);
 export const DOWN = FLY.land[1];
 /** Forty stops answering this far into the flight, halfway through a word; her capsules are out six seconds later. */
-export const FORTY = { hit: 80, clear: 86 } as const;
+/** Forty is hit; the count of her capsules begins; and the fifth light is seen, which nobody was sure of. */
+export const FORTY = { hit: 80, clear: 85, last: 88.6 } as const;
 
 type Props = Readonly<Record<string, number>>;
 /** What the record of a run remembers of the ships. */
@@ -331,10 +332,10 @@ export function shipAt(n: number, fly: number, time: number, l: Ledger, me: Pose
 export const CAPSULES: readonly (readonly [number, number])[] = [[306, 92], [322, 104], [340, 96], [356, 108], [372, 98]];
 export function capsuleAt(i: number, fly: number, me: Pose): V3 | null {
   const t0 = FORTY.hit + 1.2 + i * 0.5;
-  if (fly < t0) return null;
-  const s = slotAt(40), [x, z] = CAPSULES[i], land = 150 + i * 1.6,
-    from: V3 = [me.p[0] + s[0] * 0.3 + (i - 2) * 22, me.p[1] + s[1] - 60, me.p[2] + s[2] * 0.4];
-  if (fly < 97) return [from[0] + (fly - t0) * 3 * (i - 2), from[1] - (fly - t0) * 34, from[2] - (fly - t0) * 6];
+  if (fly < (i === 4 ? FORTY.last : t0)) return null;
+  const [x, z] = CAPSULES[i], land = 150 + i * 1.6;
+  // Ahead of the glass and a little to the right, one after another, where whoever is flying can count them.
+  if (fly < 97) return [me.p[0] + 34 + (i - 2) * 24 + (fly - t0) * 1.4 * (i - 2), me.p[1] + 4 - (fly - FORTY.hit - 1.2 - i * 1.1) * 8, me.p[2] - 210 - i * 9];
   const k = clamp((fly - 97) / (land - 97), 0, 1);
   return [lerp(x * 1.4, x, k), lerp(600, Math.max(0, landAt(x, z)), 1 - (1 - k) ** 1.2), lerp(2300, z, k)];
 }

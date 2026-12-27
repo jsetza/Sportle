@@ -6,7 +6,7 @@
  * behind you, and is never drawn solid through stone.
  */
 import { clamp, smooth, wrap, type SunView, type V3 } from "../shared/sunbound.ts";
-import { NUDGE, type Guide, type GuideMode } from "../shared/sunboundguide.ts";
+import { NUDGE, amount, type Guide, type GuideMode } from "../shared/sunboundguide.ts";
 import type { Pen } from "./sunboundhud.ts";
 
 const LIT = "#5fd8cc",
@@ -108,7 +108,7 @@ export class Helion {
     const riddle = n.clue && this.mode === "subtle" && !asked && this.nudge < 2,
       words = riddle ? (s.goal?.t ?? n.t) : n.t;
     const bits = [words];
-    if (n.of !== undefined && n.of > 0) bits.push((n.n ?? 0) + " of " + n.of);
+    if (n.of !== undefined && n.of > 0) bits.push(amount(n));
     if (n.pct !== undefined) bits.push(n.pct + "%");
     if (n.left !== undefined) bits.push(n.left + " s");
     const why = [n.why ?? "", (asked || this.nudge || n.to) && n.name && n.name !== words ? sentence(n.name) : ""].filter(Boolean).join(". ");

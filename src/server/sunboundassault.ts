@@ -165,7 +165,7 @@ export function flightMarks(g: Sun, back: number): Mark[] {
 
 const AIR: Record<string, Scene> = {
   "r_drop.contact": {
-    enter: flight(true, (g) => { drop(g, "shard", "sh"); delete g.props.scrape; }),
+    enter: flight(true, (g) => { drop(g, "shard", "sh", "bolt"); delete g.props.scrape; }),
     step(g, dt) {
       const p = g.props, t = g.st;
       seats(g);
@@ -178,7 +178,7 @@ const AIR: Record<string, Scene> = {
         heard(g, "scrape", 0, 2, SEVEN.gun.z);
         speak(g, [[0.7, "MARO: Still got a window. Use it."]]);
       }
-      once(g, "gap", (p.shard ?? 0) > 0, () => speak(g, [[0.7, "MARO: There's the gap."]]));
+      once(g, "gap", (p.shard ?? 0) > 0, () => { p.bolt = r3(t); heard(g, "boltfall", -0.6, 2.4, SEVEN.gun.z - 0.6); g.queue = []; speak(g, [[0.9, "MARO: Good. Now tell me why it's still shaking."]]); });
       if (fly(g, p.shard !== undefined, dt)) next(g);
     },
   },
@@ -196,7 +196,7 @@ const AIR: Record<string, Scene> = {
           p.twelve = saved ? 1 : 2;
           if (g.op) g.op.t = p.twelve as 1;
           if (!saved) event(g, "impact", from(g, [-100, 18, -330]), 1, "engine");
-          speak(g, [[0.8, saved ? "TWELVE, radio: Clear. That's one we owe you, Seven." : "TWELVE, radio: Engine's gone. We'll make the ground. Not the way we meant to."]]);
+          speak(g, [[0.8, saved ? "TWELVE, radio: Seven, I can see your roof. I'm staying right here." : "TWELVE, radio: Taking her down. Tell the others to leave us a gap."]]);
         }
       }
       const clear = p.rd0 !== undefined && p.rd1 !== undefined;
@@ -232,8 +232,10 @@ const AIR: Record<string, Scene> = {
       once(g, "folded", t > 0.1, () => heard(g, "gunfold", 0, 1.4, 132));
       once(g, "lost", t > 9.5, () => speak(g, [[0, "MARO: I've lost the ground."], [2.4, "TAVI: You've got an army behind you. Find it."]]));
       once(g, "fortycalls", p.fly > FORTY.hit - 2.6, () => { g.queue = []; say(g, "FORTY, radio: Seven, this is Forty. We're holding at two thou—", 2.7); });
-      once(g, "forty", p.fly >= FORTY.hit, () => { g.sub = ""; p.fortyAt = r3(t); heard(g, "thunder", -300, 120, -900); });
-      once(g, "capsules", p.fly > FORTY.clear, () => speak(g, [[0, "MARO: Five strobes. Her people got out."]]));
+      once(g, "forty", p.fly >= FORTY.hit, () => { g.sub = ""; g.queue = []; p.fortyAt = r3(t); heard(g, "thunder", -300, 120, -900); heard(g, "hushed", 0, 2, 138); });
+      // Nobody talks. Then he counts the lights he can see, and has to wait for one of them.
+      once(g, "capsules", p.fly > FORTY.clear, () => { g.queue = []; say(g, "MARO: One, two, three, four …", FORTY.last - FORTY.clear + 0.3); });
+      once(g, "five", p.fly > FORTY.last + 0.2, () => { g.queue = []; say(g, "MARO: Five. Five out.", 2.2); speak(g, [[3, "TAVI: I was holding my breath for somebody I've never met."]]); });
       const w = t - p.waveAt, was = p.miss;
       if (p.wave >= 3) (p.pull = r3(p.pull * Math.exp(-dt * 0.8))), (p.mark = r3(p.mark * Math.exp(-dt * 0.8)));
       else {

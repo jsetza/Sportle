@@ -63,7 +63,7 @@ export type Kit = {
   /** Rings on the water: where, and when they began. */
   ring: (x: number, z: number) => void;
   /** Something goes up: fire, then smoke. */
-  blow: (p: V3, s: number) => void;
+  blow: (p: V3, s: number, /** How much black smoke comes of it, 0..1. */ soot?: number) => void;
   ranks: RanksView;
 };
 /** How often something bright happens in the cloud, 0..1: the same for everybody at the same moment. */
@@ -116,7 +116,7 @@ export class FrontView {
   private met = 0;
   private known = "";
   private last = new Map<string, number>();
-  private boom: { p: V3; t: number; s: number }[] = [];
+  private boom: { p: V3; t: number; s: number; soot: number }[] = [];
 
   /** Said before anything is asked for. `num` reads a value between the two snapshots being shown. */
   begin(v: SunView, cue: string, r: number | null, num: (key: string) => number, st: number, time: number) {
@@ -239,7 +239,7 @@ export class FrontView {
       f.pool = { box: [S[0] - 1700 - this.out[0], S[0] + 1700 - this.out[0], S[2] + 24 - this.out[2], S[2] + 2600 - this.out[2]], y: 0.02 - y, rings: new Float32Array(now.flatMap((o) => [S[0] + o.x - this.out[0], S[2] + o.z - this.out[2], this.T - o.t])), tint: [0.1, 0.15, 0.155], depth: 0.95, shake: 0, lit: 0.15, swell: year ? 0.5 : 1 };
     }
     // Behind the terminus the water that matters is the basin's: black, still, and doubling everything bright.
-    if (SpireShow.here(v) && this.out[2] - S[2] < 30) {
+    if ((SpireShow.here(v) || v.mission === "r_line") && this.out[2] - S[2] < (SpireShow.here(v) ? 30 : -48) && y < 60) {
       const now = this.rings.filter((o) => this.T - o.t < 6 && this.T >= o.t).slice(-6);
       f.pool = { box: [S[0] - BASIN.x - this.out[0], S[0] + BASIN.x - this.out[0], S[2] + BASIN.z0 - this.out[2], S[2] + BASIN.z1 - this.out[2]], y: S[1] + BASIN.water - y, rings: new Float32Array(now.flatMap((o) => [S[0] + o.x - this.out[0], S[2] + o.z - this.out[2], this.T - o.t])), tint: [0.035, 0.05, 0.055], depth: 0.6, shake: 0.06, lit: 0.5 };
       const b = this.spire.flash * this.bright;
@@ -285,7 +285,7 @@ export class FrontView {
       line: (a, b, wa, wb, ca, cb) => strips.line(add(S, a), add(S, b), wa, wb, ca, cb),
       person: (style, x, y, z, h, o) => { if (!c) ctx.person(style, S[0] + x, S[1] + y, S[2] + z, h, o); },
       ring: (x, z) => { this.rings.push({ x, z, t: this.T }); if (this.rings.length > 24) this.rings.shift(); },
-      blow: (p, s) => this.blow(p, s),
+      blow: (p, s, soot) => this.blow(p, s, soot),
     };
     const up = this.space;
     if (!up) this.country(kit);
@@ -305,13 +305,13 @@ export class FrontView {
   }
   private ahead(ctx: OrrisCtx): V3 { const f = ctx.fwd ?? [0, 0, -1]; return this.c ? qrot(this.c.q, f as V3) : ([...f] as V3); }
   /** Something goes up: fire, then smoke. In the shore's own numbers. */
-  blow(p: V3, s: number) { this.boom.push({ p, t: 0, s }); if (this.boom.length > 12) this.boom.shift(); }
-  private burst(k: Kit, b: { p: V3; t: number; s: number }) {
+  blow(p: V3, s: number, soot = 1) { this.boom.push({ p, t: 0, s, soot }); if (this.boom.length > 12) this.boom.shift(); }
+  private burst(k: Kit, b: { p: V3; t: number; s: number; soot: number }) {
     const { p, s, t } = b;
     if (t < k.dt * 1.5) for (let i = 0; i < (k.low ? 8 : 20); i++) {
       const a = Math.random() * 6.28, e = Math.random() * 2 - 0.6, w = s * (2 + Math.random() * 7);
       k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w, vy: e * w * 0.7, vz: Math.sin(a) * w, life: 0.5 + Math.random() * 0.9, s0: s * 0.9, s1: s * 3, r: 5, g: 1.9 + Math.random(), b: 0.5, a: -0.7, drag: 2.2 });
-      k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 0.8, vy: e * w * 0.5 + s, vz: Math.sin(a) * w * 0.8, life: 2 + Math.random() * 2.6, s0: s * 1.4, s1: s * 6, r: 0.05, g: 0.05, b: 0.055, a: 0.55, drag: 1.4 });
+      k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 0.8, vy: e * w * 0.5 + s, vz: Math.sin(a) * w * 0.8, life: 2 + Math.random() * 2.6, s0: s * 1.4, s1: s * (2 + 4 * b.soot), r: 0.05, g: 0.05, b: 0.055, a: 0.55 * b.soot, drag: 1.4 });
       k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 4, vy: e * w * 4, vz: Math.sin(a) * w * 4, life: 0.8 + Math.random(), s0: s * 0.07, s1: s * 0.03, r: 9, g: 4, b: 1.4, a: -1, drag: 0.7, stretch: 0.05, fall: 5 });
     }
   }
@@ -375,7 +375,7 @@ export class FrontView {
       for (let i = 0; i < 5; i++) {
         const p = capsuleAt(i, fly, me);
         if (!p) continue;
-        const on = (k.t * 1.3 + i * 0.21) % 1 < 0.16 ? 1 : 0;
+        const on = (k.t * 1.1 + i * 0.2) % 1 < 0.3 ? 1 : 0;
         k.host("capsule", k.rel(...p), rz(0.1 * Math.sin(k.t + i)), 1, on ? 3 : 0.1);
         if (on) k.puff({ x: p[0], y: p[1] + 4.4, z: p[2], life: k.dt * 1.4, s0: Math.max(3, 0.022 * Math.hypot(...k.rel(...p))), s1: Math.max(3, 0.03 * Math.hypot(...k.rel(...p))), r: 7, g: 3.2, b: 0.5, a: -1, drag: 0 });
       }
@@ -555,6 +555,14 @@ export class FrontView {
     if (st !== "exit" && v.mission !== "r_line") {
       const buckling = st === "storm" || st === "land", t = O;
       ctx.person("tavi", t[0] + (buckling ? 0.75 : 0.2), t[1] + SEVEN.deck, t[2] + (buckling ? 0.6 : SEVEN.tavi.z - SEVEN.z), buckling ? Math.PI / 2 : 0, buckling ? { lean: 0.5, crouch: 0.24, nod: 0.3, left: [-0.16, 0.98 + 0.03 * Math.sin(T * 6), -0.62], hand: { p: [0.14, 0.96, -0.64], q: rx(-1.2) } } : { lean: 0.1, nod: 0.12, stance: 0.7, left: [-0.32, 1.86, -0.1], hand: { p: [0.22, 1.05, -0.3], q: rx(-1.2) }, side: lean * 0.2 });
+    }
+    // The bolt: loose at the first hit, down the inside of the glass, and into her hand against the frame. Kept to the edge of the sight.
+    const fell = st === "contact" && p.bolt !== undefined ? this.st - p.bolt : -1;
+    if (fell > 0.25 && fell < 4.4 && c) {
+      const hold = smooth(0.8, 1.15, fell) * (1 - smooth(3.1, 3.7, fell)), tremble = 0.004 * Math.sin(T * 47) + 0.003 * Math.sin(T * 61), G: V3 = [-0.62, 0.03 - 0.17 * smooth(3.1, 3.9, fell), -0.74], slide = clamp((fell - 0.35) / 0.8, 0, 1);
+      const b: V3 = slide < 1 ? [-0.5 - 0.12 * slide, 0.52 - 0.49 * slide * slide + 0.012 * Math.abs(Math.sin(fell * 38)), -0.8 + 0.06 * slide] : [G[0] + 0.03 + tremble, G[1] + 0.035 + tremble, G[2] - 0.02];
+      if (fell < 3.7) put("framebolt", qmul(rz(slide < 1 ? fell * 13 : 1.3), rx(fell < 1.15 ? fell * 9 : 0.4)), rel(add(E, b)), 1, { shadow: false });
+      if (hold > 0.02) ctx.person("tavi", E[0] - 0.98, E[1] - 1.5, E[2] - 0.12 + 0.5 * (1 - hold), 0.24, { lean: 0.16, twist: 0.2, hand: { p: [0.24 + tremble * 2, 1.5 + G[1] + 0.02 + tremble, -0.62], q: rx(-1.2) }, turn: 0.4 * smooth(1.6, 2.4, fell), nod: 0.05 });
     }
     const gone = st === "exit" && p.hatchAt !== undefined ? this.st - p.hatchAt : -9;
     BENCH.forEach((b, i) => {
@@ -766,7 +774,7 @@ export class FrontView {
 }
 const T01 = (x: number) => x - Math.floor(x), SKYBASE = 620;
 const HULLS = ["hull:transport", "hull:interceptor", "hull:siege", "hull:command", "hull:courier", "hullfeet", "siegecells", "commandvanes", "capsule", ...Array.from({ length: 10 }, (_, i) => "digit:" + i)];
-const CABIN = ["sevenin", "sevenout", "blister", "turret", "helionmount", "casing", "cabinlight:red", "cabinlight:green", "sevenhatch", "hatchcatch:0", "hatchcatch:1", "chestbar", "canopyseam", "pip", "claybird", "coin", "raider", "valech", "valech:bare", "person:ren:bare", "person:maro", "person:tavi", "person:tavisabre", "trooper:captain", "trooper:bareheaded:bare", "trooper:free:bare", "trooper:free2:bare"];
+const CABIN = ["framebolt", "sevenin", "sevenout", "blister", "turret", "helionmount", "casing", "cabinlight:red", "cabinlight:green", "sevenhatch", "hatchcatch:0", "hatchcatch:1", "chestbar", "canopyseam", "pip", "claybird", "coin", "raider", "valech", "valech:bare", "person:ren:bare", "person:maro", "person:tavi", "person:tavisabre", "trooper:captain", "trooper:bareheaded:bare", "trooper:free:bare", "trooper:free2:bare"];
 const LANDS = ["shoreland", "farshore", "crater", "farsea", "highorris", "liftfire", "place:shore"];
 /** What of the terminus stands there before and after the tower. */
 const PIECES = ["spireparapet", "spirebuttress", "spiregantry", "spireawning", "blastdoors"];

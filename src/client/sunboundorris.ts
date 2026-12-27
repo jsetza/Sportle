@@ -50,6 +50,12 @@ function frontShot(cue: string, r: number, calm: boolean): OrrisShot | null {
   }
   return null;
 }
+/** From outside, along the water, while everybody is safe behind the doors: the whole of it going over. */
+export function awayShot(t: number): OrrisShot | null {
+  if (t < 2.2 || t > 6.1) return null;
+  const u = smooth(2.2, 6.1, t);
+  return { eye: mix([64, 8.4, -76], [58, 13, -82], u), at: mix([-6, 62, -138], [-3, 24, -150], smooth(2.6, 5, t)), fov: lerp(64, 54, u) };
+}
 const frontDark = (cue: string, r: number) =>
   cue === "r_crown.victory" ? smooth(2.3, 2.58, r) * (1 - smooth(2.62, 3.1, r)) : cue === "r_line.kettle" ? smooth(7.6, 9, r) : cue === "r_shore.victory" ? smooth(5.7, 6, r) : 0;
 

@@ -76,7 +76,7 @@ test("Forty is lost on her own second whatever anybody does, and her people are 
   let when = -1;
   assert.ok(p.run(90, () => { p.follow(); heard(g, said); if (g.props.fortyAt && when < 0) when = g.props.fly; }, () => g.stage === "guns"));
   assert.ok(Math.abs(when - FORTY.hit) < 0.1, "at " + when);
-  assert.ok(said.some((l) => /this is Forty/.test(l)) && said.some((l) => /Five strobes/.test(l)));
+  assert.ok(said.some((l) => /this is Forty/.test(l)) && said.some((l) => /Five out/.test(l)));
 });
 test("leaning the wrong way loses the lane, not the ship: the pilot takes the weight", () => {
   const { g, p } = at("r_drop", "storm");

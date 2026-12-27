@@ -40,7 +40,7 @@ export const sledAt = (s: number, x = 0): { x: number; z: number } => ({ x: SLED
 /** Where a pair of hands stands to push. */
 export const handleAt = (s: number, i: number, x = 0): { x: number; z: number } => ({ x: SLED.x + x + SLED.hands[i], z: SLED.z0 - s + SLED.bar + 0.55 });
 /** The western shed: walls thick enough, a slit that looks at the tower, two doors on the track's side. */
-export const VAULT = { x: -16, z: -84, w: 9, d: 14, h: 6, t: 0.7, door: { x: -11.5, z: -80.4, w: 3.4 }, slit: { y0: 1.25, y1: 2.75, w: 6 }, trigger: { x: -16, z: -89.6 }, inside: 0.5 } as const;
+export const VAULT = { x: -16, z: -84, w: 9, d: 14, h: 6, t: 0.7, door: { x: -11.5, z: -80.4, w: 3.4 }, slit: { y0: 1.2, y1: 3.5, w: 6 }, trigger: { x: -16, z: -89.6 }, inside: 0.5 } as const;
 export const inVault = (x: number, z: number) => Math.abs(x - VAULT.x) < VAULT.w / 2 - VAULT.t + 0.1 && Math.abs(z - VAULT.z) < VAULT.d / 2 - VAULT.t + 0.1;
 /** The way back, lit along the underside of the rail. */
 export const RETREAT: readonly (readonly [number, number])[] = [[3.4, -124], [3.6, -112], [2.4, -99], [-2, -92.6], [-8.9, -87.5], [-9.4, -80.4]];

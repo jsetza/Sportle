@@ -837,7 +837,7 @@ export function guide(g: Sun): Guide | null {
   const t = typeof s.t === "string" ? s.t : WORDS[key][s.t ?? 0],
     out: Guide = { id: key + ":" + (s.what ?? s.k), k: s.k, t };
   const copy = <K extends keyof Guide>(k: K, v: Guide[K] | undefined) => void (v !== undefined && v !== false && (out[k] = v));
-  for (const k of ["why", "n", "of", "pct", "left", "name", "ring", "lean", "soft", "clue", "quiet", "to"] as const) copy(k, s[k] as never);
+  for (const k of ["why", "n", "of", "unit", "pct", "left", "name", "ring", "lean", "soft", "clue", "quiet", "to"] as const) copy(k, s[k] as never);
   if (s.line !== undefined) out.line = Math.round(s.line * 1000) / 1000;
   // One opponent is never a place to travel to.
   if (!s.spot || s.k === "duel") return out;

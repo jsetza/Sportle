@@ -273,3 +273,5 @@ export type CueLine = readonly [number, string, true?];
 export const cuesOf = (mission: string) => Object.keys(CUES).filter((c) => CUES[c].mission === mission);
 /** On its way: which one, which showing of it, how far it has got and how long it is (s). */
 export type Reveal = { id: string; n: number; t: number; of: number; over: boolean; /** The first thing there will be to reach, for the last picture to look at. */ to?: [number, number, number] };
+/** How far along a step is, in the words the display uses: "12 m / 30 m", or "2 of 3". */
+export const amount = (n: { n?: number; of?: number; unit?: "m" }) => (n.unit === "m" ? (n.n ?? 0) + " m / " + n.of + " m" : (n.n ?? 0) + " of " + n.of);
