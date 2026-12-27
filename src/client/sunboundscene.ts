@@ -11,7 +11,7 @@ import { Director, HIP, Stance, angle, armOf, iaiBody, poseInHand, type Angle, t
 import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
 import { Tracks } from "./sunboundsand.ts";
 import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
-import { standOf, BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, girth, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
+import { walkOn, standOf, BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, girth, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
 import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock, lean } from "./snapclock.ts";
@@ -100,7 +100,7 @@ const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, 
 /** What stands in the desert whatever the mission, seen from almost anywhere in it. */
 const LAND = ["gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
 export type SceneOptions = { /** Film-like camera moves, 0..1; easing of the look; bumps taken out on the creature and the sled. */ cine: number; smooth: number; steadyWorm: number; steadySled: number; fov: number; calm: boolean; shake: number; flash: number; widen: boolean; /** Where the camera stands, and how often it takes a shot of its own (0 never, 1 great moments, 2 often). */ view: View; often: number; /** Cloaks that swing, or simply hang. */ cloth: boolean; /** How much the world smears when the head turns. */ blur: number; /** How much the body's own movement shows. */ move: Comfort; /** Sand in the air and marks left in it, 0.25 to 1. */ sand: number; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
-type Actor = { bones?: Float32Array; from?: V3; skip?: boolean; phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number]; /** Reach of the great blow on its way (minus: all round). */ heavy: number; cloth?: Cloth; stance?: Stance };
+type Actor = { ease?: [number, number] | null; bones?: Float32Array; from?: V3; skip?: boolean; phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number]; /** Reach of the great blow on its way (minus: all round). */ heavy: number; cloth?: Cloth; stance?: Stance };
 
 /** How far the camera keeps from sand and stone: more than its near plane reaches, even in the corners of a wide view. */
 const CLEAR = 0.34;
@@ -1342,9 +1342,9 @@ export class SunScene {
   private playFrame(a: SunView, b: SunView, k: number, v: SunView, dt: number): Frame {
     const same = a.stage === b.stage && a.mission === b.mission && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 14;
     if (!same) k = 1;
-    const lead = this.ahead(v, dt, same),
-      x = lerp(a.x, b.x, k) + lead[0],
-      z = lerp(a.z, b.z, k) + lead[2],
+    const lead = this.ahead(v, dt, same), sx = lerp(a.x, b.x, k), sz = lerp(a.z, b.z, k),
+      // Shown ahead of the server's answer, but never into what the server will stop you at.
+      { x, z } = (lead[0] || lead[2]) && !v.ride && !v.sled ? walkOn({ x: sx, z: sz }, { x: sx + lead[0], z: sz + lead[2] }, lerp(a.y, b.y, k), TUNING.radius, goneFrom(v)) : { x: sx + lead[0], z: sz + lead[2] },
       steady = this.steady(v, x, lerp(a.y, b.y, k) + lead[1], z, dt),
       y = steady;
     const slip = (i: 0 | 1) => clamp(this.look[i] - lerp(a.ack[i], b.ack[i], k), -1.5, 1.5);
@@ -2166,9 +2166,14 @@ export class SunScene {
     if (b.man !== undefined && !atWar(v.mission)) return;
     const at = this.actor(b),
       far = Math.hypot(a.x - b.x, a.z - b.z) > 6;
-    const x = far ? b.x : lerp(a.x, b.x, k),
+    // Out of the ranks a moment ago: from where they were seen standing, not from where the roll has them.
+    if (at.ease === undefined) at.ease = b.man !== undefined && b.man >= 0 ? this.orris.front.ranks.manners.taken(b.man) : null;
+    if (at.ease && Math.hypot(...at.ease) < 0.01) at.ease = null;
+    const eased = at.ease;
+    if (eased) (eased[0] *= Math.exp(-dt / 0.25)), (eased[1] *= Math.exp(-dt / 0.25));
+    const x = (far ? b.x : lerp(a.x, b.x, k)) + (eased?.[0] ?? 0),
       y = far ? b.y : lerp(a.y, b.y, k),
-      z = far ? b.z : lerp(a.z, b.z, k),
+      z = (far ? b.z : lerp(a.z, b.z, k)) + (eased?.[1] ?? 0),
       h = angleLerp(a.h, b.h, k);
     // Steps come from distance really covered.
     const dx = x - at.x,

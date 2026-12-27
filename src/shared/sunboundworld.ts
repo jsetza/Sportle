@@ -800,6 +800,38 @@ function pushOut(p: { x: number; z: number }, y: number, r: number, gone: (id: s
   return hit;
 }
 
+/** Whether a body standing here is inside something. */
+export function embedded(x: number, z: number, y: number, r: number, gone: Gone) {
+  // Asked of each thing by itself: two that overlap can push a body back to where it was.
+  return pushOut({ x, z }, y, r - 0.02, gone);
+}
+/** The nearest place a body fits, out from where it is, no further than a room's width; or null. */
+export function freeSpot(x: number, z: number, y: number, r: number, gone: Gone): [number, number] | null {
+  if (!embedded(x, z, y, r, gone)) return [x, z];
+  for (let d = 0.3; d < 7; d += 0.3) for (let k = 0, n = Math.ceil(d * 8); k < n; k++) {
+    const a = (k / n) * Math.PI * 2, u = x + Math.sin(a) * d, w = z - Math.cos(a) * d;
+    if (Math.abs(ground(u, w, y) - y) < 0.9 && !embedded(u, w, y, r, gone)) return [u, w];
+  }
+  return null;
+}
+/**
+ * A body going from one place to another in however long a step: looked at often enough that the
+ * thinnest wall cannot be stepped over, stopped by the first thing met and slid along it.
+ */
+export function walkOn(from: { x: number; z: number }, to: { x: number; z: number }, y: number, r: number, gone: Gone): { x: number; z: number } {
+  const dx = to.x - from.x, dz = to.z - from.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (r * 0.6))), p = { x: from.x, z: from.z };
+  if (near(p.x, p.z) === NONE && near(to.x, to.z) === NONE && n < 12) return { ...to };
+  for (let i = 0; i < n; i++) {
+    const x = p.x, z = p.z;
+    p.x += dx / n;
+    p.z += dz / n;
+    collide(p, y, r, gone);
+    // Wedged where two things meet: stay where there was still room.
+    if (embedded(p.x, p.z, y, r, gone) && !embedded(x, z, y, r, gone)) (p.x = x), (p.z = z);
+  }
+  return p;
+}
+
 // ——— supplies, echoes, the sled's beacons ———
 export const SUPPLIES = [
   { id: "glass", x: 9.5, z: -26.5, name: "Sandglass" },
@@ -1037,7 +1069,7 @@ const gridOf = (p: Stand, name: string, gone: (id: string) => boolean): Grid =>
       for (let i = 0; i < w; i++) {
         const x = g.x0 + i + 0.5,
           z = g.z0 + j + 0.5,
-          y = ground(x, z, p.gy + 3.3),
+          y = ground(x, z, p.gy + (p.nav?.top ?? 3.3)),
           // A hair off centre: nothing is pushed out of the exact middle of a post.
           q = { x: x + 0.004, z };
         collide(q, y, 0.42, gone);

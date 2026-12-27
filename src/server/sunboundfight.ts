@@ -7,7 +7,7 @@ import {
   slerp, smooth, swingStyle, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3, stride } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
 import { FIELD, TIES } from "../shared/sunboundfield.ts";
-import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, clearWay, goneFrom, ground, height, jarsIn, stand, standOf, slopeAt } from "../shared/sunboundworld.ts";
+import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, clearWay, embedded, freeSpot, goneFrom, ground, height, jarsIn, stand, standOf, slopeAt, walkOn } from "../shared/sunboundworld.ts";
 import { GUN, isGun } from "../shared/sunboundarms.ts";
 import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
 import { IAI, askPose, calm, drawn, kneels, stepIai, stepPose } from "./sunboundaura.ts";
@@ -814,8 +814,20 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
         p.z = f.z + (dz / (d || 1)) * m;
       }
     }
+    const gone = goneFrom(g), way = walkOn(g, p, g.y, C.radius, gone);
+    p.x = way.x;
+    p.z = way.z;
     solid(g, p, g.y, C.radius);
-    if (g.floor) footing(g, p, wish, dt);
+    if (g.floor) {
+      footing(g, p, wish, dt);
+      // Sand that carries somebody along does not carry them into a wall.
+      solid(g, p, g.y, C.radius);
+    }
+    // Something came down or closed where they stood: out to the nearest place there is room.
+    if (embedded(p.x, p.z, g.y, C.radius, gone)) {
+      const out = embedded(g.x, g.z, g.y, C.radius, gone) ? freeSpot(p.x, p.z, g.y, C.radius, gone) : [g.x, g.z];
+      if (out) [p.x, p.z] = out;
+    }
     g.x = p.x;
     g.z = p.z;
     const gr = ground(g.x, g.z, g.y);

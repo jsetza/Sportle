@@ -309,7 +309,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     }
     const top = base + PORT.plateau;
     if (p.spinBy) return p.spinBy === g.seat + 1 ? { ...needles(g), t: Math.abs((p.pull ?? 0) - (p.mark ?? 0)) < p.band && p.hold ? 8 : 7, n: (p.wave ?? 1) - 1, of: 2 } : auto("Cover the spindle");
-    if (g.y < top - 2) return { k: "route", t: 4, what: "stairs", spot: me.z < -30 ? at(g, { x: PORT.incline.x, z: PORT.incline.z0 + 1 }) : g.y > base + 4 ? { ...at(g, { x: PORT.stairs.x, z: PORT.stairs.z1 }), y: top } : at(g, { x: PORT.stairs.x, z: PORT.stairs.z0 + 1 }), ...more, name: "the stairs up from the market" };
+    if (g.y < top - 2) return { k: "route", t: 4, what: "stairs", spot: Math.abs(me.x - PORT.stairs.x) < 4.4 && me.z < PORT.stairs.z0 + 3 && me.z > PORT.incline.z0 - 2 ? { ...at(g, { x: PORT.stairs.x, z: me.z < -30 ? PORT.incline.z1 : PORT.stairs.z1 }), y: top } : me.z < -30 ? at(g, { x: PORT.incline.x, z: PORT.incline.z0 + 1 }) : at(g, { x: PORT.stairs.x, z: PORT.stairs.z0 + 1 }), ...more, name: "the stairs up from the market" };
     if (p.capDown === undefined) return p.captain ? { ...fight(g, 5, (f) => f.tag === "cast"), ...more } : { k: "route", t: 4, what: "slab", spot: { ...at(g, { x: 57, z: -23 }), y: top }, ...more, name: "through the slab" };
     return { k: "act", t: 6, what: "spindle", spot: { ...at(g, { x: PORT.spindle.x - 1.9, z: PORT.spindle.z + 0.6 }), y: top }, lift: 1.2, ...more, name: "the rotating spindle" };
   },

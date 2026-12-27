@@ -385,11 +385,25 @@ function ashore(g: Sun, resumed: boolean, x: number, z: number, yaw: number, y =
   }
 }
 /** Tavi goes ahead along a way, and waits where she can be seen. */
-function follow(g: Sun, f: Foe, way: readonly (readonly [number, number])[]) {
-  const p = P(g), near = standing(g).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0] ?? g;
+export function follow(g: Sun, f: Foe, way: readonly (readonly [number, number])[]) {
+  const p = P(g), near = charge(g, f);
   // The next of them that is still ahead of whoever is with her.
   const list = way.map(([x, z]) => [p.x + x, p.z + z] as [number, number]), me = list.reduce((b, q, i) => (Math.hypot(q[0] - near.x, q[1] - near.z) < Math.hypot(list[b][0] - near.x, list[b][1] - near.z) ? i : b), 0);
-  f.route = [Math.hypot(f.x - near.x, f.z - near.z) > 9 ? [near.x, near.z] : list[Math.min(list.length - 1, me + 1)]];
+  const gap = Math.hypot(f.x - near.x, f.z - near.z);
+  // Left behind: she stops where she is, looks back and shows the way. Only when they are really gone does she go and get them.
+  g.props.tvWait = gap > (g.props.tvWait ? 7 : 11) ? 1 : 0;
+  if (gap > 26) f.route = [[near.x, near.z]];
+  else if (g.props.tvWait) (f.route = [[f.x, f.z]]), (f.h = yawTo(f.x, f.z, near.x, near.z));
+  else f.route = [list[Math.min(list.length - 1, me + 1)]];
+}
+/** Whose side somebody is at: they stay with that one until another has been a good deal nearer for a while, or the first is gone. */
+export function charge(g: Sun, f: Foe): Sun {
+  const all = standing(g), off = (q: Sun) => Math.hypot(q.x - f.x, q.z - f.z), key = "with" + f.tag, p = g.props;
+  let mine = all.find((q) => q.seat + 1 === p[key]);
+  const best = all.reduce<Sun | undefined>((b, q) => (!b || off(q) < off(b) ? q : b), undefined);
+  if (!best) return g;
+  if (!mine || (mine !== best && off(mine) > off(best) + 6 && g.time > (p[key + "At"] ?? 0) + 5)) (mine = best), (p[key] = best.seat + 1), (p[key + "At"] = r3(g.time));
+  return mine;
 }
 /** A volley from the wall: a bell, a breath, and then where it falls. Nothing falls on anybody with something solid between them and it. */
 const SHELTER: readonly (readonly [number, number, number])[] = [[-11.5, 105.4, 4], [11.5, 105.4, 4], [0, 88, 4.6], [-7.4, 88, 3], [8.6, 78, 2.6], [PORT.right.x, 82, 2]];

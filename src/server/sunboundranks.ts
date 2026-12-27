@@ -15,6 +15,8 @@ import { event, foeAlive, midOf, nearest, random, spawn, standing, type Foe, typ
 export const NEAR = { foe: 10.5, ally: 9, off: 23, allies: 5 } as const;
 /** How many of the Guard one player has round them at once; when three have gone down nobody new comes for a while (s). */
 const ROUND = { story: 2, warrior: 3, master: 4 } as const, BREATH = 9;
+/** Within a sword's length (m) of a player they are always somebody, up to this many over the usual count. */
+export const TOUCH = { near: 2.7, over: 3 } as const;
 /** What a soldier of the Guard fights like. One in nine carries the long door; a company's first is its best blade. */
 export const kindOf = (id: number): FoeKind => (id < 1000 ? "ally" : id % 25 === 0 ? "duelist" : id % 9 === 4 ? "warden" : "infantry");
 /** World to the shore's own map. High Orris hangs over the same country. */
@@ -73,8 +75,15 @@ export function stepRanks(g: Sun, most: number = ROUND[g.level]) {
       }
     }
   }
+  if (a.tick % 12) return;
+  const up = standing(g), all = up.length ? up : [g];
+  // Close enough to touch: a body of their own, whatever the count and however tired everybody is.
+  if (g.foes.filter(foeAlive).length < most + TOUCH.over + 2 * (all.length - 1)) for (const p of all) {
+    const m = map(g, p), id = around(a, 1, m.x, m.z, TOUCH.near)[0];
+    if (id !== undefined && id !== KNOWN.valech && Math.abs(whereIs(a, id).y - p.y) < 2.5) step(g, id);
+  }
   if (a.tick % 48) return;
-  const up = standing(g), all = up.length ? up : [g], off = (f: Foe) => Math.min(...all.map((p) => Math.hypot(f.x - p.x, f.z - p.z)));
+  const off = (f: Foe) => Math.min(...all.map((p) => Math.hypot(f.x - p.x, f.z - p.z)));
   const gone = (f: Foe) => f.tag === "rank" && foeAlive(f) && f.s !== "wind" && f.s !== "strike" && f.s !== "broken" && (off(f) > NEAR.off || companyOf(a, whoIs(f.man).side, whoIs(f.man).company).st > 5);
   for (const f of [...g.foes, ...g.allies]) if (gone(f)) a.held.delete(f.man);
   g.foes = g.foes.filter((f) => !gone(f));

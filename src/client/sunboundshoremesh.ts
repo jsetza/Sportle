@@ -4,7 +4,7 @@
  * say they do. Everything is wet, black or pale, so an army of either side reads against it.
  */
 import { clamp, lerp, smooth, type V3 } from "../shared/sunbound.ts";
-import { CITIES, CLIMB, CROWN, HIGH, HOMES, PORT, ROCKS, SHORE, STALLS, cliffZ, landAt } from "../shared/sunboundshore.ts";
+import { BREAKWATERS, CITIES, COLUMNS, CRATES, CROWN, HIGH, HOMES, HUTS, PIERS, PORT, ROCKS, RUBBLE, SEAWALL, SHORE, STALLS, STREETLAMPS, TOWN, TRAPS, cliffZ, landAt } from "../shared/sunboundshore.ts";
 import { SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
 import { AMBER, DARKWIN, RED, WHITE, YELLOW, block, pane } from "./sunboundorriskit.ts";
 
@@ -152,10 +152,10 @@ export function shoreDress(b: Builder) {
   const r = rand(145);
   // The arch: two basalt legs and what is left of the bow between them, leaning on each other.
   for (const s of [-1, 1]) b.use(BASALT).loft([[-2, 4.6, 4.8, 12], [5, 3.6, 4.1, 11.6], [11, 3.3, 3.6, 10.6], [15.5, 3, 3.2, 8.2], [18.6, 2.6, 3, 4.4], [19.6, 2.4, 2.8, s < 0 ? 0.4 : -0.4]].map(([y, w, d, x]) => Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2, k = 0.86 + r() * 0.26; return [s * x + Math.cos(a) * w * k, y + (r() - 0.5) * 0.7, PORT.arch.z + Math.sin(a) * d * k] as V3; })), { flat: true });
-  for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1; b.use(tint(BASALT, 0.8 + r() * 0.5)).at([s * (16 + r() * 7), 0.2, PORT.arch.z + (r() - 0.5) * 14], turnY(r() * 3), () => b.ball([0, 0, 0], [0.8 + r() * 1.6, 0.6 + r(), 0.8 + r()], 7)); }
+  for (const p of RUBBLE) b.use(tint(BASALT, p.tone)).at([p.x, p.y + p.h * 0.3, p.z], turnY(-p.yaw), () => b.ball([0, 0, 0], [p.w / 2, p.h * 0.7, p.d / 2], 7));
   // The foot of a ship that didn't make it: a leg as tall as a house, on its side.
   b.use(SKIN.darkHull).at([0, 1.6, 82], turnY(0.12), () => { b.at([0, 0, 0], turnZ(0.16), () => { b.box([0, 0, 0], 5.6, 3.4, 7.6, 0.5).box([0.4, 1.7, -0.6], 3.4, 1.1, 4.6, 0.3); b.use(SKIN.steel).tube([[0.5, 1.8, 0], [1.8, 5.2, 2.2], [1.4, 7.4, 5]], 0.5, 9).tube([[-1.2, 1.6, 1], [0.4, 5, 3], [0.6, 6.2, 4.6]], 0.2, 7); b.use(RUSTY).box([2.6, 0.9, 2.6], 1.2, 1.8, 2.2, 0.2); }); });
-  b.use(SKIN.darkHull).box([-7.4, 0.3, 86], 5, 1.5, 2.4, 0.2, turnY(0.5)).box([8.6, 0.6, 76], 3, 1.3, 2.2, 0.2, turnY(-0.3));
+  b.use(SKIN.darkHull).box([-7.4, 0.3, 86], 5, 1.5, 2.4, 0.2, turnY(-0.5)).box([8.6, 0.6, 76], 3, 1.3, 2.2, 0.2, turnY(0.3));
   // The fallen walkway on the right.
   const wx = PORT.right.x;
   b.use(RUSTY);
@@ -173,7 +173,7 @@ export function shoreDress(b: Builder) {
   b.use(SKIN.iron);
   for (let x = -100; x < 42; x += 7.4) if (Math.abs(x) > G + 4) b.tube([[x, 6.5, W], [x + 0.2, 7.8, W + 1.4]], 0.06, 5);
   // Tank traps' honest cousins, in the shallows.
-  for (let i = 0; i < 26; i++) { const x = lerp(-96, 96, r()), z = lerp(74, 122, r()); if (Math.abs(x) < 9 || Math.abs(x - wx) < 4 || Math.abs(x - PORT.left.x) < 4) continue; b.use(RUSTY).at([x, landAt(x, z) + 0.5, z], turnY(r() * 3), () => { b.box([0, 0, 0], 0.2, 2.4, 0.2, 0.03, turnZ(0.8)); b.box([0, 0, 0], 0.2, 2.4, 0.2, 0.03, turnZ(-0.8)); b.box([0, 0, 0], 0.2, 2.4, 0.2, 0.03, turnX(0.9)); }); }
+  for (const p of TRAPS) b.use(RUSTY).at([p.x, p.y + 0.5, p.z], turnY(-p.yaw), () => { b.box([0, 0, 0], 0.2, 2.4, 0.2, 0.03, turnZ(0.8)); b.box([0, 0, 0], 0.2, 2.4, 0.2, 0.03, turnZ(-0.8)); b.box([0, 0, 0], 0.2, 2.4, 0.2, 0.03, turnX(0.9)); });
   // ——— behind it: the market, homes, drains ———
   for (const [x, z, w, d] of HOMES) housefront(b, r, x, z, w, d, PORT.mid, 6.4);
   for (const [x, z] of STALLS) {
@@ -185,15 +185,15 @@ export function shoreDress(b: Builder) {
   // Paving through the middle, and gutters taking the high town's rain down to the low one.
   for (let z = 50; z > -62; z -= 2.05) for (let x = -5; x < 5.4; x += 2.05) if (r() < 0.9) b.use(tint(PIER, 0.5 + r() * 0.3)).box([x, PORT.mid + 0.0, z], 1.98, 0.06, 1.98, 0.012);
   for (const s of [-1, 1]) b.use({ ...SKIN.water, c: [0.03, 0.05, 0.055] }).box([s * 6.6, PORT.mid + 0.02, -6], 0.7, 0.05, 104, 0.01);
-  for (const [x, z] of [[-6.8, 44], [6.8, 30], [-6.8, 12], [6.8, -14], [-6.8, -40], [6.8, -56]]) lampOn(b, x, PORT.mid, z);
+  for (const [x, y, z] of STREETLAMPS) lampOn(b, x, y, z, y > 3 ? 5 : 4.4);
   // ——— the yard ———
   const y0 = -1, y1 = 8.4;
   for (const [x, z, w, d] of [[-103, 1, 2, 72], [-36, 25, 2, 26], [-36, -16, 2, 38], [-86, -35, 32, 2], [-50, -35, 28, 2], [-86, 36.4, 34, 2], [-50, 36.4, 28, 2]]) courses(b, r, x, z, w, d, y0, y1, PIER, 6);
   b.use(RUSTY).box([-86.6, 3, PORT.shutter.z], 31, 6, 1.2, 0.1).box([-49.4, 3, PORT.shutter.z], 25, 6, 1.2, 0.1);
   b.use(SKIN.iron);
   for (let x = -100; x < -37; x += 1.4) if (Math.abs(x + 68) > 5) b.box([x, 3, PORT.shutter.z + 0.66], 0.16, 6, 0.12, 0.02);
-  b.use(YELLOW).box([-68, 6.4, PORT.shutter.z], 10.4, 0.8, 1.6, 0.1);
-  for (const s of [-1, 1]) b.box([-68 + s * 4.9, 3, PORT.shutter.z], 0.5, 6.4, 1.7, 0.08);
+  b.use(YELLOW).box([-67.2, 6.4, PORT.shutter.z], 12, 0.8, 1.6, 0.1);
+  for (const x of [-72.8, -61.6]) b.box([x, 3, PORT.shutter.z], 0.5, 6.4, 1.6, 0.08);
   // The overhead line, its four posts and the galleries.
   b.use(SKIN.darkHull);
   for (const [x, z] of [[-60, 26], [-60, -8], [-78, 26], [-78, -8]]) b.box([x, 5, z], 1.1, 10.6, 1.1, 0.12);
@@ -205,7 +205,7 @@ export function shoreDress(b: Builder) {
   b.tube([[-92.6, 5.85, -25], [-92.6, 5.85, 33]], 0.05, 5);
   b.use(SKIN.darkHull).box([-90, 1.8, 10], 7, 3.6, 15, 0.25).box([-47, 1.6, -4], 6, 3.2, 12, 0.25);
   b.use(SHINE).box([-86.4, 2.4, 10], 0.06, 0.3, 9, 0.02).box([-50.1, 2.2, -4], 0.06, 0.3, 7, 0.02);
-  for (let i = 0; i < 22; i++) b.use([SKIN.wood, RUSTY, SAND][i % 3]).box([lerp(-99, -40, r()), 1.4, r() < 0.5 ? lerp(-32, -24, r()) : lerp(29, 34, r())], 1 + r(), 1 + r(), 1 + r(), 0.08, turnY(r()));
+  CRATES.forEach((p, i) => b.use([SKIN.wood, RUSTY, SAND][i % 3]).box([p.x, p.y + p.h / 2, p.z], p.w, p.h, p.d, 0.08, turnY(-p.yaw)));
   // The skimmer's way, marked on the floor.
   for (const s of [-1, 1]) b.use(tint(YELLOW, 0.7)).box([-68 + s * 3.4, PORT.low + 0.02, -5], 0.16, 0.03, 44, 0.005);
   // ——— the plateau's face, the two ways up, the slab ———
@@ -219,7 +219,8 @@ export function shoreDress(b: Builder) {
   b.use(PIER).box([PORT.incline.x + 1.8, T - 0.3, -23], 12.6, 0.6, 6.4, 0.05);
   // The parapet follows each of them up.
   b.use(tint(PIER, 0.8));
-  for (const [za, zb, ya, yb] of [[20, -20, PORT.mid, T], [-26, -66, T, 4]] as const) for (let i = 0; i < 20; i++) { const k = (i + 0.5) / 20, y = lerp(ya, yb, k); b.box([33.6, y - 2, lerp(za, zb, k)], 0.6, 6.4, 2.04, 0.06); }
+  for (const [za, zb, ya, yb] of [[20, -20, PORT.mid, T], [-26, -66, T, 4]] as const) for (let i = 0; i < 20; i++) { const k = (i + 0.5) / 20, y = lerp(ya, yb, k); b.box([33.6, (y + 0.2) / 2, lerp(za, zb, k)], 0.6, y + 2.2, 2.04, 0.06); }
+  b.box([33.6, (T + 1.2) / 2 - 0.5, -23], 0.6, T + 2.2, 6.2, 0.06);
   // One immense upright stone with a gallery cut through its foot.
   b.use(tint(BASALT, 1.5));
   for (const z of [-27.6, -18.4]) b.loft([[T - 1, 7.4, 2], [T + 10, 7.2, 1.8], [T + 24, 6.4, 1.6]].map(([y, w, d]) => Array.from({ length: 8 }, (_, i) => { const a = ((i + 0.5) / 8) * Math.PI * 2, k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); return [50 + Math.cos(a) * w * k, y, z + Math.sin(a) * d * k * (z < -23 ? 1 : 1)] as V3; })), { flat: true });
@@ -229,7 +230,7 @@ export function shoreDress(b: Builder) {
   // The battery: its rail, the ring the two long guns turn on, and the powder huts.
   b.use(PIER).box([80, T + 0.6, 26.6], 74, 1.2, 0.6, 0.08).at([PORT.battery.x, T, PORT.battery.z], null, () => b.lathe([[-0.2, 12], [0.12, 12], [0.16, 11.4]], 40, true));
   b.use(SKIN.steel).at([PORT.battery.x, T, PORT.battery.z], null, () => b.lathe([[0.1, 9.4], [0.24, 9.4], [0.24, 9], [0.1, 9]], 40, true, false));
-  for (const [x, z] of [[84, -38], [92, -20], [88, 6]]) { b.use(tint(PIER, 0.8)).box([x, T + 1.7, z], 7, 3.6, 6, 0.15).box([x, T + 3.7, z], 7.8, 0.4, 6.8, 0.1); b.use(RUSTY).box([x - 3.55, T + 1.3, z], 0.1, 2.4, 1.6, 0.03); lampOn(b, x - 4.6, T, z + 3); }
+  for (const [x, z] of HUTS) { b.use(tint(PIER, 0.8)).box([x, T + 1.7, z], 7, 3.6, 6, 0.15).box([x, T + 3.7, z], 7.8, 0.4, 6.8, 0.1); b.use(RUSTY).box([x - 3.55, T + 1.3, z], 0.1, 2.4, 1.6, 0.03); lampOn(b, x - 4.6, T, z + 3); }
   // ——— the terminus ———
   const zt = PORT.rail.z;
   for (const [x, z, w, d] of [[-16, -84, 9, 14], [17, -84, 9, 14]]) { b.use(tint(PALEWALL, 0.7)).box([x, 6, z], w, 6.4, d, 0.12); b.use(RUSTY).box([x, 9.4, z], w + 1, 0.4, d + 1, 0.08); b.use(DARKWIN); for (let i = -2; i <= 2; i++) b.box([x + (x < 0 ? w / 2 : -w / 2) * 1.01, 6.6, z + i * 2.5], 0.06, 1.3, 1.1, 0.02); }
@@ -240,28 +241,24 @@ export function shoreDress(b: Builder) {
   b.use(SKIN.wood);
   for (let z = zt + 9; z > -148; z -= 1.3) b.box([0, 4.02, z], 3.2, 0.14, 0.4, 0.03);
   b.use(PIER).at([0, 4, zt], null, () => b.lathe([[-0.1, PORT.railRing], [0.03, PORT.railRing], [0.04, PORT.railRing - 0.3]], 44, true));
-  for (const [x, z] of [[-9.6, -64], [9.6, -64], [-10, -92], [10, -92]]) lampOn(b, x, 4, z, 5);
   // ——— the high road ———
   b.use(PIER).box([0, HIGH.y - 0.7, HIGH.z], HIGH.x1 - HIGH.x0, 1.4, HIGH.w, 0.15);
   for (const s of [-1, 1]) b.use(tint(PIER, 0.85)).box([0, HIGH.y + 0.5, HIGH.z + s * (HIGH.w / 2 - 0.2)], HIGH.x1 - HIGH.x0, 1, 0.4, 0.05);
-  for (let x = HIGH.x0 + 12; x < HIGH.x1; x += 24) {
-    if (Math.abs(x) < 8) continue;
-    const g = landAt(x, HIGH.z);
-    if (g > HIGH.y - 2) continue;
+  for (const { x, y: g, lamp } of PIERS) {
     b.use(tint(PIER, 0.9)).loft([[g - 2, 2.6, 3.8], [HIGH.y - 4, 1.7, 3], [HIGH.y - 1.3, 3.6, 4]].map(([y, w, d]) => [[x - w, y, HIGH.z - d], [x + w, y, HIGH.z - d], [x + w, y, HIGH.z + d], [x - w, y, HIGH.z + d]] as V3[]), { flat: true });
-    if (Math.round((x - HIGH.x0) / 24) % 2) lampOn(b, x, HIGH.y, HIGH.z - 3.6, 3.4);
+    if (lamp) lampOn(b, x, HIGH.y, HIGH.z - 3.6, 3.4);
   }
 }
 /** What stands along the rest of the crescent: sea walls, towers, breakwaters, the cliff's own stones. Nobody walks here but the army. */
 export const farshore = () => build((b) => {
   const r = rand(800);
-  for (const [x0, x1] of [[-760, -420], [-380, -112]] as const) for (let x = x0; x < x1; x += 20) { const z = 26 + 5 * Math.sin(x * 0.02), y = landAt(x, z); b.use(tint(PALEWALL, 0.7 + r() * 0.25)); block(b, x + 10, y - 2, z, 19.6, 4.6 + r() * 0.8, 2.4); if (r() < 0.28) { b.use(PIER); block(b, x + 10, y - 2, z - 2, 6.4, 11, 6.4); b.use(SHINE); pane(b, [x + 10, y + 6.4, z + 1.3], [1.3, 0, 0], [0, 0.3, 0], [0, 0, 1]); } }
-  for (let i = 0; i < 90; i++) { const x = lerp(-780, 800, r()), z = lerp(-60, -300, r()); if (Math.abs(x) < 118) continue; const y = landAt(x, z), w = 7 + r() * 12, h = 5 + r() * 14; b.use(tint(PIER, 0.45 + r() * 0.4)); block(b, x, y - 4, z, w, h + 4, w * (0.6 + r() * 0.7)); for (let q = 0; q < 3; q++) if (r() < 0.6) b.use({ ...SHINE, glow: 1.6 }), pane(b, [x + (r() - 0.5) * w * 0.7, y + 2 + r() * (h - 3), z + w * 0.66], [0.7, 0, 0], [0, 0.45, 0], [0, 0, 1]); }
+  for (const p of SEAWALL) { b.use(tint(PALEWALL, p.tone)); block(b, p.x, p.y, p.z, p.w, p.h, p.d); if (p.tower) { b.use(PIER); block(b, p.x, p.y, p.z - 2, 6.4, 11, 6.4); b.use(SHINE); pane(b, [p.x, p.y + 8.4, p.z + 1.24], [1.3, 0, 0], [0, 0.3, 0], [0, 0, 1]); } }
+  for (const p of TOWN) { b.use(tint(PIER, p.tone)); block(b, p.x, p.y, p.z, p.w, p.h, p.d); for (let q = 0; q < 3; q++) if (r() < 0.6) b.use({ ...SHINE, glow: 1.6 }), pane(b, [p.x + (r() - 0.5) * p.w * 0.7, p.y + 6 + r() * (p.h - 7), p.z + p.d / 2 + 0.03], [0.7, 0, 0], [0, 0.45, 0], [0, 0, 1]); }
   // The cliff: stacks and columns along its edge, with the broken slope left open.
-  for (let x = 108; x < 900; x += 9 + r() * 6) { if (x > CLIMB.x0 - 10 && x < CLIMB.x1 + 10) continue; const z = cliffZ(x) + 1 + r() * 1.5; b.use(tint(BASALT, 0.8 + r() * 0.7)).loft([[-2, 5.6], [9 + r() * 6, 4.4], [16 + r() * 4, 3]].map(([y, w]) => Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + x; return [x + Math.cos(a) * w * (0.8 + r() * 0.4), y, z + Math.sin(a) * w * 0.6] as V3; })), { flat: true }); }
+  for (const p of COLUMNS) b.use(tint(BASALT, p.tone)).loft([[p.y, 1], [p.y + p.h * 0.5, 0.84], [p.y + p.h, 0.58]].map(([y, k]) => Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + p.x; return [p.x + Math.cos(a) * (p.w / 2) * k * (0.9 + r() * 0.2), y, p.z + Math.sin(a) * (p.d / 2) * k] as V3; })), { flat: true });
   for (const [x, z, rad, h] of ROCKS) b.use(BASALT).loft([[-1, 0.86], [h * 0.6, 0.66], [h + 1.2, 0.34], [h + 2.6, 0.1]].map(([y, k]) => Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2, q = rad * k * (0.82 + r() * 0.3); return [x + Math.cos(a) * q, y, z + Math.sin(a) * q] as V3; })), { flat: true });
   // Breakwaters out into the sea, and the stacks Maro circles.
-  for (const [x, z0, z1] of [[-196, 150, 340], [232, 140, 330]] as const) for (let z = z0; z < z1; z += 5) b.use(tint(BASALT, 0.8 + r() * 0.6)).at([x + (r() - 0.5) * 5, 0.2, z], turnY(r() * 3), () => b.box([0, 0, 0], 5 + r() * 3, 3 + r() * 2, 5, 0.6));
+  for (const p of BREAKWATERS) b.use(tint(BASALT, p.tone)).at([p.x, p.y + p.h / 2, p.z], turnY(-p.yaw), () => b.box([0, 0, 0], p.w, p.h, p.d, 0.6));
   for (const [x, z, w, h] of [[-300, 620, 26, 92], [-262, 660, 16, 60], [320, 700, 30, 110], [366, 640, 15, 52]]) b.use(BASALT).loft([[-30, 1.2], [h * 0.4, 0.9], [h * 0.8, 0.8], [h, 0.4]].map(([y, k]) => Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2; return [x + Math.cos(a) * w * k * (0.85 + r() * 0.3), y, z + Math.sin(a) * w * k * (0.85 + r() * 0.3)] as V3; })), { flat: true });
 });
 
