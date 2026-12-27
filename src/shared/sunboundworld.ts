@@ -265,6 +265,7 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   "@cart": (m, s) => m === "mirrors" && s !== "dusk",
   "@courts": (m) => m === "banners",
   "@deed": (m, s, p) => m === "r_line" && s === "after" && (p.end ?? 9) < 2,
+  "@kidrail": (m) => m === "r_line",
   "@forty": (m, s, p) => m === "r_line" && s === "after" && p.end === 3,
   ...SPIRE_HERE,
 };

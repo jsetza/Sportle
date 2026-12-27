@@ -9,7 +9,7 @@ import { clamp, type SunEvent, type SunView, type V3 } from "../shared/sunbound.
 import type { GunId } from "../shared/sunboundarms.ts";
 import { BASIN } from "../shared/sunboundspire.ts";
 import { SHORE } from "../shared/sunboundshore.ts";
-import { SpireBed, WARNINGS, spireSound } from "./sunboundspiresound.ts";
+import { SpireBed, WARNINGS, shipSound, spireSound } from "./sunboundspiresound.ts";
 
 type Ear = { x: number; y: number; z: number; yaw: number };
 /** Hirajoshi-like steps in semitones: open, unresolved. */
@@ -595,7 +595,7 @@ export class SunAudio {
         if (e.t === "shard") { this.steel(here(60), 96, 0.9, 1.6, 6); this.shards(here(60), 0.1, 22, 0.8, 1800); this.rumble(0.7, 1.2); break; }
         if (e.t === "joint") { this.steel(here(200), 128, 1, 2.4, 7); this.burst(here(200), { f: 1900, f1: 160, q: 0.4, t: 0.9, g: 1 }); this.rumble(0.8, 1.6); break; }
         if (e.t === "raider") { this.burst(here(90), { f: 1500, f1: 110, q: 0.4, t: 0.9, g: 1 }); this.tone(here(90), { f: 110, f1: 32, t: 0.7, g: 0.8 }); break; }
-        if (e.t === "drum" || e.t === "engine") { this.tone(here(300), { f: 62, f1: 22, t: 2.6, g: 1.2 }); this.burst(here(300), { f: 900, f1: 60, q: 0.35, t: 2.8, g: 1.1 }); for (let i = 0; i < 6; i++) this.steel(here(300), 70 + i * 23, 0.4, 2, 5); this.rumble(1, 3); break; }
+        if (e.t === "drum" || e.t === "engine") { this.tone(here(300), { f: 62, f1: 22, t: 2.6, g: 1 }); this.burst(here(300), { f: 900, f1: 60, q: 0.35, t: 2.8, g: 0.9 }); for (let i = 0; i < 6; i++) this.steel(here(300), 70 + i * 23, 0.4, 2, 5); this.rumble(1, 3); break; }
         if (e.t === "drumface" || e.t === "ring") { this.steel(here(160), e.t === "ring" ? 210 : 150, 0.5, 0.7, 5); break; }
         const big = e.t === "crash" ? 1.4 : e.t === "bolt" ? 1 : 0.55;
         const to = here(30);
@@ -627,7 +627,7 @@ export class SunAudio {
       case "anchor": this.steel(self, 200, 0.8, 0.8, 5); this.drum(self, 48, 0.8); this.voice(self, 0.25); break;
       case "pickup": this.burst(self, { f: 1400, q: 0.8, t: 0.14, g: 0.22, rise: 0.04 }); this.tone(self, { f: 440, t: 0.5, g: 0.06 }); break;
       case "cue": {
-        if (v.spire && e.t && spireSound(this, e.t, here, this.vital ? this.clear : self, v, this.ear)) break;
+        if (e.t && (v.spire || /^(rail|plate)tap$/.test(e.t)) && spireSound(this, e.t, here, this.vital ? this.clear : self, v, this.ear)) break;
         const to = here(30);
         if (e.t === "chain") { for (const at of [0, 0.06, 0.13, 0.24]) this.tone(to, { f: 900 + at * 900, t: 0.3, g: 0.16 * 0.5, type: "triangle", at: at }); this.tone(to, { f: 1760, t: 0.9, g: 0.05, at: 0.35 }); }
         if (e.t === "tap") { for (let i = 0; i < 5; i++) this.tone(to, { f: 1500, t: 0.08, g: 0.08 * 0.5, type: "triangle", at: 0.4 + i * 0.16 }); this.burst(to, { f: 2400, f1: 1500, q: 0.7, t: 2.6, g: 0.1, rise: 0.5, at: 1.2 }); }
@@ -731,6 +731,12 @@ export class SunAudio {
     this.beds.rain.g.gain.setTargetAtTime(on && w!.rain ? 0.035 * (w!.aboard ? 0.7 + w!.gale : 1) : 0, t, 0.35);
     this.beds.rain.f.frequency.setTargetAtTime(w?.aboard ? 1500 : 3600, t, 0.4);
     this.beds.sea.g.gain.setTargetAtTime(on ? 0.22 * w!.sea * swell * out : 0, t, 0.4);
+    // Ships, each with its own voice. In the dark over the planet there is no air to bring any: only what comes up through the deck.
+    for (const q of w ? w.calls.splice(0) : []) {
+      if (!on || (q.k !== "deck" && out < 0.1)) continue;
+      const reach = { deck: 14, cough: 24, flyby: 60, siege: 420, pulse: 210, heron: 110 }[q.k], { to, far } = this.place([this.ear.x + q.at[0], this.ear.y + 1.5 + q.at[1], this.ear.z + q.at[2]], reach);
+      shipSound(this, { ...q, p: q.p * (q.k === "deck" ? 1 : Math.sqrt(out)) }, to, Math.min(5, far / 340));
+    }
     if (!on) { this.beds.crowd.g.gain.setTargetAtTime(0, t, 0.6); if (w) w.met.length = 0; return; }
     const near = w!.fights.map((f) => ({ x: f.x, z: f.z, d: Math.hypot(f.x - this.ear.x, f.z - this.ear.z) })).filter((f) => f.d < 420).sort((a, b) => a.d - b.d).slice(0, 6),
       mass = near.reduce((a, f) => a + 1 / (1 + f.d / 45), 0);

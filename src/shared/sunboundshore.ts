@@ -52,6 +52,8 @@ export const HOME = {
 } as const;
 /** A year on, the new hull with the old number, drawn up beside the arch, and where its names can be read. */
 export const NEWFORTY = { x: -17.4, z: 82, read: { x: -7.5, z: 90.4 } } as const;
+/** A year on: the rail by the street that a child leans on (`x`, `z` its middle, `w` its length), and how high its top is. */
+export const KIDRAIL = { x: 5.4, z: -38, w: 4.4, h: 0.92, kid: { x: 6, z: -37.6 } } as const;
 /** Where the last thing is done. The endings are 0 open, 1 exile, 2 hollow, 3 sun. */
 export const deedAt = (end: number): { x: number; z: number } => (end === 3 ? NEWFORTY.read : HOME.deed);
 /** The skimmer, k of the way through the yard. */
@@ -188,6 +190,7 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
     none(0, 82, 7, 9, 4.2, -1), box(-7.4, 86, 5, 2.4, 1.5, { y: -0.4, yaw: 0.5, k: "none" }), box(8.6, 76, 3, 2.2, 1.3, { yaw: -0.3, k: "none" }),
     // A year on: the desk by the arch, or the new hull.
     none(-1.9, HOME.deed.z - 0.2, 0.9, 1.7, 0.9, -0.2, "@deed"), none(-24.5, NEWFORTY.z, 41, 10.4, 8, -1, "@forty"),
+    none(KIDRAIL.x + 0.3, KIDRAIL.z, 0.9, KIDRAIL.w, 1.1, PORT.mid, "@kidrail"),
     // The customs wall, west and east of its opening, and the corners it turns.
     wallLine(-103, -G, PORT.customs.z, 7.4, -1, 2.4), wallLine(G, 44, PORT.customs.z, 7.4, -1, 2.4), none(-G - 1.6, 55, 2.4, 5.6, 9.4, -1), none(G + 1.6, 55, 2.4, 5.6, 9.4, -1),
     // The plateau's foot, all round but for the gate in the slab.

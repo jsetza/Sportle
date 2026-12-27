@@ -23,6 +23,7 @@ import { ENGINES } from "./sunboundcitymesh.ts";
 import { approach } from "./sunboundwarsky.ts";
 import { matrix, rx, ry, rz, single } from "./sunboundpose.ts";
 import { GROUND_WANT, drawCity, drawShore, spray } from "./sunboundground.ts";
+import type { Call } from "./sunboundspiresound.ts";
 import { SPIRE_WANT, SpireShow } from "./sunboundspireview.ts";
 import { AWNING, BASIN, FALL, VAULT } from "../shared/sunboundspire.ts";
 
@@ -77,7 +78,7 @@ export function lightning(t: number, rate = 1): number {
 }
 type Shell = { p: V3; v: V3; q: V3; age: number };
 
-export type Noise = { out: number; aboard: boolean; gale: number; rain: boolean; sea: number; fights: { x: number; z: number }[]; met: { x: number; z: number }[]; heat: number };
+export type Noise = { out: number; aboard: boolean; gale: number; rain: boolean; sea: number; fights: { x: number; z: number }[]; met: { x: number; z: number }[]; heat: number; /** What ships near enough to be told apart are doing, from the ear. */ calls: Call[] };
 export class FrontView {
   readonly ranks = new RanksView();
   readonly spire = new SpireShow();
@@ -144,7 +145,7 @@ export class FrontView {
     const space = this.space, fly = this.fly;
     return {
       out: space ? 0 : this.c ? 0.32 : 1, aboard: !!this.c && !this.cue, gale: this.c && fly > 55 && fly < 100 ? 1 : 0, rain: !space && !this.cue && v.mission !== "r_line" && !(v.mission === "r_crown" && v.props.took),
-      sea: this.c || v.mission === "r_crown" ? 0 : smooth(20, 90, v.z - this.P[2]), fights: v.army && !space ? this.ranks.fights() : [], met: this.ranks.met, heat: v.army && !this.c ? this.ranks.heat : 0,
+      sea: this.c || v.mission === "r_crown" ? 0 : smooth(20, 90, v.z - this.P[2]), fights: v.army && !space ? this.ranks.fights() : [], met: this.ranks.met, calls: this.calls, heat: v.army && !this.c ? this.ranks.heat : 0,
     };
   }
   /** Seconds of the flight, or 999 once she is down. */
@@ -399,6 +400,7 @@ export class FrontView {
     const role: Role = s.n <= 40 ? "transport" : s.n <= 70 ? "interceptor" : s.n <= 90 ? "siege" : s.n < 100 ? "command" : "courier", r = { transport: 26, interceptor: 9, siege: 85, command: 52, courier: 18 }[role];
     let o = k.rel(...s.p);
     const d = Math.hypot(...o);
+    if (!space) this.listen(s, role, o, d, k.dt);
     if (!k.vis(o, r) || d > (space ? 9000 : 5200) * (k.low ? 0.7 : 1)) return;
     const near = d < (k.low ? 420 : 900), side = (l: string, w: number) => l + (w < 0 ? ":l" : ":r");
     // She answers to her own size: a siege ship gives with the shot, a command ship is never quite on her heading.
@@ -424,6 +426,27 @@ export class FrontView {
         k.line(a, b, w, w * 0.3, [5 * f, 2.6 * f, 0.9 * f], [0.5 * f, 0.16 * f, 0.03 * f]);
       }
     }
+  }
+  private calls: Call[] = [];
+  /** By ship: how far off it was, and the earliest it can be heard again. The rest is when any of its kind can be. */
+  private ear = new Map<number, { d: number; next: number; open: number }>();
+  private hush = { cough: 0, flyby: 0, siege: 0, pulse: 0, heron: 0, deck: 0 };
+  /** What can be told about her with your eyes shut. */
+  private listen(s: ShipView, role: Role, o: V3, d: number, dt: number) {
+    const T = this.T;
+    let e = this.ear.get(s.n);
+    if (!e) this.ear.set(s.n, (e = { d, next: 0, open: s.open }));
+    // (Every clock here is the game's own, and it goes back when a stage is played again.)
+    if (e.next > T + 12) e.next = 0;
+    const call = (k: Exclude<Call["k"], "deck">, p: number, own: number, all: number) => { if (this.hush[k] > T + 12) this.hush[k] = 0; if (T < e.next || T < this.hush[k]) return; e.next = T + own; this.hush[k] = T + all; if (this.calls.length < 6) this.calls.push({ k, at: [...o], p }); };
+    const near = (e.d - d) / Math.max(0.004, dt);
+    if (role === "interceptor") { if (d < 240 && near > 22 && d / near < 1.1) call("flyby", 1, 4, 0.8); }
+    else if (role === "siege") { if (e.open < 0.72 && s.open >= 0.72 && d < 2600) call("siege", 1, 2, 0.5); }
+    else if (role === "command") { if (d < 1100 && s.burn > 0.1) call("pulse", 0.8 + 0.2 * Math.sin(s.n + T), 1, 1.15 + 0.8 * seeded(Math.floor(T), s.n)); }
+    else if (role === "courier") { if (d < 700 && s.burn > 0.15) call("heron", 1, 2.1, 2.1); }
+    else if (d < 95 && s.burn > 0.1) call("cough", 0.8, 2.4 + 2 * seeded(s.n, Math.floor(T)), 0.7);
+    e.d = d;
+    e.open = s.open;
   }
   /** Something has touched the water here (world). */
   ripple(x: number, z: number) { this.rings.push({ x: x - S[0], z: z - S[2], t: this.T }); if (this.rings.length > 24) this.rings.shift(); }
@@ -525,6 +548,8 @@ export class FrontView {
 
   // ——— Seven, and whoever is in her ———
   private seven(items: Item[], ctx: OrrisCtx, k: Kit, lamps: number[]) {
+    // Her own pump, up through the soles of your boots, in the dark as well.
+    if (this.c && !this.cue && this.v!.mission === "r_drop" && this.fly < 184) { if (this.hush.deck > this.T + 12) this.hush.deck = 0; if (this.T > this.hush.deck) { this.hush.deck = this.T + 2.6 + 1.9 * seeded(Math.floor(this.T * 3), 7); this.calls.push({ k: "deck", at: [0.6, -1.4, 3], p: 1 }); } }
     const v = k.v, p = v.props, st = v.stage, up = v.mission === "r_crown", c = this.c, dt = k.dt, fly = this.fly, T = k.t;
     if (this.cue === "r_crown.launch" || this.space && this.cue) return;
     // Where she is, when she is a thing that stands or hangs somewhere.

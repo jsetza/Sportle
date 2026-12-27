@@ -5,7 +5,7 @@
  * middle of the shore; the city's own are moved to where it hangs. No rules here.
  */
 import { add, clamp, lerp, qmul, qrot, smooth, type Q4, type V3 } from "../shared/sunbound.ts";
-import { CITIES, CITY, CROWN, GATE, HOME, NEWFORTY, PORT, SEVEN, landAt, skimmerAt } from "../shared/sunboundshore.ts";
+import { CITIES, CITY, CROWN, GATE, HOME, KIDRAIL, NEWFORTY, PORT, SEVEN, landAt, skimmerAt } from "../shared/sunboundshore.ts";
 import { DRUM, DRUMS, faceOf, seeded } from "../shared/sunboundfleet.ts";
 import { rx, ry, rz } from "./sunboundpose.ts";
 import { cityAt } from "./sunboundshoremesh.ts";
@@ -221,6 +221,16 @@ function yearOn(k: Kit) {
     const e = k.rel(x, 0, z), d = Math.hypot(e[0], e[2]), to = Math.atan2(-e[0], e[2]), off = Math.atan2(Math.sin(to - h), Math.cos(to - h)), look = d < 7 ? clamp(off, -1.2, 1.2) : 0.25 * Math.sin(k.t * 0.5 + i);
     k.person(folk[i % 4], x, Math.max(0, landAt(x, z)), z, h, { turn: look, nod: 0.08 + 0.05 * Math.sin(k.t * 0.9 + i), lean: 0.03, stance: 0.4, left: hollow && did > 1.4 + (i ? 2.4 + i * 0.35 : 0) ? [-0.34, 1.5, -0.36] : i % 3 ? undefined : [-0.18, 1.06, -0.3] });
   });
+  // A child leaning on the rail by the street, who has learned something from the people that came.
+  if (st === "inspect" && near(KIDRAIL.x, KIDRAIL.z)) {
+    const y = PORT.mid, a = KIDRAIL.z - KIDRAIL.w / 2, b = KIDRAIL.z + KIDRAIL.w / 2, iron: V3 = [0.05, 0.045, 0.04], u = since(k, "kid");
+    for (const h of [KIDRAIL.h, 0.5]) k.put("railbar", QI, k.rel(KIDRAIL.x, y + h, KIDRAIL.z));
+    for (let i = 0; i < 4; i++) k.put("railpost", QI, k.rel(KIDRAIL.x, y, lerp(a, b, i / 3)));
+    const e = k.rel(KIDRAIL.kid.x, 0, KIDRAIL.kid.z), to = Math.atan2(-e[0], e[2]), h = -Math.PI / 2, off = clamp(Math.atan2(Math.sin(to - h), Math.cos(to - h)), -1.2, 1.2);
+    // Two knocks, then still, listening for the answer; and a wave once it has come.
+    const knock = u === null || u > 0.7 ? 0 : 0.09 * Math.abs(Math.sin((u / 0.3) * Math.PI)), got = u === null ? 0 : smooth(1.5, 1.9, u) * (1 - smooth(4.2, 4.8, u));
+    k.person("folk2", KIDRAIL.kid.x, y, KIDRAIL.kid.z, h, { scale: 0.68, turn: off, nod: 0.05, lean: 0.1, stance: 0.3, left: [-0.2, 1.36, -0.46], hand: { p: [0.2 + 0.1 * got, 1.38 + knock + 0.5 * got, -0.46 + 0.2 * got + 0.05 * got * Math.sin(k.t * 9)], q: rx(-1.2) } });
+  }
   if (st === "after") lastThing(k, did);
   const w = p.whistle ? since(k, "whistle") : null;
   if (st === "after") k.put("claybird", ry(k.t * 0.2), k.rel(0, 4.4 + 0.04 * Math.sin(k.t), PORT.arch.z), w !== null ? 0.4 : 0.34);
@@ -320,5 +330,5 @@ export const GROUND_WANT: Record<string, string[]> = {
   r_drop: [...SHARED, "drumbase", "drumwheel", "drumknot", "seaskimmer"],
   r_shore: SHARED,
   r_crown: ["barrier", "greatarch", "gatewheel", "wheelring", "laststandard", "signalcolumn", "columnband", "commandseal", "fleetseal", "receipt", "heronship", "swordcase", "satchel", ...["folk", "folk2", "teacher", "dockhand", "eska", "valech"].map((s) => "person:" + s)],
-  r_line: ["ironpole", "standard:free", "wallbell", "longguns", "postdesk", "customsbook", "crewnames", "receipt", "commandseal", "spindle", "gatewheel", "wheelring", "claybird", "slunghull:0", "slunghull:1", "slunghull:2", ...["folk", "folk2", "teacher", "dockhand", "tavi"].map((s) => "person:" + s)],
+  r_line: ["railbar", "railpost", "ironpole", "standard:free", "wallbell", "longguns", "postdesk", "customsbook", "crewnames", "receipt", "commandseal", "spindle", "gatewheel", "wheelring", "claybird", "slunghull:0", "slunghull:1", "slunghull:2", ...["folk", "folk2", "teacher", "dockhand", "tavi"].map((s) => "person:" + s)],
 };

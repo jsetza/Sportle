@@ -27,7 +27,7 @@ export type Desk = {
 export const WARNINGS: ReadonlySet<string> = new Set(["scrape", "intake", "ticks", "click2", "flutter", "spotted", "hooves", "towerturn"]);
 
 /** Narrow bands of noise come out faint: these are brought up to where they were meant to be. Measured by scripts/dev/sunbound-sounds.mjs. */
-const LIFT: Record<string, number> = { chip: 3, crabin: 2.6, plate: 3, hinge: 3, rub: 3, latch: 2.4, crabdown: 1.6, bite: 1.8, unlatch: 1.7, scrape: 2.1, flutter: 2.6, click2: 1.8, ticks: 1.5, hooves: 1.3, sunfall: 1.5, slam: 1.5, breakup: 1.4, shell: 1.4, laststreak: 1.8, sunbomb: 0.82, trigger: 1.6 };
+const LIFT: Record<string, number> = { railtap: 3, platetap: 3, chip: 3, crabin: 2.6, plate: 3, hinge: 3, rub: 3, latch: 2.4, crabdown: 1.6, bite: 1.8, unlatch: 1.7, scrape: 2.1, flutter: 2.6, click2: 1.8, ticks: 1.5, hooves: 1.3, sunfall: 1.5, slam: 1.5, breakup: 1.4, shell: 1.4, laststreak: 1.8, sunbomb: 0.82, trigger: 1.6 };
 export function spireSound(desk: Desk, n: string, here: (reach?: number) => AudioNode, self: AudioNode, v: SunView, ear: { x: number; z: number; yaw: number }): boolean {
   const up = LIFT[n] ?? 1, d: Desk = up === 1 ? desk : {
     burst: (to, o) => desk.burst(to, { ...o, g: o.g * up }), tone: (to, o) => desk.tone(to, { ...o, g: o.g * up }), steel: (to, f, g, r, k) => desk.steel(to, f, g * up, r, k), drum: (to, f, g, at, skin) => desk.drum(to, f, g * up, at, skin),
@@ -103,12 +103,36 @@ export function spireSound(desk: Desk, n: string, here: (reach?: number) => Audi
     case "pressure": if (!s) return false; d.steel(self, 121, 1, 0.5, 6); teeth(self, 11, 0.05, 1100, 0.6, 0.03); d.burst(self, { f: 420, f1: 2600, q: 0.5, t: 0.9, g: 0.8, rise: 0.12 }); d.burst(self, { f: 95, f1: 42, q: 0.8, t: 3.8, g: 1.1, at: 0.35, rise: 0.4 }); d.rumble(0.6, 2.6); break;
     case "laststreak": d.tone(here(200), { f: 2100, f1: 210, t: 0.8, g: 0.24, type: "sawtooth" }); d.burst(here(200), { f: 420, f1: 180, q: 5, t: 2.8, g: 0.9, at: 0.3, rise: 0.8 }); d.steel(here(200), 58, 0.8, 3.4, 7); break;
     case "shell": { const to = here(120); d.drum(to, 24, 1.3); d.steel(to, 49, 0.9, 2.8, 7); d.burst(to, { f: 900, f1: 90, q: 0.4, t: 1.8, g: 1.2 }); d.burst(to, { f: 2600, f1: 5200, q: 0.5, t: 2.4, g: 0.35, at: 0.3, rise: 0.4 }); break; }
+    // A knuckle on a wet iron rail, and one on an armoured glove.
+    case "railtap": for (const at of [0, 0.3]) { d.steel(here(12), 520, 0.34, 0.5, 4); d.burst(here(12), { f: 2100, q: 4, t: 0.03, g: 0.9, at }); d.tone(here(12), { f: 780, t: 0.3, g: 0.2, at, type: "triangle" }); } break;
+    case "platetap": for (const at of [0, 0.3]) { d.burst(here(12), { f: 1300, q: 5, t: 0.035, g: 1, at }); d.tone(here(12), { f: 330, t: 0.1, g: 0.3, at, type: "triangle" }); } break;
     case "twotaps": for (const at of [0, 0.34]) { d.burst(d.speech, { f: 2400, q: 5, t: 0.035, g: 0.8, at }); d.tone(d.speech, { f: 560, t: 0.13, g: 0.24, at, type: "triangle" }); } break;
     // It starts, and it does not finish.
     case "cheer": for (let i = 0; i < 16; i++) { const f = 150 + Math.random() * 210; d.tone(d.speech, { f, f1: f * 1.25, t: 0.5 + Math.random() * 0.5, g: 0.02, at: Math.random() * 0.35, type: "sawtooth", rise: 0.12 }); } d.burst(d.speech, { f: 900, f1: 1300, q: 1.4, t: 1, g: 0.3, rise: 0.3 }); break;
     default: return false;
   }
   return true;
+}
+/** What each kind of ship is known by, from wherever it is: the air brings it late, and only the thin note of a small one gets here before it. */
+export type Call = { k: "cough" | "deck" | "flyby" | "siege" | "pulse" | "heron"; at: V3; p: number };
+export function shipSound(d: Desk, c: Call, to: AudioNode, late: number) {
+  const r = Math.random();
+  switch (c.k) {
+    case "deck": case "cough": {
+      const g = c.p * (c.k === "deck" ? 0.34 : 0.8);
+      for (const [at, w] of [[0, 1], [0.17 + 0.05 * r, 0.6]] as const) { d.burst(to, { f: 168, f1: 88, q: 2.4, t: 0.13, g: 0.9 * g * w, at: late + at }); d.tone(to, { f: 66, f1: 49, t: 0.19, g: 0.5 * g * w, at: late + at }); d.burst(to, { f: 620, q: 3, t: 0.07, g: 0.3 * g * w, at: late + at + 0.02 }); }
+      break;
+    }
+    case "flyby":
+      d.burst(to, { f: 2500, f1: 3500, q: 24, t: 1.05, g: 1.5 * c.p, rise: 0.45 }); d.tone(to, { f: 2840, f1: 3320, t: 0.95, g: 0.07 * c.p, rise: 0.4 });
+      d.burst(to, { f: 2300, f1: 330, q: 0.7, t: 0.9, g: 1.1 * c.p, at: 0.82, rise: 0.05 }); d.burst(to, { f: 420, f1: 110, q: 0.8, t: 1.5, g: 0.9 * c.p, at: 0.86, rise: 0.08 });
+      break;
+    case "siege":
+      d.drum(to, 27, 1 * c.p, late); d.burst(to, { f: 620, f1: 70, q: 0.45, t: 0.8, g: 0.9 * c.p, at: late }); d.burst(to, { f: 110, f1: 38, q: 0.6, t: 3.6, g: 0.8 * c.p, at: late + 0.12, rise: 0.3 }); d.burst(to, { f: 240, f1: 90, q: 0.8, t: 1.8, g: 0.4 * c.p, at: late + 0.9, rise: 0.4 });
+      break;
+    case "pulse": d.tone(to, { f: 41, f1: 34, t: 0.95, g: 0.9 * c.p, at: late, rise: 0.12 }); d.tone(to, { f: 123, f1: 104, t: 0.7, g: 0.24 * c.p, at: late, rise: 0.1, type: "triangle" }); d.burst(to, { f: 210, f1: 130, q: 3, t: 0.8, g: 0.5 * c.p, at: late, rise: 0.15 }); break;
+    case "heron": for (const [f, g] of [[880, 0.12], [1318.5, 0.06], [1762, 0.03]] as const) d.tone(to, { f, f1: f * 1.004, t: 2.8, g: g * c.p, at: Math.min(0.6, late), rise: 0.9 }); break;
+  }
 }
 /** What it is doing all the time: how loud its breath is, how hard it is turning, and the runners under the sled. */
 export class SpireBed {

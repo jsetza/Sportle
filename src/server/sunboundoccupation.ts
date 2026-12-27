@@ -6,7 +6,7 @@
  */
 import { clamp, smooth } from "../shared/sunbound.ts";
 import { KNOWN } from "../shared/sunboundarmy.ts";
-import { CITIES, HOME, deedAt, PORT } from "../shared/sunboundshore.ts";
+import { CITIES, HOME, KIDRAIL, deedAt, PORT } from "../shared/sunboundshore.ts";
 import { MOUNTS } from "../shared/sunboundfleet.ts";
 import type { Ending } from "../shared/sunbounddawn.ts";
 import { endingOf } from "./sunboundafter.ts";
@@ -66,7 +66,7 @@ const sites = (g: Sun): { id: string; at: Spot; y: number; says: (readonly [numb
 const OCCUPATION: Record<string, Scene> = {
   "r_line.inspect": {
     enter(g, resumed) {
-      year(0, -66, Math.PI, 5, (h) => drop(h, "site0", "site1", "site2", "siteAt", "stood"))!(g, resumed);
+      year(0, -66, Math.PI, 5, (h) => drop(h, "site0", "site1", "site2", "siteAt", "stood", "kid", "kidback"))!(g, resumed);
       seated(g);
       for (const p of g.party) (p.yaw = 0), (p.pitch = 0);
       g.fade = 0.6;
@@ -90,6 +90,13 @@ const OCCUPATION: Record<string, Scene> = {
         TAVI(g, 1.8, -62);
         speak(g, [[1.4, "TAVI: Walk it back with me. From where we stopped to where we started."]]);
         return;
+      }
+      // A child on the rail by the street, two taps. She answers on her own arm and doesn't break step.
+      once(g, "kid", g.party.some((q) => Math.hypot(q.x - P(g).x - KIDRAIL.kid.x, q.z - P(g).z - KIDRAIL.kid.z) < 11), () => heard(g, "railtap", KIDRAIL.x, PORT.mid + KIDRAIL.h, KIDRAIL.kid.z));
+      if (p.kid && !p.kidback && g.st > p.kid + 0.95) {
+        const her = TAVI(g, 0, 0);
+        p.kidback = r3(g.st);
+        heard(g, "platetap", her.x - P(g).x, PORT.mid + 1.2, her.z - P(g).z);
       }
       const list = sites(g), left = list.filter((s) => !p[s.id] && (s.id !== "site2" || (p.site0 && p.site1)));
       TAVI(g, 0, 0);

@@ -503,4 +503,7 @@ export const satchel = () => build((b) => {
   b.use({ ...SKIN.linen, c: [0.5, 0.2, 0.15] }).lathe([[0.47, 0.065], [0.51, 0.065]], 10, false, false);
 });
 /** What is left of the customs standard's pole. */
+/** The rail by the street: its bar, along z, and one of what holds it up. */
+export const railbar = () => build((b) => b.use(SKIN.iron).tube([[0, 0, -2.3], [0, 0, 2.3]], 0.03, 8));
+export const railpost = () => build((b) => b.use(SKIN.iron).tube([[0, 0, 0], [0, 0.94, 0]], 0.028, 7).box([0, 0.02, 0], 0.16, 0.04, 0.16, 0.01));
 export const ironpole = () => build((b) => b.use(SKIN.iron).lathe([[0, 0.3], [2.4, 0.27], [2.7, 0.16], [2.86, 0.04]], 10));

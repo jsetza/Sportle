@@ -8,14 +8,19 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 let bad = 0;
 try {
   for (let i = 0; i < 60; i++) { try { await fetch(`http://localhost:${port}/sunbound`); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
+  // Four pages, a quarter of them each: nothing here is timed.
+  const parts = await Promise.all([0, 1, 2, 3].map(async (part) => {
   const page = await browser.newPage();
   await page.goto(`http://localhost:${port}/sunbound`);
-  const rows = await page.evaluate(async () => {
+  return page.evaluate(async (part) => {
+    let nth = 0;
     const { SunAudio } = await import("/sunboundaudio.js");
     const NAMES = "tapped gunfold gunlock thunder scrapeby wake jets foot buckles green hatch seabell seawave cloth clampOff skimmer shutter train armbite armlock barrier archfall relayvoice drain engineburst enginedie sealslide ceramic column citybell0 citybell1 citybell2 citybell3 citybell4 citybell5 sealtake sealslot gears throat paper crowdvote crowdwait birdwhistle relayed stampdown palm sheets chalk stop lifting cables hullhum faint0 faint5 gust charge clip scrape".split(" ");
     const events = [["fire", "helion"], ["load", "vent"], ...["shard", "joint", "raider", "drum", "engine", "drumface", "ring", "hull"].map((t) => ["impact", t])];
     const out = [];
     const play = async (label, go) => {
+      const place = nth++;
+      if (place % 4 !== part) return;
       const own = window.AudioContext;
       let a;
       try {
@@ -38,7 +43,7 @@ try {
     const v = { x: 0, y: 0, z: 0, seat: 0, foes: [], props: {}, mission: "r_drop", stage: "contact", phase: "play" };
     for (const [k, t] of events) await play(k + ":" + t, (a) => a.event({ k, t, id: 1, x: 4, y: 1, z: -6, p: 1, w: 0 }, v, false));
     // Stormspire, by name, from beside the sled.
-    const TOWER = "chip breakup scrape intake ticks hooked raked airburst sunfall crabin kitein ramin plate crabdown kitedown ramdown click2 bite latch unlatch flutter spotted hinge hooves charge slam pawl rub grip settle jam seatbell twotaps towerturn doorshut dooropen trigger sunbomb pressure laststreak shell cheer".split(" ");
+    const TOWER = "chip breakup scrape intake ticks hooked raked airburst sunfall crabin kitein ramin plate crabdown kitedown ramdown click2 bite latch unlatch flutter spotted hinge hooves charge slam pawl rub grip settle jam seatbell twotaps towerturn doorshut dooropen trigger sunbomb pressure laststreak shell cheer railtap platetap".split(" ");
     const spire = { ...v, mission: "r_shore", stage: "spirepush", spire: { hi: 0, lo: 0, m: [], a: [{ id: 1, k: "rake", at: 0, warn: 1.6, run: 1.2, p: [-10, -112, 12, -110] }, { id: 2, k: "suns", at: 0, warn: 2.6, run: 0.5, p: [30, -90, 4, -110, -6, -116] }] } };
     for (const t of TOWER) await play("tower " + t, (a) => { a.ear = { x: 30000, y: 5, z: -14000 - 109, yaw: 0 }; a.event({ k: "cue", t, id: 1, x: 30003, y: 4, z: -14000 - 116, p: 1, w: 0 }, spire, false); });
     for (const t of ["rise", "passing", "roofoff", "cheer"]) await play("reveal " + t, (a) => a.orris(t, a.fx, a.fx, 1));
@@ -47,10 +52,15 @@ try {
     await play("helion once", (a) => shot(a, 0, a.fx));
     await play("helion two seconds", (a) => { for (let i = 0; i < 18; i++) shot(a, i * 0.11, a.fx); a.late = 2.3; a.released(); });
     await play("helion four seats", (a) => { for (let i = 0; i < 18; i++) { shot(a, i * 0.11, a.fx); for (let j = 1; j < 4; j++) shot(a, i * 0.11 + j * 0.027, a.place([j, 0, -1], 12).to); } });
-    const war = { out: 1, aboard: false, gale: 0, rain: true, sea: 1, fights: [{ x: 10, z: -20 }, { x: -30, z: -40 }], met: [{ x: 0, z: -12 }], heat: 0.7 };
+    // The five kinds of ship, a hundred metres off.
+    const { shipSound } = await import("/sunboundspiresound.js");
+    for (const k of ["cough", "deck", "flyby", "siege", "pulse", "heron"]) await play("ship " + k, (a) => shipSound(a, { k, at: [0, 0, 0], p: 1 }, a.fx, 0.3));
+    const war = { out: 1, aboard: false, gale: 0, rain: true, sea: 1, fights: [{ x: 10, z: -20 }, { x: -30, z: -40 }], met: [{ x: 0, z: -12 }], heat: 0.7, calls: [] };
     await play("battle bed", (a) => { a.war = war; for (let i = 0; i < 240; i++) a.battle(1 / 60, false); });
     return out;
-  });
+  }, part);
+  }));
+  const rows = Array.from({ length: Math.max(...parts.map((p) => p.length)) * 4 }, (_, i) => parts[i % 4][i >> 2]).filter(Boolean);
   for (const [n, peak, rms, secs, small, err] of rows) {
     const wrong = err || peak < 0.01 || peak > 1.4 ? " <- " + (err || (peak < 0.01 ? "silent" : "too loud")) : "";
     if (wrong) bad++;

@@ -2311,6 +2311,8 @@ export class SunScene {
       body.nod = -0.5;
       body.hand = { p: [0.24, 0.5, -0.32], q: at.q };
     }
+    // Tavi, two fingers on the plate of her other arm, and not a step missed.
+    if (b.man === KNOWN.tavi && v.props.kidback > 0 && v.stage === "inspect") { const u = v.st - v.props.kidback, up = smooth(-0.1, 0.15, u) * (1 - smooth(0.7, 1.2, u)); if (up > 0.01) body.left = mix3(body.left ?? [-0.26, 0.86, -0.1], [0.12, 1.12 + 0.05 * Math.abs(Math.sin((u / 0.3) * Math.PI)), -0.36], up); }
     // An inspector who has had enough puts it down and kneels. Nobody is killed over a slip of paper.
     const war = atWar(v.mission), quit = v.mission.startsWith("r_") && !war && b.k === "infantry";
     if (b.s === "dead" && quit) {
