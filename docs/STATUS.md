@@ -2,7 +2,7 @@
 
 ## SUNBOUND: Reenacted, The Hundred-Ship War (2026-12-27)
 
-**On the `sunbound-hundred-ships` branch: not pushed, not merged, not live.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_HUNDRED_SHIPS.md](prompts/SUNBOUND_HUNDRED_SHIPS.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
+**In the `sunbound-hundred-ships` pull request; the owner asked for it to go live on 2026-12-27.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_HUNDRED_SHIPS.md](prompts/SUNBOUND_HUNDRED_SHIPS.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
 
 - **A new opening in three missions, one operation.** *A Hundred Going In*: the first picture is a gun sight, and you can fire at once. *The Black Shore*: two armies of a thousand; the shield line, two districts in either order, the railway. *Take the Sky Throne*: the flying capital, Marshal Valech, six cities that answer one by one, and a recording to open or seal. Original is untouched.
 - **A hundred ships and two thousand soldiers are each somebody.** Every ship has a number, berth and path; every soldier a permanent number and one fate. Both armies go on fighting when Ren stands still: in a minute 740 to 1,290 people moved in every ten seconds, and each side still added up to 1,000. Whoever fights a player is lent from that roll and goes back to it.
