@@ -549,9 +549,9 @@ Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A fir
 
 Only in Reenacted:
 
-- **The Drop**: you begin at the forward gun of ship Seven, one of a hundred, with a piece of the last ship coming at the glass. Clear the way, ride the storm down, silence the harbour guns.
-- **The Shore**: a thousand soldiers on each side. Break the shield line at the customs wall, take the fleet yard and the cliff battery in either order, hold the railway.
-- **The Crown**: board the flying capital, cross its bridge, face Marshal Valech in a flooded square, and hear six cities answer. Then find out whose voice asked you to come.
+- **A Hundred Going In**: you begin at the forward gun of ship Seven, one of a hundred, with a piece of the last ship coming at the glass. Clear the way, ride the storm down, silence the harbour guns.
+- **The Black Shore**: a thousand soldiers on each side. Break the shield line at the customs wall, take the fleet yard and the cliff battery in either order, hold the railway.
+- **Take the Sky Throne**: board the flying capital, cross its bridge, face Marshal Valech in a flooded square, and hear six cities answer. Then find out whose voice asked you to come.
 - **The Tomorrow Market**, **A Voice With No Lungs**, **The Occupation**: a market that sells water it hasn't got, seven ships obeying a dead voice, and Orris a year later, when somebody finally asks it what it wants.
 
 Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. The Field of Mirrors is optional. Decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later, what people say to you, and what you see at the end.

@@ -235,6 +235,16 @@ export const sevenout = () => build((b) => {
   // Seen from outside, the bubble has glass in it.
   b.use(SKIN.iron).box([0, 1.1, L(134.6)], 2.7, 0.3, 3, 0.1);
 });
+/** A friend's bubble outside the hull: the nose's frame again, a seat and somewhere for the feet. Origin under the seat. */
+export const turret = () => build((b) => {
+  b.use(SKIN.iron);
+  const cy = 1.05, hoop = (z: number, rad: number, w: number) => b.tube(Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return [Math.cos(a) * rad, cy + Math.sin(a) * rad * 0.94, z] as V3; }), w, 6, false);
+  hoop(0.35, 1.42, 0.06);
+  hoop(-1, 1.2, 0.028);
+  for (const a of [-0.32, Math.PI + 0.32, -Math.PI / 2]) b.tube(Array.from({ length: 8 }, (_, i) => { const k = i / 7, q = Math.cos(k * 1.35); return [Math.cos(a) * 1.42 * q, cy + Math.sin(a) * 1.42 * 0.94 * q, 0.35 - Math.sin(k * 1.35) * 1.9] as V3; }), 0.024, 5);
+  b.use(DEEP).box([0, -0.05, 0.4], 1.7, 0.1, 1.7, 0.03).box([0, -0.5, 0.7], 0.9, 0.9, 1.1, 0.12);
+  b.use(SKIN.leather).box([0, 0.42, 0.28], 0.5, 0.09, 0.5, 0.03).box([0, 0.86, 0.58], 0.48, 0.8, 0.09, 0.04, turnX(0.14));
+});
 /** The bubble's glass, for whoever stands outside it. */
 export const blister = () => build((b) => b.use({ ...GLASSY, c: [0.16, 0.2, 0.22] }).ball([0, SEVEN.gun.y + 1.05, L(SEVEN.gun.z)], [1.36, 1.28, 1.5], 14));
 /** The twin gun. Bones: 0 its cradle, 1 the left barrel, 2 the right one, 3 the grips. Its middle is between the barrels, over the eye's own line. */

@@ -98,7 +98,7 @@ const flight = (gun: boolean, more?: (g: Sun, resumed: boolean) => void): Scene[
   drop(g, "wait", "loose");
   if (resumed || g.props.fly === undefined) {
     g.props.fly = FLY[s][0];
-    for (const p of g.party) (p.yaw = s === "land" ? Math.PI : 0), (p.pitch = 0);
+    for (const p of g.party) (p.yaw = (s === "land" ? Math.PI : 0) + MOUNTS[p.seat].yaw), (p.pitch = 0);
   }
   more?.(g, resumed);
   seats(g);
@@ -292,7 +292,8 @@ const AIR: Record<string, Scene> = {
     step(g, dt) {
       const p = g.props, t = g.st, k = smooth(0.2, 2.8, t), s = SEVEN.bar;
       // The seat runs back on its rails, out of the glass and into the bay.
-      seats(g, (n) => { const m = MOUNTS[n], to = [[0, s.z], [-1.15, s.z + 1.2], [1.15, s.z + 1.2], [0, s.z + 1.6]][n]; return { x: m.x + (to[0] - m.x) * k, y: m.y + (SEVEN.deck - m.y) * k, z: m.z + (to[1] - m.z) * k }; });
+      // Friends come in by their bubble's own hatch: their slide starts inside the wall, not through it.
+      seats(g, (n) => { const m = n ? { x: [0, -2, 2, 0][n], y: SEVEN.deck, z: SEVEN.z - (n < 3 ? 4.6 : -1) } : MOUNTS[0], to = [[0, s.z], [-1.15, s.z + 1.2], [1.15, s.z + 1.2], [0, s.z + 1.6]][n]; return { x: m.x + (to[0] - m.x) * k, y: m.y + (SEVEN.deck - m.y) * k, z: m.z + (to[1] - m.z) * k }; });
       const bar: V3 = [g.x, g.y + 0.9, g.z + 0.4];
       const latch = () => ((p.bar = r3(t)), heard(g, "clip", 0, 3, s.z));
       if (!p.bar && !p.green) {

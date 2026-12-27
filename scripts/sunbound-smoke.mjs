@@ -264,7 +264,7 @@ try {
   await tv.click("#start");
   await tv.waitForSelector("#campaigns:visible");
   assert.match(await tv.locator("#slotNext_original").innerText(), /Next: .*1 of 19/);
-  assert.match(await tv.locator("#slotNext_reenacted").innerText(), /^Next: Seven Above Us$/);
+  assert.match(await tv.locator("#slotNext_reenacted").innerText(), /^Next: A Hundred Going In$/);
   assert.equal(await tv.locator("#slotMap_reenacted").isVisible(), false);
   await shot(tv, "campaigns");
   await tv.click("#slotMap_original");

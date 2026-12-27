@@ -160,6 +160,8 @@ async function slots() {
   }
   // A friend comes into it: told which campaign it is, and nothing lands in their other slot.
   await act({ do: "party", open: true, name: "Mira" });
+  // Both pages are drawn on one thread here, and the host's has two armies in it: a small window while the friend's loads.
+  await p.setViewportSize({ width: 320, height: 180 });
   const b = await display("friend", "&join=" + code, { width: 640, height: 360 });
   await b.waitForSelector("#partyDoor:visible");
   await b.fill("#partyName", "Ash");

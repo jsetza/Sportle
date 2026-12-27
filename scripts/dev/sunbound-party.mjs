@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { standOf } from "../../src/shared/sunboundworld.ts";
 const frames = process.argv[2] === "frames",
   out = process.argv[3] || "shots",
   only = (process.argv[4] || "").split(",").filter(Boolean),
@@ -16,6 +17,8 @@ const frames = process.argv[2] === "frames",
 if (!frames) await mkdir(out, { recursive: true });
 const server = spawn(process.execPath, ["src/server/index.ts"], { env: { ...process.env, HOST: "127.0.0.1", PORT: port, PUBLIC_ORIGIN: "https://sand.example", DATA_DIR: await mkdtemp(join(tmpdir(), "sunbound-party-")), SPORTLE_TEST: "1" }, stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const port0 = standOf("r_shore"),
+  SPLIT = { at: [port0.x - 62, port0.z + 8], yaw: -0.9, party: [{ seat: 1, at: [port0.x + 50, port0.z - 18], yaw: 0.6 }, { seat: 2, at: [port0.x + 52, port0.z - 15], yaw: 0.6 }, { seat: 3, at: [port0.x - 60, port0.z + 5], yaw: -0.9 }] };
 /** name: [mission, stage, seconds, more test aid, who looks: the host unless "friend"] */
 const SHOTS = {
   group: ["training", "ring", 2, { spread: true }],
@@ -26,9 +29,13 @@ const SHOTS = {
   oath: ["master", "oath", 4, {}, "friend"], toll: ["shadow", "cells", 3], selfDown: ["ashes", "patrol", 2, { party: [{ seat: 1, down: 1 }] }, "friend"],
   // Friends with guns out: seen from the front, then across their shoulders with the triggers held.
   guns: ["training", "ring", 1.6, { spread: true, arms: true }], gunsAim: ["training", "ring", 1.6, { spread: true, arms: true, aim: true }], gunsFire: ["banners", "third", 2.2, { spread: true, arms: true, fire: true, turn: 0.5 }], gunsSide: ["training", "ring", 1.6, { spread: true, arms: true, aim: true, turn: Math.PI / 2 }],
+  // The Hundred-Ship War: four seats in one ship, one beach, and two pairs with a district each.
+  warGun: ["r_drop", "screen", 6], warWing: ["r_drop", "screen", 6, {}, "friend"], warBeach: ["r_shore", "beach", 4], warWall: ["r_shore", "wall", 4, {}, "friend"],
+  warYard: ["r_shore", "port", 4, SPLIT], warBattery: ["r_shore", "port", 4, SPLIT, "friend"], warSquare: ["r_crown", "square", 4],
   // The same, seen from behind the shoulder.
   behindDown: ["ashes", "patrol", 2, { party: [{ seat: 1, down: 1 }] }, "friend", true], behind: ["training", "ring", 3, {}, "friend", true],
 };
+const slot = (m) => (m.startsWith("r_") ? { campaign: "reenacted" } : {});
 let browser, code, host;
 const post = (path, key, o) => fetch(base + "/api/" + path + "?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", ...(key ? { Authorization: "Bearer " + key } : {}) }, body: JSON.stringify(o) }).then((r) => r.json());
 const act = (o) => post("sunbound/act", host, { do: "test", ...o });
@@ -90,13 +97,14 @@ try {
       return [0.5, 0.95, 0.99].map((p) => t[Math.floor(t.length * p)].toFixed(2).padStart(7)).join("") + "   friends " + s.view.friends.length + " foes " + s.view.foes.length + " size " + s.w + "x" + s.h;
     }));
   };
-  const STAGES = [["ashes", "boss"], ["banners", "third"], ["horizon", "run"]];
+  // WAR=1: the hundred ships, the beach and the flooded square instead.
+  const STAGES = process.env.WAR ? [["r_drop", "screen"], ["r_shore", "wall"], ["r_crown", "square"]] : [["ashes", "boss"], ["banners", "third"], ["horizon", "run"]];
   if (frames) {
     console.log("frame interval, ms            p50    p95    p99");
     for (const n of [0, 3]) {
       if (n) for (const x of ["Ash", "Bex", "Cal"]) await bot(x);
       for (const [mission, stage] of STAGES) {
-        await act({ mission, stage });
+        await act({ ...slot(mission), mission, stage });
         await sleep(3500);
         await measure(mission + " " + stage + (n ? ", four" : ", alone"));
       }
@@ -114,7 +122,7 @@ try {
     for (const [name, [mission, stage, wait, more = {}, who, third = false]] of Object.entries(SHOTS)) {
       if (only.length && !only.includes(name)) continue;
       for (const p of [a, b]) await p.evaluate((t) => (window.sun.scene.opt.view = t ? "shoulder" : "first"), third);
-      await act({ mission, stage });
+      await act({ ...slot(mission), mission, stage });
       await sleep(700);
       const { spread: s, party = [], arms = false, aim = false, fire = false, turn, ...rest } = more;
       hands = { arms, aim, fire };

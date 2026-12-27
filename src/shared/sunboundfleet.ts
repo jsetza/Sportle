@@ -375,10 +375,10 @@ export const faceOf = (i: number, t: number) => { const c = (t + i * 3.4) % DRUM
 export const HEAT = { shot: 0.05, cool: 0.42, vent: 1, clear: 0.45 } as const;
 /** How high the eyes of somebody sitting are over the deck. */
 export const SEATED = 1.18;
-/** Where each seat's gun is, in the cabin, and the way it faces at first: the nose, the wings, and the tail. */
+/** Where each seat's gun is, in the cabin, and the way it faces at first: the nose, then bubbles outside her on both shoulders and on the roof, where there is a sky to shoot at. */
 export const MOUNTS: readonly { x: number; z: number; y: number; yaw: number; name: string }[] = [
   { x: 0, z: SEVEN.gun.z, y: SEVEN.gun.y, yaw: 0, name: "forward gun" },
-  { x: -2, z: SEVEN.z - 4.6, y: SEVEN.deck, yaw: -0.35, name: "port gun" },
-  { x: 2, z: SEVEN.z - 4.6, y: SEVEN.deck, yaw: 0.35, name: "starboard gun" },
-  { x: 0, z: SEVEN.z + 6, y: SEVEN.deck, yaw: 0, name: "tail gun" },
+  { x: -4.5, z: SEVEN.z - 5.4, y: SEVEN.deck + 1.5, yaw: -0.3, name: "port gun" },
+  { x: 4.5, z: SEVEN.z - 5.4, y: SEVEN.deck + 1.5, yaw: 0.3, name: "starboard gun" },
+  { x: 0, z: SEVEN.z + 1, y: SEVEN.deck + 3.3, yaw: 0, name: "roof gun" },
 ];

@@ -57,6 +57,12 @@ try {
         await page.waitForFunction(([t, s]) => window.sun.scene.view.props.fly >= t || window.sun.scene.view.stage !== s, [t, stage], { polling: 16, timeout: 6000 }).catch(() => console.log(name, "never flew to", t));
         await shot(t);
       }
+      // Real seconds from here, nothing skipped: `still` is how long Ren stands and watches.
+      const from = Date.now();
+      for (const t of MOMENTS[name].still ?? []) {
+        await sleep(Math.max(0, from + t * 1000 - Date.now()));
+        await shot(t);
+      }
       for (const t of st) {
         const now = await page.evaluate(() => window.sun.scene.view.st);
         if (t - now > 0.5) await act({ st: t - 0.4 });

@@ -483,6 +483,8 @@ export class FrontView {
     for (const n of off < 60 && !hover && !docked ? [0, ...(p.mount ? v.friends.filter((o) => !o.away && o.seat).map((o) => o.seat) : []), ...(v.seat && p.mount ? [v.seat] : [])] : []) {
       const M = MOUNTS[n], mate = v.friends.find((o) => o.seat === n), own = n === v.seat, E = add(O, [M.x, M.y + SEATED, M.z - SEVEN.z]);
       const yaw = own ? (ctx.aim?.[0] ?? 0) : (mate?.yaw ?? 0), pitch = own ? (ctx.aim?.[1] ?? 0) : (mate?.pitch ?? 0), mq = viewRotation(yaw * f, pitch * f), mine = own && (p.mount || this.fold > 0.02);
+      if (n) put("turret", QI, at(M.x, M.y, M.z), 1, { shadow: false });
+      if (n && !own) put("blister", QI, at(M.x, M.y - SEVEN.gun.y, M.z - SEVEN.gun.z + SEVEN.z), 1, { shadow: false });
       const m = new Float32Array(64), o = add(rel(E), qrot(mq, [0, -0.62 - 0.55 * (1 - f), -0.36 + 1.05 * (1 - f)]));
       matrix(m, 0, mq, o);
       for (let i = 0; i < 2; i++) matrix(m, i + 1, mq, add(o, qrot(mq, [0, 0, own ? 0.26 * this.kick[i] : 0])));
@@ -737,7 +739,7 @@ export class FrontView {
 }
 const T01 = (x: number) => x - Math.floor(x), SKYBASE = 620;
 const HULLS = ["hull:transport", "hull:interceptor", "hull:siege", "hull:command", "hull:courier", "hullfeet", "siegecells", "commandvanes", "capsule", ...Array.from({ length: 10 }, (_, i) => "digit:" + i)];
-const CABIN = ["sevenin", "sevenout", "blister", "helionmount", "casing", "cabinlight:red", "cabinlight:green", "sevenhatch", "hatchcatch:0", "hatchcatch:1", "chestbar", "canopyseam", "pip", "claybird", "coin", "raider", "valech", "valech:bare", "person:ren:bare", "person:maro", "person:tavi", "person:tavisabre", "trooper:captain", "trooper:bareheaded:bare", "trooper:free:bare", "trooper:free2:bare"];
+const CABIN = ["sevenin", "sevenout", "blister", "turret", "helionmount", "casing", "cabinlight:red", "cabinlight:green", "sevenhatch", "hatchcatch:0", "hatchcatch:1", "chestbar", "canopyseam", "pip", "claybird", "coin", "raider", "valech", "valech:bare", "person:ren:bare", "person:maro", "person:tavi", "person:tavisabre", "trooper:captain", "trooper:bareheaded:bare", "trooper:free:bare", "trooper:free2:bare"];
 const LANDS = ["shoreland", "farshore", "crater", "farsea", "highorris", "liftfire", "place:shore"];
 export const FRONT_WANT: Record<string, string[]> = {
   r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop],

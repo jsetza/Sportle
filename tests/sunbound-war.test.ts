@@ -4,10 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ALL_MISSIONS, OPENING, emptySave, readSave } from "../src/shared/sunboundstory.ts";
 import { MORE_CHOICES } from "../src/shared/sunboundwar.ts";
-import { EXTRA, FORTY, LAST_PASS, SHARD } from "../src/shared/sunboundfleet.ts";
+import { EXTRA, FORTY, LAST_PASS, MOUNTS, SHARD } from "../src/shared/sunboundfleet.ts";
 import { shipTally, shipsLeft } from "../src/shared/sunboundoperation.ts";
 import { ARMY } from "../src/shared/sunboundarmy.ts";
-import { CITIES, PORT } from "../src/shared/sunboundshore.ts";
+import { CITIES, PORT, SEVEN } from "../src/shared/sunboundshore.ts";
 import { standOf } from "../src/shared/sunboundworld.ts";
 import { joinParty, leaveParty, newSun, sunAct, sunView, type Sun } from "../src/server/sunbound.ts";
 import { totals } from "../src/server/sunboundbattle.ts";
@@ -222,6 +222,15 @@ test("four people have four guns, and the needles belong to one of them by name"
   assert.ok(g.party.some((q) => sunView(q).guide), "somebody is told what to do");
   assert.ok(run(120, () => g.stage === "guns"), "stuck in the storm " + JSON.stringify(g.props));
   assert.ok(all.length === 4);
+});
+test("every gun sits outside the hull with sky before it, and everybody is inside once she is down", () => {
+  for (const m of MOUNTS.slice(1)) assert.ok(Math.abs(m.x) > 3.2 || m.y > SEVEN.deck + 2.8, m.name + " is behind a wall");
+  const { g, p, s } = at("r_drop", "land");
+  sunAct(g, { do: "party", open: true });
+  ["a", "b", "c"].forEach((k) => joinParty(g, k, k, null));
+  p.run(120, () => { if (g.stage === "land") p.follow(); }, () => g.stage === "exit" && g.st > 3);
+  assert.equal(g.stage, "exit");
+  for (const q of g.party) assert.ok(Math.abs(q.x - s.x) < 2.7 && Math.abs(q.y - s.gy - SEVEN.deck) < 0.3, "seat " + q.seat + " is in the bay, not at " + [q.x - s.x, q.y - s.gy]);
 });
 test("one of four leaving takes only their seat, and somebody joining late is put aboard", () => {
   const { g, run } = four("guns");
