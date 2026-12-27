@@ -6,6 +6,7 @@
 import { campaignOf, type Save } from "../shared/sunboundstory.ts";
 import { CITIES } from "../shared/sunboundshore.ts";
 import { shipsLeft, type Operation } from "../shared/sunboundoperation.ts";
+import { isSpire } from "../shared/sunboundspire.ts";
 import { endingId } from "../shared/sunbounddawn.ts";
 
 const FONT = '"Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Roboto, system-ui, sans-serif',
@@ -22,7 +23,8 @@ export function orrisOf(save: Save) {
   const back = save.done.r_line && taken ? { open: "Given back. Each city keeps its own key.", exile: "Given back, by an order you could have refused.", hollow: "The flag is down. Everybody is still copying your hand.", sun: "Yours. A hundred ships over it again." }[endingId(save.picks?.crown, save.picks?.people)] : "";
   const line = taken ? `Orris taken: six of six cities, ${shipsLeft(save.war!)} of 100 ships still flying or landed. ${back}`.trim()
     : down ? `The fleet is through. ${places.slice(1, 4).filter((p) => p.held).length} of 3 districts of the port held.` : "Orris: a hundred ships are on their way.";
-  return { places, taken, line };
+  const tower = !taken && save.at?.m === "r_shore" && isSpire(save.at.s);
+  return { places, taken, line: tower ? "The port is held, all of it. Something has stood up out of the sea wall behind the rail: Stormspire." : line };
 }
 /** Draws it, or hides it: only the second campaign has one. */
 export function drawOrris(save: Save, c: HTMLCanvasElement, line: HTMLElement) {

@@ -9,6 +9,8 @@ import { goneFrom, embedded } from "../src/shared/sunboundworld.ts";
 import { guide } from "../src/server/sunboundguide.ts";
 import { joinParty, leaveParty, newSun, stepSun, sunAct, sunView, type Sun } from "../src/server/sunbound.ts";
 import { announce, bring, gripOf, letGo, shielded, smash } from "../src/server/sunboundspire.ts";
+import { countOf } from "../src/shared/sunboundarmy.ts";
+import { ledgerOf, tally } from "../src/shared/sunboundfleet.ts";
 import { Player } from "../scripts/sunbound-player.ts";
 
 const T0 = 1_700_000_000_000;
@@ -209,5 +211,94 @@ test("the sled never stands in anything, all the way along", () => {
   for (let s = 0; s <= SLED.run; s += 0.5) for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
     const o = sledAt(s);
     assert.ok(!embedded(SHORE.x + o.x + dx * SLED.w * 0.5, SHORE.z + o.z + dz * SLED.d * 0.5, g.y, 0.1, (id) => id === "@spire" || goneFrom(g)(id)), `at ${s} m`);
+  }
+});
+/** Both sides whole, and a hundred ships, whatever has happened to them. */
+const counted = (g: Sun) => {
+  for (const side of [0, 1] as const) assert.equal(Object.values(countOf(g.army!.fate, side)).reduce((a, b) => a + b, 0), 1000, g.stage + " side " + side);
+  assert.equal(Object.values(tally(ledgerOf(g.props, 999), 999)).reduce((a, b) => a + b, 0), 100);
+};
+const again = (g: Sun, now: number) => { const back = newSun(readSave(JSON.parse(JSON.stringify(g.save))), 21); sunAct(back, { do: "continue" }); stepSun(back, now); return back; };
+test("closing the page at any part of it goes on from there, with the same people and something to do", () => {
+  for (const order of ["yb", "by"] as const) for (const twelve of [1, 2] as const) for (const stage of ["spirewake", "spirebase", "spirepush", "spirelock", "spirerun", "spirefall"]) {
+    const r = rig(stage, 0, 3), g = r.g;
+    g.op!.p = order; g.props.twelve = twelve; if (g.op!.t !== undefined) g.op!.t = twelve;
+    run(r, 1.2, idle);
+    sunAct(g, { do: "test", mission: "r_shore", stage });
+    run(r, 0.6, idle);
+    counted(g);
+    const fate = countOf(again(g, r.now + 9).army!.fate, 0), back = again(g, r.now + 900);
+    assert.equal(back.stage, stage);
+    assert.equal(back.op!.p, g.op!.p, "which district came first");
+    assert.deepEqual(countOf(back.army!.fate, 0), fate, "nobody's fate is thrown for again in " + stage);
+    counted(back);
+    for (let i = 0; i < 90; i++) stepSun(back, r.now + 9 + i * 9);
+    assert.ok(guide(back)?.t !== undefined, "something to do in " + stage);
+    assert.equal(back.props.won, undefined);
+  }
+});
+test("whoever is already past it isn't sent back to it, and a save from before it walks in", () => {
+  const r = rig("return"), g = r.g;
+  run(r, 0.5, idle);
+  const old = JSON.parse(JSON.stringify(g.save)) as Save;
+  delete old.at!.o!.k;
+  const back = newSun(readSave(old), 4);
+  sunAct(back, { do: "continue" });
+  stepSun(back, r.now + 9);
+  assert.equal(back.stage, "return", "the rail first, as it was");
+  const done = newSun({ ...emptySave(), c: "reenacted" } as Save, 4);
+  sunAct(done, { do: "test", campaign: "reenacted", mission: "r_crown", stage: "climb" });
+  stepSun(done, T0);
+  const past = again(done, T0 + 9);
+  assert.deepEqual([past.mission, past.stage], ["r_crown", "climb"]);
+});
+test("somebody dropped in the middle of the last shove, somebody who leaves, and somebody who comes late", () => {
+  const r = rig("spirelock", 1), g = r.g, b = g.party[1];
+  run(r, 0.3, idle);
+  g.party.forEach((q, i) => { const h = handleAt(g.props.sled, i); put(q, h.x, h.z); q.yaw = 0; });
+  run(r, 0.1, (p) => { idle(p); p.press("interact"); });
+  run(r, 0.8, (p) => { idle(p); quiet(g); p.mv = [0, 1]; });
+  // Blown off it: the bar is free, and what was pushed is still pushed.
+  const had = g.props.seated ?? 0;
+  b.hp = 0; b.stun = 1; letGo(g, b);
+  run(r, 0.3, (p, i) => { idle(p); quiet(g); if (!i) p.mv = [0, 1]; });
+  assert.ok((g.props.seated ?? 0) >= had - 0.6 || g.props.locked, "it doesn't start over: " + had + " to " + g.props.seated);
+  leaveParty(g, "f0");
+  r.all.length = 1;
+  const late = joinParty(g, "late", "Late", null, r.now);
+  assert.ok(late, "a door that is still open");
+  const c = g.party.at(-1)!;
+  r.all.push(new Player(c));
+  run(r, 0.5, idle);
+  assert.ok(Math.hypot(c.x - g.x, c.z - g.z) < 14, "beside the others, not back at the beach");
+  assert.ok(!embedded(c.x, c.z, c.y, 0.2, goneFrom(g)));
+  assert.ok(run(r, 90, (p) => { quiet(g); if (g.phase === "dead") sunAct(g, { do: "retry" }); p.follow(); }, () => g.stage === "spirefall"), "and it can be finished: " + g.stage);
+});
+test("a skip in the middle of it all coming down gives the same end, once", () => {
+  const r = rig("spirefall"), g = r.g;
+  run(r, 1.2, idle);
+  put(g, VAULT.trigger.x, VAULT.trigger.z + 0.8);
+  run(r, 0.1, (p) => { idle(p); p.press("interact"); });
+  run(r, 3, idle);
+  let landed = 0;
+  const did = () => { if (g.mission === "r_crown") landed++; };
+  run(r, 20, (p) => { idle(p); did(); if (g.reveal) sunAct(g, { do: "skip" }); });
+  assert.ok(g.props.fell && g.props.won);
+  counted(g);
+  // Boarding is asked for, and happens once.
+  assert.ok(run(r, 60, (p) => p.follow(), () => g.mission === "r_crown"), "stuck in " + g.stage);
+  assert.equal(g.stage, "climb");
+  assert.ok(g.save.done.r_shore);
+  assert.equal(landed, 0);
+});
+test("somebody at the bar goes on pushing while they look at something else", () => {
+  for (const yaw of [0, -1.4, 2.6]) {
+    const r = rig("spirepush"), g = r.g, h = handleAt(0, 0);
+    run(r, 0.4, idle);
+    put(g, h.x, h.z);
+    g.yaw = 0;
+    run(r, 0.05, (p) => { idle(p); p.press("interact"); });
+    run(r, 2, (p) => { idle(p); quiet(g); p.faceTo(g.x + Math.sin(yaw) * 9, g.z - Math.cos(yaw) * 9); p.mv = [0, 1]; });
+    assert.ok(g.props.sled > 1.4, "looking " + yaw + ": " + g.props.sled);
   }
 });

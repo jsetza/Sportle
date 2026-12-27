@@ -123,6 +123,12 @@ const under = (g: Sun, rake: number | string, suns: number | string): Step | nul
   return e && { k: "danger", t: e.k === "suns" ? suns : rake, what: "out", spot: at(g, e.at), lift: 0.4, near: true, to: "out of it" };
 };
 
+/** From in front of the sled to the bar behind it is round one side, not through the bomb. */
+const roundSled = (g: Sun, h: { x: number; z: number }): Partial<Step> | null => {
+  const l = own(g), s = l.x < 0 ? -1 : 1, side = SLED.w / 2 + 1.15;
+  return l.z > h.z - 0.6 ? null : { spot: at(g, { x: s * side, z: Math.abs(l.x) < side - 0.5 ? l.z : h.z + 0.4 }), to: "to the way round" };
+};
+
 // ——— riding and gliding ———
 /** How far to lean, and the point ahead it would bring you to. */
 const lane = (g: Sun, s: number, want: number, t: number, more: Partial<Step> = {}): Step => ({ k: "steer", t, what: "lane", spot: ridePoint(s, want), lift: 9, near: true, lean: Math.round(want - g.ride!.off), ...more });
@@ -360,14 +366,14 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     if (p.grip0 && p.grip1) return { k: "free", t: "Cover them", what: "cover", ...m };
     const wait = passing(g, h);
     if (wait) return { ...wait, ...m };
-    return { k: "act", t: p.grip0 && standing(g).length > 1 ? "Push with them, or cover them" : 0, what: "handle", spot: at(g, h), lift: 1, name: "the sled's handle", ...m, ...(lead(g).props.hint && stuckFor(g) > 8 ? { why: "Let go and dodge when the water stripes appear, then take it again" } : {}) };
+    return { k: "act", t: p.grip0 && standing(g).length > 1 ? "Push with them, or cover them" : 0, what: "handle", spot: at(g, h), lift: 1, name: "the sled's handle", ...m, ...(lead(g).props.hint && stuckFor(g) > 8 ? { why: "Let go and dodge when the water stripes appear, then take it again" } : {}), ...roundSled(g, h) };
   },
   "r_shore.spirelock": (g) => {
     const p = lead(g).props, mine = gripOf(lead(g), g), pct = Math.round(((p.seated ?? 0) / SLED.seat) * 100);
     if (p.locked !== undefined) return auto(2);
     if (mine !== undefined) return { k: "steer", t: 1, what: "seat", spot: at(g, sledAt(SLED.run + 1)), lift: 1.6, near: true, lean: 0, pct };
     if (p.grip0 && p.grip1) return { k: "free", t: "Cover them", what: "cover", pct };
-    return { k: "act", t: 0, what: "handle", spot: at(g, handleAt(SLED.run, p.grip0 ? 1 : 0)), lift: 1, near: true, name: "the sled's handle", pct };
+    return { k: "act", t: 0, what: "handle", spot: at(g, handleAt(SLED.run, p.grip0 ? 1 : 0)), lift: 1, near: true, name: "the sled's handle", pct, ...roundSled(g, handleAt(SLED.run, 0)) };
   },
   "r_shore.spirerun": (g) => {
     const l = own(g), d = under(g, "Get out of the marked strip", "Get out of the rings"), all = lead(g).party, n = all.filter((q) => inVault(own(q).x, own(q).z)).length, many = all.length > 1 ? { n, of: all.length } : {};

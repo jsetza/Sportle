@@ -4,9 +4,11 @@
 //          Nothing is placed or skipped; the script does what the guide on the screen says.
 //   slots: the two campaigns side by side: each keeps its own checkpoint through switches, a refresh
 //          and a new room; skipping either picture leaves the same thing to do; a friend joins it.
+//   tower: Stormspire on a keyboard to High Orris, by the guide on the screen, with the page fetched
+//          again half way through the push.
 //   odd:   reduced motion with guidance and sound off; the map of Orris; the twin gun pointed with a
 //          (synthetic) phone; the graphics context lost.
-//   node scripts/sunbound-reenacted-smoke.mjs [play|slots|odd]
+//   node scripts/sunbound-reenacted-smoke.mjs [play|tower|slots|odd]
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -127,6 +129,80 @@ async function play() {
   assert.equal(o, null, "nothing was written for the other campaign");
   assert.ok(r.done.r_drop && r.at.m === "r_shore", "the landing is saved, and the shore after it");
   console.log("SUNBOUND Reenacted play passed: first shot asked for " + first.toFixed(1) + " s after the drop began; lost and tried again " + falls + " times; on the shore after " + Math.round((Date.now() - t0) / 1000) + " s");
+  await p.close();
+}
+/** Stormspire on a keyboard, from the first shadow to High Orris, at its own pace, by the guide on the screen. */
+async function tower() {
+  const p = await display("tower"), down = new Set(), at = {}, t0 = Date.now();
+  const hold = async (...want) => {
+    for (const k of [...down]) if (!want.includes(k)) down.delete(k), await p.keyboard.up(k);
+    for (const k of want) if (!down.has(k)) down.add(k), await p.keyboard.down(k);
+  };
+  const made = await begin(p, "reenacted");
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  await fetch(base + "/api/sunbound/act?room=" + made.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + made.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission: "r_shore", stage: "spirewake" }) });
+  await until("the tower", async () => (await look(p)).stage === "spirewake", 25000);
+  let falls = 0, last = 0, dodged = 0, traced = 0, reloaded = false, booms = 0, boom = false;
+  for (;;) {
+    const s = await look(p).catch(() => null);
+    if (!s) { await sleep(100); continue; }
+    const now = Date.now(), key = s.m + "." + s.stage, g = s.guide;
+    if (!(key in at)) (at[key] = Math.round((now - t0) / 1000)), console.log("  " + at[key] + " s", key);
+    if (s.m === "r_crown") break;
+    if (now - t0 > slow(330) * 1000) throw Error("stuck at " + key + " " + s.st.toFixed(1) + " " + JSON.stringify([[s.x, s.z, s.yaw], g, s.prompt, s.props]));
+    if (process.env.TRACE && now - traced > 2500) (traced = now), console.log("   ", Math.round((now - t0) / 1000), s.phase, "hp", Math.round(s.hp), [s.x - 30000, s.z + 14000, s.yaw].map((v) => v.toFixed(1)).join(" "), "sled", s.props.sled, "grips", s.props.grip0, s.props.grip1, s.props.tgrip, JSON.stringify([g?.k, g?.t, g?.what, g?.to, s.prompt?.t]), [...down].join());
+    // The page fetched again half way: the same metres pushed, the same thing to do.
+    if (!reloaded && s.stage === "spirepush" && s.props.catch >= 1) {
+      reloaded = true;
+      down.clear();
+      await p.reload();
+      await until("the sled where it was caught", async () => { const q = await look(p).catch(() => null); return q?.stage === "spirepush" && q.props.sled >= 10; }, 25000);
+      if (await p.locator("#pauseScreen").isVisible()) await p.keyboard.press("Escape");
+      continue;
+    }
+    if (await p.locator("#pauseScreen").isVisible()) { await p.keyboard.press("Escape"); await sleep(400); continue; }
+    if (s.phase === "dead") {
+      await hold();
+      if (await p.locator("#again").isVisible()) falls++, console.log("  lost at " + key + ", again"), await p.click("#again");
+      assert.ok(falls <= 8, "lost nine times");
+      await sleep(400);
+      continue;
+    }
+    if (s.props.boom !== undefined && !boom) booms++;
+    boom = s.props.boom !== undefined;
+    if (s.reveal) { await hold(); await sleep(60); continue; }
+    const press = async (k, gap = 700) => { if (now - last > gap) (last = now), await p.keyboard.press(k); };
+    const go = async (x, z, near, ...more) => {
+      const d = Math.hypot(x - s.x, z - s.z), e = Math.atan2(Math.sin(Math.atan2(x - s.x, s.z - z) - s.yaw), Math.cos(Math.atan2(x - s.x, s.z - z) - s.yaw)), keys = [];
+      if (d > 0.3 && Math.abs(e) > 0.09) keys.push(e > 0 ? "ArrowRight" : "ArrowLeft");
+      // Out of something in any direction, without turning round first.
+      if (d > near) { if (Math.cos(e) > 0.38) keys.push("KeyW"); else if (Math.cos(e) < -0.38) keys.push("KeyS"); if (Math.sin(e) > 0.38) keys.push("KeyD"); else if (Math.sin(e) < -0.38) keys.push("KeyA"); }
+      await hold(...keys, ...(d > near ? more : []));
+      return d <= near + 0.2 && Math.abs(e) < 0.3;
+    };
+    const foe = s.foes.filter((f) => !["dead", "broken", "down"].includes(f.s)).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0], pushing = g?.k === "steer";
+    if (s.prompt?.act === "interact" && s.prompt.t !== "Let go") await press("KeyE", 350);
+    if (g?.k === "danger" && g.at) {
+      // A dodge is what lets go of the bar.
+      if ((g.t === 5 || /Let go/.test(g.t)) && now - dodged > 1200) (dodged = now), await go(g.at[0], g.at[2], 0.3), await p.keyboard.press("Space");
+      await go(g.at[0], g.at[2], 0.4, "ShiftLeft");
+    } else if (/Sidestep/.test(g?.t)) {
+      await hold("KeyD");
+      if (now - dodged > 1300) (dodged = now), await p.keyboard.press("Space");
+    } else if (pushing) await hold("KeyW", ...(g.lean > 3 ? ["KeyD"] : g.lean < -3 ? ["KeyA"] : []));
+    else if (!g || ["wait", "auto", "free"].includes(g.k)) await hold();
+    else if (g.k === "cut" && g.at) (await go(g.at[0], g.at[2], 1.5)) && (await press(["KeyJ", "KeyL", "KeyK"][Math.floor(now / 900) % 3], 420));
+    else if (foe && Math.hypot(foe.x - s.x, foe.z - s.z) < 4) (await go(foe.x, foe.z, 1.6)) && (await press(["KeyJ", "KeyL", "KeyK"][Math.floor(now / 900) % 3], 420));
+    else if (g.at) await go(g.at[0], g.at[2], g.to ? 0.35 : 0.5);
+    else await hold();
+    await sleep(25);
+  }
+  await hold();
+  const s = await look(p), [, r] = await saved(p);
+  assert.equal(s.stage, "climb", "the flight to High Orris");
+  assert.ok(reloaded && booms <= 1 + falls, "one detonation");
+  assert.ok(r.done.r_shore && r.at.m === "r_crown", "the shore is done, once it has fallen and not before");
+  console.log("SUNBOUND Reenacted tower passed in " + Math.round((Date.now() - t0) / 1000) + " s on a keyboard, page fetched again half way; lost and tried again " + falls + " times");
   await p.close();
 }
 async function slots() {
@@ -275,6 +351,7 @@ try {
   await until("server", () => fetch(base + "/healthz").then((r) => r.ok, () => false));
   browser = patientBrowser(await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.SUNBOUND_GPU ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }));
   if (part === "both" || part === "play") await play();
+  if (part === "both" || part === "tower") await tower();
   if (part === "both" || part === "slots") await slots();
   if (part === "both" || part === "odd") await odd();
   assert.deepEqual(errors, []);

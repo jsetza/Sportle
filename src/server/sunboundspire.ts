@@ -397,12 +397,8 @@ function hands(g: Sun): (Sun | null)[] {
     return q;
   });
 }
-const wish = (q: Sun): [number, number] => {
-  if (q.cinema) return [0, 1];
-  const [x, y] = leanBy(q), c = Math.cos(q.yaw), s = Math.sin(q.yaw);
-  // Which way that is on the ground, against the way the rails go.
-  return [x * c + y * s, y * c - x * s];
-};
+/** With both hands on the bar forward is along the rails, wherever the eyes are: whoever looks up at the tower goes on pushing. */
+const wish = (q: Sun): [number, number] => (q.cinema ? [0, 1] : leanBy(q));
 /** Solid to everybody: whoever is in the way of it is set down beside it. */
 function sledBody(g: Sun) {
   const p = g.props, o = out(g, sledAt(p.sled ?? 0, p.sledx ?? 0)), hw = SLED.w / 2 + 0.32, hd = SLED.d / 2 + 0.32;
