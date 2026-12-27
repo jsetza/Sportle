@@ -26,6 +26,8 @@ const lines = (marks: readonly (readonly [number, number])[], end: number) => {
   return out;
 };
 /** The whole crescent, 2.2 km of it. No foot and no baked shade: it is the thing others stand on. */
+/** The surface of the flats, in the shader's own numbering. */
+const MUD = 14;
 export const shoreland = () => {
   const xs = lines([[-1100, 24], [-860, 11], [-300, 7], [-128, 2.6], [30, 1.1], [48, 2.6], [140, 6], [250, 4], [372, 11], [860, 24]], 1100),
     zs = lines([[-620, 26], [-280, 12], [-126, 4], [-70, 2.3], [34, 1.5], [62, 2.3], [180, 8], [300, 26]], 700);
@@ -42,7 +44,7 @@ export const shoreland = () => {
   }
   const out = new Float32Array((nx - 1) * (nz - 1) * 6 * 14);
   let o = 0;
-  const put = (k: number, i: number, j: number) => { out[o++] = xs[i]; out[o++] = h[k]; out[o++] = zs[j]; for (let q = 0; q < 3; q++) out[o++] = n[k * 3 + q]; for (let q = 0; q < 3; q++) out[o++] = c[k * 4 + q]; out[o++] = c[k * 4 + 3]; out[o++] = 0; out[o++] = 0; out[o++] = SKIN.bareRock.kind; out[o++] = 0; };
+  const put = (k: number, i: number, j: number) => { out[o++] = xs[i]; out[o++] = h[k]; out[o++] = zs[j]; for (let q = 0; q < 3; q++) out[o++] = n[k * 3 + q]; for (let q = 0; q < 3; q++) out[o++] = c[k * 4 + q]; out[o++] = c[k * 4 + 3]; out[o++] = 0; out[o++] = 0; out[o++] = c[k * 4 + 3] > 0.6 && n[k * 3 + 1] < 0.8 ? SKIN.bareRock.kind : MUD; out[o++] = 0; };
   for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
     const a = j * nx + i;
     // Cut each square along the way that follows the ground better: edges of terraces stay straight.
@@ -316,6 +318,26 @@ export const longguns = () => build((b) => {
 });
 /** The command spindle: a waist-high wheel with two handles, and a needle for where the guns look. */
 export const spindle = () => build((b) => { b.use(PIER).lathe([[0, 0.6], [0.7, 0.42], [0.8, 0.5]], 12); b.use(SKIN.oldGold).at([0, 0.98, 0], null, () => { b.tube(Array.from({ length: 21 }, (_, i) => { const a = (i / 20) * Math.PI * 2; return [Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62] as V3; }), 0.045, 7, false); for (let i = 0; i < 4; i++) b.at([0, 0, 0], turnY((i * Math.PI) / 2), () => b.box([0.3, 0, 0], 0.6, 0.05, 0.07, 0.01)); }); b.use(RED).box([0.62, 1.06, 0], 0.16, 0.14, 0.16, 0.03); });
+/** The customs post's desk, a year on: six hooks along its front, and one key still on them. */
+export const postdesk = () => build((b) => {
+  b.use(SKIN.umber).box([0, 0.86, 0], 0.86, 0.07, 1.6, 0.02);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) b.box([x * 0.34, 0.42, z * 0.7], 0.08, 0.86, 0.08, 0.02);
+  b.use(SKIN.leather).box([0.3, 0.55, 0], 0.03, 0.5, 1.36, 0.01);
+  b.use(SKIN.oldGold);
+  for (let i = 0; i < 6; i++) b.tube([[0.44, 0.78, -0.6 + i * 0.24], [0.5, 0.74, -0.6 + i * 0.24], [0.5, 0.78, -0.6 + i * 0.24]], 0.009, 5);
+  b.use(SKIN.steel).tube([[0.5, 0.75, 0.6], [0.5, 0.56, 0.6]], 0.012, 5).box([0.5, 0.57, 0.63], 0.012, 0.05, 0.05, 0.004);
+});
+export const customsbook = () => build((b) => { b.use(SKIN.leather).box([0, 0, 0], 0.3, 0.012, 0.42, 0.005).box([0, 0.055, 0], 0.3, 0.012, 0.42, 0.005); b.use(SKIN.linen).box([0.008, 0.028, 0], 0.28, 0.044, 0.4, 0.004); b.use(SKIN.oldGold).box([0, 0.063, 0], 0.09, 0.004, 0.09, 0.002); });
+/** The old crew, painted under the windows of the new hull by hand: fourteen names, none of them quite level. */
+export const crewnames = () => build((b) => {
+  const r = rand(40);
+  b.use(WHITE);
+  for (let i = 0; i < 14; i++) {
+    let x = (i % 7) * 1.02 - 0.2;
+    const y = i < 7 ? 0.34 : 0, end = x + 0.52 + r() * 0.34;
+    while (x < end) { const w = 0.035 + r() * 0.05, h = 0.09 + (r() < 0.3 ? 0.07 : 0); b.box([x, y + h / 2 + (r() - 0.5) * 0.02, 0], 0.022, h, 0.012, 0.003, turnZ((r() - 0.5) * 0.5)); if (r() < 0.6) b.box([x + w / 2, y + (r() < 0.5 ? 0.05 : 0.09), 0], w, 0.02, 0.012, 0.003); x += w + 0.035; }
+  }
+});
 /** A bell on the sea wall. */
 export const wallbell = () => build((b) => { b.use(SKIN.iron).tube([[-0.8, 0, 0], [-0.8, 1.9, 0], [0.8, 1.9, 0], [0.8, 0, 0]], 0.08, 6); b.use(SKIN.oldGold).at([0, 1.05, 0], null, () => b.lathe([[0, 0.52], [0.12, 0.44], [0.5, 0.3], [0.7, 0.1]], 16)); });
 /** A ring on the ground that has to be held, painted by the crystal: thin, and broken into dashes. */

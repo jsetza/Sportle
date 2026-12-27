@@ -73,6 +73,7 @@ export function lightning(t: number, rate = 1): number {
 }
 type Shell = { p: V3; v: V3; q: V3; age: number };
 
+export type Noise = { out: number; aboard: boolean; gale: number; rain: boolean; sea: number; fights: { x: number; z: number }[]; met: { x: number; z: number }[]; heat: number };
 export class FrontView {
   readonly ranks = new RanksView();
   /** Where the player's own two hands are asked to be on the grips, in the cabin. */
@@ -128,6 +129,16 @@ export class FrontView {
     if (this.known !== v.mission) (this.known = v.mission), (this.fold = q.mount ? 1 : 0), (this.shells.length = 0), (this.boom.length = 0), (this.rings.length = 0), this.last.clear(), this.motes.clear();
   }
   get flying() { return !!this.c; }
+  /** What there is to hear of the war: how much of the outside gets in, and where people are fighting. */
+  get noise(): Noise | null {
+    const v = this.v;
+    if (!v || !WAR.has(v.mission) || this.leaving) return null;
+    const space = this.space, fly = this.fly;
+    return {
+      out: space ? 0 : this.c ? 0.32 : 1, aboard: !!this.c && !this.cue, gale: this.c && fly > 55 && fly < 100 ? 1 : 0, rain: !space && !this.cue && v.mission !== "r_line" && !(v.mission === "r_crown" && v.props.took),
+      sea: this.c || v.mission === "r_crown" ? 0 : smooth(20, 90, v.z - this.P[2]), fights: v.army && !space ? this.ranks.fights() : [], met: this.ranks.met, heat: v.army && !this.c ? this.ranks.heat : 0,
+    };
+  }
   /** Seconds of the flight, or 999 once she is down. */
   private get fly() { return this.v?.mission === "r_drop" ? (this.soft.fly ?? 999) : 999; }
   /** Looking back at it all from the courier's window. */
@@ -727,5 +738,5 @@ export const FRONT_WANT: Record<string, string[]> = {
   r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop],
   r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore],
   r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", ...RANKS_WANT, ...GROUND_WANT.r_crown],
-  r_line: [...HULLS, ...CABIN, ...LANDS, ...GROUND_WANT.r_line],
+  r_line: [...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line],
 };

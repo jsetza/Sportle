@@ -11,6 +11,7 @@ import { bandOf, heard, holds, once, pullAt, r3, speak, trimmed, turning } from 
 import { hurt } from "./sunboundfight.ts";
 import { next, type Scene } from "./sunboundmission.ts";
 import { P, aim, alive, bringIn, close, from, leave, need, open, put2 } from "./sunboundsaga.ts";
+import { heardOf } from "../shared/sunboundscript.ts";
 import { ask, type Ask } from "./sunboundscenes.ts";
 import { offerCue } from "./sunboundreveal.ts";
 import { converse, event, leadOf, levelOf, quiet, say, standing, type Sun } from "./sunboundstate.ts";
@@ -98,7 +99,7 @@ const TOMORROW: Record<string, Scene> = {
     enter: marketAt(0, -46, 0, -4, (g) => { drop(g, "matched", "tries", "hands0", "hands1", "turnAt0", "turnAt1", "plateUp", "ask2"); [g.props.ring0, g.props.ring1] = DIALS.start; }),
     step(g) {
       const p = g.props;
-      once(g, "meter", g.st > 0.5, () => speak(g, [[0.1, "PRESS FOREMAN: The meter says what's in the ground. The slip says what's allowed. Don't mix them up."], [5.2, "TAVI: Two dials. Same trick as the archive. Bring the marks together."]]));
+      once(g, "meter", g.st > 0.5, () => speak(g, [[0.1, "PRESS FOREMAN: The meter says what's in the ground. The slip says what's allowed. Don't mix them up."], [5.2, "TAVI: Two dials. Like the wheels at the gatehouse. Bring the marks together."]]));
       if (p.matched === undefined) {
         turning(g, MARKET.dials, DIALS.meet, DIALS.stops);
         const good = (i: number) => p["ring" + i] === DIALS.meet[i];
@@ -107,7 +108,7 @@ const TOMORROW: Record<string, Scene> = {
           p.matched = r3(g.st);
           g.queue = [];
           heard(g, "aligned", 0, L + 1, -53);
-          speak(g, [[0.8, "TAVI: They match. The meter and the slip. There's plenty down there."], [4.8, "Then why is it shut?"], [6.6, "TAVI: There's a number on that plate. I've stamped that number."]]);
+          speak(g, [[0.8, "TAVI: They match. The meter and the slip. There's plenty down there."], [4.8, "Then why is it shut?"], [6.6, "TAVI: There's a number on that plate. It was on every crate at the port."]]);
         }
         return;
       }
@@ -116,13 +117,14 @@ const TOMORROW: Record<string, Scene> = {
       const t = g.st - p.plateUp;
       once(g, "block", t > 1, () => speak(g, [
         [0.1, "TAVI: Sun. Hand. Fish. …That's all six of us. Cut into one block."],
-        [5, "PRESS FOREMAN: Registry sent it. There was a fuel quota, and it needed a street with nobody in it."],
-        [11.4, "PRESS FOREMAN: My job was to print the answer before anyone went and asked."],
-        [16.6, "TAVI: So the slips are lies."],
-        [18.8, "PRESS FOREMAN: The numbers are right. They're all drawing a week's water on the same day."],
-        [24.4, "Because of tomorrow."],
+        [5, "PRESS FOREMAN: Registry bureau. They wanted the Strand, and a fleet needs asking. So they wrote the asking themselves."],
+        [12.2, heardOf(leadOf(g).save, "r_crown") ? "We flew a hundred ships in on that letter." : "Nobody at Orris sent for the fleet."],
+        [16, "PRESS FOREMAN: I printed the surrender before the first one launched. They paid on time."],
+        [22, "TAVI: And these? Are these lies too?"],
+        [24.6, "PRESS FOREMAN: The figures are good. It's everybody drawing a week's water on the same day."],
+        [30.4, "Because of tomorrow."],
       ]));
-      if (t > 26 && quiet(g)) next(g);
+      if (t > 32 && quiet(g)) next(g);
     },
     things(g) {
       const p = g.props;

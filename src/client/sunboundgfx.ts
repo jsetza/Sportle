@@ -507,6 +507,11 @@ ${
     base *= (0.62+0.42*bed+0.26*thin)*(0.72+0.46*rub)*mix(0.45,1.0,crack); base = mix(base,base*vec3(0.52,0.46,0.46),smoothstep(0.5,0.8,vn(q*0.21+3.0))*0.6); ao *= mix(0.55,1.0,crack);
   } else if(kind==8){ // wood: gentle, or it turns to stripes
     float g = vn(vec2(q.x*31.0+vn(q*1.7)*3.0,q.y*1.9)); base *= 0.74+0.42*g; h = 0.0016*g; rough = clamp(rough+0.12*(g-0.5),0.4,1.0);
+  } else if(kind==14){ // wet flats: soft lumps, a tide's ripple, and water lying where it is lowest
+    float lump = vn(q*0.35)*0.6+vn(q*1.13+5.0)*0.4, grit = vn(q*9.0), low = smoothstep(0.42,0.27,lump), steepy = smoothstep(0.95,0.7,N.y);
+    float rip = 0.5+0.5*sin(q.y*8.0+vn(q*0.7)*7.0);
+    h = 0.16*max(lump,0.33)+(0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y)))*(1.0-low)+0.10*steepy*vn(q*2.1);
+    base *= (0.80+0.30*lump+0.12*grit*(1.0-low))*mix(1.0,0.62,low); rough = mix(clamp(rough+0.12*(grit-0.5),0.1,1.0),min(rough,0.13),low);
   } else if(kind==13){ // skin: small, and light gets a little way into it
     base *= 0.93+0.14*vn(q*70.0); rough = clamp(rough-0.12+0.2*vn(q*23.0),0.4,0.9); soft = 1.0;
   } else if(kind==10){ // water: broken-up sky, deep where you look straight down

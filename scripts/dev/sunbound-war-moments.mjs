@@ -35,4 +35,16 @@ export const WAR_MOMENTS = {
   passage: { m: "r_crown", stage: "passage", st: [2, 5] },
   launch: { m: "r_crown", stage: "passage", look: [0.8, 2.4, 4.4, 6.6, 7.8, 8.6] },
   cabin: { m: "r_crown", stage: "passage", look: [11, 17.4, 22, 27, 30.4] },
+  // R06: a year on
+  year: { m: "r_line", stage: "inspect", st: [6] },
+  yearyard: { m: "r_line", stage: "inspect", props: { stood: 0.1 }, x: -36, z: 8, yaw: -1.57, y: -3, st: [3] },
+  yearport: { m: "r_line", stage: "inspect", props: { stood: 0.1 }, x: 0, z: 24, yaw: Math.PI, st: [3] },
+  plate6: { m: "r_line", stage: "inspect", props: { stood: 0.1 }, x: 4, z: 98, yaw: 1.9, pitch: -0.05, st: [3] },
+  officers: { m: "r_line", stage: "cutoff", x: -9, z: 72, yaw: 0.35, y: 3, st: [4.6, 6.5] },
+  council: { m: "r_line", stage: "vote", x: 0, z: 18, yaw: 0, y: -3, props: { polled: 0.2 }, st: [4, 12] },
+  homecoming: { m: "r_line", stage: "descent", st: [2, 12, 24] },
+  sky4: { m: "r_line", stage: "after", picks: { crown: "break", people: "free" }, x: 1.2, z: 97, yaw: -0.25, pitch: -0.08, props: { did: 0.6 }, st: [3, 10] },
+  crown4: { m: "r_line", stage: "after", picks: { crown: "take", people: "free" }, x: 1.2, z: 97, yaw: -0.25, pitch: -0.08, props: { did: 0.6 }, st: [3, 10] },
+  flame4: { m: "r_line", stage: "after", picks: { crown: "break", people: "bind" }, x: 1.2, z: 97, yaw: -0.25, pitch: -0.08, props: { did: 0.6 }, st: [3, 10] },
+  sun4: { m: "r_line", stage: "after", picks: { crown: "take", people: "bind" }, x: -5, z: 98, yaw: -0.45, pitch: -0.08, props: { did: 0.6 }, st: [3, 10] },
 };

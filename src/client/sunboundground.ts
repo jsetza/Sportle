@@ -5,7 +5,7 @@
  * middle of the shore; the city's own are moved to where it hangs. No rules here.
  */
 import { add, clamp, lerp, qmul, qrot, smooth, type Q4, type V3 } from "../shared/sunbound.ts";
-import { CITIES, CITY, CROWN, GATE, HOME, PORT, SEVEN, landAt, skimmerAt } from "../shared/sunboundshore.ts";
+import { CITIES, CITY, CROWN, GATE, HOME, NEWFORTY, PORT, SEVEN, landAt, skimmerAt } from "../shared/sunboundshore.ts";
 import { DRUM, DRUMS, faceOf, seeded } from "../shared/sunboundfleet.ts";
 import { rx, ry, rz } from "./sunboundpose.ts";
 import { cityAt } from "./sunboundshoremesh.ts";
@@ -61,7 +61,11 @@ export function drawShore(k: Kit) {
     if (cut === null || cut < 40) standardDown(k, PORT.standard.x + 3.4, PORT.standard.z, y0, cut);
     else k.put("ironpole", QI, k.rel(PORT.standard.x + 3.4, y0, PORT.standard.z));
     const run = since(k, "runner");
-    if (run !== null && run > 1.4) k.put("standard:free", qmul(ry(0.4), rz(0.1 + 0.03 * Math.sin(T * 1.7))), k.rel(PORT.standard.x + 3.1, y0 + 2.6 * smooth(1.4, 3, run), PORT.standard.z + 0.2));
+    if (run !== null && run > 1.4) {
+      // A year on it comes down, in every ending but one: when the desk is handed over, when the order is signed, when a hand is opened.
+      const did = st === "after" && p.end !== undefined && p.end < 3 ? since(k, "did") : null, down = did === null ? 0 : smooth([6.5, 5, 2.4][p.end], [12, 11, 8][p.end], did);
+      if (down < 1) k.put("standard:free", qmul(ry(0.4), rz(0.1 + 0.03 * Math.sin(T * 1.7))), k.rel(PORT.standard.x + 3.1, y0 + 2.6 * smooth(1.4, 3, run) * (1 - down) - 1.2 * down, PORT.standard.z + 0.2), 1 - 0.75 * smooth(0.8, 1, down));
+    }
   }
   // Rings that have to be held, drawn on the ground itself: brighter with nobody of theirs in them.
   if (st === "wall" && p.stdAt && !p.held) ring(k, PORT.standard, PORT.ring, (p.hold ?? 0) / PORT.hold, !!p.block);
@@ -172,6 +176,29 @@ function drums(k: Kit) {
   // One line of light along the sea.
   if (fly > 104 && fly < 150) { const x = lerp(520, -760, (fly - 104) / 46), z = 330 + 40 * Math.sin(x * 0.01); k.put("seaskimmer", ry(Math.PI / 2), k.rel(x, 0.4, z)); k.line([x + 3, 0.5, z], [x + 90, 0.2, z], 0.5, 3.5, [2.6, 2.8, 2.9], [0.05, 0.06, 0.06]); }
 }
+/** What each ending leaves by the arch. */
+function lastThing(k: Kit, did: number | null) {
+  const end = k.v.props.end, dz = HOME.deed.z - 0.2, y = landAt(-1.9, dz), on = (x: number, h: number, z: number): V3 => k.rel(x, y + h, z);
+  if (end === 0 || end === 1) k.put("postdesk", QI, on(-1.9, 0, dz));
+  if (end === 0) {
+    // The book goes to whoever is first in line.
+    const u = did === null ? 0 : smooth(2.6, 5.4, did);
+    k.put("customsbook", qmul(ry(1.4 + 1.5 * u), rx(-0.5 * u)), k.rel(lerp(-1.9, 2.36, u), lerp(y + 0.92, landAt(2.4, 92) + 1.06, u) + 0.35 * Math.sin(Math.PI * u), lerp(dz, 91.7, u)));
+  }
+  if (end === 1) {
+    const u = did === null ? 0 : smooth(0, 0.7, did);
+    k.put("receipt", rx(-Math.PI / 2), on(-1.9, 0.935, dz), 1.5);
+    k.put("commandseal", QI, on(-1.9 + 0.12 * u, 0.94 + 0.2 * Math.sin(Math.PI * u), dz - 0.05 + 0.52 * u), 0.9);
+  }
+  if (end === 3) {
+    const q = ry(-Math.PI / 2), o = k.rel(NEWFORTY.x, landAt(NEWFORTY.x, NEWFORTY.z), NEWFORTY.z), at = (p: V3) => add(o, qrot(q, p));
+    k.host("hull:transport", o, q, 1, 0.2);
+    k.host("hullfeet", o, q);
+    k.host("digit:4", at([3.34, 3.7, -4]), qmul(q, ry(Math.PI / 2)), 2.2);
+    k.host("digit:0", at([3.34, 3.7, -5.6]), qmul(q, ry(Math.PI / 2)), 2.2);
+    k.put("crewnames", qmul(q, ry(Math.PI / 2)), at([3.42, 2.05, 3.4]));
+  }
+}
 /** A year on. */
 function yearOn(k: Kit) {
   const v = k.v, p = v.props, st = v.stage, near = (x: number, z: number, r = 70) => { const e = k.rel(x, 0, z); return Math.hypot(e[0], e[2]) < r; };
@@ -184,11 +211,13 @@ function yearOn(k: Kit) {
   const folk = ["folk", "folk2", "dockhand", "teacher"];
   // People about their day: they look round at whoever is passing, and go on with it.
   const spots: [number, number, number][] = st === "after" ? Array.from({ length: 14 }, (_, i) => [2.4 + (i % 2) * 1.1, 92 + i * 1.25, 0]) : st === "vote" ? Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * TAU; return [HOME.table.x + Math.cos(a) * 5.4, HOME.table.z + Math.sin(a) * 3.8, Math.atan2(-Math.cos(a), Math.sin(a))]; }) : [[-31.8, 6.6, 1.2], [-9, 26, 0.2], [9.6, 20.4, 2.8], [-8, 5.4, -0.6], [31.8, 21.6, -1], [8, -4, 1.7], [-19, 38, 2], [5.2, 99.4, 1.2]];
+  const did = st === "after" ? since(k, "did") : null, hollow = p.end === 2 && did !== null;
   spots.forEach(([x, z, h], i) => {
     if (!near(x, z)) return;
     const e = k.rel(x, 0, z), d = Math.hypot(e[0], e[2]), to = Math.atan2(-e[0], e[2]), off = Math.atan2(Math.sin(to - h), Math.cos(to - h)), look = d < 7 ? clamp(off, -1.2, 1.2) : 0.25 * Math.sin(k.t * 0.5 + i);
-    k.person(folk[i % 4], x, Math.max(0, landAt(x, z)), z, h, { turn: look, nod: 0.08 + 0.05 * Math.sin(k.t * 0.9 + i), lean: 0.03, stance: 0.4, left: i % 3 ? undefined : [-0.18, 1.06, -0.3] });
+    k.person(folk[i % 4], x, Math.max(0, landAt(x, z)), z, h, { turn: look, nod: 0.08 + 0.05 * Math.sin(k.t * 0.9 + i), lean: 0.03, stance: 0.4, left: hollow && did > 1.4 + (i ? 2.4 + i * 0.35 : 0) ? [-0.34, 1.5, -0.36] : i % 3 ? undefined : [-0.18, 1.06, -0.3] });
   });
+  if (st === "after") lastThing(k, did);
   const w = p.whistle ? since(k, "whistle") : null;
   if (st === "after") k.put("claybird", ry(k.t * 0.2), k.rel(0, 4.4 + 0.04 * Math.sin(k.t), PORT.arch.z), w !== null ? 0.4 : 0.34);
 }
@@ -287,5 +316,5 @@ export const GROUND_WANT: Record<string, string[]> = {
   r_drop: [...SHARED, "drumbase", "drumwheel", "drumknot", "seaskimmer"],
   r_shore: SHARED,
   r_crown: ["barrier", "greatarch", "gatewheel", "wheelring", "laststandard", "signalcolumn", "columnband", "commandseal", "fleetseal", "receipt", "heronship", "swordcase", "satchel", ...["folk", "folk2", "teacher", "dockhand", "eska", "valech"].map((s) => "person:" + s)],
-  r_line: ["ironpole", "standard:free", "wallbell", "longguns", "spindle", "gatewheel", "wheelring", "claybird", "slunghull:0", "slunghull:1", "slunghull:2", ...["folk", "folk2", "teacher", "dockhand", "tavi"].map((s) => "person:" + s)],
+  r_line: ["ironpole", "standard:free", "wallbell", "longguns", "postdesk", "customsbook", "crewnames", "receipt", "commandseal", "spindle", "gatewheel", "wheelring", "claybird", "slunghull:0", "slunghull:1", "slunghull:2", ...["folk", "folk2", "teacher", "dockhand", "tavi"].map((s) => "person:" + s)],
 };

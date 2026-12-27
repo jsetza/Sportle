@@ -15,7 +15,7 @@ import {
   calmLeft, dryFor, hammerAt, roadPoint, seaAt, walkPoint,
   LANDING,
 } from "../shared/sunboundplaces.ts";
-import { CITY, GATE, HOME, PORT, SEVEN, skimmerAt } from "../shared/sunboundshore.ts";
+import { CITY, deedAt, GATE, HOME, PORT, SEVEN, skimmerAt } from "../shared/sunboundshore.ts";
 import { DOWN, DRUMS, LOCK, faceOf, showing } from "../shared/sunboundfleet.ts";
 import { DIALS, DOCK, MARKET, PULSE, cartAt, padAt } from "../shared/sunboundafter.ts";
 import { endingOf } from "./sunboundafter.ts";
@@ -423,7 +423,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     const p = lead(g).props;
     if (p.whistle) return auto(5);
     if (p.did) return { k: "route", t: 4, what: "arch", spot: at(g, { x: 0, z: 99 }), name: "the basalt arch" };
-    return { k: "act", t: ["open", "exile", "hollow", "sun"].indexOf(endingOf(g)), what: "deed", spot: at(g, HOME.deed), lift: 1.3, name: "the people waiting by the landing foot" };
+    return { k: "act", t: ["open", "exile", "hollow", "sun"].indexOf(endingOf(g)), what: "deed", spot: at(g, deedAt(g.props.end)), lift: 1.3, name: "the people waiting by the landing foot" };
   },
   "ashes.fall": (g) => (g.st > 17.5 && g.st < 25.5 && !g.props.lever ? { k: "act", t: 1, what: "lever", left: Math.ceil(25.5 - g.st) } : auto()),
   "ashes.wake": (g) => (g.st > 5 ? { k: "act", t: 0, what: "blade", spot: { x: 0.95, z: 3.4, y: WRECK.y }, near: true, name: "Mourning Star, by the console" } : auto("Wake")),

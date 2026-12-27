@@ -73,6 +73,12 @@ export class RanksView {
   readonly around: Ranked[] = [];
   /** How many of the closest thirty are fighting: what the battle sounds like from here (0..1). */
   heat = 0;
+  /** Companies whose shields have only just met somebody else's: whoever plays the sounds empties this. */
+  readonly met: { x: number; z: number }[] = [];
+  /** Where the Crown's companies are fighting, in the world. */
+  fights(): { x: number; z: number }[] {
+    return this.blocks.filter((b, i) => i >= this.blocks.length / 2 && b.seen && b.st === FIGHT).map((b) => ({ x: SHORE.x + b.x, z: SHORE.z + b.z }));
+  }
 
   private read(v: SunView, dt: number) {
     const a = v.army!;
@@ -103,6 +109,7 @@ export class RanksView {
         b.x += (w.x - b.x) * e;
         b.z += (w.z - b.z) * e;
         b.h += Math.atan2(Math.sin(w.h - b.h), Math.cos(w.h - b.h)) * e;
+        if (w.st === FIGHT && b.st !== FIGHT && b.st !== PINNED && this.met.length < 6) this.met.push({ x: SHORE.x + b.x, z: SHORE.z + b.z });
         b.st = w.st;
       }
     });

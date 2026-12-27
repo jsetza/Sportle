@@ -372,6 +372,7 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const firstMode = (old: { immersive?: unknown; guide?: unknown }): GuideMode => (old.guide === "subtle" || old.guide === "off" || old.guide === "guided" ? old.guide : old.immersive === true ? "subtle" : "guided");
 /** Sounds that mean something, in words, for anyone who can't hear them. */
 export const CAPTIONS: Readonly<Record<string, string>> = {
-  alarm: "A horn", "alarm:far": "A horn, far off", "drum:bell": "A bell under the water", lever: "Iron gives way", "lever:sluice": "The sluice grinds open", quake: "The ground shakes", tapped: "Water in the pipes",
+  alarm: "A horn", "alarm:far": "A horn, far off", "drum:bell": "A bell under the water", lever: "Iron gives way", "lever:sluice": "The sluice grinds open", quake: "The ground shakes", tapped: "Water in the pipes", "cue:tapped": "Two taps", "cue:seabell": "A bell on the wall: they are about to fire", "cue:gunlock": "The gun locks forward", "cue:drain": "Water runs out of the square", "cue:birdwhistle": "A clay bird whistles in the wind", "cue:buckles": "Two rows of buckles open", "cue:train": "A train, coming fast",
+  "cue:citybell0": "Brine's bell", "cue:citybell1": "Leth's bell", "cue:citybell2": "Old Stair's bell", "cue:citybell3": "Coil's bell", "cue:citybell4": "Varo's bell", "cue:citybell5": "Breakwater's bell",
 };
 export const caption = (k: string, t?: string) => CAPTIONS[k + (t ? ":" + t : "")] ?? CAPTIONS[k] ?? "";

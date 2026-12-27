@@ -263,6 +263,8 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   "@gorge": (m) => m === "shadow",
   "@cart": (m, s) => m === "mirrors" && s !== "dusk",
   "@courts": (m) => m === "banners",
+  "@deed": (m, s, p) => m === "r_line" && s === "after" && (p.end ?? 9) < 2,
+  "@forty": (m, s, p) => m === "r_line" && s === "after" && p.end === 3,
 };
 export type Gone = (id: string) => boolean;
 export const goneFrom = (g: { mission: string; stage: string; props: Readonly<Record<string, number>> }): Gone => (id) => (id[0] === "@" ? !(HERE[id]?.(g.mission, g.stage, g.props) ?? true) : !!g.props[id]);

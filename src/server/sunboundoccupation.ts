@@ -6,7 +6,7 @@
  */
 import { clamp, smooth } from "../shared/sunbound.ts";
 import { KNOWN } from "../shared/sunboundarmy.ts";
-import { CITIES, HOME, PORT } from "../shared/sunboundshore.ts";
+import { CITIES, HOME, deedAt, PORT } from "../shared/sunboundshore.ts";
 import { MOUNTS } from "../shared/sunboundfleet.ts";
 import type { Ending } from "../shared/sunbounddawn.ts";
 import { endingOf } from "./sunboundafter.ts";
@@ -202,7 +202,7 @@ const OCCUPATION: Record<string, Scene> = {
       TAVI(g, 0, 0);
       p.end = ENDS.indexOf(e);
       once(g, "walk", g.st > 0.8, () => speak(g, FIRST[e]));
-      if (!p.did) return aim(g, HOME.deed);
+      if (!p.did) return aim(g, deedAt(p.end));
       aim(g, PORT.arch);
       once(g, "after2", quiet(g) && g.st > p.did + 2, () => speak(g, LAST[e]));
       if (!p.whistle && p.after2 && quiet(g) && close(g, { x: 0, z: 99 }) < 5) {
@@ -212,10 +212,10 @@ const OCCUPATION: Record<string, Scene> = {
       }
       if (p.whistle && !g.reveal && g.st > p.whistle + 5) leave(g);
     },
-    things: (g) => (g.props.did ? [] : [need(HOME.deed.x, HOME.deed.z, DEED[endingOf(g)][0], 3, () => {
+    things: (g) => (g.props.did ? [] : [need(deedAt(g.props.end).x, deedAt(g.props.end).z, DEED[endingOf(g)][0], 3, () => {
       g.props.did = r3(g.st);
       g.queue = [];
-      heard(g, DEED[endingOf(g)][1], HOME.deed.x, 1.2, HOME.deed.z);
+      heard(g, DEED[endingOf(g)][1], deedAt(g.props.end).x, 1.2, deedAt(g.props.end).z);
       speak(g, SAID[endingOf(g)]);
     })(g)]),
   },

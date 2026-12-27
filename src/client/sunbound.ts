@@ -1892,6 +1892,7 @@ function display() {
     studio.after();
     studio.copy?.();
     paint(dt);
+    audio.war = scene.orris.front.noise;
     audio.update(v, { x: scene.eye[0], y: scene.eye[1] - 1.6, z: scene.eye[2], yaw: scene.yaw }, scene.windNow, dt);
     scene.gfx.timer.every = opt.diag;
     if (opt.diag && now - diagAt > 250) {
