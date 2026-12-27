@@ -1676,6 +1676,7 @@ export class SunScene {
     const gone = goneFrom(s),
       from = this.viewer;
     return {
+      flown: !!s.props.mount && (s.mission === "r_drop" || s.stage === "climb"),
       project: (x, y, z) => this.project(x, y, z),
       floor: (x, y, z) => ground(x, z, y + 0.4),
       hidden: (p) => {

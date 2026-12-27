@@ -1660,6 +1660,8 @@ function display() {
     const at = scene.aimAt(s);
     if (at) kitHud.reticle(pencil, s, at.x * w, at.y * h, at.per * h, dt, t), opHud.heat(pencil, s, at.x * w, at.y * h, t);
     else kitHud.rest();
+    const prey = at && helion.mode !== "off" ? scene.orris.front.prey : null, on = prey && scene.project(...prey.at);
+    if (on) opHud.prey(pencil, on.x * w, on.y * h, (prey!.r / on.d) * at!.per * h * 1.4);
     opHud.named(pencil, s, w / 2, h / 2);
     // ——— friends: a name over each head, an arrow to the ones out of sight, and who needs help ———
     s.friends.forEach((f, i) => {

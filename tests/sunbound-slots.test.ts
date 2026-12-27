@@ -20,7 +20,7 @@ test("the original nineteen are as they were, and Reenacted has twenty-five", ()
   assert.equal(CAMPAIGN.length, 19);
   assert.equal(routeOf("original"), CAMPAIGN);
   assert.equal(routeOf("reenacted").length, 25);
-  assert.deepEqual(routeOf("reenacted").map((m) => m.id), ["r_lift", "r_quay", "r_witness", ...CAMPAIGN.map((m) => m.id), "r_market", "r_return", "r_line"]);
+  assert.deepEqual(routeOf("reenacted").map((m) => m.id), ["r_drop", "r_shore", "r_crown", ...CAMPAIGN.map((m) => m.id), "r_market", "r_return", "r_line"]);
   assert.equal(new Set(ALL_MISSIONS.map((m) => m.id)).size, ALL_MISSIONS.length);
   for (const m of [...OPENING, ...AFTER]) assert.ok(!MISSIONS.includes(m) && missionOf(m.id) === m);
 });
@@ -30,14 +30,14 @@ test("a save without a name is the original's, and stays exactly what it was", (
   assert.equal(campaignOf(readSave(old)), "original");
   assert.equal("c" in readSave(old), false);
   // Nothing of the other campaign can be brought in by hand.
-  const forged = readSave({ v: 1, done: { ashes: { t: 1, d: 0 }, r_lift: { t: 1, d: 0 } }, at: { m: "r_quay", s: "step" }, picks: { witness: "public", market: "ren", oath: "claim" } });
+  const forged = readSave({ v: 1, done: { ashes: { t: 1, d: 0 }, r_drop: { t: 1, d: 0 } }, at: { m: "r_shore", s: "beach" }, picks: { witness: "public", market: "ren", oath: "claim" } });
   assert.deepEqual([Object.keys(forged.done), forged.at, forged.picks], [["ashes"], null, { oath: "claim" }]);
 });
 test("a save says which campaign it is, and a slot takes no other", () => {
-  const s = { v: 1, c: "reenacted", done: { r_lift: { t: 200, d: 1 } }, at: { m: "r_quay", s: "count", t: 3, d: 0 }, picks: { witness: "sealed", market: "nobody" } };
+  const s = { v: 1, c: "reenacted", done: { r_drop: { t: 200, d: 1 } }, at: { m: "r_shore", s: "wall", t: 3, d: 0 }, picks: { witness: "sealed", market: "nobody" } };
   const r = readSave(s);
   assert.equal(r.c, "reenacted");
-  assert.deepEqual([r.done.r_lift, r.at?.m, r.at?.s, r.picks], [{ t: 200, d: 1 }, "r_quay", "count", { witness: "sealed" }]);
+  assert.deepEqual([r.done.r_drop, r.at?.m, r.at?.s, r.picks], [{ t: 200, d: 1 }, "r_shore", "wall", { witness: "sealed" }]);
   assert.deepEqual(readSlot(s, "original"), emptySave());
   assert.deepEqual(readSlot(s, "reenacted"), r);
   assert.deepEqual(readSlot({ v: 1, done: { ashes: { t: 1, d: 0 } } }, "reenacted"), emptySave("reenacted"));
@@ -47,8 +47,8 @@ test("a save says which campaign it is, and a slot takes no other", () => {
 test("what opens what, on each road", () => {
   const o = emptySave(),
     r = emptySave("reenacted");
-  assert.ok(unlocked(o, "ashes") && !unlocked(o, "r_lift") && !unlocked({ ...o, all: true }, "r_quay"));
-  assert.ok(unlocked(r, "r_lift") && !unlocked(r, "r_quay") && !unlocked(r, "ashes"));
+  assert.ok(unlocked(o, "ashes") && !unlocked(o, "r_drop") && !unlocked({ ...o, all: true }, "r_shore"));
+  assert.ok(unlocked(r, "r_drop") && !unlocked(r, "r_shore") && !unlocked(r, "ashes"));
   // Finishing each opens the next, all the way.
   for (const m of routeOf("reenacted")) {
     assert.ok(unlocked(r, m.id), m.id + " after " + afterOf("reenacted", m.id));
@@ -82,20 +82,20 @@ test("a room holds both slots, and starts the campaign that was chosen", () => {
   const mine = { ...emptySave(), done: { ashes: { t: 5, d: 0 } } };
   const g = newSun({ slots: { original: mine, reenacted: emptySave("reenacted") } }, 1);
   assert.equal(campaignOf(g.save), "original");
-  sunAct(g, { do: "start", mission: "r_lift", campaign: "reenacted", save: emptySave("reenacted") });
-  assert.deepEqual([g.mission, sunView(g).campaign, g.save.at?.m], ["r_lift", "reenacted", "r_lift"]);
+  sunAct(g, { do: "start", mission: "r_drop", campaign: "reenacted", save: emptySave("reenacted") });
+  assert.deepEqual([g.mission, sunView(g).campaign, g.save.at?.m], ["r_drop", "reenacted", "r_drop"]);
   assert.deepEqual(g.slots.original.done, mine.done);
   // Not with the other's save, and not a mission from the other road.
   assert.throws(() => sunAct(g, { do: "start", mission: "ashes", campaign: "reenacted", save: mine }));
-  assert.throws(() => sunAct(g, { do: "start", mission: "r_lift", campaign: "original", save: mine }));
+  assert.throws(() => sunAct(g, { do: "start", mission: "r_drop", campaign: "original", save: mine }));
   // A page from before there were two sends neither name.
   sunAct(g, { do: "start", mission: "horizon", save: mine });
   assert.deepEqual([g.mission, sunView(g).campaign], ["horizon", "original"]);
-  assert.equal(g.slots.reenacted.at?.m, "r_lift");
+  assert.equal(g.slots.reenacted.at?.m, "r_drop");
 });
 test("a friend plays the host's campaign from their own slot of it", () => {
   const g = newSun({ slots: { reenacted: emptySave("reenacted") } }, 1);
-  sunAct(g, { do: "start", mission: "r_lift", campaign: "reenacted", save: emptySave("reenacted") });
+  sunAct(g, { do: "start", mission: "r_drop", campaign: "reenacted", save: emptySave("reenacted") });
   g.open = true;
   const theirs = { ...emptySave(), done: { ashes: { t: 77, d: 0 } } },
     f = joinParty(g, "f", "Friend", { slots: { original: theirs } });

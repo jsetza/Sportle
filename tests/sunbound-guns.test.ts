@@ -642,7 +642,7 @@ test("packets: old pages still work, nonsense is refused, a weapon key counts on
   p.press("arm");
   p.run(0.5);
   assert.equal(g.kit.arm, "glass", "and the wheel goes round");
-  assert.equal(ARMS.length, 3);
+  assert.equal(ARMS.length, 4);
 });
 for (const [m, seconds] of [["horizon", 260], ["ashes", 700], ["mirrors", 420], ["back", 420], ["banners", 700]] as const)
   test("with guns in hand: " + m + " can be finished", () => {

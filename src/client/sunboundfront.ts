@@ -91,6 +91,8 @@ export class FrontView {
   /** The eye in the cabin, and in the world. */
   private eye: V3 = [0, 0, 0];
   private out: V3 = [0, 0, 0];
+  /** What the gun is wanted for, exactly where it is drawn, and how big it is. */
+  prey: { at: V3; r: number } | null = null;
   private items: Item[] = [];
   private crowd: Hosts | null = null;
   private seated: Hosts | null = null;
@@ -558,6 +560,7 @@ export class FrontView {
       const shut = p.bar && p.bar !== 0 ? smooth(0, 0.3, st === "land" ? this.st - p.bar : 9) : p.green !== undefined ? 0 : 0, me = [v.x, v.y, v.z] as V3;
       if (st === "land" && (shut > 0 || this.st > 1)) put("chestbar", qmul(ry(Math.PI), rx(-1.7 * (1 - shut))), rel(add(me, [0, 1.02 - 0.45 + 0.5 * (1 - shut), -0.02])), 1, { shadow: false });
     }
+    this.prey = null;
     if (c && !up && v.mission === "r_drop") this.thrown(items, ctx, k, E);
     if (c && up) this.escorts(items, ctx, k, E);
     if (c && (fly > 58 || up)) this.wetGlass(k, E);
@@ -581,6 +584,7 @@ export class FrontView {
       if (broke < 2.4 && over < 0.9) {
         const q = qmul(ry(0.7 * st + 0.4), qmul(rx(0.9 * st), rz(0.5 * st))), w = Math.max(0, broke), z = -d + (w > 0 ? 0 : 0) + over * 60 + w * (30 + 26 * w), c: V3 = [0.03 * d + over * 3, 0.02 * d + over * 9, z], apart = w * (9 + 5 * w);
         const l = rel(add(c, [-apart, apart * 0.3, 0])), r = rel(add(c, [apart, -apart * 0.2, w * 6]));
+        if (broke < 0 && !over) this.prey = { at: add(E, c), r: 5 };
         two("shard", qmul(q, rz(w * 2.2)), l, qmul(q, rz(-w * 2.6)), broke < 0 ? l : r, { glow: 1.4 + 2 * Math.exp(-w * 3) });
         // Molten pieces follow it in.
         for (let i = 0; i < k.dt * (k.low ? 40 : 120); i++) puff([c[0] + (Math.random() - 0.5) * 4, c[1] + (Math.random() - 0.5) * 4, c[2] - 1], { vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8, vz: -20 - Math.random() * 30, life: 0.5 + Math.random() * 0.7, s0: 0.12 + d * 0.0012, s1: 0.03, r: 8, g: 3, b: 0.9, a: -1, drag: 0, stretch: 0.03 });
@@ -599,6 +603,7 @@ export class FrontView {
           items.push({ mesh: ctx.mesh("lockplate"), bones: stretched(qmul(rz(-a - 0.02 * f * f), rx(0.1 * f)), o, 1, 0.8, 1), shadow: false });
           if (off >= 0.5) continue;
           const bare = i === n && off < 0 ? showing(t, p.jc) : 0;
+          if (bare > 0.25) this.prey = { at: add(E, j), r: 8 };
           items.push({ mesh: ctx.mesh("lockjoint"), bones: single(rz(-a), o), shadow: false, glow: 0.15 + bare * 3.4 });
           two("lockshutter", rz(-a), add(o, qrot(rz(-a), [-5.2 * bare, 0, 0])), rz(-a), add(o, qrot(rz(-a), [5.2 * bare, 0, 0])), { shadow: false });
           if (bare > 0.2) puff([j[0], j[1], j[2] + come + 9], { life: k.dt * 1.5, s0: 9 * bare, s1: 9 * bare, r: 2.6, g: 3, b: 3.4, a: -0.34, drag: 0 });
@@ -616,6 +621,7 @@ export class FrontView {
     const fall: V3 = dead > 0 ? [d[0] * dead * 4, d[1] * dead * 4 - 12 * dead * dead, d[2] * dead * 4] : [0, 0, 0], at = add(a, fall), o = sub(add(E, at), this.eye);
     items.push({ mesh: ctx.mesh("raider"), bones: single(toward(d, dead > 0 ? dead * 7 : clamp(d[0] * 0.4, -0.9, 0.9)), o, 1.25), shadow: false, glow: dead > 0 ? 0.2 : 1 });
     const w = add(E, at);
+    if (dead < 0) this.prey ??= { at: w, r: 8 };
     if (dead > 0) for (let j = 0; j < k.dt * 60; j++) ctx.puff({ x: w[0], y: w[1], z: w[2], vx: (Math.random() - 0.5) * 9, vy: (Math.random() - 0.5) * 9, vz: (Math.random() - 0.5) * 9, life: 0.8, s0: 1.4, s1: 5, r: 3.6, g: 1.2, b: 0.35, a: -0.5, drag: 1 });
     else {
       ctx.puff({ x: w[0] - norm(d)[0] * 7, y: w[1] - norm(d)[1] * 7, z: w[2] - norm(d)[2] * 7, life: 0.35, s0: 1.3, s1: 0.2, r: 0.8, g: 1.8, b: 4, a: -0.7, drag: 0 });

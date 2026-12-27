@@ -42,6 +42,21 @@ export class OperationHud {
     c.restore();
     if (v.kit.vent) p.label("Venting", x - r - 12 * u, y + 5 * u, 15 * u, 0.95, "right", HOT);
   }
+  /** Round what there is to shoot: four corners, open enough to see it through. */
+  prey(p: Pen, x: number, y: number, r: number) {
+    const { c, u } = p, R = clamp(r, 15 * u, 90 * u), k = R * 0.42;
+    c.save();
+    c.lineCap = "round";
+    for (const [wide, col] of [[4.5, "#04070c"], [2, CLEAR]] as const) {
+      c.globalAlpha = 0.85;
+      c.lineWidth = wide * u;
+      c.strokeStyle = col;
+      c.beginPath();
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) (c.moveTo(x + sx * R, y + sy * (R - k)), c.lineTo(x + sx * R, y + sy * R), c.lineTo(x + sx * (R - k), y + sy * R));
+      c.stroke();
+    }
+    c.restore();
+  }
   /** The name, beside the sight, once the way down is open. */
   named(p: Pen, v: SunView, x: number, y: number) {
     const at = v.props.named;

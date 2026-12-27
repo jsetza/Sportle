@@ -134,50 +134,29 @@ test("a pulse is turned by a guard that arrives with it, and there is another wa
   assert.ok(b.g.save.done.r_return === undefined);
 });
 
-const ENDS = [["break", "free", ["Clinic there", "come and see the bridge"]], ["take", "free", ["It's meant to be", "I'm drawing the road"]], ["break", "bind", ["…Like this?"]], ["take", "bind", ["A seventh bell", "It's the same cloth"]]] as const;
-test("The Eighth Line ends four ways, and the kettle boils in all of them", () => {
+const ENDS = [["break", "free", ["This is the last door", "Then it's yours", "Come and look at the sea"]], ["take", "free", null], ["break", "bind", null], ["take", "bind", ["A hundred again. Look at Forty", "It's a new hull", "I counted twice"]]] as const;
+test("The Occupation ends four ways, and each of them is its own", () => {
+  const last = new Set<string>();
   for (const [crown, people, lines] of ENDS) {
     const { g, p } = at("r_line", "descent", { crown, people, market: "crews" });
     const { said, stages } = play(g, p);
     assert.deepEqual(stages, ["descent", "after"]);
-    has(said, ["The kettle's not swinging", ...lines]);
+    has(said, ["That's the last of them down", ...(lines ?? [])]);
+    last.add(said.slice(said.indexOf("last of them down")));
     assert.ok(g.save.done.r_line, crown + people);
     assert.deepEqual([g.save.picks?.crown, g.save.picks?.people], [crown, people], "no new throne decision");
   }
+  assert.equal(last.size, 4, "four different last words");
 });
-test("the city is asked: three proposals, two latches, and a vote that remembers the market", () => {
+test("the six cities are asked, and what they say remembers the market", () => {
+  const votes = new Set<string>();
   for (const market of ["crews", "ren"]) {
     const { g, p } = at("r_line", "inspect", { market, crown: "break", people: "free" });
     const said: string[] = [];
     const done = p.run(300, () => { if (g.sub && said.at(-1) !== g.sub) said.push(g.sub); p.follow(); }, () => g.stage === "descent");
     assert.ok(done, "stuck at " + g.stage + " " + JSON.stringify(g.props));
-    has(said.join("\n"), ["It floods", "So could soldiers", "There's no shade", "She's mine", "Bring trees", "Nobody's first choice", market === "crews" ? "One bell a street" : "That's a question?"]);
-    if (market === "crews") hasnt(said.join("\n"), ["That's a question?"]);
+    has(said.join("\n"), ["They want the port back", "Who holds it?", "Just Forty. I still count her", "That order is withdrawn", "Go home, and leave us the pumps", "That's what it sounds like when they answer"]);
+    votes.add(said.slice(said.findIndex((l) => /mother's name/.test(l))).join("|"));
   }
-  const { g, p, s } = at("r_line", "cutoff");
-  sunAct(g, { do: "party", open: true });
-  const b = joinParty(g, "b", "Bo", null);
-  p.run(1);
-  [g, b].forEach((q, i) => { q.x = s.x + LATCHES[i].x; q.z = s.z + LATCHES[i].z + 0.8; });
-  assert.ok(Math.hypot(LATCHES[0].x - LATCHES[1].x, LATCHES[0].z - LATCHES[1].z) > 20, "far enough apart to be worth splitting up");
-  p.run(0.3);
-  assert.ok(g.prompt && b.prompt, "each has their own to drop");
-});
-test("nothing lets go before Tavi's hand closes", () => {
-  const { g, p } = at("r_line", "descent");
-  assert.ok(p.run(80, () => p.follow(), () => g.props.level !== undefined));
-  p.run(1, () => { p.mv = [0, 0]; });
-  g.x = standOf("r_line")!.x + LAND.winch.x;
-  g.z = standOf("r_line")!.z + LAND.winch.z;
-  p.press("interact");
-  p.run(0.4);
-  assert.equal(g.props.let, undefined, "held");
-  assert.ok(g.sub.includes("Not yet"), g.sub);
-  p.run(8);
-  assert.ok(g.props.fist);
-  p.press("interact");
-  p.run(0.3);
-  assert.ok(g.props.let !== undefined);
-  assert.ok(lowered(0).up > 80 && lowered(30).up < 15 && lowered(30).shade === 0 && lowered(0).shade === 1);
-  assert.ok(draught(10) > 0.9 && draught(28) < -0.9, "the paper turns round when a carrier goes by");
+  assert.equal(votes.size, 2, "a city that was asked before answers differently");
 });

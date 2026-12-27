@@ -31,6 +31,8 @@ export type Look = {
   /** Nothing moves by itself. */
   calm: boolean;
   foes: boolean;
+  /** From a gun in the air: what is in sight has a sight of its own round it, and only what isn't is pointed at. */
+  flown?: boolean;
 };
 
 export class Helion {
@@ -140,6 +142,7 @@ export class Helion {
     if (s.prompt && Math.hypot(s.prompt.x - x, s.prompt.z - z) < 4) return;
     const q = l.project(x, y, z);
     if (!q || q.x < 0.03 || q.x > 0.97 || q.y < 0.03) return this.edge(p, n, l, s, d, warn, loud);
+    if (l.flown) return void (q.y > 0.97 && this.edge(p, n, l, s, d, warn, loud));
     if (q.y > 0.94 && d < 4) return;
     if (asked) this.trail(p, s, n, l);
     this.crystal(p, n, l, d, warn, loud, t);
@@ -328,6 +331,12 @@ export class Helion {
       y = p.h * 0.5,
       c = p.c,
       r = (loud ? 17 : 13) * p.u;
+    if (l.flown && Math.abs(a) < 0.6) {
+      const q = l.project(...n.at!), up = !q || q.y < 0.5, Y = up ? p.h * 0.17 : p.h * 0.8;
+      this.gem(p, p.w / 2, Y, r, LIT, DEEP, 0, 0);
+      this.head(p, p.w / 2, Y + (up ? -17 : 17) * p.u, up ? -Math.PI / 2 : Math.PI / 2, 8 * p.u, EDGE);
+      return p.label(up ? "Look up" : "Look down", p.w / 2 + 20 * p.u, Y + 5 * p.u, 15 * p.u, 1, "left");
+    }
     this.gem(p, x, y, r, warn ? WARN : LIT, DEEP, 0, 0);
     this.head(p, x + side * 17 * p.u, y, side > 0 ? 0 : Math.PI, 8 * p.u, EDGE);
     const align = side < 0 ? "left" : "right",

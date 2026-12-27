@@ -66,7 +66,7 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "r_shore.return": ["Hold the rail terminus", "Drive them out of the circle", "Defeat the remaining Guard", "Run aboard Seven", "Go to the rail terminus"],
 
   "r_crown.climb": ["Clear the boarding lane", "Hold on", "Keep the two white marks together", "Hold them there", "Wait for Tavi's fist", "Lock the bridge"],
-  "r_crown.bridge": ["Hold off the first guard while Tavi lifts the barrier", "Cross the bridge", "Clear the gatehouse", "Take hold of a gate wheel", "Turn it until the raised ticks meet", "Let go of the wheel", "Go in under the arch"],
+  "r_crown.bridge": ["Hold the guard off while Tavi lifts the barrier", "Cross the bridge", "Clear the gatehouse", "Take hold of a gate wheel", "Turn it until the raised ticks meet", "Let go of the wheel", "Go in under the arch"],
   "r_crown.square": ["Break the iron standard", "Fight through to the standard", "The stairs are open"],
   "r_crown.marshal": ["Defeat Marshal Valech"],
   "r_crown.claim": ["Take the command seal", "Plant the fleet seal", "Push the handle", "Hold command until six cities answer"],

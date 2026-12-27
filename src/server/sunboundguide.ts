@@ -20,7 +20,7 @@ import { DOWN, DRUMS, LOCK, faceOf, showing } from "../shared/sunboundfleet.ts";
 import { DIALS, DOCK, MARKET, PULSE, cartAt, padAt } from "../shared/sunboundafter.ts";
 import { endingOf } from "./sunboundafter.ts";
 import { asked } from "./sunboundoccupation.ts";
-import { wanted } from "./sunboundassault.ts";
+import { flightMarks, wanted } from "./sunboundassault.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
@@ -255,22 +255,24 @@ function banner(g: Sun, i: number): Step {
 
 const AT_TOLL = (x: number, z: number, y = TOLL.y): Spot => ({ x: TOLL.x + x, z: TOLL.z + z, y });
 const within = (g: Sun) => Math.abs(g.x - TOLL.x) < 31 && Math.abs(g.z - TOLL.z) < 27;
+/** From the gun: whatever there is to hit next, wherever it has flown to. */
+const prey = (g: Sun): Partial<Step> => { const m = flightMarks(g, 0)[0]; return m ? { spot: { x: m.at[0], z: m.at[2], y: m.at[1] }, lift: 0, near: true } : {}; };
 const PLACED: Record<string, (g: Sun) => Step> = {
   // ——— Act I ———
   // ——— Reenacted: the assault on Orris ———
-  "r_drop.contact": (g) => (lead(g).props.shard === undefined ? { k: "aim", t: 0, what: "shard" } : auto(1)),
+  "r_drop.contact": (g) => (lead(g).props.shard === undefined ? { k: "aim", t: 0, what: "shard", ...prey(g) } : auto(1)),
   "r_drop.screen": (g) => {
     const p = lead(g).props, n = [0, 1].filter((i) => p["rd" + i] !== undefined).length;
-    return n > 1 ? auto(1) : { k: "aim", t: 0, what: "raiders", n, of: 2 };
+    return n > 1 ? auto(1) : { k: "aim", t: 0, what: "raiders", n, of: 2, ...prey(g) };
   },
   "r_drop.breach": (g) => {
     const p = lead(g).props, n = p.jn ?? 0;
-    return n >= LOCK.joints ? auto(2) : { k: showing(g.st, p.jc) > 0.25 ? "aim" : "wait", t: showing(g.st, p.jc) > 0.25 ? 0 : 1, what: "joint" + n, n, of: 3, quiet: true };
+    return n >= LOCK.joints ? auto(2) : { k: showing(g.st, p.jc) > 0.25 ? "aim" : "wait", t: showing(g.st, p.jc) > 0.25 ? 0 : 1, what: "joint" + n, n, of: 3, quiet: true, ...prey(g) };
   },
   "r_drop.storm": (g) => ((lead(g).props.wave ?? 0) > 2 ? auto(3) : (lead(g).props.waveAt ?? 9e9) > g.st ? { ...auto(2), n: lead(g).props.wave ?? 0, of: 3 } : needles(g)),
   "r_drop.guns": (g) => {
     const p = lead(g).props, left = DRUMS.map((d, i) => i).filter((i) => p[DRUMS[i].id] === undefined), any = left.some((i) => faceOf(i, g.time) > 0.25);
-    return left.length ? { k: any ? "aim" : "wait", t: any ? 0 : 1, what: "drums", n: 2 - left.length, of: 2, quiet: true } : auto(2);
+    return left.length ? { k: any ? "aim" : "wait", t: any ? 0 : 1, what: "drums", n: 2 - left.length, of: 2, quiet: true, ...prey(g) } : auto(2);
   },
   "r_drop.land": (g) => {
     const p = lead(g).props, spot = { x: g.x, z: g.z + 0.4, y: g.y };
@@ -319,7 +321,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   },
   "r_crown.climb": (g) => {
     const p = lead(g).props, n = [0, 1, 2].filter((i) => p["rd" + i] !== undefined).length;
-    if (n < 3) return p.ra0 === undefined ? auto(1) : { k: "aim", t: 0, what: "escorts", n, of: 3 };
+    if (n < 3) return p.ra0 === undefined ? auto(1) : { k: "aim", t: 0, what: "escorts", n, of: 3, ...prey(g) };
     if (p.locked) return auto(1);
     if ((p.wave ?? 1) < 3) return (p.waveAt ?? 9e9) > g.st ? auto(1) : { ...needles(g), t: Math.abs((p.pull ?? 0) - (p.mark ?? 0)) < p.band && p.hold ? 3 : 2, n: (p.wave ?? 1) - 1, of: 2 };
     return p.fist ? { k: "act", t: 5, what: "lock", spot: { x: g.x, z: g.z - 0.8, y: g.y }, lift: 1, near: true } : { k: "wait", t: 4, what: "fist", quiet: true };
