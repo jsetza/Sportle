@@ -7,6 +7,7 @@
 import { add, clamp, lerp, mul as times, qmul, qrot, smooth, sub, type Q4, type V3 } from "../shared/sunbound.ts";
 import { AWNING, BASIN, BLUE, BUTTRESS, FALL, GANTRY, HIT_SHIPS, LUCKY, MACHINE, PARAPETS, RAKE, RETREAT, SHELLS, SLED, SPIRE, SUNS, THROWN, VAULT, eyeAt, frontAt, isSpire, rakeAt, readSpire, risen, sledAt, sunsOf, type Machine, type SpireAttack } from "../shared/sunboundspire.ts";
 import { seeded } from "../shared/sunboundfleet.ts";
+import { landAt } from "../shared/sunboundshore.ts";
 import { matrix, rx, ry, rz } from "./sunboundpose.ts";
 import { LENGTHS } from "./sunboundspiremesh.ts";
 import type { Kit } from "./sunboundfront.ts";
@@ -381,18 +382,25 @@ export class SpireShow {
   }
   /** Others at the edges of it: somebody holding the arch, two with one they are carrying, one signalling in the rain. */
   private people(k: Kit, boom: number | null) {
-    if (k.low && k.v.stage !== "spirewake") return;
     const st = k.v.stage, T = k.t, y = 4;
+    // The last of the people who lived here, round behind the shed by the painted arrows and in at the small door there, before anything is fired.
+    if (st === "spirewake" && k.st < 14) for (let i = 0; i < (k.low ? 3 : 6); i++) {
+      const u = (k.st + (k.cue ? 0 : 1.4) - i * 0.62) / 6.4, a: V3 = [-10.6 - (i % 2) * 0.8, 0, -69.4 - i * 0.3], b: V3 = [-22.2, 0, -75.2], c: V3 = [-21.6, 0, -83.6], f = clamp(u, 0, 1);
+      if (f >= 1) continue;
+      const g = f < 0.6 ? f / 0.6 : (f - 0.6) / 0.4, p = f < 0.6 ? a : b, q = f < 0.6 ? b : c, x = lerp(p[0], q[0], g), z = lerp(p[2], q[2], g), h = Math.atan2(q[0] - p[0], -(q[2] - p[2]));
+      k.person(["folk", "folk2"][i % 2], x, landAt(x, z), z, h, { phase: T * 9 + i * 1.7, pace: u > 0 ? 1 : 0, go: [0, -1], lean: u > 0 ? 0.24 : 0.05, crouch: 0.08, turn: 0.35 * Math.sin(T * 1.3 + i * 2), scale: i === 3 ? 0.72 : 1, ...(i % 2 ? { left: [-0.16, 1.62, -0.12] as V3 } : {}) });
+    }
+    if (k.low && st !== "spirewake") return;
     if (boom !== null || st === "spirefall") return;
     k.person("free", 4.4, y, -94.6, 0.2, { crouch: 0.4, lean: 0.12, stance: 0.4, turn: 0.2 * Math.sin(T * 0.7) });
     k.person("free2", -4.6, y, -95.2, -0.25, { crouch: 0.3, lean: 0.1, stance: 0.4, turn: 0.25 * Math.sin(T * 0.5 + 2) });
     k.person("bareheaded", 12.6, y, -92.4, 2.4, { lean: 0.02, left: [-0.4, 1.55 + 0.22 * Math.sin(T * 5), -0.1], stance: 0.3 });
     // Back and forth to the shed, for as long as there is anybody to fetch.
     const u = (T * 0.045) % 1, z = lerp(-75, -89, u < 0.5 ? u * 2 : 2 - u * 2), h = u < 0.5 ? 0 : Math.PI;
-    if (st !== "spirerun") for (const s of [-0.7, 0.7]) k.person(s < 0 ? "free2" : "free", -8.6, y, z + s, h, { walk: T * 5 + s, stride: 0.35, lean: 0.14, left: [-0.24, 0.8, -0.1], hand: { p: [0.24, 0.8, -0.1], q: rx(-1.2) } } as Parameters<Kit["person"]>[5]);
+    if (st !== "spirerun") for (const s of [-0.7, 0.7]) k.person(s < 0 ? "free2" : "free", -8.6, y, z + s, h, { phase: T * 4.2 + s, pace: 0.6, go: [0, -1], lean: 0.14, left: [-0.24, 0.8, -0.1], hand: { p: [0.24, 0.8, -0.1], q: rx(-1.2) } });
   }
 }
 /** Loose sheets on the roofs round about. */
 const SHEETS: readonly V3[] = [[13, 9.75, -89.6], [-19, 9.6, -89.4], [18.6, 9.75, -86], [-13.4, 9.6, -84], [15, 9.75, -80], [21, 9.75, -78], [-18, 9.6, -78.6], [6, 7.75, -76], [10.4, 7.75, -75]];
 /** Every model any of this shows. */
-export const SPIRE_WANT = ["stormspire", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "roofsheet", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded"];
+export const SPIRE_WANT = ["stormspire", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "roofsheet", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded", "person:folk", "person:folk2"];

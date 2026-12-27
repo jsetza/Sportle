@@ -281,6 +281,7 @@ export function terminus(b: Builder, r: () => number, zt: number, radius: number
   b.box([x1 + 0.06, 6.86, V.door.z], 0.14, 0.26, V.door.w + 0.6, 0.03);
   b.use(SKIN.wood).box([x0 + 1.3, 4.45, V.z + 3.6], 1, 0.9, 2.4, 0.05).box([x0 + 1.3, 5.2, V.z + 3.2], 0.8, 0.6, 1, 0.05);
   b.use({ ...AMBER, glow: 1.4 }).box([V.x, 8.9, V.z], 0.16, 0.08, 6, 0.02);
+  lived(b, r);
   // The wall at the end of the line and the blue arch in the gap of it.
   const ax = BLUE.w / 2;
   b.use(PIER);
@@ -307,6 +308,50 @@ export function terminus(b: Builder, r: () => number, zt: number, radius: number
   for (const s of [-1, 1]) for (let z = -102; z > -149; z -= 9.4) b.use(tint(PIER, 0.8)).box([s * (BASIN.x + 1.4), 4.1, z], 1.6, 1.3, 9.2, 0.1);
   b.use(RUSTY).box([GANTRY.x, F + GANTRY.h / 2, GANTRY.z], GANTRY.w, GANTRY.h, GANTRY.w, 0.12);
   b.use(YELLOW).box([GANTRY.x, F + 1, GANTRY.z], GANTRY.w + 0.06, 0.4, GANTRY.w + 0.06, 0.02);
+}
+/** What people had here before it was a fort, and what they left when they were told to go: flat on the walls or over everybody's head, so nobody is stopped by it. */
+function lived(b: Builder, r: () => number) {
+  const E = 12.44, W = V.x + V.w / 2 + 0.04, salt: Skin = { ...SKIN.linen, c: [0.56, 0.58, 0.57], rough: 0.95 }, wet: Skin = { ...PIER, c: [0.1, 0.115, 0.125], rough: 0.24 }, warm: Skin = { ...AMBER, c: [1, 0.6, 0.28], glow: 0.5 }, sea: Skin = { ...SKIN.sea, c: [0.1, 0.3, 0.34], rough: 0.3, glow: 0 }, clay: Skin = { ...SKIN.ivory, c: [0.6, 0.33, 0.2], rough: 0.4 };
+  // Dark with wet at the foot, a crust of salt where it dries, and streaks under every drain.
+  for (const [x, z0, z1] of [[E, -91, -77], [W, -91, -82.3], [W, -78.5, -77]] as const) for (let z = z0; z < z1; z += 0.72) {
+    const d = Math.min(0.74, z1 - z), h = 0.5 + 0.09 * Math.sin(z * 1.7) + 0.05 * r();
+    b.use(wet).box([x, 4 + h / 2, z + d / 2], 0.05, h, d, 0);
+    if (r() < 0.75) b.use(salt).box([x, 4 + h + 0.02, z + d / 2], 0.045, 0.03 + 0.05 * r(), d, 0);
+    if (r() < 0.32) { const l = 0.8 + 1.7 * r(); b.use(wet).box([x, 9.1 - l / 2, z + 0.3], 0.03, l, 0.09 + 0.08 * r(), 0); }
+  }
+  // Somebody left the lamps on. Their shutters are tied back with cord.
+  for (const i of [-1, 0, 2]) b.use(warm).box([E - 0.03, 6.6, -84 + i * 2.5], 0.06, 1.12, 0.92, 0.01), b.use(SKIN.wood).box([E - 0.06, 6.6, -84 + i * 2.5], 0.05, 1.2, 0.05, 0).box([E - 0.06, 6.72, -84 + i * 2.5], 0.05, 0.05, 1, 0).box([E - 0.09, 6, -84 + i * 2.5], 0.16, 0.07, 1.1, 0.01);
+  for (let i = -2; i <= 2; i++) for (const s of [-1, 1]) {
+    const z = -84 + i * 2.5 + s * 0.86;
+    b.use(tint(SKIN.wood, 0.7)).box([E, 6.6, z], 0.07, 1.34, 0.52, 0.01);
+    for (const y of [6.2, 7]) b.use(SKIN.iron).box([E - 0.04, y, z], 0.03, 0.05, 0.5, 0);
+    b.use(SKIN.linen).box([E - 0.05, 6.6, z + s * 0.2], 0.03, 0.4, 0.025, 0);
+  }
+  // The family pattern, laid by hand, and the armour that was bolted over half of it. It goes on behind.
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 6; j++) { const k = (i * 5 + j * 3) % 4; b.use(k === 0 ? clay : k === 2 ? salt : sea).box([E - 0.01, 4.86 + j * 0.2, -80.9 + i * 0.2], 0.05, 0.185, 0.185, 0.006); }
+  b.use({ ...SKIN.darkHull, c: [0.2, 0.22, 0.24] }).box([E - 0.06, 5.3, -79.3], 0.07, 1.5, 1.5, 0.02);
+  for (const y of [4.7, 5.9]) for (const z of [-79.9, -78.7]) b.use(SKIN.steel).box([E - 0.11, y, z], 0.05, 0.09, 0.09, 0.02);
+  // Work clothes on a line under the eaves, still up.
+  b.use(SKIN.iron);
+  for (const z of [-90, -77.8]) b.box([E - 0.5, 8.55, z], 1, 0.05, 0.05, 0);
+  b.tube([[E - 0.95, 8.55, -90], [E - 0.95, 8.36, -84], [E - 0.95, 8.55, -77.8]], 0.012, 4);
+  for (let i = 0; i < 7; i++) {
+    const z = -89 + i * 1.7, y = 8.5 - 0.14 * Math.sin(((z + 90) / 12.2) * Math.PI), c = [sea, clay, salt, { ...SKIN.linen, c: [0.22, 0.24, 0.27] as V3 }][i % 4], w = 0.4 + 0.2 * r(), h = 0.7 + 0.3 * r();
+    b.use({ ...c, rough: 0.95, metal: 0 }); b.cloth = (p) => clamp((y - p[1]) * 0.35, 0, 0.35);
+    for (const f of [1, -1]) b.loft([0, 0.5, 1].map((t) => { const q = [-1, 0, 1].map((s) => [E - 0.95 + f * 0.006, y - t * h, z + s * w * 0.5] as V3); return f > 0 ? q : q.reverse(); }), { open: true });
+    b.cloth = null;
+  }
+  // The way to the shelter, painted for people who are running: arrows along the wall, and its number by the door.
+  b.use(tint(YELLOW, 0.85));
+  for (const z of [-90, -88, -86, -84]) for (const s of [-1, 1]) b.at([W, 5.5 + s * 0.16, z], turnX(s * 0.75), () => b.box([0, 0, 0], 0.03, 0.13, 0.6, 0));
+  for (const x of [-14, -16, -18]) for (const s of [-1, 1]) b.at([x, 5.5 + s * 0.16, V.z + V.d / 2 + 0.04], turnZ(s * 0.75), () => b.box([0, 0, 0], 0.6, 0.13, 0.03, 0));
+  // The door they mean, round at the back.
+  const K = V.x - V.w / 2;
+  for (const s of [-1, 1]) b.box([K - 0.04, 5.1, -83.6 + s * 0.66], 0.08, 2.3, 0.16, 0.01);
+  b.box([K - 0.04, 6.3, -83.6], 0.08, 0.16, 1.48, 0.01);
+  b.use(RUSTY).box([K - 0.03, 5.05, -83.6], 0.06, 2.2, 1.16, 0.02).use(SKIN.iron).box([K - 0.09, 5.05, -83.2], 0.08, 0.3, 0.06, 0.01);
+  b.use(tint(YELLOW, 0.85));
+  for (const [y, z, h, w] of [[6.1, -77.6, 0.1, 0.44], [5.72, -77.6, 0.1, 0.44], [5.34, -77.6, 0.1, 0.44], [5.91, -77.78, 0.4, 0.1], [5.53, -77.42, 0.4, 0.1]] as const) b.box([W, y, z], 0.03, h, w, 0);
 }
 /** A year on: the middle of the awning put back in whatever there was, which was pale tile. */
 export const patchroof = () => build((b) => { const r = rand(77); b.use(SKIN.wood); for (const s of [-1, 1]) for (const z of [-3, 0, 3]) b.box([0, -0.07, z], 2.9, 0.1, 0.14, 0.02).box([s * 1.2, -0.12, 0], 0.12, 0.1, 7.4, 0.02); for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) b.use(tint({ ...SKIN.ivory, c: [0.62, 0.7, 0.68] }, 0.85 + r() * 0.3)).box([(i - 2) * 0.56, 0.02 + r() * 0.03, (j - 4) * 0.84], 0.54, 0.06, 0.82, 0.02); });

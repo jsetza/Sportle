@@ -79,6 +79,11 @@ export const WAR_MOMENTS = {
   cabin: { m: "r_crown", stage: "passage", look: [11, 17.4, 22, 27, 30.4] },
   // R06: a year on
   year: { m: "r_line", stage: "inspect", st: [6] },
+  lived: { m: "r_shore", stage: "spirewake", x: 4.5, z: -82, yaw: 1.35, pitch: 0.16, wait: 500, still: [0] },
+  arrows: { m: "r_shore", stage: "spirewake", x: -5, z: -86.5, yaw: -1.2, pitch: 0.06, wait: 500, still: [0] },
+  sheltered: { m: "r_shore", stage: "spirewake", x: -4, z: -66, yaw: -0.55, pitch: 0.02, st: [1.2, 2.6, 4] },
+  ours: { m: "r_shore", stage: "return", x: -0.6, z: -63, yaw: 1.9, pitch: 0, st: [3, 6] },
+  shoulders: { m: "r_shore", stage: "wall", x: 3, z: 72, yaw: 0, pitch: 0, st: [3, 9] },
   kid: { m: "r_line", stage: "inspect", props: { stood: 0.1, seat: 0 }, more: { mode: "walk" }, x: 1.6, z: -43, yaw: 2.35, pitch: -0.14, y: 0.05, st: [1.6, 2.4, 3.4] },
   yearyard: { m: "r_line", stage: "inspect", props: { stood: 0.1 }, x: -36, z: 8, yaw: -1.57, y: -3, st: [3] },
   yearport: { m: "r_line", stage: "inspect", props: { stood: 0.1 }, x: 0, z: 24, yaw: Math.PI, st: [3] },
