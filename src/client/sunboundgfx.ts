@@ -62,7 +62,7 @@ export type Look = {
  * where it is from the eye and its size; how it is turned; which picture of the shared movements it
  * is in (below 0: a stiff thing), how bright its lights are, how light its colours, and nothing yet.
  */
-export type Host = { mesh: Mesh; n: number; data: Float32Array; shadow?: boolean; far?: boolean; /** False: not worth showing in the water. */ still?: boolean };
+export type Host = { /** What throws its shadow, when something simpler of the same build will do. */ cast?: Mesh; mesh: Mesh; n: number; data: Float32Array; shadow?: boolean; far?: boolean; /** False: not worth showing in the water. */ still?: boolean };
 export const HOST_STRIDE = 12;
 const CLIP_UNIT = 9;
 export type Frame = {
@@ -1169,7 +1169,7 @@ export class SunGfx {
     const gl = this.gl,
       f = this.frame;
     if (pool.y > -0.005) return;
-    const k = [0.3, 0.42, 0.7][this.q.reflect],
+    const k = this.q.shadow > 3 ? 0.7 : [0.3, 0.42, 0.5][this.q.reflect],
       w = Math.max(64, Math.round(gl.drawingBufferWidth * k)),
       h = Math.max(36, Math.round(gl.drawingBufferHeight * k));
     if (!this.mirror || this.mirror.w !== w || this.mirror.h !== h) {
@@ -1359,7 +1359,7 @@ export class SunGfx {
     return false;
   }
   private clips: WebGLTexture | null = null;
-  private crowds = new Map<Mesh, { vao: WebGLVertexArrayObject; buf: WebGLBuffer; room: number }>();
+  private crowds = new Map<Mesh, { vao: WebGLVertexArrayObject; buf: WebGLBuffer; room: number; cast?: { of: Mesh; vao: WebGLVertexArrayObject } }>();
   /** The movements a crowd shares: a row for each picture, three numbers-of-four for each joint. */
   setClips(data: Float32Array, wide: number) {
     const gl = this.gl;
@@ -1369,6 +1369,16 @@ export class SunGfx {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, wide, data.length / 4 / wide, 0, gl.RGBA, gl.FLOAT, data);
     for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
   }
+  /** One model and the list of who wears it. */
+  private ranked(mesh: Mesh, who: WebGLBuffer) {
+    const gl = this.gl, vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+    for (const [i, n, o] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 4, 36], [4, 1, 52]]) gl.enableVertexAttribArray(i), gl.vertexAttribPointer(i, n, gl.FLOAT, false, SOLID_STRIDE * 4, o);
+    gl.bindBuffer(gl.ARRAY_BUFFER, who);
+    for (const i of [0, 1, 2]) gl.enableVertexAttribArray(5 + i), gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, HOST_STRIDE * 4, i * 16), gl.vertexAttribDivisor(5 + i, 1);
+    return vao;
+  }
   /** This frame's many-of-the-same, sent to the card once and drawn in every pass. */
   private muster() {
     const gl = this.gl;
@@ -1376,13 +1386,13 @@ export class SunGfx {
       if (!h.n) continue;
       let c = this.crowds.get(h.mesh);
       if (!c) {
-        c = { vao: gl.createVertexArray()!, buf: gl.createBuffer()!, room: 0 };
-        gl.bindVertexArray(c.vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, h.mesh.buf);
-        for (const [i, n, o] of [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 4, 36], [4, 1, 52]]) gl.enableVertexAttribArray(i), gl.vertexAttribPointer(i, n, gl.FLOAT, false, SOLID_STRIDE * 4, o);
-        gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
-        for (const i of [0, 1, 2]) gl.enableVertexAttribArray(5 + i), gl.vertexAttribPointer(5 + i, 4, gl.FLOAT, false, HOST_STRIDE * 4, i * 16), gl.vertexAttribDivisor(5 + i, 1);
+        const buf = gl.createBuffer()!;
+        c = { vao: this.ranked(h.mesh, buf), buf, room: 0 };
         this.crowds.set(h.mesh, c);
+      }
+      if (h.cast && c.cast?.of !== h.cast) {
+        if (c.cast) gl.deleteVertexArray(c.cast.vao);
+        c.cast = { of: h.cast, vao: this.ranked(h.cast, c.buf) };
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
       if (h.n > c.room) gl.bufferData(gl.ARRAY_BUFFER, (c.room = Math.ceil(h.n * 1.4) + 8) * HOST_STRIDE * 4, gl.DYNAMIC_DRAW);
@@ -1416,10 +1426,11 @@ export class SunGfx {
         gl.uniform1i(r.u(p, "uClips"), CLIP_UNIT);
         gl.activeTexture(gl.TEXTURE0);
       }
-      gl.bindVertexArray(this.crowds.get(h.mesh)!.vao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, h.mesh.count, h.n);
+      const c = this.crowds.get(h.mesh)!, cast = !ctx && pass !== "depth" && this.q.shadow < 4 ? c.cast : undefined, count = (cast?.of ?? h.mesh).count;
+      gl.bindVertexArray(cast?.vao ?? c.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, count, h.n);
       this.count.calls++;
-      this.count.tris += (h.mesh.count / 3) * h.n;
+      this.count.tris += (count / 3) * h.n;
       if (ctx) this.drawn += h.n;
     }
     gl.bindVertexArray(r.vao!);

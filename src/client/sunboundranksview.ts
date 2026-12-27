@@ -31,7 +31,7 @@ export class Hosts {
     d[i + 8] = row; d[i + 9] = light; d[i + 10] = tone; d[i + 11] = 0;
   }
   /** Those there are any of. A model that has only just been built takes the place of its stand-in. */
-  list(): Host[] { const out: Host[] = []; for (const [n, h] of this.all) if (h.n) (h.mesh = this.mesh(n)), out.push(h); return out; }
+  list(): Host[] { const out: Host[] = []; for (const [n, h] of this.all) if (h.n) (h.mesh = this.mesh(n)), (h.cast = n.startsWith("trooper:") ? this.mesh(n.includes("guard") ? "rank:guard" : "rank:free") : undefined), out.push(h); return out; }
 }
 
 /** The ground, remembered on a grid as it is asked for: two thousand people ask every frame. */

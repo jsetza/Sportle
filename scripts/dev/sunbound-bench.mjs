@@ -52,6 +52,8 @@ async function display(w, h, scale, quality = process.env.LOOK || "high") {
   await p.goto(base + "/sunbound?debug=1");
   await p.waitForFunction(() => window.sun?.scene.t > 0.5, null, { timeout: 15000 });
   await p.evaluate((q) => window.sun.scene.setQuality(q), quality);
+  // TRY='sun => …' runs in the page first: to leave one thing out and see what it cost.
+  if (process.env.TRY) await p.evaluate((f) => void (0, eval)(f)(window.sun), process.env.TRY);
   if (process.env.OVER) await p.evaluate((o) => { const g = window.sun.scene.gfx, own = g.apply.bind(g); g.apply = (q) => own({ ...q, ...o }); g.apply(g.q); }, JSON.parse(process.env.OVER));
   return p;
 }
@@ -62,7 +64,7 @@ async function enter(p) {
   await p.waitForFunction(() => window.sun.scene.view?.stage === "ring");
 }
 // REENACTED=1 measures the second campaign's own places instead (this checkout only).
-const PLACES = process.env.REENACTED ? { "reflected city": ["r_lift", "brake", { look: 7 }], "seven carriers": ["r_lift", "trim", { look: 2 }], "the storm": ["r_lift", "trim"], "quay": ["r_quay", "step"], "archive pool": ["r_witness", "listen"], "tomorrow market": ["r_market", "paper"], "seven returns": ["r_return", "cross"], "final landing": ["r_line", "descent"] } : { "open desert": ["ashes", "patrol"], "temple fight": ["ashes", "cross", { at: [30, -400], yaw: 0 }], "sandworm ride": ["back", "rocks"], "sandstorm": ["back", "storm"], "sled": ["horizon", "run"], "banner battle": ["banners", "third"], "garden": ["garden", "names"], "throne boss": ["sovereign", "throne"], "five worlds' streets": ["tide", "bells"], "caravan road": ["caravan", "haul"], "the dawn": ["sovereign", "dawn"] };
+const PLACES = process.env.REENACTED ? { "orbital exchange": ["r_drop", "contact"], "two waves": ["r_drop", "screen"], "the storm": ["r_drop", "storm"], "harbour guns": ["r_drop", "guns"], "shore assault": ["r_shore", "beach"], "shield wall": ["r_shore", "wall"], "gate bridge": ["r_crown", "bridge"], "flooded plaza": ["r_crown", "square"], "victory orbit": ["r_crown", "claim", { look: 4 }], "tomorrow market": ["r_market", "paper"], "seven returns": ["r_return", "cross"], "the year after": ["r_line", "inspect"], "final landing": ["r_line", "descent"] } : { "open desert": ["ashes", "patrol"], "temple fight": ["ashes", "cross", { at: [30, -400], yaw: 0 }], "sandworm ride": ["back", "rocks"], "sandstorm": ["back", "storm"], "sled": ["horizon", "run"], "banner battle": ["banners", "third"], "garden": ["garden", "names"], "throne boss": ["sovereign", "throne"], "five worlds' streets": ["tide", "bells"], "caravan road": ["caravan", "haul"], "the dawn": ["sovereign", "dawn"] };
 const go = async (p, [mission, stage, more]) => {
   await act({ ...(mission.startsWith("r_") ? { campaign: "reenacted" } : {}), mission, stage });
   if (more) await act(more);
@@ -359,7 +361,7 @@ try {
     };
     const tour = Object.values(PLACES);
     for (let round = 0; round < 4; round++) {
-      for (const [mission, stage] of tour) await act({ mission, stage }), await sleep(1000);
+      for (const [mission, stage] of tour) await act({ ...(mission.startsWith("r_") ? { campaign: "reenacted" } : {}), mission, stage }), await sleep(1000);
       await act({ mission: "training", stage: "ring" });
       await sleep(1200);
       const r = await read();
