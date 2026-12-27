@@ -322,6 +322,9 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   if (Array.isArray(a.blasts)) for (const [x, z, t] of a.blasts as number[][]) g.blasts.push({ id: ++g.foeId, x: g.x + x, z: g.z + z, y: ground(g.x + x, g.z + z, g.y + 1), r: BLAST.r, t: t * BLAST.wait, done: false });
   if (typeof a.stop === "number") g.stop = a.stop;
   if (typeof a.dodge === "string") g.dodge = { t: DODGE.kinds[a.dodge as "left"].dur * 0.35, x: -forward(g.yaw)[2], z: forward(g.yaw)[0], k: a.dodge as "left", safe: 0.2, dur: DODGE.kinds[a.dodge as "left"].dur, speed: 0, fx: g.x, fz: g.z, clean: false };
+  // A deed just done: so many seconds ago.
+  if (typeof a.thread === "number") g.props["thread" + g.seat] = g.time - a.thread;
+  if (typeof a.silent === "number") g.props["silent" + g.seat] = g.time - a.silent;
   if (g.beam && a.beam && typeof a.beam === "object") Object.assign(g.beam, a.beam);
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }

@@ -117,16 +117,16 @@ export const bombsled = () => build((b) => {
     b.use(sun, 1).lathe([[-1.7, 0.6], [1.7, 0.6]], 18, false, false);
     // Dark cast ends, a worn brass lip, and a ring of what is inside showing round the hub.
     for (const s of [-1, 1]) {
-      const ring = (list: [number, number][]) => b.lathe(s < 0 ? list.map(([y, k]) => [-y, k] as [number, number]).reverse() : list, 24, true);
+      const ring = (list: [number, number][], shut = true) => b.lathe(s < 0 ? list.map(([y, k]) => [-y, k] as [number, number]).reverse() : list, 24, true, shut);
       b.use({ ...SKIN.iron, c: [0.13, 0.13, 0.135], rough: 0.5 }, 1);
       ring([[1.46, 0.64], [1.5, 0.76], [1.8, 0.76], [1.93, 0.6]]);
       ring([[1.93, 0.36], [1.99, 0.33], [2.02, 0.2]]);
       b.use({ ...SKIN.oldGold, c: [0.5, 0.34, 0.16] }, 1);
-      ring([[1.8, 0.765], [1.84, 0.79], [1.9, 0.76], [1.93, 0.7]]);
+      ring([[1.8, 0.765], [1.84, 0.79], [1.91, 0.77], [1.95, 0.7], [1.95, 0.62], [1.92, 0.58]], false);
       b.use({ ...sun, glow: 2.2 }, 1);
-      ring([[1.86, 0.5], [1.9, 0.44]]);
+      ring([[1.935, 0.56], [1.945, 0.53], [1.935, 0.5]], false);
       b.use(SKIN.iron, 1);
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; b.at([Math.cos(a) * 0.48, s * 1.93, Math.sin(a) * 0.48], turnY(-a), () => b.box([0, 0, 0], 0.34, 0.09, 0.09, 0.02)); }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; b.at([Math.cos(a) * 0.48, s * 1.93, Math.sin(a) * 0.48], turnY(-a), () => b.box([0, s * 0.03, 0], 0.34, 0.09, 0.09, 0.02)); }
     }
     b.use({ ...SKIN.oldGold, c: [0.5, 0.34, 0.16] }, 1);
     for (const y of [-0.55, 0.55]) b.lathe([[y - 0.09, 0.62], [y - 0.07, 0.72], [y + 0.07, 0.72], [y + 0.09, 0.62]], 18, true, false);

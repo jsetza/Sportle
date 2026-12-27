@@ -5,6 +5,7 @@
 export const WAR_MOMENTS = {
   // R01: the drop
   first: { m: "r_drop", stage: "contact", wait: 0, st: [0.4, 2, 4, 5.5, 7] },
+  hulls: { m: "r_drop", stage: "breach", fly: [27, 30, 36, 40, 47] },
   bolt: { m: "r_drop", stage: "contact", wait: 0, props: { shard: 1.5, bolt: 1.5 }, st: [2, 2.4, 2.9, 3.6, 4.9] },
   sideways: { m: "r_drop", stage: "land", fly: [184], props: { bar: 0.1, green: 1 }, yaw: Math.PI, st: [2.2, 3, 4] },
   screen: { m: "r_drop", stage: "screen", fly: [9.5, 13, 18, 23] },
@@ -30,6 +31,11 @@ export const WAR_MOMENTS = {
   base: { m: "r_shore", stage: "spirebase", x: 0, z: -90, yaw: 0, pitch: 0.12, st: [2, 5, 8, 11] },
   push: { m: "r_shore", stage: "spirepush", st: [2, 6, 10] },
   shove: { m: "r_shore", stage: "spirepush", x: -0.62, z: -100.45, yaw: 0, pitch: -0.25, props: { sled: 4, grip0: 1 }, st: [1, 1.6, 2.4] },
+  slid: { m: "r_shore", stage: "spirepush", x: 3.2, z: -104, yaw: -0.3, pitch: -0.05, wait: 260, still: [0], more: { tower: { quiet: true }, dodge: "slide", thread: -0.05, stop: 6 } },
+  slidout: { m: "r_shore", stage: "spirepush", x: 3.2, z: -104, yaw: -0.3, pitch: -0.05, wait: 260, still: [0], view: "wide", more: { tower: { quiet: true }, dodge: "slide", thread: -0.05, stop: 6 } },
+  silent: { m: "r_shore", stage: "spirepush", x: 3.2, z: -104, yaw: -0.3, pitch: -0.05, wait: 90, still: [0], more: { tower: { quiet: true }, silent: 0.02, stop: 6 } },
+  silentout: { m: "r_shore", stage: "spirepush", x: 3.2, z: -104, yaw: -0.3, pitch: -0.05, wait: 90, still: [0], view: "wide", more: { tower: { quiet: true }, silent: 0.02, stop: 6 } },
+  shoveout: { m: "r_shore", stage: "spirepush", x: -0.62, z: -100.45, yaw: 0, pitch: -0.05, view: "wide", props: { sled: 4, grip0: 1 }, st: [1, 2] },
   side: { m: "r_shore", stage: "spirepush", x: 11, z: -102, yaw: -0.95, pitch: 0.06, props: { sled: 9 }, st: [2, 5, 9] },
   lock: { m: "r_shore", stage: "spirelock", st: [2, 5] },
   under: { m: "r_shore", stage: "spirelock", x: 5, z: -121, yaw: -0.35, pitch: 0.45, st: [3] },

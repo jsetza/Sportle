@@ -78,13 +78,15 @@ export function deedBody(d: Deed, v: SunView, b: Partial<Body>): Partial<Body> {
   return o;
 }
 /** Through their own eyes: how far the head goes down, and what the hands do (view space, right hand held up or not). */
-export function deedLook(d: Deed, v: SunView, hand: 1 | -1): { drop: number; roll: number; pitch: number; skim: V3 | null; p: V3; q: Q4; w: number } {
+export function deedLook(d: Deed, v: SunView, hand: 1 | -1): { drop: number; back: number; roll: number; pitch: number; skim: V3 | null; p: V3; q: Q4; w: number } {
   const s = shove(v) * d.lean * d.grip;
   return {
-    drop: 0.34 * d.slide + 0.2 * d.low + (0.1 + 0.1 * s) * d.grip, roll: 0.1 * hand * d.slide - 0.02 * hand * d.low, pitch: 0.03 * d.slide - 0.035 * s,
+    drop: 0.34 * d.slide + 0.2 * d.low + (0.1 + 0.1 * s) * d.grip,
+    // Arms out straight against the bar, so that the hands are in the picture.
+    back: d.grip * (0.42 - 0.12 * s), roll: 0.1 * hand * d.slide - 0.02 * hand * d.low, pitch: 0.03 * d.slide - 0.035 * s,
     // The glove, flat, reaching for the water on the open side.
-    skim: d.slide > 0.05 ? [-hand * lerp(0.46, 0.38, d.at), lerp(-0.66, -0.42, d.slide), lerp(-0.34, -0.74, Math.min(1, d.at * 1.6))] : null,
-    p: [0.3 * hand, -0.36, -0.6], q: qmul(rz(-hand * 1.5), rx(-0.5)), w: d.low,
+    skim: d.slide > 0.05 ? [-hand * lerp(0.46, 0.38, d.at), lerp(-0.6, -0.235, d.slide), lerp(-0.46, -0.74, Math.min(1, d.at * 2))] : null,
+    p: [0.16 * hand, -0.27, -0.62], q: qmul(rz(-hand * 1.75), rx(-0.42)), w: d.low,
   };
 }
 /** Where two hands go on the bar, in the world, and which way the bar runs. */

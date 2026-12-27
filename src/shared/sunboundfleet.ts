@@ -381,5 +381,21 @@ export const MOUNTS: readonly { x: number; z: number; y: number; yaw: number; na
   { x: 0, z: SEVEN.gun.z, y: SEVEN.gun.y, yaw: 0, name: "forward gun" },
   { x: -4.5, z: SEVEN.z - 5.4, y: SEVEN.deck + 1.5, yaw: -0.3, name: "port gun" },
   { x: 4.5, z: SEVEN.z - 5.4, y: SEVEN.deck + 1.5, yaw: 0.3, name: "starboard gun" },
-  { x: 0, z: SEVEN.z + 1, y: SEVEN.deck + 3.3, yaw: 0, name: "roof gun" },
+  { x: 0, z: SEVEN.z + 1, y: SEVEN.deck + 3.65, yaw: 0, name: "roof gun" },
 ];
+
+// ——— the parts of a ship that move ———
+/** Where the moving parts hang, in the ship's own metres. */
+export const HINGE = {
+  /** Three brake vanes a side along a transport's flanks, front edge first; and the straps on her roof. */
+  vanes: [12.2, 15, 17.8], vane: { x: 3.9, y: 4.9 }, straps: [-3.4, 3.2, 8.4], strap: { x: 1.5, y: 6.35 },
+  legs: [-8, 10.6],
+  /** The root of an interceptor's blade. */
+  blade: { x: 0.95, y: 1.9, z: 0.6 },
+  /** Shutters along a siege ship's galleries, from the stern forward, and how high. */
+  shutters: Array.from({ length: 11 }, (_, i) => 52 - i * 10.4), shutter: { x: 33.5, y: 21 },
+  /** The lips of a command ship's slabs that the rain runs off: [how far out, how high, from, to]. */
+  lips: [[13, 6.4, -40, 34], [9.6, 11.4, -30, 30], [6.4, 16.4, -20, 26]] as const,
+  /** The two leaves under the Heron. */
+  shell: { x: 1.9, y: -0.35 },
+} as const;

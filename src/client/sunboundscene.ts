@@ -1409,6 +1409,13 @@ export class SunScene {
     this.near += ((v.evade > 0 ? 1 : 0) - this.near) * (1 - Math.exp(-dt * (v.evade > 0 ? 22 : 5)));
     this.deed = walking ? this.deeds.read(v, { seat: v.seat, busy: !!v.sw || v.guard || !!v.dodge || !!v.pose || v.kit.arm !== "blade", dodge: b.dodge }, this.still ? 0.3 : dt) : null;
     const did = this.deed ? deedLook(this.deed, v, v.hand) : null;
+    if (did) eye[2] += did.back;
+    if (this.deed && this.deed.slide > 0.4 && Math.random() < dt * 60 * this.thrown) {
+      // The glove opens the water, and it closes again behind the fingers.
+      const r0 = rightOf(yaw), f0 = forward(yaw), hx = x - r0[0] * v.hand * 0.55 + f0[0] * 0.7, hz = z - r0[2] * v.hand * 0.55 + f0[2] * 0.7, gy = ground(hx, hz, y + 0.5);
+      for (let i = 0; i < 3; i++) this.puff({ x: hx, y: gy + 0.12, z: hz, vx: -r0[0] * v.hand * (0.6 + Math.random()) - f0[0] * Math.random() * 2, vy: 0.8 + Math.random() * 1.4, vz: -r0[2] * v.hand * (0.6 + Math.random()) - f0[2] * Math.random() * 2, life: 0.45, s0: 0.03, s1: 0.16, r: 0.95, g: 0.7, b: 0.5, a: 0.5, drag: 0.6, fall: 7 });
+      if (Math.random() < 0.3) this.orris.front.ripple(hx, hz);
+    }
     if (dg || did) eye[1] -= ((dg?.drop ?? 0) + (did?.drop ?? 0)) * (this.opt.calm ? 0.45 : 1);
     const fast = sled ? clamp((sled.sp - 20) / 35, 0, 1) * 0.2 + (sled.boost > 0 ? 0.08 : 0) : riding ? clamp((v.ride!.sp - 24) / 14, 0, 1) * 0.13 : 0;
     // Several blades close by: the view opens a little, slowly, and closes again after.

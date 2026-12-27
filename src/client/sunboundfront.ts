@@ -8,8 +8,8 @@
 import { add, clamp, lerp, mul as times, norm, qmul, qrot, smooth, sub, viewRotation, type Q4, type SunView, type V3 } from "../shared/sunbound.ts";
 import { CITIES, CITY, CROWN, SEVEN, SHORE, BENCH, cityUp, HIGH } from "../shared/sunboundshore.ts";
 import {
-  CLIMBING, DOWN, FORTY, LOCK, MOUNTS, NAMED, SEATED, SHARD, capsuleAt, carried, isFlight, jointAt, ledgerOf, outside, raiderAt, seeded, sevenAt, shardAt, shipAt, showing, slotAt, statesOf,
-  type Carried, type Ledger, type Pose, type ShipView,
+  CLIMBING, DOWN, FORTY, HINGE, LOCK, MOUNTS, NAMED, SEATED, SHARD, capsuleAt, carried, isFlight, jointAt, ledgerOf, outside, raiderAt, seeded, sevenAt, shardAt, shipAt, showing, slotAt, statesOf,
+  type Carried, type Ledger, type Pose, type Role, type ShipView,
 } from "../shared/sunboundfleet.ts";
 import { standOf } from "../shared/sunboundworld.ts";
 import { Motes } from "./sunboundmotes.ts";
@@ -319,8 +319,10 @@ export class FrontView {
   /** The country itself: the shore, the sea, the crater inland, and the city over it. */
   private country(k: Kit) {
     const y = this.out[1], up = this.cityY(), v = k.v, far = this.fly < 100;
-    if (y > 170) k.put("farsea", QI, k.rel(0, 0, 0), 1, { shadow: false, far: true });
+    if (y > 170 && !(v.mission === "r_drop" && this.fly > 62 && y > SKYBASE + 150)) k.put("farsea", QI, k.rel(0, 0, 0), 1, { shadow: false, far: true });
     if (far && y > 1400) return;
+    // In the thick of the storm there is no country to see, only its edge through the cloud.
+    if (v.mission === "r_drop" && this.fly > 62 && y > SKYBASE + 150) return;
     k.put("shoreland", QI, k.rel(0, 0, 0), 1, { shadow: y < 60, far: true });
     k.put("farshore", QI, k.rel(0, 0, 0), 1, { shadow: y < 60, far: true });
     if (y < 500 || v.mission !== "r_crown") k.put("place:shore", QI, k.rel(0, 0, 0), 1, { shadow: y < 200, far: true });
@@ -351,6 +353,8 @@ export class FrontView {
     if (this.leaving) k.put("heronship", QI, [4.9, -2.6, 4], 1, { shadow: false });
     if (v.mission === "r_line") return this.reserve(k);
     const me = this.me, win = up && !!this.cue;
+    this.wakes = [];
+    if (!win) for (let n = 91; n < 100; n++) { const c = shipAt(n, fly, k.t, this.led, me); if (c && c.seen >= 0.3) this.wakes.push(c.p); }
     for (let n = 1; n <= 100; n++) {
       if (n === NAMED.seven && !this.cue) continue;
       if (n === NAMED.heron && v.mission === "r_crown" && !this.c && !win) continue;
@@ -392,18 +396,26 @@ export class FrontView {
     return { n, p: [this.out[0] - S[0] + a[0] * 1.2 + 60, this.out[1] - S[1] + a[1] * 0.8 - 60 + 26 * (r - 2.6), this.out[2] - S[2] + a[2] * 1.1 - 260], q: toward([0.2, 0.02, -1], 0.03 * Math.sin(n)), burn: 0.4, open: 0, state: s, seen: 1 };
   }
   private ship(k: Kit, s: ShipView, space: boolean) {
-    const role = s.n <= 40 ? "transport" : s.n <= 70 ? "interceptor" : s.n <= 90 ? "siege" : s.n < 100 ? "command" : "courier", o = k.rel(...s.p), r = { transport: 26, interceptor: 9, siege: 85, command: 52, courier: 18 }[role], d = Math.hypot(...o);
+    const role: Role = s.n <= 40 ? "transport" : s.n <= 70 ? "interceptor" : s.n <= 90 ? "siege" : s.n < 100 ? "command" : "courier", r = { transport: 26, interceptor: 9, siege: 85, command: 52, courier: 18 }[role];
+    let o = k.rel(...s.p);
+    const d = Math.hypot(...o);
     if (!k.vis(o, r) || d > (space ? 9000 : 5200) * (k.low ? 0.7 : 1)) return;
-    const at = (p: V3) => add(o, qrot(s.q, p));
+    const near = d < (k.low ? 420 : 900), side = (l: string, w: number) => l + (w < 0 ? ":l" : ":r");
+    // She answers to her own size: a siege ship gives with the shot, a command ship is never quite on her heading.
+    if (role === "siege" && s.open > 0.3) o = add(o, qrot(s.q, [0, 0, 1.7 * smooth(0.55, 1, s.open)]));
+    if (role === "command") s = { ...s, q: qmul(s.q, ry(0.028 * Math.sin(k.t * 0.31 + s.n) + 0.012 * Math.sin(k.t * 0.83 + s.n * 2))) };
+    // Whoever flies close to one of those leans on the air she has already used.
+    if (role === "interceptor") for (const c of this.wakes) { const e = sub(s.p, c), w = Math.hypot(...e); if (w < 260) s = { ...s, q: qmul(s.q, rz(-Math.sign(e[0] || 1) * 0.5 * (1 - w / 260) * (0.8 + 0.2 * Math.sin(k.t * 7 + s.n)))) }; }
+    const at = (p: V3) => add(o, qrot(s.q, p)), part = (mesh: string, p: V3, q: Q4, light = 1) => k.host(mesh, at(p), qmul(s.q, q), 1, light);
+    this.parts(k, s, role, d, near, part, side, space);
     k.host("hull:" + role, o, s.q, 1, s.state === "grounded" ? 0.15 : 0.25 + s.burn * 1.1);
     if (role === "transport") {
-      if (s.open > 0.02 || s.state === "landed" || s.state === "grounded") k.host("hullfeet", at([0, 1.6 * (1 - s.open), 0]), s.q);
-      if (d < 420) k.host("digit:" + (s.n % 10), at([3.3, 3.7, -4]), qmul(s.q, ry(Math.PI / 2)), 2.2), s.n > 9 && k.host("digit:" + Math.floor(s.n / 10), at([3.3, 3.7, -2.4]), qmul(s.q, ry(Math.PI / 2)), 2.2);
+      if (!near && (s.open > 0.02 || s.state === "landed" || s.state === "grounded")) k.host("hullfeet", at([0, 1.6 * (1 - s.open), 0]), s.q);
+      if (d < 420) k.host("digit:" + (s.n % 10), at([3.45, 3.0, -3.6]), qmul(s.q, ry(Math.PI / 2)), 2.2), s.n > 9 && k.host("digit:" + Math.floor(s.n / 10), at([3.45, 3.0, -2]), qmul(s.q, ry(Math.PI / 2)), 2.2);
       // The water knows about her before anybody aboard does.
       if (!space && s.p[1] > 1 && s.p[1] < 70 && s.p[2] > 60 && s.burn > 0.1) this.wash(k, s);
     }
     if (role === "siege") k.host("siegecells", o, s.q, 1, s.open * 1.6);
-    if (role === "command") k.host("commandvanes", at([0, 6, 8]), s.q);
     // What the engines leave.
     if (s.burn > 0.15 && d > 30) {
       const w = { transport: 1.5, interceptor: 0.8, siege: 5, command: 3, courier: 0.9 }[role] * Math.max(1, d / 700), l = { transport: 34, interceptor: 46, siege: 90, command: 60, courier: 24 }[role] * s.burn, back = { transport: 23, interceptor: 6, siege: 76, command: 42, courier: 22 }[role];
@@ -412,6 +424,59 @@ export class FrontView {
         k.line(a, b, w, w * 0.3, [5 * f, 2.6 * f, 0.9 * f], [0.5 * f, 0.16 * f, 0.03 * f]);
       }
     }
+  }
+  /** Something has touched the water here (world). */
+  ripple(x: number, z: number) { this.rings.push({ x: x - S[0], z: z - S[2], t: this.T }); if (this.rings.length > 24) this.rings.shift(); }
+  /** Command ships in the air this frame, whose wake the small ones feel. */
+  private wakes: V3[] = [];
+  private settled = -1;
+  /** When each ship first stood on the ground, for what swings and settles after it. */
+  private stood = new Map<number, number>();
+  /** Everything on her that moves by itself, about its own hinge. */
+  private parts(k: Kit, s: ShipView, role: Role, d: number, near: boolean, part: (mesh: string, p: V3, q: Q4, light?: number) => void, side: (l: string, w: number) => string, space: boolean) {
+    const T = k.t, down = s.state === "landed" || s.state === "grounded";
+    if (role === "interceptor") {
+      // The blade on the inside of the turn folds; the outside one keeps the air, and leaves some of it behind.
+      const lean = clamp(-qrot(s.q, [1, 0, 0])[1] * 1.25, -1, 1), B = HINGE.blade;
+      for (const w of [-1, 1]) { const fold = 0.95 * Math.max(0, lean * w); part(side("icblade", w), [w * B.x, B.y, B.z], qmul(rz(w * (0.06 + fold)), ry(w * -0.5 * fold))); }
+      if (near && !space && Math.abs(lean) > 0.35) { const w = lean > 0 ? -1 : 1, tip = add(s.p, qrot(s.q, [w * 8.2, 2.6, 4])), tail = add(tip, qrot(s.q, [0, 0, 26])), g = 0.5 * (Math.abs(lean) - 0.35); k.line(tip, tail, 0.16, 0.9, [g, g * 1.1, g * 1.15], [0, 0, 0]); }
+      return;
+    }
+    if (role === "siege") {
+      if (d > (k.low ? 700 : 1700)) return;
+      const H = HINGE.shutter, n = HINGE.shutters.length;
+      HINGE.shutters.forEach((z, i) => {
+        // From the stern to the nose, one after another, and shut again in the same order.
+        const a = smooth(i / (n + 3), (i + 3) / (n + 3), s.open * 1.05);
+        for (const w of [-1, 1]) { part("siegeshutter", [w * H.x, H.y, z], qmul(w < 0 ? ry(Math.PI) : QI, rz(1.35 * a))); if (a > 0.05) part("siegelight", [w * (H.x - 3.6), H.y, z], QI, a); }
+      });
+      return;
+    }
+    if (role === "command") {
+      part("commandvanes", [4, 40.8, 4.6], ry(T * 0.35 + s.n));
+      if (!space && near) for (const [x, y, z0, z1] of HINGE.lips) for (const w of [-1, 1]) { const h = 4.6 + 0.5 * Math.sin(T * 3 + x), m = k.rel(...add(s.p, qrot(s.q, [w * (x + 0.06), y - 0.2, (z0 + z1) / 2]))); this.items.push({ mesh: k.c.mesh("lipsheet"), bones: stretched(s.q, m, 1, h, z1 - z0), shadow: false, glow: 0.7 + 0.3 * Math.sin(T * 31 + w + x) }); }
+      return;
+    }
+    if (role === "courier") {
+      const open = Math.max(s.open, smooth(70, 34, s.p[1]) * (space ? 0 : 1)), L = HINGE.shell;
+      for (const w of [-1, 1]) part(side("heronleaf", w), [w * L.x * (0.02 + 0.66), L.y - 0.32, 0], rz(w * -1.05 * smooth(0, 0.5, open)));
+      if (open > 0.4) part("heronlegs", [0, 1.5 * (1 - smooth(0.4, 1, open)), 0], QI);
+      return;
+    }
+    if (!near) return;
+    if (down && !this.stood.has(s.n)) this.stood.set(s.n, this.fly < 200 && s.burn > 0.02 ? T : T - 30);
+    if (!down) this.stood.delete(s.n);
+    this.ferry(s.n, down ? T - (this.stood.get(s.n) ?? -99) : -1, down ? 1 : s.open, s.state === "grounded" ? 0.6 : s.burn, T, part, side);
+  }
+  /** A transport's own: vanes that open one after another, straps, and four legs that never take the weight together. */
+  private ferry(n: number, since: number, open: number, burn: number, T: number, part: (mesh: string, p: V3, q: Q4) => void, side: (l: string, w: number) => string) {
+    HINGE.vanes.forEach((z, i) => {
+      const a = since >= 0 ? 0.35 * Math.exp(-since * 0.8) + 0.12 : 1.05 * smooth(i * 0.2, 0.5 + i * 0.2, open) + 0.02 * burn * Math.sin(T * 37 + i * 2);
+      for (const w of [-1, 1]) part(side("brakevane", w), [w * HINGE.vane.x, HINGE.vane.y, z], ry(w * a));
+    });
+    const kick = since >= 0 ? 0.75 * Math.exp(-since * 0.9) * Math.sin(since * 3.1) : 0;
+    HINGE.straps.forEach((z, i) => { for (const w of [-1, 1]) part("roofstrap", [w * HINGE.strap.x * 2.02, HINGE.strap.y - 0.5, z], qmul(rz(w * 0.16 + kick * 0.3), rx(kick + 0.12 * burn * (since < 0 ? 1 : 0) + 0.04 * Math.sin(T * 2.3 + n + i)))); });
+    if (open > 0.02) HINGE.legs.forEach((z, i) => { for (const w of [-1, 1]) { const slot = i * 2 + (w + 1) / 2, dip = since >= 0 ? 0.3 * Math.exp(-since * 1.6) * Math.sin(since * 7 + slot * 1.7) * (0.5 + seeded(n, slot)) : 0; part("hullfoot", [0, 1.6 * (1 - smooth(slot * 0.08, 0.7 + slot * 0.1, open)) + dip * 0.4 + 0.14 * (seeded(n, 20 + slot) - 0.5), z], w < 0 ? ry(Math.PI) : QI); } });
   }
   /** Water pushed out from under her engines, in the shore's own numbers. */
   private wash(k: Kit, s: ShipView) {
@@ -481,7 +546,11 @@ export class FrontView {
     if (off < 90 || inside) put("sevenin", Q, at(0, 0, SEVEN.z));
     if (!inside) put("blister", Q, at(0, 0, SEVEN.z), 1, { shadow: false });
     const feet = up ? 0 : c ? smooth(150, 168, fly) : 1;
-    if (feet > 0 && !hover) put("hullfeet", Q, at(0, 1.6 * (1 - feet) - (c ? 0 : 0.25), SEVEN.z));
+    if (off < 260) {
+      if (c || up) this.settled = -1;
+      else if (this.settled < 0) this.settled = v.mission === "r_drop" && st === "exit" && this.st < 3 ? T : T - 30;
+      this.ferry(7, this.settled < 0 ? (c && fly > DOWN ? 0 : -1) : T - this.settled, hover ? 0 : feet, c ? 1 - smooth(181, 186, fly) : 0, T, (mesh, p2, q2) => put(mesh, qmul(Q, q2), at(p2[0], p2[1] - (c ? 0 : 0.25) * (mesh === "hullfoot" ? 1 : 0), p2[2] + SEVEN.z)), (l, w) => l + (w < 0 ? ":l" : ":r"));
+    } else if (feet > 0 && !hover) put("hullfeet", Q, at(0, 1.6 * (1 - feet) - (c ? 0 : 0.25), SEVEN.z));
     // The hatch and what holds it.
     const open = p.hatchAt !== undefined && st === "exit" ? this.st - p.hatchAt : v.mission === "r_shore" || p.hatch ? 99 : -1, drop = open < 0 ? 0 : Math.min(1, (open / 0.75) ** 2), bounce = open > 0.75 && open < 2 ? 0.05 * Math.sin((open - 0.75) * 16) * Math.exp(-(open - 0.75) * 4) : 0;
     if (!up) put("sevenhatch", rz(-(Math.PI / 2 + 0.372) * drop + bounce), at(SEVEN.hatch.x + 0.1, SEVEN.deck, SEVEN.hatch.z));
@@ -773,8 +842,8 @@ export class FrontView {
   }
 }
 const T01 = (x: number) => x - Math.floor(x), SKYBASE = 620;
-const HULLS = ["hull:transport", "hull:interceptor", "hull:siege", "hull:command", "hull:courier", "hullfeet", "siegecells", "commandvanes", "capsule", ...Array.from({ length: 10 }, (_, i) => "digit:" + i)];
-const CABIN = ["framebolt", "sevenin", "sevenout", "blister", "turret", "helionmount", "casing", "cabinlight:red", "cabinlight:green", "sevenhatch", "hatchcatch:0", "hatchcatch:1", "chestbar", "canopyseam", "pip", "claybird", "coin", "raider", "valech", "valech:bare", "person:ren:bare", "person:maro", "person:tavi", "person:tavisabre", "trooper:captain", "trooper:bareheaded:bare", "trooper:free:bare", "trooper:free2:bare"];
+const HULLS = ["hull:transport", "hull:interceptor", "hull:siege", "hull:command", "hull:courier", "hullfeet", "siegecells", "commandvanes", "icblade:l", "icblade:r", "brakevane:l", "brakevane:r", "roofstrap", "hullfoot", "siegeshutter", "siegelight", "lipsheet", "heronleaf:l", "heronleaf:r", "heronlegs", "capsule", ...Array.from({ length: 10 }, (_, i) => "digit:" + i)];
+const CABIN = ["hullfoot", "roofstrap", "brakevane:l", "brakevane:r", "framebolt", "sevenin", "sevenout", "blister", "turret", "helionmount", "casing", "cabinlight:red", "cabinlight:green", "sevenhatch", "hatchcatch:0", "hatchcatch:1", "chestbar", "canopyseam", "pip", "claybird", "coin", "raider", "valech", "valech:bare", "person:ren:bare", "person:maro", "person:tavi", "person:tavisabre", "trooper:captain", "trooper:bareheaded:bare", "trooper:free:bare", "trooper:free2:bare"];
 const LANDS = ["shoreland", "farshore", "crater", "farsea", "highorris", "liftfire", "place:shore"];
 /** What of the terminus stands there before and after the tower. */
 const PIECES = ["spireparapet", "spirebuttress", "spiregantry", "spireawning", "blastdoors"];
