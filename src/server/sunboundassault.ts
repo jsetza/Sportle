@@ -516,7 +516,7 @@ const SHORELINE: Record<string, Scene> = {
       beside(g, KNOWN.tavi, "tavi", 2, 58);
       if (g.op) for (const c of g.op.p) (g.props[c === "y" ? "yard" : "battery"] = -1), order(g.army!, c === "y" ? "yard" : "battery");
       if (g.op) g.props.held = 1 + g.op.p.length;
-      speak(g, [[0.6, "TAVI: Two left. The yard's below us, the battery's up those stairs. You pick. I'll be where you are."]]);
+      speak(g, [[0.6, "TAVI: Two left. The yard's below us, the battery's up those stairs. You pick. I'll be where you are."], [7.2, "SOLDIER WITH THE BIRD: And the tower?"], [9.2, "TAVI: Harbour light. It's been dead since before the war."]]);
     },
     step(g, dt) {
       const p = g.props, t = g.st, me = P(g), a = g.army!;

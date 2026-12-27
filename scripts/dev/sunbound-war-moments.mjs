@@ -27,6 +27,10 @@ export const WAR_MOMENTS = {
   // Stormspire: the reveal, each stage, each machine, each thing broken, and the end of it.
   spire: { m: "r_shore", stage: "spirewake", look: [0.8, 1.9, 2.9, 3.7, 4.6, 5.6, 6.6] },
   wake: { m: "r_shore", stage: "spirewake", st: [1.5, 4, 7, 10] },
+  // The tower while it is still thought dead: from the open beach, from the square, and with the train between its legs.
+  dead: { m: "r_shore", stage: "beach", x: -8, z: 96, yaw: 0.04, pitch: 0.16, st: [3] },
+  deadwall: { m: "r_shore", stage: "port", x: 2, z: 44, yaw: 0, pitch: 0.2, st: [3, 9.6] },
+  legs: { m: "r_shore", stage: "return", x: 3, z: -84, yaw: 0, pitch: 0.06, st: [2.4, 3.4, 4.6, 7] },
   spirefar: { m: "r_shore", stage: "spirebase", x: 0, z: 60, yaw: 0, pitch: 0.12, st: [3] },
   base: { m: "r_shore", stage: "spirebase", x: 0, z: -90, yaw: 0, pitch: 0.12, st: [2, 5, 8, 11] },
   push: { m: "r_shore", stage: "spirepush", st: [2, 6, 10] },

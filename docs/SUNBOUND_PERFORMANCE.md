@@ -165,6 +165,7 @@ A hundred ships overhead and two armies of a thousand on the ground. One Apple M
 - **First explosions** of the war, in fresh browsers: longest frame 17 and 18 ms. **The tower's fall:** 26 and 27 ms, none over 33.
 - **Twenty minutes of battle** (four legs of five minutes, ground and tower in turn): memory 9 → 14, 14 → 13, 13 → 16 and 14 → 13 MB, so it does not grow. Voices at once, most: 104. **Its frame times are not a fair figure:** another 3D game was running on the same Mac, on battery, by the end of it, and the ground legs gave a median of 18.7 to 19.8 ms, with 63 of 64,438 frames over 33 ms and one stop of 562 ms that is not explained. Under that load the live version and this one were then run in turn, twice each: 17.8 and 18.2 ms against 18.3 and 18.4. Worth repeating on a quiet machine.
 - **Models built during play:** none, in any stage of the second campaign.
+- **The tower in view from the start** (added later the same day): switched on and off every 40 frames within one run of the ground fight, twice, it cost 0 and 0.3 ms at the median, on a Mac that was busy with other things.
 
 **Not measured:** Ultra or Low times, constrained hardware or its 30 fps option, a phone, another computer or browser, and a real connection.
 

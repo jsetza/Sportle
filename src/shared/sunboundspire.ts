@@ -183,6 +183,8 @@ export const FALL = { line: 0.18, front: 0.85, passed: 2.2, folds: 4.5, over: 8,
 /** Three great lengths of shell come down at different times: when, where, and how they lie. */
 export const SHELLS = [{ t: 2.9, x: -20, z: -142, yaw: 0.5 }, { t: 3.5, x: 19, z: -140, yaw: -0.62 }, { t: 4.3, x: 0, z: -168, yaw: 0.1 }] as const;
 /** How far up out of the water it has come, 0..1, seconds after the rail was secured. */
+/** Before it wakes it stands this far down in the mud, dark, over the harbour it was built in: the train still has room between its legs. */
+export const SUNK = 6;
 export const risen = (t: number) => smooth(0.5, 3.4, t);
 /** Metres the blast's edge has run from the foot of it. */
 export const frontAt = (t: number) => (t < FALL.line ? 0 : 58 * clamp((t - FALL.line) / (FALL.front - FALL.line), 0, 1) + 90 * Math.max(0, t - FALL.front));
