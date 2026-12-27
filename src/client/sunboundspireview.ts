@@ -5,7 +5,7 @@
  * Every picture follows the server's numbers and clock. No rules here.
  */
 import { add, clamp, lerp, mul as times, qmul, qrot, smooth, sub, type Q4, type V3 } from "../shared/sunbound.ts";
-import { AWNING, BASIN, BLUE, BUTTRESS, FALL, GANTRY, HIT_SHIPS, LUCKY, MACHINE, PARAPETS, RAKE, RETREAT, SHELLS, SLED, SPIRE, SUNS, THROWN, VAULT, eyeAt, frontAt, isSpire, rakeAt, readSpire, risen, sledAt, sunsOf, type Machine, type SpireAttack } from "../shared/sunboundspire.ts";
+import { AWNING, BASIN, BLUE, BUTTRESS, FALL, GANTRY, HIT_SHIPS, LUCKY, MACHINE, PARAPETS, RAKE, RETREAT, SHELLS, SLED, SPIRE, SUNK, SUNS, THROWN, VAULT, eyeAt, frontAt, isSpire, rakeAt, readSpire, risen, sledAt, sunsOf, type Machine, type SpireAttack } from "../shared/sunboundspire.ts";
 import { seeded } from "../shared/sunboundfleet.ts";
 import { landAt } from "../shared/sunboundshore.ts";
 import { matrix, rx, ry, rz } from "./sunboundpose.ts";
@@ -22,12 +22,14 @@ export class SpireShow {
   /** What has been seen to happen already: attacks that have landed, ships that were hit. */
   private done = new Set<string>();
   private hits = new Map<number, { t: number; p: V3 }>();
-  private lids = [1, 1];
+  private lids = [0.06, 0.06];
   private doors = 0;
   private feet = new Map<number, number>();
   private was = "";
   /** How bright the blast is on everything just now, 0..1, for the light in the sky. */
   flash = 0;
+  /** Long before it wakes: a dead tower over the harbour, seen from the flight in and from everywhere on the shore. */
+  static asleep = (k: Kit["v"]) => (k.mission === "r_shore" && !isSpire(k.stage)) || (k.mission === "r_drop" && (k.stage === "guns" || k.stage === "land" || k.stage === "exit"));
   /** Is there a tower to be drawn or its remains? */
   static here = (k: Kit["v"]) => k.mission === "r_shore" && isSpire(k.stage);
 
@@ -35,9 +37,10 @@ export class SpireShow {
     const v = k.v, p = v.props, year = v.mission === "r_line";
     if (v.mission === "r_drop" || (v.mission === "r_shore" && !isSpire(v.stage))) this.slits(k);
     this.flash = 0;
+    if (SpireShow.asleep(v)) (this.lids = [0.06, 0.06]), this.tower(k, 0, null, true);
     const near = k.vis(k.rel(0, 6, -110), 60, 1500);
     if (near) this.pieces(k, year);
-    if (year) { this.ruins(k); this.lids = [1, 1]; return; }
+    if (year) { this.ruins(k); return; }
     if (!SpireShow.here(v)) { this.done.clear(); this.hits.clear(); this.feet.clear(); this.doors = 0; if (near) k.two("blastdoors", QI, k.rel(VAULT.x + VAULT.w / 2 - VAULT.t / 2, 4, VAULT.door.z), QI, k.rel(VAULT.x + VAULT.w / 2 - VAULT.t / 2, 4, VAULT.door.z)); return; }
     if (this.was !== v.stage) { this.was = v.stage; if (v.stage === "spirewake") this.done.clear(), this.hits.clear(); }
     const boom = since(k, "boom"), rise = v.stage === "spirewake" ? (k.cue ? risen(k.r) : 1) : 1, s = v.spire;
@@ -60,8 +63,8 @@ export class SpireShow {
   }
 
   // ——— the tower ———
-  private tower(k: Kit, rise: number, boom: number | null) {
-    const s = k.v.spire, t = boom ?? -1, base = lerp(-196, 0, rise), shake = rise < 1 ? Math.sin(k.t * 31) * 0.2 * (1 - rise) : 0;
+  private tower(k: Kit, rise: number, boom: number | null, asleep = false) {
+    const s = k.v.spire, t = boom ?? -1, base = lerp(-SUNK, 0, rise), shake = rise < 1 && !asleep ? Math.sin(k.t * 31) * 0.2 * (1 - rise) : 0;
     if (t >= 6.6) return;
     // It lifts, buckles inward at the foot, and folds toward the sea side, the top last.
     const lift = boom === null ? 0 : 2.6 * smooth(FALL.line, 0.5, t) * (1 - smooth(0.5, 0.85, t)), buckle = smooth(0.45, 1.6, t), lean = smooth(1.2, FALL.folds + 0.6, t) ** 1.7;
@@ -76,17 +79,20 @@ export class SpireShow {
       matrix(m, i, q, k.rel(...at), i ? 1 : 1 - 0.12 * buckle);
     }
     const seen = k.vis(k.rel(SPIRE.x, 80 + base, SPIRE.z), 110, 9000), gone = smooth(5.2, 7.6, t);
-    if (seen) k.raw({ mesh: k.c.mesh("stormspire"), bones: m, far: true, gone, shadow: t < 4 });
+    if (seen) k.raw({ mesh: k.c.mesh("stormspire"), bones: m, glow: asleep ? 0 : smooth(0.35, 0.8, rise), far: true, gone, shadow: t < 4 && !asleep });
+    // Dark and shut, they are lost against it from any way off.
+    if (asleep && Math.hypot(...k.rel(SPIRE.x, 20, SPIRE.z)) > 130) return;
     // The eyes: each looks where the server says it looks, and narrows before it does anything.
     const live = s?.a ?? [], hook = live.some((a) => a.k === "hook" && k.t < a.at + a.warn + 0.3), rake = live.some((a) => a.k === "rake" && k.t < a.at + a.warn + a.run), pin = boom !== null ? 1 : 0;
     for (const [i, w, a, on] of [[0, "upper", s?.hi ?? 0.4, hook], [1, "lower", s?.lo ?? -0.3, rake]] as const) {
-      this.lids[i] += ((on ? 0.34 : 0.86) - this.lids[i]) * (1 - Math.exp(-k.dt * 6));
+      this.lids[i] += ((rise < 0.6 ? 0.06 : on ? 0.34 : 0.86) - this.lids[i]) * (1 - Math.exp(-k.dt * 6));
       const part = pose[i ? 1 : 3], heading = a + (k.cue ? 0.6 * Math.sin(k.r * (i ? 0.9 : 1.4) + i * 2) : 0), local = sub(eyeAt(w, heading), [SPIRE.x, F, SPIRE.z]), o = add(part.p, qrot(part.q, local)), open = pin ? 0.06 : this.lids[i], far = Math.hypot(...k.rel(...o));
       if (t > 4) continue;
-      const pitch = i ? 0.32 : -0.1, turned = qmul(part.q, qmul(ry(heading), rx(pitch))), e = new Float32Array(64), glow = (pin ? 3 : 1) * (0.9 + 0.1 * Math.sin(k.t * 17 + i)) * (rise > 0.6 ? 1 : 0.1);
+      const pitch = i ? 0.32 : -0.1, turned = qmul(part.q, qmul(ry(heading), rx(pitch))), e = new Float32Array(64), glow = (pin ? 3 : 1) * (0.9 + 0.1 * Math.sin(k.t * 17 + i)) * (asleep ? 0 : rise > 0.6 ? 1 : 0.1);
       const big = i ? 1.15 : 0.95;
-      for (let b = 0; b < 4; b++) matrix(e, b, b === 1 ? qmul(turned, rx(0.34 * (open - 1))) : b === 2 ? qmul(turned, rx(-0.34 * (open - 1))) : turned, k.rel(...add(o, qrot(turned, [0, b === 1 ? (open - 1) * 1.5 * big : b === 2 ? (1 - open) * 1.5 * big : 0, 0]))), b === 3 ? big * (pin ? 0.2 : 1) : big);
+      for (let b = 0; b < 4; b++) matrix(e, b, b === 1 ? qmul(turned, rx(0.34 * (open - 1))) : b === 2 ? qmul(turned, rx(-0.34 * (open - 1))) : turned, k.rel(...add(o, qrot(turned, [0, b === 1 ? (open - 1) * 1.5 * big : b === 2 ? (1 - open) * 1.5 * big : 0, 0]))), b === 3 ? big * (pin ? 0.2 : lerp(0.15, 1, smooth(0.08, 0.34, open))) : big);
       k.raw({ mesh: k.c.mesh("spireeye"), bones: e, glow, far: true, shadow: false });
+      if (asleep) continue;
       // Seen from the far side of a harbour it is still a light.
       const dir = qrot(turned, [0, 0, 1]), to = times(k.rel(...o), -1 / Math.max(1, far)), face = Math.max(0, dir[0] * to[0] + dir[1] * to[1] + dir[2] * to[2]), g = (0.5 + face ** 3 * 2.4) * (pin ? 0.35 : 1) * (rise > 0.6 ? 1 : 0);
       const g0 = add(o, times(dir, 1.5 * big)), size = Math.max(1.6, far * 0.016) * (0.6 + 0.4 * open);
@@ -104,7 +110,7 @@ export class SpireShow {
       k.raw({ mesh: k.c.mesh("spirevent"), bones: e, glow: 0.05 + peel, far: true, shadow: false });
     }
     // The sea round its foot, while it comes up and after.
-    if (rise < 1) {
+    if (rise < 1 && !asleep) {
       this.boil(k, 26, 60 * (1 - rise) + 8);
       if (Math.random() < k.dt * 9) k.ring(SPIRE.x + (Math.random() - 0.5) * 20, SPIRE.z + 10);
     }

@@ -3,14 +3,14 @@ import test from "node:test";
 process.env.SPORTLE_TEST = "1";
 import assert from "node:assert/strict";
 import { emptySave, readSave, type Save } from "../src/shared/sunboundstory.ts";
-import { SHORE } from "../src/shared/sunboundshore.ts";
-import { RAKE, SLED, SPIRE_BOXES, SPIRE_MOST, SUNS, VAULT, handleAt, inVault, marked, readSpire, roofed, sledAt, writeSpire } from "../src/shared/sunboundspire.ts";
+import { PORT, SHORE, landAt } from "../src/shared/sunboundshore.ts";
+import { BASIN, RAKE, SLED, SPIRE, SUNK, SPIRE_BOXES, SPIRE_MOST, SUNS, VAULT, handleAt, inVault, marked, readSpire, roofed, sledAt, writeSpire } from "../src/shared/sunboundspire.ts";
 import { goneFrom, embedded } from "../src/shared/sunboundworld.ts";
 import { guide } from "../src/server/sunboundguide.ts";
 import { joinParty, leaveParty, newSun, stepSun, sunAct, sunView, type Sun } from "../src/server/sunbound.ts";
 import { announce, bring, gripOf, letGo, shielded, smash } from "../src/server/sunboundspire.ts";
 import { countOf } from "../src/shared/sunboundarmy.ts";
-import { ledgerOf, tally } from "../src/shared/sunboundfleet.ts";
+import { LENGTH, ledgerOf, roleOf, sevenAt, shipAt, tally } from "../src/shared/sunboundfleet.ts";
 import { Player } from "../scripts/sunbound-player.ts";
 
 const T0 = 1_700_000_000_000;
@@ -300,5 +300,20 @@ test("somebody at the bar goes on pushing while they look at something else", ()
     run(r, 0.05, (p) => { idle(p); p.press("interact"); });
     run(r, 2, (p) => { idle(p); quiet(g); p.faceTo(g.x + Math.sin(yaw) * 9, g.z - Math.cos(yaw) * 9); p.mv = [0, 1]; });
     assert.ok(g.props.sled > 1.4, "looking " + yaw + ": " + g.props.sled);
+  }
+});
+test("it stands over the harbour all through the mission, and nothing goes through it: not the train, not a ship", () => {
+  // The carrier is 5 m wide and under 6 high, and it comes in between the legs.
+  const gap = Math.min(...SPIRE.legs.map(([x]) => Math.abs(x))) - SPIRE.leg / 2 * 1.12;
+  assert.ok(gap > 2.8, "between the legs: " + gap);
+  assert.equal(PORT.train.x, SPIRE.x);
+  // Its lowest edge is 0.4 under the skirt; the carrier's roof is 5 over the ground it runs on.
+  const under = BASIN.floor + SPIRE.skirt - 0.4 - SUNK, roof = landAt(0, SPIRE.z) + 0.05 + 5;
+  assert.ok(under - roof > 1, "over the roof: " + (under - roof));
+  const near = (n: number, p: readonly number[]) => p[1] < SPIRE.high && Math.hypot(p[0] - SPIRE.x, p[2] - SPIRE.z) < 11 + LENGTH[roleOf(n)] / 2;
+  for (const flying of [true, false]) for (let t = flying ? 95 : 0; t < (flying ? 200 : 300); t += 0.5) {
+    const fly = flying ? t : 999, me = sevenAt(fly), l = ledgerOf({ twelve: 1 }, fly, t);
+    assert.ok(!near(7, me.p), "Seven at " + t);
+    for (let n = 1; n <= 100; n++) { const s = n === 7 ? null : shipAt(n, fly, t, l, me); assert.ok(!s || s.seen < 0.3 || !near(n, s.p), n + " at " + t); }
   }
 });

@@ -873,7 +873,7 @@ const LANDS = ["shoreland", "farshore", "crater", "farsea", "highorris", "liftfi
 /** What of the terminus stands there before and after the tower. */
 const PIECES = ["spireparapet", "spirebuttress", "spiregantry", "spireawning", "blastdoors"];
 export const FRONT_WANT: Record<string, string[]> = {
-  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
+  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spireeye", "spirevent", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
   r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore, ...SPIRE_WANT],
   r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", ...RANKS_WANT, ...GROUND_WANT.r_crown],
   r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line, ...PIECES, "spirestump", "spireshell", "patchroof"],
