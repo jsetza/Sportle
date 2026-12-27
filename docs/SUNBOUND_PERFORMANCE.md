@@ -132,7 +132,7 @@ A hundred ships overhead and two armies of a thousand on the ground. One Apple M
 | Place | Performance, 1400×784 | Low, 1632×920 | Medium, 2064×1160 | High, 2560×1440 | Ultra, 2560×1440 |
 | --- | --- | --- | --- | --- | --- |
 | First exchange in orbit | 3.4 / 4.7 | 3.7 / 5.0 | 4.4 / 5.5 | 5.8 / 6.7 (6.8 / 7.6 on another run) | 6.8 / 7.5 |
-| The storm | 2.7 / 4.5 | undefined / undefined | 3.1 / 4.7 | 3.9 / 6.0 | 5.1 / 7.2 |
+| The storm | 2.7 / 4.5 | 3.3 / 4.8 | 3.1 / 4.7 | 3.9 / 6.0 | 5.1 / 7.2 |
 | Shore assault | 6.3 / 7.6 | 7.5 / 9.3 | 9.4 / 10.2 | 13.9 / 14.9 | 17.7 / 18.6 |
 | Shield wall | 6.9 / 8.5 | 7.5 / 9.2 | 9.7 / 10.8 | 14.6 / 15.3 | 18.9 / 20.4 |
 | Flooded square | 5.5 / 7.7 | 6.3 / 9.0 | 9.7 / 14.1 | 14.2 / 15.0 | 18.6 / 19.2 |
