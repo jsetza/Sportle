@@ -107,6 +107,8 @@ try {
     await b.fill("#partyName", "Ash");
     await b.fill("#partyCode", code);
     await b.click("#partyJoin");
+    await b.waitForSelector("#partyLook:visible");
+    await b.click("#partyJoin");
     await b.waitForSelector("#partyRoom:visible");
     for (const x of ["Bex", "Cal"]) await bot(x);
     for (const [name, [mission, stage, wait, more = {}, who, third = false]] of Object.entries(SHOTS)) {

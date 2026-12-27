@@ -5,7 +5,7 @@
  */
 import { clamp } from "../shared/sunbound.ts";
 import { GEAR, GUN } from "../shared/sunboundarms.ts";
-import { CAMPAIGN, missionOf, unlocked, type Save } from "../shared/sunboundstory.ts";
+import { CAMPAIGNS, afterOf, campaignOf, missionOf, routeOf, unlocked, type Save } from "../shared/sunboundstory.ts";
 import { height } from "../shared/sunboundworld.ts";
 import { BLADES, FACTIONS, REGIONS, SKILLS, WORLDS, bladeOf, freed, has, holderOf, marksLeft, ownsBlade, standing, type FactionId, type Region } from "../shared/sunboundwar.ts";
 
@@ -80,7 +80,7 @@ function draw(save: Save) {
   p.textBaseline = "middle";
   p.font = "500 23px " + FONT;
   const places = namePlaces((r) => [X(r.x), Y(r.z)], (name) => p.measureText(name).width / 2, c.width, c.height);
-  const next = CAMPAIGN.find((m) => !save.done[m.id] && unlocked(save, m.id));
+  const next = routeOf(save.c).find((m) => !save.done[m.id] && unlocked(save, m.id));
   REGIONS.forEach((r, i) => {
     const x = X(r.x),
       y = Y(r.z),
@@ -123,12 +123,14 @@ export function warMap(save: Save, start: (id: string) => void, changed: () => v
   const was = focus?.mission ?? focus?.skill ?? focus?.blade;
   box.textContent = "";
   let act = "";
-  for (const m of CAMPAIGN) {
+  const road = routeOf(save.c);
+  $("warCampaign").textContent = CAMPAIGNS[campaignOf(save)].name + ": " + CAMPAIGNS[campaignOf(save)].title;
+  for (const m of road) {
     if (m.act !== act) box.append(el("h3", (act = m.act)));
     const b = el("button"),
       d = save.done[m.id],
       open = unlocked(save, m.id);
-    b.append(el("strong", m.name), el("em", d ? "Best " + clock(d.t) : ""), el("small", [ROLE[m.id], m.after ? "After " + (missionOf(m.after)?.name ?? "") : ""].filter(Boolean).join(" · ")), el("span", open ? m.line : m.kind));
+    b.append(el("strong", m.name), el("em", d ? "Best " + clock(d.t) : ""), el("small", [ROLE[m.id], afterOf(save.c, m.id) ? "After " + (missionOf(afterOf(save.c, m.id)!)?.name ?? "") : ""].filter(Boolean).join(" · ")), el("span", open ? m.line : m.kind));
     b.disabled = !open;
     b.dataset.mission = m.id;
     b.onclick = () => start(m.id);

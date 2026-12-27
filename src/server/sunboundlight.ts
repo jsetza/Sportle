@@ -10,6 +10,7 @@ import { missionOf } from "../shared/sunboundstory.ts";
 import { die, fell, hurt, turnToward } from "./sunboundfight.ts";
 import type { Mark } from "./sunboundguns.ts";
 import { next, put, type Scene } from "./sunboundmission.ts";
+import { longer } from "./sunboundcallbacks.ts";
 import { muster } from "./sunboundscenes.ts";
 import { SPECS, converse, event, eyeOf, foeAlive, gapTo, levelOf, random, say, shielded, showCard, spawn, standing, type Beam, type Foe, type Sun } from "./sunboundstate.ts";
 
@@ -482,8 +483,9 @@ export const FIELD_SCENES: Record<string, Scene> = {
       }
       // Somebody pushes a cart out into the road, and somebody smaller goes ahead of it.
       if (g.st > 14.6 && !g.props.crossed) (g.props.crossed = 1), converse(g, "crossing", 1.4);
-      g.fade = smooth(26, 28.5, g.st);
-      if (g.st > 29) next(g);
+      const more = g.save.picks?.witness ? longer(g, 7, "r_witness") : 0;
+      g.fade = smooth(26 + more, 28.5 + more, g.st);
+      if (g.st > 29 + more) next(g);
     },
   },
 };

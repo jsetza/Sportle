@@ -125,6 +125,27 @@ What the neighbourhoods, people and crystal cost, against the version before the
 
 The page's own work stayed at 1.2 to 1.5 ms. Low, Medium and Ultra were not measured this time. The longest 99th percentile at High is 8.1 ms.
 
+## Reenacted (2026-12-26)
+
+The second campaign's own places. One Apple M5 Mac, Chrome, High, 2560×1440, each frame waited for until the graphics chip had finished it. `REENACTED=1 node scripts/dev/sunbound-bench.mjs gpu`.
+
+| Place | Median ms | 95% | 99% |
+| --- | --- | --- | --- |
+| Reflected city (opening) | 5.8 | 9.3 | 9.4 |
+| Seven carriers | 6.2 | 10.3 | 10.8 |
+| The storm (the tow) | 8.7 | 9.0 | 9.5 |
+| Quay | 9.8 | 10.2 | 10.5 |
+| Archive pool | 9.2 | 9.4 | 9.5 |
+| Tomorrow market | 9.9 | 10.2 | 10.5 |
+| Seven returns | 4.3 | 5.2 | 6.2 |
+| Final landing | 5.9 | 6.6 | 7.6 |
+
+The first 4.5 seconds in each place at the screen's own 60 Hz: no frame over 25 ms, the longest 21 ms.
+
+The original missions against the live version (`a4890a3`), three runs each in changing order, median ms before → after: open desert 6.7 → 6.7, temple fight 5.4 → 5.4, sandstorm 6.1–6.4 → 6.4–6.5, garden 6.3–6.6 → 6.5–6.6, throne boss 5.9–6.1 → 6.3–6.4. Desert and temple were measured once each. The 95th percentile moved between 6 and 9 ms on both sides.
+
+Performance kept 60 frames a second in the five scenes photographed at it. Low, Medium and Ultra were not timed, nor was memory.
+
 ## Still to test by hand
 
 - Any phone: hand-to-screen delay filmed in slow motion, on Wi-Fi and cellular; vibration; Safari's use of the WebSocket line and the worker.

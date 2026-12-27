@@ -260,7 +260,14 @@ try {
   // The war map: points earned are spent, unearned blades stay shut, and it is all kept.
   await tv.evaluate(() => localStorage.setItem("sunbound-save", JSON.stringify({ v: 1, done: { ashes: { t: 400, d: 0 } }, at: null, echoes: [] })));
   await tv.reload();
+  // Two campaigns, side by side; nothing of one is in the other.
   await tv.click("#start");
+  await tv.waitForSelector("#campaigns:visible");
+  assert.match(await tv.locator("#slotNext_original").innerText(), /Next: .*1 of 19/);
+  assert.match(await tv.locator("#slotNext_reenacted").innerText(), /^Next: Seven Above Us$/);
+  assert.equal(await tv.locator("#slotMap_reenacted").isVisible(), false);
+  await shot(tv, "campaigns");
+  await tv.click("#slotMap_original");
   await tv.waitForSelector("#missions:visible");
   assert.ok(await tv.locator('[data-mission="horizon"]').isEnabled());
   assert.ok(await tv.locator('[data-mission="banners"]').isDisabled());
@@ -457,6 +464,7 @@ try {
 
   // ——— The campaign, a fight, and a save that survives a refresh ———
   await tv.click("#start");
+  await tv.click("#slotGo_original");
   await until("the campaign starts", async () => (await state()).stage === "fall", 20000);
   await act({ do: "test", mission: "ashes", stage: "patrol" });
   await until("a checkpoint", async () => (await state()).stage === "patrol");

@@ -13,6 +13,7 @@ import { knows } from "./sunbounddawn.ts";
 import { standOf, type Stand } from "../shared/sunboundworld.ts";
 import type { FieldCtx } from "./sunboundfieldview.ts";
 import type { Frame, Item, Look } from "./sunboundgfx.ts";
+import { grounded } from "./sunboundafter.ts";
 import { matrix, rx, ry, rz, single } from "./sunboundpose.ts";
 
 const QI: Q4 = [0, 0, 0, 1];
@@ -26,6 +27,12 @@ const each = (c: V3, k: V3) => { for (let i = 0; i < 3; i++) c[i] *= k[i]; };
 /** What the sky and the ground are made of, away from Veyra's desert. */
 const WORLDS: Record<string, World> = {
   tempest: { ground: [0, 0, 0, 0], wind: 0.7, storm: 0.95 },
+  r_lift: { ground: [0, 0, 0, 0], wind: 0.8, storm: 0 },
+  r_quay: { ground: [0, 0, 0, 0], wind: 0.35, storm: 0 },
+  r_witness: { ground: [0, 0, 0, 0], wind: 0.12, storm: 0 },
+  r_market: { ground: [0, 0, 0, 0], wind: 0.45, storm: 0 },
+  r_return: { ground: [0, 0, 0, 0], wind: 0, storm: 0 },
+  r_line: { ground: [0, 0, 0, 0], wind: 0.3, storm: 0 },
   sleeping: { ground: [0, 0, 0, 0], wind: 0, look: (l) => { l.haze = 0.004; each(l.ambSky, [1.7, 1.55, 1.4]); each(l.ambGround, [2.4, 2.1, 1.8]); } },
   caravan: { ground: [0, 0, 0, 0], wind: 0.5 },
   siege: { ground: [0, 0, 0, 0], wind: 0.4 },
@@ -54,6 +61,8 @@ export class PlacesView {
   get lamps() { return this.lampsNow; }
   /** The sea's surface above the eye. */
   sea = -1e9;
+  /** How far up the whole place has gone past somebody in a lift. */
+  sink = 0;
   /** The light, wind and ground of the world this mission is on. Changes `look`. */
   air(v: SunView, look: Look, storm: Frame["storm"], eye: V3, time: number): { wind: number; ground: World["ground"]; terrain: boolean; away: boolean } | null {
     const w = WORLDS[v.mission],
@@ -84,7 +93,7 @@ export class PlacesView {
       storm[3] = 0;
     }
     if (v.stage === "dawn") look.stars = 0;
-    return { wind, ground: w.ground, terrain: v.mission !== "moon", away: AWAY.has(v.mission) };
+    return { wind, ground: w.ground, terrain: v.mission !== "moon" && !v.mission.startsWith("r_"), away: AWAY.has(v.mission) };
   }
   items(items: Item[], c: PlaceCtx, a: SunView, b: SunView, k: number, v: SunView, x: number, z: number) {
     this.lampsNow = [];
@@ -110,7 +119,7 @@ export class PlacesView {
         if (Math.random() < c.dt * rate * (c.low ? 0.4 : 1)) c.puff({ x: p.x + px + (Math.random() - 0.5) * s, y: p.gy + py, z: p.z + pz + (Math.random() - 0.5) * s, vx: (Math.random() - 0.5) * 0.8, vy: (o.up ?? 1.6) * (0.7 + Math.random() * 0.6), vz: (Math.random() - 0.5) * 0.8, life: o.life ?? 2.6, s0: s * 0.5, s1: s * 2, r: o.r ?? 0.3, g: o.g ?? 0.28, b: o.b ?? 0.27, a: o.a ?? 0.3, drag: 0.6, fall: 0 });
       };
     // The dive is flown over open ground; its place is only the end of it, seen from far off.
-    items.push({ mesh: c.mesh("place:" + id), bones: single(QI, rel(0, 0, 0), 1), sand: AWAY.has(v.mission) ? 0 : id === "cistern" ? 0 : 0.35, far: v.mission === "descent" });
+    if (!grounded(v)) items.push({ mesh: c.mesh("place:" + id), bones: single(QI, rel(0, this.sink, 0), 1), sand: AWAY.has(v.mission) ? 0 : id === "quay" || id === "year" ? 0.12 : id === "dock" ? 0 : id === "market" ? 0.2 : id === "cistern" || id === "archive" ? 0 : 0.35, far: v.mission === "descent" });
     this.spin += c.dt;
     const fall = (age: number, over = 0.8) => (age < 0 ? 0 : Math.min(1, age / over) ** 2);
     for (const [fx, fz, s] of FOLK[v.mission + "." + v.stage] ?? []) c.person(s, p.x + fx, p.gy, p.z + fz, Math.atan2(x - p.x - fx, -(z - p.z - fz)));

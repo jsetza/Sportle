@@ -27,7 +27,7 @@
               <path d="M944 14V106H954C1008 106 1008 14 954 14Z" />
             </g>
           </svg>
-          <p>The Shattered Dominion</p>
+          <p id="campaignName">The Shattered Dominion</p>
         </div>
         <nav id="mainMenu" aria-label="Main menu">
           <button id="continue" hidden>Continue campaign<small id="continueAt"></small></button>
@@ -44,9 +44,38 @@
         <p id="menuHint">Arrow keys and Enter, or click</p>
       </section>
 
+      <section id="campaigns" class="screen" hidden>
+        <h2>Choose a campaign</h2>
+        <div id="slots">
+          <article id="slot_original" aria-labelledby="slotName_original">
+            <img src="/sunbound-original.jpg" width="960" height="540" alt="" />
+            <h3 id="slotName_original"><small>Original</small>The Shattered Dominion</h3>
+            <p>“Your ship is falling. Somewhere in the wreck is your sword.”</p>
+            <p class="next" id="slotNext_original"></p>
+            <div class="row">
+              <button id="slotGo_original">Start</button>
+              <button id="slotMap_original">War map</button>
+            </div>
+          </article>
+          <article id="slot_reenacted" aria-labelledby="slotName_reenacted">
+            <img src="/sunbound-reenacted.jpg" width="960" height="540" alt="" />
+            <h3 id="slotName_reenacted"><small>Reenacted</small>The City on the End of a Rope</h3>
+            <p>“Seven ships carry a city through a storm. Someone aboard is giving orders in your voice.”</p>
+            <p class="next" id="slotNext_reenacted"></p>
+            <div class="row">
+              <button id="slotGo_reenacted">Start</button>
+              <button id="slotMap_reenacted">War map</button>
+            </div>
+          </article>
+        </div>
+        <p class="fine">Each keeps its own missions, choices, checkpoints and times. Neither needs the other. Settings and your katana are shared.</p>
+        <button class="back" data-back>Back</button>
+      </section>
+
       <section id="missions" class="screen side" hidden>
         <div id="warLeft">
           <h2>The war for Veyra</h2>
+          <p id="warCampaign" class="fine"></p>
           <p id="warLine" class="fine"></p>
           <div id="missionList"></div>
           <label class="check"><input type="checkbox" id="unlockAll" /> Open every built mission</label>
@@ -75,6 +104,7 @@
           <h3>Join a friend</h3>
           <label>Their code<input id="partyCode" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC123" /></label>
           <button id="partyJoin" class="line">Join</button>
+          <p id="partyLook" role="status" hidden></p>
         </div>
         <div id="partyRoom" hidden>
           <div id="partyInvite">
@@ -83,6 +113,7 @@
             <button id="partyCopy" class="line">Copy invite link</button>
           </div>
           <ul id="crew" aria-label="In this party"></ul>
+          <p id="partyCampaign"></p>
           <p id="partyStatus" role="status"></p>
           <button id="partyGo" class="line">Choose a mission</button>
           <button id="partyPair" class="line">Connect your katana</button>
@@ -276,6 +307,7 @@
         <p id="choiceHint"></p>
       </div>
       <div id="card" hidden aria-live="polite"></div>
+      <p id="cueTitle" hidden><b>SUNBOUND</b><span>REENACTED</span></p>
       <div id="guide" hidden role="status"><p id="guideT"></p><p id="guideW"></p></div>
       <p id="revealHint" hidden></p>
       <p id="sound" hidden aria-live="polite"></p>

@@ -15,6 +15,7 @@ import { balance, grudge, scaled, tough, warded } from "./sunboundcrowd.ts";
 import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
 import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
+import { orrisCuts } from "./sunboundreenacted.ts";
 import { MOON } from "../shared/sunboundplaces.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
@@ -362,7 +363,7 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
     } else {
       s.stopped = true;
       event(g, "block", c.at, 0.7);
-      say(g, "The stone does not answer. Cut along the line carved in it.");
+      say(g, g.mission.startsWith("r_") ? (o.line ? "It gives sideways. Cut straight down." : "It holds. Cut straight across.") : "The stone does not answer. Cut along the line carved in it.");
     }
     return;
   }
@@ -400,7 +401,7 @@ function staged(g: Sun): Cuttable[] {
   // The ropes that hold the great mirrors.
   if (g.mission === "mirrors" && g.stage === "glare") return TIES.map((t) => ({ id: t.id, x: FIELD.x + t.x, y: height(FIELD.x + t.x, FIELD.z + t.z), z: FIELD.z + t.z, half: 0, r: 0.6, line: null }));
   if (g.mission === "banners" && g.goal && g.props.standard) return [{ id: "standard" + g.props.standard, x: g.goal.x, y: g.y, z: g.goal.z, half: 0, r: 0.7, line: null }];
-  return sagaCuts(g);
+  return g.mission.startsWith("r_") ? orrisCuts(g) : sagaCuts(g);
 }
 /** A foe's blow reaches the player: clash, parry, block, or hurt. Returns what happened. */
 export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "block" | "hurt" {
@@ -746,7 +747,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       if (f || eye || g.cinema) g.pitch += (want - g.pitch) * Math.min(1, dt * (gun && g.cinema ? 8 : 2));
     }
     const wish = Math.hypot(mv[0], mv[1]),
-      moon = g.mission === "moon";
+      moon = g.mission === "moon" || (g.mission === "r_return" && g.stage === "cross");
     const jump = pressed(g, "dodge");
     if (jump && g.stun <= 0 && !g.dodge && g.floor) {
       if (moon && wish > 0.25) {

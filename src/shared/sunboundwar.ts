@@ -2,7 +2,7 @@
  * SUNBOUND: the war and what the player carries through it. Difficulty, skills, blades, factions
  * and who holds which part of Veyra. Tables and small pure functions only; the server applies them.
  */
-import type { Save } from "./sunboundstory.ts";
+import { CAMPAIGN, type Save } from "./sunboundstory.ts";
 
 // ——— difficulty ———
 export type Level = "story" | "warrior" | "master";
@@ -56,7 +56,12 @@ export const CHOICES = {
   crown: ["break", "take"],
   people: ["free", "bind"],
 } as const;
-export type ChoiceId = keyof typeof CHOICES;
+/** Asked only in Reenacted: who holds the evidence, and who gets the hour. */
+export const MORE_CHOICES = {
+  witness: ["public", "sealed"],
+  market: ["crews", "ren"],
+} as const;
+export type ChoiceId = keyof typeof CHOICES | keyof typeof MORE_CHOICES;
 export type FactionId = "thalari" | "caravan" | "throne";
 export const FACTIONS: Record<FactionId, { name: string; line: string }> = {
   thalari: { name: "Thalari", line: "The desert people, who read the sand." },
@@ -81,8 +86,8 @@ export function standing(s: Save): Record<FactionId, number> {
   if (p.teacher === "spare") out.throne++;
   return out;
 }
-/** Skill points: one for each mission finished, and one more for taking the ring by right. */
-export const marksEarned = (s: Save) => Object.keys(s.done).length + (s.picks?.oath === "claim" ? 1 : 0);
+/** Skill points: one for each of the nineteen missions finished, and one more for taking the ring by right. The six that only Reenacted has give none. */
+export const marksEarned = (s: Save) => CAMPAIGN.filter((m) => s.done[m.id]).length + (s.picks?.oath === "claim" ? 1 : 0);
 export const marksLeft = (s: Save) => Math.max(0, Math.min(SKILLS.length, marksEarned(s)) - (s.skills?.length ?? 0));
 export const has = (s: Save, id: SkillId) => !!s.skills?.includes(id);
 

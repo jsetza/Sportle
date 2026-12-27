@@ -83,7 +83,7 @@ export const THROW = { speed: 13.5, up: 0.2, gravity: 13, fuse: 2.2 };
 export const owns = (saves: readonly Save[], from: string, id: string, found: Record<string, number>, mission: string) =>
   mission === "training" || !!found[id] || saves.some((s) => !!s.all || !!s.done[from]);
 /** Places where only steel is welcome: the Thalari ring, and the lessons about the sword. */
-export const bladesOnly = (mission: string) => mission === "master" || mission === "lessons";
+export const bladesOnly = (mission: string) => ["master", "lessons", "r_lift", "r_quay", "r_witness"].includes(mission);
 
 // ——— aiming ———
 /** Which way a shot leaves: the middle of the view, moved by where a phone points. */

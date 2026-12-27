@@ -11,7 +11,7 @@ import { Director, HIP, Stance, angle, armOf, iaiBody, poseInHand, type Angle, t
 import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
 import { Tracks } from "./sunboundsand.ts";
 import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
-import { BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, girth, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
+import { standOf, BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, girth, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
 import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock, lean } from "./snapclock.ts";
@@ -23,6 +23,9 @@ import { makeModel } from "./sunboundmake.ts";
 import { FieldView } from "./sunboundfieldview.ts";
 import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
+import { ArchiveView, FALL_WANT } from "./sunboundarchive.ts";
+import { ORRIS_WANT, OrrisView } from "./sunboundorris.ts";
+import { grounded } from "./sunboundafter.ts";
 import { lastPicture, lifeNeeds, picture } from "./sunboundlives.ts";
 import type { Look as Sight } from "./sunboundguide.ts";
 import { GunHand, LASTS, PARTS, Strips, gunBones, gunHold, gunOn, poseOf, tumble, type Thread } from "./sunboundgunview.ts";
@@ -54,7 +57,7 @@ type Prop = { mesh: string; x: number; z: number; y?: number; q?: Q4; s?: number
 /** Lit dust in the air of a closed place, by how closed it is. */
 function indoors(v: SunView): number {
   if (v.mission === "ashes" && !v.props.gone && ["wake", "blade", "cut"].includes(v.stage)) return 0.03;
-  return ({ sleeping: 0.007, sovereign: 0.006, furnace: 0.004 } as Record<string, number>)[v.mission] ?? 0;
+  return ({ r_market: 0.0035, r_witness: 0.005, sleeping: 0.007, sovereign: 0.006, furnace: 0.004 } as Record<string, number>)[v.mission] ?? 0;
 }
 /** Suns, sky and air through the day. Angles in degrees: heading from north, height. */
 type Hour = { t: number; a: [number, number]; b: [number, number]; look: Omit<Look, "sunA" | "sunB"> };
@@ -229,10 +232,15 @@ export class SunScene {
       banners: ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "jarBroken", "sahrakai", "anchor", "line", "lineWeak", "pylon", "sael", "throneFlag", "freeFlag", "person:ally", "person:ally2", "person:nahl", "person:infantry", "person:warden", "person:marksman", "person:duelist", "person:sentinel", "person:marshal", "person:marshal2", "city", "warship"],
       mirrors: ["sunTower", "sunEye", "sunRing", "mirrors", "mirrorTeeth", "greatMirror", "burntWagon", "sandglass", "longnoon", "sinkstone", "seed", "flask", "person:infantry", "person:marksman", "person:mirror", "person:mirror2", "person:warden", "person:duelist", "person:ally", "person:ally2"],
       ...PLACE_WANT,
+      ...ORRIS_WANT,
       menu: ["person:ren", "sahrakai", "warship"],
     };
-    return [...new Set(["katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? []), ...lifeNeeds(mission), ...(mission === "title" ? [] : LAND)])];
+    return [...new Set([...(mission === "ashes" ? FALL_WANT : []), "katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? []), ...lifeNeeds(mission), ...(mission === "title" ? [] : LAND)])];
   }
+  /** The second campaign's own missions: what moves in them, and their cameras. */
+  readonly orris = new OrrisView();
+  /** A borrowed tool in the hand where the sword would be: 1 a hook cutter, 2 a dock baton. */
+  private tool = 0;
   private works: Worker | null | undefined;
   private orders = new Map<string, (() => void)[]>();
   /** Have the models built in the background. Resolves when all are on the card; `step` hears how many are, of how many. */
@@ -1166,6 +1174,7 @@ export class SunScene {
     const bones = poseBody(b);
     if (!this.menu && !this.view?.ride && !this.view?.sled && Math.abs(y - ground(x, z, y + 0.5)) < 0.3) this.stood.push(x, y, z, 0.62);
     items.push({ mesh: this.mesh("person:" + style + (isGun(arm) ? ":bare" : "")), bones, sand: 0.12, ...extra });
+    if (this.tool && this.tool < 3 && style.endsWith(":bare") && !isGun(arm)) items.push({ mesh: this.mesh(this.tool === 1 ? "hookcutter" : "baton"), bones: bones.slice(BONE.weapon * 16, BONE.weapon * 16 + 16), ...extra });
     if (isGun(arm)) items.push({ mesh: this.mesh(arm === "glass" ? "sandglass" : "longnoon"), bones: gunOn(arm, bones.subarray(BONE.weapon * 16, BONE.weapon * 16 + 16)), ...extra, glow: extra.glow ?? 1 });
   }
   private base(look: Look, yaw: number, pitch: number, fov: number): Omit<Frame, "vp" | "handVP" | "invVP" | "items"> {
@@ -1404,6 +1413,8 @@ export class SunScene {
       for (let i = 0; i < 3; i++) eye[i] += arm[i] * k2;
     } else this.boom = 1;
     this.glance(v, dt);
+    this.orris.begin(v, this.shown0);
+    this.tool = grounded(v) ? 3 : v.mission.startsWith("r_") ? (v.props.tool ?? 0) : 0;
     const got = this.shot(v, { x, y, z, yaw }, dt);
     let look2 = view,
       lens2 = fov;
@@ -1450,8 +1461,14 @@ export class SunScene {
       wind = lerp(wind, 1, s);
     }
     if (falling) look.haze *= 0.32;
+    // Two suns, so the same rock goes over the glass twice.
+    if (falling && v.campaign === "reenacted") {
+      const band = (t: number, w: number) => Math.exp(-(((v.st - t) / w) ** 4)), one = band(12.4, 0.55), two = band(14.3, 0.8);
+      for (let i = 0; i < 3; i++) look.colA[i] *= 1 - 0.92 * one - 0.2 * two, look.colB[i] *= 1 - 0.92 * two - 0.2 * one, look.ambSky[i] *= 1 - 0.4 * Math.max(one, two);
+    }
     const land = this.places.air(v, look, storm, eye, this.shownAt);
     if (land) wind = land.wind;
+    const sky = this.orris.sky(v, look, eye, this.t, this.lean);
     // ——— things ———
     const items: Item[] = [];
     const bumps = this.worm(items, a, b, k, riding, dt);
@@ -1459,10 +1476,13 @@ export class SunScene {
     this.heapEye = [eye[0], eye[2]];
     this.world(items, v, fwd);
     this.setpieces(items, a, b, k, v, x, y, z, yaw, dt);
+    this.places.sink = this.orris.sink;
     this.places.items(items, { eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean, person: (s, px, py, pz, h) => this.person(items, s, px, ground(px, pz, py + 1), pz, h, { stance: 0.2 }) }, a, b, k, v, x, z);
     this.field.items(items, { eye, t: this.t, dt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean }, a, b, k, v);
     this.people(items, v, dt);
     if (!falling) this.lives.items(items, { eye, t: this.t, draw: this.gfx.q.draw, low: this.lean, age: (id) => this.cutAge(v, id), mesh: (n) => this.mesh(n), seen: (p, r, max) => this.seen(p, r, max, fwd), person: (s, px, py, pz, h, o) => this.person(items, s, px, py, pz, h, o) }, v, this.shown0);
+    this.orris.items(items, { eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean, person: (s, px, py, pz, h, o) => this.person(items, s, px, py, pz, h, o) }, v);
+    this.brakeHand(items, v, eye, look2);
     for (const f of b.foes) this.foe(items, a.foes.find((o) => o.id === f.id) ?? f, f, k, v, dt);
     for (const f of b.allies) this.foe(items, a.allies.find((o) => o.id === f.id) ?? f, f, k, v, dt);
     for (const f of b.friends) if (!falling && !f.away) this.friend(items, a.friends.find((o) => o.seat === f.seat) ?? f, f, k, riding, dt);
@@ -1475,7 +1495,7 @@ export class SunScene {
     const vf = Math.cos(wrap(this.heading - yaw)) * v.speed,
       vs = Math.sin(wrap(this.heading - yaw)) * v.speed;
     this.cloth.step(dt, riding ? 7 : sled ? Math.min(9, sled.sp * 0.25) : vf + (v.dodge ? 3 : 0), vs, yaw, this.gust(x, z, yaw, wind), v.pose?.k === "raise" ? 0.5 : 0);
-    const style = v.seat ? "blade" + v.seat : "ren";
+    const style = (v.seat ? "blade" + v.seat : "ren") + (this.unarmed(v) || this.tool ? ":bare" : "");
     if ((riding || sled) && shown && v.phase === "play") {
       if (sled) {
         const q = qmul(ry(-sled.h), qmul(rx(sled.pit), rz(-sled.rol))),
@@ -1503,8 +1523,8 @@ export class SunScene {
     const count = this.stepPuffs(dt, fwd);
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     return {
-      ...gr, ...cam, eye, look, items, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
-      grade: { ...gr.grade, sight: this.sharp, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: Math.max(clamp(lerp(a.fade, b.fade, k), 0, 1), this.shown0 !== null && !v.reveal!.over && v.time < 1 ? 1 - smooth(0, 0.45, this.shown0) : 0), bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
+      ...gr, ...cam, ...sky, eye, look, items, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
+      grade: { ...gr.grade, sight: this.sharp, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: Math.max(clamp(lerp(a.fade, b.fade, k), 0, 1), this.orris.dark(), this.shown0 !== null && !v.reveal!.over && v.time < 1 ? 1 - smooth(0, 0.45, this.shown0) : 0), bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
     };
   }
   private crowd = 0;
@@ -1584,7 +1604,7 @@ export class SunScene {
   // ——— the look at a place before it begins ———
   private lives = new LivesView();
   /** Which reveal is running here, and how far it has got by this page's own even clock. */
-  private showing = { n: -1, t: 0 };
+  readonly showing = { n: -1, t: 0 };
   private shown0: number | null = null;
   private dropped = -1;
   /** A friend has seen enough of it: their own screen goes back to their own eyes, and waits. */
@@ -1610,6 +1630,12 @@ export class SunScene {
   private opening(v: SunView, me: { x: number; y: number; z: number; yaw: number }): { shot: Shot; w: number; set?: boolean } | null {
     const r = this.shown0;
     if (r === null || !v.reveal) return null;
+    const o = this.orris.shot(v, this.opt.calm),
+      pl = o && standOf(v.mission);
+    if (o && pl) {
+      const s = aim([pl.x + o.eye[0], pl.gy + o.eye[1], pl.z + o.eye[2]], [pl.x + o.at[0], pl.gy + o.at[1], pl.z + o.at[2]], o.fov);
+      return { shot: { ...s, roll: s.roll + (o.roll ?? 0) }, w: 1 - (o.own ?? 0), set: true };
+    }
     const p = picture(v.mission, r, this.opt.calm);
     if (!p) return null;
     if (!("ren" in p) && !("ride" in p)) return { shot: aim(p.eye, p.at, p.fov), w: 1, set: true };
@@ -1707,8 +1733,9 @@ export class SunScene {
     }
     const ray = this.field.now;
     if (ray && ray.on > 0.05) out.push(...this.rel(ray.x, ray.y + 2.6, ray.z), ray.on * (9 + Math.sin(this.t * 31)));
-    if (this.places.lamps.length) {
-      const all = [...out, ...this.places.lamps],
+    const own = v.mission.startsWith("r_") ? this.orris.lamps : this.places.lamps;
+    if (own.length) {
+      const all = [...out, ...own],
         near = Array.from({ length: all.length / 4 }, (_, i) => i).sort((p, q) => Math.hypot(all[p * 4], all[p * 4 + 2]) - Math.hypot(all[q * 4], all[q * 4 + 2]));
       return new Float32Array(near.slice(0, 6).flatMap((i) => all.slice(i * 4, i * 4 + 4)));
     }
@@ -1889,6 +1916,7 @@ export class SunScene {
       this.charm += (lever - this.charm) * Math.min(1, dt * 7);
       matrix(m, 1, qmul(lean, rx(this.charm)), qrot(lean, [0.62, -0.74, -1]));
       items.push({ mesh: this.mesh("cockpit"), bones: m, view: false, shadow: false });
+      if (v.campaign === "reenacted") this.orris.grip = ArchiveView.fall(items, { mesh: (n) => this.mesh(n), t: this.t, dt, low: this.lean, puff: (p) => this.puff(p), eye: [this.eye[0], this.eye[1], this.eye[2]] }, v, lean, m);
     }
     if (v.mission === "ashes" && v.stage !== "fall" && !v.props.gone) {
       if (!v.props.katana && v.stage !== "blade") {
@@ -2172,7 +2200,7 @@ export class SunScene {
       if (Math.random() < dt * 60) this.dust(x, y + 0.12, z, 2, 0.6, 1.3, 0.55, 0.9);
       return;
     }
-    const gone = b.s === "dead" && !BIG.has(b.k) && b.k !== "castellan" ? smooth(8, 13.5, b.a) : 0;
+    const gone = b.s === "dead" && !v.mission.startsWith("r_") && !BIG.has(b.k) && b.k !== "castellan" ? smooth(8, 13.5, b.a) : 0;
     const flash: Item["flash"] = at.flash > 0 ? [2.6, 1.6, 0.8, at.flash * 0.4] : [0, 0, 0, 0];
     const f = a.s === b.s ? lerp(a.f, b.f, k) : b.f;
     if (b.k === "stalker") {
@@ -2226,7 +2254,18 @@ export class SunScene {
       body.nod = -0.5;
       body.hand = { p: [0.24, 0.5, -0.32], q: at.q };
     }
-    if (b.s === "dead") {
+    // An inspector who has had enough puts it down and kneels. Nobody is killed on the quay.
+    const quit = v.mission.startsWith("r_") && b.k === "infantry";
+    if (b.s === "dead" && quit) {
+      const down = smooth(0.2, 1.1, b.a);
+      body.crouch = 0.46 * down;
+      body.lean = 0.12 * down;
+      body.nod = 0.3 * down;
+      body.pace = 0;
+      body.two = false;
+      body.hand = { p: [0.3, lerp(1, 0.72, down), -0.3], q: rx(-1.2) };
+      body.left = [-0.3, lerp(1, 0.72, down), -0.3];
+    } else if (b.s === "dead") {
       const down = smooth(0.35, 1.05, b.a);
       body.crouch = 0.42 * smooth(0, 0.4, b.a) * (1 - down * 0.8);
       body.stance = 0.6;
@@ -2240,7 +2279,7 @@ export class SunScene {
         body.p[1] += 0.13 * down - gone * 0.3;
       }
     }
-    items.push({ mesh: this.mesh("person:" + (b.k === "furnace" && (b.s === "dead" || (v.props.quenched ?? 0) > this.shownAt) ? "furnace2" : styleOf(b))), bones: this.bonesOf(at, body, near), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
+    items.push({ mesh: this.mesh("person:" + (b.k === "furnace" && (b.s === "dead" || (v.props.quenched ?? 0) > this.shownAt) ? "furnace2" : quit ? (b.s === "dead" && b.a > 0.25 ? "inspector:bare" : "inspector") : styleOf(b))), bones: this.bonesOf(at, body, near), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
     if (b.k === "marksman" && b.s === "wind") {
       // Its line of aim, thin at first, then bright: step off it, or meet it.
       const from = add([x, y + 1.42, z], scale3(forward(h), 0.95)),
@@ -2447,10 +2486,26 @@ export class SunScene {
     }
     return { q, p };
   }
+  /** In the first missions of the second campaign there is no sword yet. */
+  private unarmed(v: SunView) {
+    return v.mission.startsWith("r_") && v.props.tool === 0;
+  }
+  /** The player's own hand on something in the world, drawn where that thing is. */
+  private brakeHand(items: Item[], v: SunView, eye: V3, view: Q4) {
+    const g = this.orris.grip;
+    if (!g || this.base3 && !this.shown0) return;
+    const inv = qinv(view),
+      at = qrot(inv, sub(g.at, eye)),
+      from: V3 = [v.hand * 0.42, -0.72, -0.1],
+      p = mix3([v.hand * 0.3, -0.75, -0.35], at, g.w);
+    if (Math.hypot(...at) > 1.6) return;
+    items.push({ mesh: this.mesh(v.hand > 0 ? "arm:r" : "arm:l"), bones: poseArm(p, qrot(inv, g.axis), from, v.hand, view), shadow: false });
+  }
   private katana(items: Item[], v: SunView, view: Q4, dt: number, riding: boolean, falling: boolean) {
     this.seg = [9, 9, 9, 9];
     this.low += ((v.stage === "swallow" && v.st > 17 ? 1 : v.down ? 0.24 : 0) - this.low) * (1 - Math.exp(-dt * 2.4));
     this.tip = null;
+    if (this.unarmed(v) || this.tool === 3) return void (this.trail.length = 0);
     if (falling || v.sled || v.stage === "wake" || v.phase === "dead" && v.bars > 0.7) return;
     if (this.hands.shown !== "blade") return this.gunInHand(items, v, view, dt, riding);
     // Seen from behind, the sword is in the figure's hand, not ours.
@@ -2493,7 +2548,7 @@ export class SunScene {
     const m = new Float32Array(32);
     matrix(m, 0, qmul(view, q), world(at));
     matrix(m, 1, qmul(ry(-this.yaw), qmul(rz(this.charm), rx(0.12 * Math.sin(this.t * 2.2)))), world(pommel));
-    if (!outside) items.push({ mesh: this.mesh(v.blade && v.blade !== "star" ? "katana:" + v.blade : "katana"), bones: m, view: true, glow: 0.7 + 0.35 * Math.sin(this.t * 1.7) + v.focus * 3 + (v.sw?.c ? 3 : 0), shadow: false });
+    if (!outside) items.push({ mesh: this.mesh(this.tool ? (this.tool === 1 ? "hookcutter" : "baton") : v.blade && v.blade !== "star" ? "katana:" + v.blade : "katana"), bones: m, view: true, glow: 0.7 + 0.35 * Math.sin(this.t * 1.7) + v.focus * 3 + (v.sw?.c ? 3 : 0), shadow: false });
     const axis = qrot(q, [0, 1, 0]);
     const T = Math.tan((this.fovNow * RAD) / 2),
       onScreen = (p: V3) => [0.5 + p[0] / Math.max(0.05, -p[2]) / T / 2 / (this.w / this.h), 0.5 + p[1] / Math.max(0.05, -p[2]) / T / 2];
@@ -2506,7 +2561,7 @@ export class SunScene {
     if (two && !outside) items.push({ mesh: this.mesh(hd > 0 ? "arm:l" : "arm:r"), bones: poseArm(add(at, qrot(q, [0, -0.095, 0.002])), axis, [hd * (-0.24 + at[0] * hd * 0.3), -0.68, -0.08 + (at[2] + 0.46) * 0.5], hd > 0 ? -1 : 1, view), view: true, shadow: false });
     // Remember the blade's path for its trail.
     const hot = v.sw ? (v.sw.f > 0.03 && v.sw.f < 0.9 ? 0.55 + v.sw.p * 0.45 + (v.sw.c ? 0.7 : 0) : 0) : 0;
-    this.trail.push({ a: add(at, qrot(q, [0, 0.62, -0.004])), b: add(at, qrot(q, [0, 1.17, 0.045])), t: this.t, hot });
+    this.trail.push({ a: add(at, qrot(q, [0, this.tool ? 0.5 : 0.62, -0.004])), b: add(at, qrot(q, [0, this.tool ? 0.86 : 1.17, 0.045])), t: this.t, hot: this.tool ? hot * 0.55 : hot });
     while (this.trail.length && this.t - this.trail[0].t > 0.2) this.trail.shift();
     // The point drawn through the sand throws some of it, and leaves a line.
     if (v.sw && hot && !outside) {

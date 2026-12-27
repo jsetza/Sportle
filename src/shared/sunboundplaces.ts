@@ -3,29 +3,9 @@
  * measured from the middle of its own place (x east, z south, y up from its ground), and both the
  * server (what stops you) and the display (what you see) are made from these same tables.
  */
-export type Style = "wall" | "stone" | "black" | "hull" | "rock" | "crate" | "gold" | "wood" | "ivory" | "glass" | "none";
-/** A solid block: middle, width, depth, height. `id` names one that can be cleared away. */
-export type PBox = { x: number; z: number; w: number; d: number; h: number; y: number; yaw: number; k: Style; id?: string };
-/** Somewhere to stand; `y` at its north end, `y2` at its south end. */
-export type PFloor = { x: number; z: number; w: number; d: number; y: number; y2: number; k: Style };
-export type PPost = { x: number; z: number; r: number; h: number; k: Style };
-export type Place = {
-  id: string;
-  /** Middle, and how far the ground is levelled round it (0 leaves the dunes alone), and over what distance it blends in. */
-  x: number; z: number; r: number; fall: number; lift: number;
-  /** Height of the place above that ground: decks and shards hang in the air. */
-  up: number;
-  /** Half the width and depth of the part people walk about in. */
-  hw: number; hd: number;
-  boxes: PBox[]; floors: PFloor[]; posts: PPost[];
-  /** Lamps, and how far each one's light reaches. Named lamp0, lamp1… */
-  lamps: [number, number][];
-};
-type Opt = { y?: number; yaw?: number; k?: Style; id?: string };
-const box = (x: number, z: number, w: number, d: number, h: number, o: Opt = {}): PBox => ({ x, z, w, d, h, y: o.y ?? 0, yaw: o.yaw ?? 0, k: o.k ?? "wall", ...(o.id ? { id: o.id } : {}) });
-const deck = (x: number, z: number, w: number, d: number, y: number, k: Style = "stone", y2 = y): PFloor => ({ x, z, w, d, y, y2, k });
-const post = (x: number, z: number, r: number, h: number, k: Style = "stone"): PPost => ({ x, z, r, h, k });
-const place = (id: string, x: number, z: number, r: number, fall: number, o: Partial<Place>): Place => ({ id, x, z, r, fall, lift: 0, up: 0, hw: 40, hd: 40, boxes: [], floors: [], posts: [], lamps: [], ...o });
+import { box, deck, place, post, type Place } from "./sunboundplacekit.ts";
+import { ORRIS_AT, ORRIS_PLACES } from "./sunboundorris.ts";
+export type { PBox, PFloor, PPost, Place, Style } from "./sunboundplacekit.ts";
 
 // ——— Into the Black Storm: ribs of an old ship, and three masts that feed the wind ———
 /** Slabs to stand behind. The wind always comes from the north. */
@@ -288,14 +268,14 @@ const hall = place("hall", 10500, 400, 96, 220, {
   posts: [[-10, 64], [10, 64], [-10, 39], [10, 39], [-10, 13], [10, 13], [-17, -30], [17, -30], [-17, -48], [17, -48]].map(([x, z]) => post(x, z, 1, 14, "gold")),
 });
 
-export const PLACES: Place[] = [storm, cistern, road, obol, fleet, foundry, drowned, garden, arena, moon, steps, hall];
+export const PLACES: Place[] = [storm, cistern, road, obol, fleet, foundry, drowned, garden, arena, moon, steps, hall, ...ORRIS_PLACES];
 /** Which mission happens where. */
 export const AT: Record<string, string> = {
-  tempest: "storm", sleeping: "cistern", caravan: "road", siege: "obol", fleet: "fleet", furnace: "foundry", tide: "drowned", garden: "garden", blades: "arena", moon: "moon", descent: "steps", sovereign: "hall",
+  tempest: "storm", sleeping: "cistern", caravan: "road", siege: "obol", fleet: "fleet", furnace: "foundry", tide: "drowned", garden: "garden", blades: "arena", moon: "moon", descent: "steps", sovereign: "hall", ...ORRIS_AT,
 };
 export const placeOf = (mission: string) => PLACES.find((p) => p.id === AT[mission]);
 /** Missions that are not on Veyra: none of its landmarks can be seen from them. */
-export const AWAY: ReadonlySet<string> = new Set(["fleet", "furnace", "tide", "garden", "blades", "moon", "descent", "sovereign"]);
+export const AWAY: ReadonlySet<string> = new Set(["fleet", "furnace", "tide", "garden", "blades", "moon", "descent", "sovereign", ...Object.keys(ORRIS_AT)]);
 /** Lamps to put out, by mission: a guard near one sees you as if by day. */
 export const lampsOf = (mission: string): [number, number][] => {
   const p = placeOf(mission);

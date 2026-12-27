@@ -52,6 +52,39 @@ export const NUDGE = { name: 12, turn: 25, asked: 7 };
 
 /** Every stage's steps in order, keyed mission.stage. The server picks one; tests check that none is missing. */
 export const STEPS: Readonly<Record<string, readonly string[]>> = {
+  "r_lift.brake": ["Pull the yellow brake", "Watch the cage"],
+  "r_lift.trim": ["Keep the two white marks together", "Hold them there"],
+  "r_lift.fork": ["Cut straight across the upright wrap", "Cut straight down through the level wrap", "Step on the docking pedal"],
+  "r_lift.berth": ["Wait for the jaws to meet", "Lock the fork", "It is down. Look at them"],
+
+  "r_quay.step": ["Wait for the bridge to be tested", "Cross to the quay", "Follow Tavi to the customs shed"],
+  "r_quay.shutters": ["Take the dock baton", "Guard the first blow", "Hold the customs shed", "Cut straight down through the strap", "Go in and see them"],
+  "r_quay.count": ["Release the striped clips", "Pull the bell rope", "Take the other handle of the cart", "Walk with the medic", "Ask for the bell's clapper", "Hang the clapper and ring", "Go back to the bell court", "Remove the cloth at the receiver", "Listen to all three"],
+  "r_quay.stay": ["Keep the receiver connected", "Put the clamp back", "Listen to the receiver"],
+  "r_quay.lift": ["Follow Tavi down to the freight lift", "Step into the lift", "Going down"],
+
+  "r_witness.listen": ["Follow the light to a brass cylinder", "Listen", "Take what you heard to the desk"],
+  "r_witness.compare": ["Take hold of a wheel", "Turn it until the raised marks meet", "Let go of the wheel", "Listen to them together", "Let the desk line them up"],
+  "r_witness.assessor": ["Someone is coming down the stair", "Get the cylinder past the guard", "Go round him behind the fish pillar", "Count the plates"],
+  "r_witness.publish": ["Listen", "Give every district a copy or send it under seal"],
+  "r_witness.depart": ["Go back to the Pale Heron", "Release the port lock", "Wait for Eska's hand", "Release the last lock", "Hold on"],
+
+  "r_market.paper": ["Hold the slip to the low sun", "Read the mark", "Follow Tavi to the ramp"],
+  "r_market.queue": ["Roll the shade aside", "Pull the public counterweight", "Walk down with the water cart"],
+  "r_market.audit": ["Take hold of a dial", "Turn it until the raised ticks meet", "Let go of the dial", "Let the foreman set them", "Lift the plate under the meter", "Listen to the foreman"],
+  "r_market.hour": ["Go to the speaking booth", "Give the hour away or use it", "Listen"],
+
+  "r_return.cross": ["Run and dodge at the edge", "Land on the lit platform", "Cross to the cabin"],
+  "r_return.tow": ["Bring the two needles together", "Hold them level", "Steady. Wait for the next pull", "Go to the needles beside the opening"],
+  "r_return.test": ["Ask it something", "Listen", "Think about what it said"],
+  "r_return.refuse": ["Guard as the pulse reaches you", "Wait for the next pulse", "Lift out the plate that gives orders", "Listen"],
+
+  "r_line.inspect": ["Ask where Orris should land", "Listen", "Go to the bell court"],
+  "r_line.cutoff": ["Drop the latch by hand", "Hold the bell court", "Go to the bell court"],
+  "r_line.vote": ["Ring the question on the laundry bell", "Ask every street", "Watch the bells answer"],
+  "r_line.descent": ["Bring the two needles together", "Hold them level", "Steady. Wait for the next pull", "Wait for Tavi's closed fist", "Release the winch", "Let the line run"],
+  "r_line.after": ["Ring a berth", "Cross the footbridge", "Take the veto stamp", "Set the stamp on the map", "Open your hand to the crews", "Lift the cloth on the receiver", "Walk to the house"],
+
   "ashes.fall": ["Brace for impact", "Pull the ballast lever"],
   "ashes.wake": ["Take Mourning Star"],
   "ashes.blade": ["Match your grip"],
@@ -201,5 +234,44 @@ export const REVEALS: Readonly<Record<string, RevealDef>> = {
   lessons: { stage: "walk", time: 3 },
   training: { stage: "ring", time: 3 },
 };
+/**
+ * Reenacted's own, each by its name and each seen or not seen for itself: a mission may have
+ * several, and one may come in the middle of a stage, when its scene asks for it.
+ */
+export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean; lines?: readonly CueLine[] }>> = {
+  "r_lift.open": {
+    mission: "r_lift", stage: "brake", time: 14,
+    lines: [[5.6, "TAVI ORR: Seven's gone slack."], [12.2, "ESKA VALE: Keep that cage out of the water.", true]],
+  },
+  "r_lift.survey": {
+    mission: "r_lift", stage: "trim", time: 22,
+    lines: [[17.4, "ESKA: That was our berth.", true], [19, "Can you turn us?", true], [20.5, "ESKA: Already did.", true]],
+  },
+  // Halfway over: the crossing from outside, with the whole depth of the place under it.
+  "r_quay.look": { mission: "r_quay", stage: "step", time: 6, mid: true },
+  // What the water shows when it holds still: a token on its edge, and then a hand that is grown.
+  "r_witness.token": { mission: "r_witness", stage: "listen", time: 6, mid: true },
+  "r_witness.public": { mission: "r_witness", stage: "publish", time: 8, mid: true },
+  "r_witness.sealed": { mission: "r_witness", stage: "publish", time: 7, mid: true },
+  "r_witness.launch": {
+    mission: "r_witness", stage: "depart", time: 31, mid: true,
+    lines: [[17, "ESKA: Ren. You know what two taps means?", true], [20, "I've got you.", true], [21.8, "ESKA: Good.", true]],
+  },
+  // The first thing the market makes is a piece of paper, and it already has a name on it.
+  "r_market.paper": { mission: "r_market", stage: "paper", time: 8, lines: [[3.6, "TAVI: You haven't decided yet?"], [5.6, "I haven't even seen the well."]] },
+  "r_market.strip": { mission: "r_market", stage: "hour", time: 7, mid: true },
+  "r_return.open": { mission: "r_return", stage: "cross", time: 9, lines: [[1.2, "ESKA'S VOICE: Passenger. Bring the ship in. I've got the dock."], [6.4, "MARO, radio: That's… No. That's a speaker."]] },
+  "r_return.tap": { mission: "r_return", stage: "refuse", time: 8, mid: true },
+  "r_line.open": {
+    mission: "r_line", stage: "inspect", time: 9,
+    lines: [[1.4, "TAVI: They want you to tell us where to land."], [3.8, "And you?"], [5, "TAVI: I'd like to learn how to be wrong without taking a city with me.", true]],
+  },
+  "r_line.kettle": { mission: "r_line", stage: "after", time: 9, mid: true },
+  // Behind the shutter somebody laughs. He heard it.
+  "r_quay.face": { mission: "r_quay", stage: "shutters", time: 6, mid: true, lines: [[4.4, "ASSESSOR: Close it.", true]] },
+};
+/** What is said over a picture: when, what, and whether it is said afterwards to someone who didn't watch. */
+export type CueLine = readonly [number, string, true?];
+export const cuesOf = (mission: string) => Object.keys(CUES).filter((c) => CUES[c].mission === mission);
 /** On its way: which one, which showing of it, how far it has got and how long it is (s). */
 export type Reveal = { id: string; n: number; t: number; of: number; over: boolean; /** The first thing there will be to reach, for the last picture to look at. */ to?: [number, number, number] };

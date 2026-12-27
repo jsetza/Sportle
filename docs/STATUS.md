@@ -1,5 +1,21 @@
 # Handoff status — 2026-12-26 (Claude session)
 
+## SUNBOUND: Reenacted, a second campaign (2026-12-26)
+
+**On the `sunbound-reenacted` branch: not pushed, not merged, not live.** Asked for by the owner in a written script and shot list, kept whole in [docs/prompts/SUNBOUND_REENACTED.md](prompts/SUNBOUND_REENACTED.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
+
+- **Two campaigns at Start,** side by side, each with its own Continue, war map, choices, checkpoints and times. Original is as it was, with the same save. Reenacted has 25 missions: three before the fall, the nineteen with callbacks, three after the throne. Settings, keys and calibration are shared.
+- **Seven Above Us:** aboard the Pale Heron. Pull the brake that saves a clinic, balance the tow, cut the fouled fork free, land beside the city of Orris. **Everybody Downstairs:** three neighbourhoods prove with bells that they are lived in. **In My Name:** a drowned archive, and orders recorded in Ren's voice; seal the originals or send them. The descent into From the Ashes is rewritten: an early press on the lever now stops at the lever, and does not decide it.
+- **After the Throne:** a market that sells tomorrow's water, seven ships that answer to a dead voice, and the last landing, which ends in four ways.
+- **The old missions remember it** in small things, and only what the save really holds. A choice never made has no line.
+- **Pictures:** water that reflects the real scene and throws light on the walls, sheets of cloud with ships ploughing through them, the planet from outside, breath on glass, cloud shadow on the ground, dust that thins where it meets the floor, light in skin. Performance and Low keep the reflected city, more cheaply, and drop the rest.
+- **Tests:** type check, build and **758 of 758** unit tests, with main's new looks merged in. New suites: `sunbound-slots` (8), `sunbound-orris` (20), `sunbound-after` (9). The phone, keyboard, friends and screen browser checks pass; friends timed out loading a page once with everything else running and passed alone. New: `scripts/sunbound-reenacted-smoke.mjs`. Its `slots` part switches between the campaigns twice, refreshes, joins a friend and opens a new room; its `play` part plays from an empty slot past the first fight with nothing but keys, at real pace: 14 seconds from the lift appearing to the first control, 3 minutes to the end of the fight. No model is built during play in either campaign.
+- **Frame times:** 4.3 to 9.9 ms in the middle and 10.8 at the 99th percentile in the eight new places, at High and 2560×1440 on one M5 Mac; the longest gap at 60 Hz was 21 ms. The old missions are within the measurement's own spread ([numbers](SUNBOUND_PERFORMANCE.md)).
+- **Shorter than the script asked:** a scripted player who reads nothing, looks at nothing and is never lost takes 92, 197, 142, 125, 105 and 201 seconds for the six new missions, about 14 minutes in all, where the script aimed for about an hour. People will be slower; nobody knows by how much.
+- **Not done:** the brief's test with someone who has never seen it. Fog is drawn by distance and by shafts of light on High and Ultra, not as separate volumes at each vent. Skin light uses an estimate, not a thickness map. Surface relief is computed, not stored in normal maps. Memory was not measured. The other games' browser checks were not run; none of their code changed.
+- **Captures:** [the new scenes](screenshots/sunbound/reenacted.jpg), and [the original campaign before and after](screenshots/sunbound/original-before-after.jpg), which looks the same.
+- **Next:** give somebody the first seven minutes without help and ask what they saved, whose voice they heard and where they are going.
+
 ## Every other game: the richer look (2026-12-26)
 
 **In the `kart-look` pull request; the owner asked for it to go live on 2026-12-26.** Asked for by the owner after Kart and SUNBOUND. Judged from pictures of the same moments before and after, on one Mac in Chrome. **No real phone, no other computer, and nobody has played these by hand.** Rules, scoring and controls are unchanged.
@@ -30,7 +46,7 @@
 
 ## SUNBOUND: The empty cup, a campaign revision (2026-12-26)
 
-**On the `sunbound-empty-cup` branch, in an open pull request: not merged, not live.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_EMPTY_CUP.md](prompts/SUNBOUND_EMPTY_CUP.md). Compared with `7eb95b7`, the version that is live. **No person has played it, no real phone was used and nobody has heard the sounds.**
+**Merged to main and live since 2026-12-26** ([pull request 7](https://github.com/jsetza/Sportle/pull/7)). Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_EMPTY_CUP.md](prompts/SUNBOUND_EMPTY_CUP.md). Compared with `7eb95b7`, the version that is live. **No person has played it, no real phone was used and nobody has heard the sounds.**
 
 - **A crystal shows the next step** in all 100 stages, lessons and practice included: a mark in the world, one line of words, the count, and why it is waiting when it is. Guided, Subtle (short reminders, clues before answers) or Off, and a key that asks for it now. Off the screen it goes to the edge. It never points through a wall on foot, never at either answer to a question, and only reads the game (`src/server/sunboundguide.ts`).
 - **Every mission opens on three pictures:** something small and human, then the land, then Ren's own view of the first thing to do. The world is held still while they run, any deliberate step or cut ends them, and what follows is the same whether they were watched or skipped. With reduced motion they are still pictures.

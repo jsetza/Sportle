@@ -239,6 +239,7 @@
   align-items: flex-start;
 }
 .side .back,
+#campaigns .back,
 .row button {
   margin-top: 26px;
   margin-right: 18px;
@@ -248,6 +249,7 @@
   cursor: pointer;
 }
 .side .back:hover,
+#campaigns .back:hover,
 .row button:hover {
   background: #d7a55a22;
 }
@@ -279,6 +281,56 @@
   width: 18px;
   height: 18px;
   flex: none;
+}
+#campaigns {
+  padding: clamp(20px, 5vh, 60px) clamp(24px, 6vw, 110px);
+  overflow: auto;
+  background: linear-gradient(#0a0605d9, #0a0605c4);
+}
+#slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: clamp(20px, 3.4vw, 56px);
+  margin: 18px 0;
+}
+#slots article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+#slots img {
+  width: 100%;
+  height: auto;
+  max-height: 42vh;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+  background: #1a0f0b;
+}
+#slots h3 {
+  margin: 16px 0 6px;
+  font-size: clamp(21px, 1.9vw, 30px);
+  font-weight: 500;
+  color: #fff1d6;
+}
+#slots h3 small {
+  display: block;
+  font-size: 16px;
+  color: var(--gold);
+  margin-bottom: 2px;
+}
+#slots p {
+  margin: 0 0 8px;
+  max-width: 48ch;
+  color: #ead5b4;
+}
+#slots p.next {
+  color: #c9ae8a;
+  flex: 1;
+}
+#slots .row {
+  display: flex;
+  gap: 26px;
 }
 #missions.side {
   width: 100vw;
@@ -700,6 +752,41 @@
   letter-spacing: 0.1em;
   color: #f4d9b0;
   margin-top: 6px;
+}
+#cueTitle {
+  position: absolute;
+  right: clamp(28px, 9vw, 170px);
+  top: 21%;
+  margin: 0;
+  text-align: right;
+  text-shadow: 0 0 18px #000;
+}
+#cueTitle b {
+  display: block;
+  font-weight: 300;
+  font-size: clamp(19px, 2vw, 31px);
+  letter-spacing: 0.34em;
+  margin-right: -0.34em;
+}
+#cueTitle span {
+  display: block;
+  margin-top: 7px;
+  font-size: clamp(12px, 0.95vw, 15px);
+  letter-spacing: 0.42em;
+  margin-right: -0.42em;
+  color: #f4d9b0;
+}
+#cueTitle.door {
+  right: 0;
+  left: 0;
+  top: 34%;
+  text-align: center;
+}
+#cueTitle.door b {
+  font-size: clamp(34px, 5vw, 78px);
+}
+#cueTitle.door span {
+  font-size: clamp(15px, 1.5vw, 24px);
 }
 @keyframes cardIn {
   from {

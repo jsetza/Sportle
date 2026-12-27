@@ -37,7 +37,7 @@ export class LivesView {
       const at: V3 = [p[0] + (m.x ?? 0) - c.eye[0], p[1] + (m.y ?? 0) - c.eye[1], p[2] + (m.z ?? 0) - c.eye[2]];
       if (!c.seen(at, (o.r ?? 2) * (o.s ?? 1), (o.max ?? 600) * c.draw)) continue;
       const q: Q4 = facing((o.face ?? 0) + ((m.turn ?? 0) * 180) / Math.PI, (o.tip ?? 0) + (m.tip ?? 0), (o.roll ?? 0) + (m.roll ?? 0));
-      items.push({ mesh: c.mesh(o.mesh), bones: single(q, at, (o.s ?? 1) * (m.s ?? 1)), sand: o.sand ?? 0, far: o.far });
+      items.push({ mesh: c.mesh(o.mesh), bones: (o.bones ?? single)(q, at, (o.s ?? 1) * (m.s ?? 1)), sand: o.sand ?? 0, far: o.far });
     }
     for (const [i, { o, p }] of this.souls.entries()) {
       if ((o.shot && reveal === null) || (o.when && !o.when(v))) continue;

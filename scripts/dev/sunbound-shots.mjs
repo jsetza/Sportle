@@ -152,7 +152,7 @@ try {
     for (const n of list.filter((n) => !Array.isArray(SHOTS[n]))) {
       // Menu screens, with half a campaign behind them.
       if (n !== "menu") await page.evaluate(() => localStorage.setItem("sunbound-save", JSON.stringify({ v: 1, done: { ashes: { t: 431, d: 1 }, horizon: { t: 96, d: 0 }, back: { t: 260, d: 2 }, master: { t: 180, d: 0 }, shadow: { t: 240, d: 0 } }, at: null, echoes: [], picks: { oath: "return", water: "thalari" }, skills: ["riposte"] }))), await page.reload(), await page.waitForFunction(() => window.sun?.scene.times.length > 60);
-      if (n === "map") await page.click("#start");
+      if (n === "map") await page.click("#start"), await page.click("#slotMap_original");
       if (n === "comfort") await page.click("#settings");
       await sleep(500);
       await page.screenshot({ path: join(out, n + ".png") });

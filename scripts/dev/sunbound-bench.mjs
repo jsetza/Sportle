@@ -61,9 +61,10 @@ async function enter(p) {
   ({ code, credential: key } = await (await made).json());
   await p.waitForFunction(() => window.sun.scene.view?.stage === "ring");
 }
-const PLACES = { "open desert": ["ashes", "patrol"], "temple fight": ["ashes", "cross", { at: [30, -400], yaw: 0 }], "sandworm ride": ["back", "rocks"], "sandstorm": ["back", "storm"], "sled": ["horizon", "run"], "banner battle": ["banners", "third"], "garden": ["garden", "names"], "throne boss": ["sovereign", "throne"], "five worlds' streets": ["tide", "bells"], "caravan road": ["caravan", "haul"], "the dawn": ["sovereign", "dawn"] };
+// REENACTED=1 measures the second campaign's own places instead (this checkout only).
+const PLACES = process.env.REENACTED ? { "reflected city": ["r_lift", "brake", { look: 7 }], "seven carriers": ["r_lift", "trim", { look: 2 }], "the storm": ["r_lift", "trim"], "quay": ["r_quay", "step"], "archive pool": ["r_witness", "listen"], "tomorrow market": ["r_market", "paper"], "seven returns": ["r_return", "cross"], "final landing": ["r_line", "descent"] } : { "open desert": ["ashes", "patrol"], "temple fight": ["ashes", "cross", { at: [30, -400], yaw: 0 }], "sandworm ride": ["back", "rocks"], "sandstorm": ["back", "storm"], "sled": ["horizon", "run"], "banner battle": ["banners", "third"], "garden": ["garden", "names"], "throne boss": ["sovereign", "throne"], "five worlds' streets": ["tide", "bells"], "caravan road": ["caravan", "haul"], "the dawn": ["sovereign", "dawn"] };
 const go = async (p, [mission, stage, more]) => {
-  await act({ mission, stage });
+  await act({ ...(mission.startsWith("r_") ? { campaign: "reenacted" } : {}), mission, stage });
   if (more) await act(more);
   await p.waitForFunction((s) => window.sun.scene.view?.stage === s, stage);
 };
@@ -122,7 +123,7 @@ try {
         let on = true, last = performance.now();
         const f = (n) => { const a = performance.now(); t.push(a - last); last = a; if (on) requestAnimationFrame(f); };
         requestAnimationFrame(f);
-        await fetch("/api/sunbound/act?room=" + m.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + m.key }, body: JSON.stringify({ do: "test", mission: m.mission, stage: m.stage }) });
+        await fetch("/api/sunbound/act?room=" + m.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + m.key }, body: JSON.stringify({ do: "test", ...(m.mission.startsWith("r_") ? { campaign: "reenacted" } : {}), mission: m.mission, stage: m.stage }) });
         await new Promise((r) => setTimeout(r, 4500));
         on = false;
         return { t, took };

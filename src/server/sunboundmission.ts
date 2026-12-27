@@ -7,16 +7,19 @@ import { leanOf } from "../shared/sunboundblade.ts";
 import {
   DISCS, ECHOES, GUNS, JUGS, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SLED_START, STORM, SUPPLIES, TEMPLE, WRECK, YARD, courseOf, finaleSpine, ground, height, ridePoint, siteAt, trailSpine, SADDLE, collide, goneFrom, onBack,
 } from "../shared/sunboundworld.ts";
-import { ECHO_LINES, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
+import { FLOWS, campaignOf, checkpointFor, missionOf, stageOf, unlocked } from "../shared/sunboundstory.ts";
 import { die, hurt, rise } from "./sunboundfight.ts";
 import { refill } from "./sunboundguns.ts";
 import { bossPhase } from "./sunboundai.ts";
 import { MORE } from "./sunboundscenes.ts";
 import { FIELD_SCENES } from "./sunboundlight.ts";
 import { SAGA, stepSaga } from "./sunboundsaga.ts";
+import { REENACTED } from "./sunboundreenacted.ts";
+import { AFTER_SCENES } from "./sunboundafter.ts";
+import { callbacks } from "./sunboundcallbacks.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
-import { stageLines } from "../shared/sunboundscript.ts";
+import { echoLines, stageLines } from "../shared/sunboundscript.ts";
 import { SPECS, converse, byPhone, event, foeAlive, gapTo, leadOf, nearest, quiet, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
 export const put = (g: Sun, x: number, z: number, yaw: number, y = 1e4) => {
@@ -99,8 +102,11 @@ export function next(g: Sun) {
   for (const p of g.party) if (p.down) rise(p, 60);
   const list = order(g),
     i = list.indexOf(g.stage);
-  if (i + 1 < list.length) enter(g, list[i + 1], false);
-  else finish(g);
+  if (i + 1 < list.length) return enter(g, list[i + 1], false);
+  const on = campaignOf(g.save) === "reenacted" ? FLOWS[g.mission] : undefined;
+  finish(g);
+  // Reenacted's opening is one evening: a door, a lift, a fall, and no screen between them.
+  if (on && unlocked(g.save, on)) startMission(g, on);
 }
 export function finish(g: Sun) {
   g.phase = "done";
@@ -142,7 +148,7 @@ function enter(g: Sun, s: string, resumed: boolean) {
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
 export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
 /** Missions live in several files; which one makes no difference to play. */
-const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage];
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage] ?? REENACTED[g.mission + "." + g.stage] ?? AFTER_SCENES[g.mission + "." + g.stage];
 export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
 export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>
@@ -154,7 +160,7 @@ export const echoes = (g: Sun, ids: string[]): Thing[] =>
           p.saves++;
         }
       event(g, "echo", [e.x, height(e.x, e.z) + 1, e.z], 1, e.id);
-      ECHO_LINES[e.id].forEach((s, i) => g.queue.push({ t: g.time + 0.5 + i * 5, s }));
+      echoLines(e.id, g.save).forEach((s, i) => g.queue.push({ t: g.time + 0.5 + i * 5, s }));
     }, e.id === "sun" ? TEMPLE.y - siteAt("temple").level + 1 : 0.9),
   );
 
@@ -173,6 +179,8 @@ const ashesProps = (g: Sun, s: string) => {
   if (i > 5) g.props.lander = 1;
   if (i < 3) g.armed = false;
 };
+/** What is heard on the way down in Reenacted: metal letting go, a buckle, a clasp, and the case. */
+const FALLING = [["peel", 0.5], ["buckle", 5], ["buckle2", 8.4], ["clasp", 11.2], ["crest", 25.6], ["crack", 26.4], ["grit", 31.3]] as const;
 const SCENES: Record<string, Scene> = {
   "ashes.fall": {
     enter(g) {
@@ -182,13 +190,19 @@ const SCENES: Record<string, Scene> = {
       g.yaw = 0.18;
       g.pitch = -0.25;
       [g.x, g.y, g.z] = fallAt(0);
+      // In Reenacted nobody has just woken up in it: the picture goes straight on from the door.
+      if (campaignOf(g.save) === "reenacted") g.props.again = 1;
     },
     step(g, dt) {
       [g.x, g.y, g.z] = fallAt(g.st);
       const ahead = fallAt(g.st + 0.4);
       const yaw = yawTo(g.x, g.z, ahead[0], ahead[2]);
       g.yaw += wrap(yaw - g.yaw) * Math.min(1, dt * 0.6);
-      g.fade = 1 - smooth(0, 2.5, g.st) + smooth(30.4, 31, g.st);
+      const again = !!g.props.again;
+      g.fade = (again ? 0 : 1 - smooth(0, 2.5, g.st)) + smooth(again ? 30.7 : 30.4, 31, g.st);
+      // Somebody who skips the picture still gets the lever, after a blink.
+      if (g.props.blink !== undefined) g.fade = Math.max(g.fade, 1 - smooth(0.1, 0.7, g.st - g.props.blink));
+      if (again) for (const [id, t] of FALLING) if (g.st > t && !g.props["_" + id]) (g.props["_" + id] = 1), event(g, "cue", null, 0.8, id);
       g.bars = 0.6;
       if (g.st > 17.5 && g.st < 25.5 && !g.props.lever) g.prompt = { x: g.x, y: g.y + 1, z: g.z - 1, t: "Pull the ballast lever", act: "interact" };
       else g.prompt = null;
@@ -202,7 +216,8 @@ const SCENES: Record<string, Scene> = {
       if (g.prompt && anyPressed(g, "interact")) {
         g.props.lever = 1;
         event(g, "lever");
-        say(g, "PALE HERON: Nose rising. That may be enough.");
+        if (g.props.again) event(g, "cue", null, 1, "clunk");
+        else say(g, "PALE HERON: Nose rising. That may be enough.");
       }
       if (g.st >= 31 && !g.props.crashed) {
         g.props.crashed = 1;
@@ -649,7 +664,7 @@ const SCENES: Record<string, Scene> = {
 export const BEAT = { every: 1.5, window: 0.24, need: 4, most: 14 };
 const newRide = (): NonNullable<Sun["ride"]> => ({ s: 0, of: RIDE.length, steer: 0, sp: 18, trust: 0.55, bal: 1, off: 0, lane: 0, bolt: 0, anchors: 0, beat: 0, hits: 0, vOff: 0, vS: 0, next: 1.2, boltAt: 0, boltLane: 0, beats: 0, miss: 0, warn: 0 });
 /** Take a press of this button from anyone in the party. */
-const anyPressed = (g: Sun, b: string) => g.party.reduce((got, p) => pressed(p, b) || got, false);
+export const anyPressed = (g: Sun, b: string) => g.party.reduce((got, p) => pressed(p, b) || got, false);
 /** Someone struck in time with the ring. Two friends striking the same beat count once. */
 function struck(g: Sun) {
   const hit = g.party.reduce((got, p) => struckBy(p) || got, false);
@@ -770,7 +785,7 @@ export function leaning(g: Sun): [number, number] {
   return [all.reduce((s, l) => s + l[0], 0) / n, all.reduce((s, l) => s + l[1], 0) / n];
 }
 /** How one player leans: right and forward, from the blade or the keys. */
-function leanBy(g: Sun): [number, number] {
+export function leanBy(g: Sun): [number, number] {
   const k = g.tv.mv;
   if (Math.hypot(k[0], k[1]) > 0.05) return [k[0], k[1]];
   if (byPhone(g)) {
@@ -1125,7 +1140,7 @@ export function stepSled(g: Sun, dt: number) {
 export function stepMission(g: Sun, dt: number) {
   const scene = sceneOf(g);
   if (!scene) return;
-  if (g.mode === "walk" && g.stage !== "swallow" && g.stage !== "arrive" && !g.props.leaving && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
+  if ((g.mode === "walk" || (g.mode === "still" && g.mission.startsWith("r_"))) && g.stage !== "swallow" && g.stage !== "arrive" && !g.props.leaving && g.fade > 0 && g.stage !== "wake") g.fade = Math.max(0, g.fade - dt * 1.1);
   if (g.bars > 0 && !g.arena && SAGA[g.mission + "." + g.stage]) g.bars = Math.max(0, g.bars - dt);
   if (g.bars > 0 && ["cut", "supplies", "patrol", "cross", "ring", "circle", "oath", "garrison", "first"].includes(g.stage)) g.bars = Math.max(0, g.bars - dt);
   // Spoken lines.
@@ -1146,7 +1161,9 @@ export function stepMission(g: Sun, dt: number) {
   stepSaga(g, dt);
   if (g.stage !== stage || g.phase !== phase) return;
   scene.step?.(g, dt);
-  if (!together(g) || g.stage !== stage) return;
+  if (g.stage !== stage) return;
+  callbacks(g);
+  if (!together(g)) return;
   // What the scene asks of the leader, it asks of anyone standing in the same place.
   if (g.prompt) for (const p of g.party) if (p !== g && !p.prompt && !p.down && (g.mode !== "walk" || gapTo(p, g.prompt) < 4)) p.prompt = g.prompt;
 }

@@ -13,6 +13,7 @@ import { COURT, HELM, DOORS, VALVES, seaAt } from "../shared/sunboundplaces.ts";
 import { BANNERS, FLATS, GATES, LINE, MESAS, SAEL, SLABS, SLED_START, TOLL, THAL, YARD, ground, height, ridePoint, siteAt, standOf } from "../shared/sunboundworld.ts";
 import { ALCOVES, PADS, SPINDLES } from "./sunboundlivesmesh.ts";
 import { rx, ry, rz, type Body } from "./sunboundpose.ts";
+import { again } from "./sunboundagain.ts";
 import { dawn, dawnShot, knows } from "./sunbounddawn.ts";
 
 /** What a thing is told when it moves: the page's clock, how long since the reveal began (99 without one), the game. */
@@ -30,10 +31,12 @@ export type Thing = {
   when?: (v: SunView) => boolean;
   /** Only there while the opening pictures run. */
   shot?: boolean;
+  /** For a model with parts of its own: every part's place, given the whole's. */
+  bones?: (q: Q4, at: V3, s: number) => Float32Array;
   /** Moves; null hides it. */
   move?: (n: Now) => Shift | null;
 };
-export type Act = "stand" | "work" | "sweep" | "reach" | "sit" | "kneel" | "carry" | "wave" | "wrap" | "shield" | "bow" | "tap" | "practice" | "lean" | "pull";
+export type Act = "stand" | "work" | "sweep" | "reach" | "sit" | "kneel" | "carry" | "wave" | "wrap" | "shield" | "bow" | "tap" | "practice" | "lean" | "pull" | "salute" | "join";
 export type Soul = { style: string; at: V3; face: number | "ren"; act: Act; s?: number; far?: boolean; shot?: boolean; when?: (v: SunView) => boolean; move?: (n: Now) => Shift | null };
 /** One picture: until when (s), from where, looking where, how wide. `ren`: behind their shoulder, ending as their own view. */
 export type Shot3 = { till: number; from?: V3; at?: V3; from2?: V3; at2?: V3; fov?: number; fov2?: number; ren?: boolean; ride?: boolean };
@@ -72,6 +75,9 @@ export function doing(act: Act, t: number): Partial<Body> {
     case "bow": return { hand: H([0.12, 1.05, -0.24]), left: [-0.12, 1.05, -0.24], lean: 0.42, nod: -0.3 };
     case "tap": return { hand: H([0.22, 1.02 + 0.07 * Math.max(0, w) ** 3, -0.48]), left: [-0.2, 0.96, -0.14], nod: -0.2, lean: 0.12 };
     case "practice": { const k = (t % 2.6) / 2.6, d = smooth(0.35, 0.5, k) * (1 - smooth(0.7, 0.95, k)); return { hand: H([0.06, lerp(1.75, 0.95, d), lerp(-0.2, -0.62, d)]), left: [-0.04, lerp(1.7, 0.9, d), lerp(-0.18, -0.58, d)], stance: 0.6, lean: 0.12 * d, two: false }; }
+    case "salute": return { hand: H([0.15, 1.7, -0.17]), left: [-0.24, 0.92, -0.04], nod: 0.06, stance: 0.1 };
+    // Kneeling, both hands together: how people wait for water.
+    case "join": return { crouch: 0.42, lean: 0.24, nod: -0.34, stance: 0.5, hand: H([0.035, 0.98 + 0.01 * slow, -0.34]), left: [-0.035, 0.98 + 0.01 * slow, -0.34] };
     case "lean": return { hand: H([0.2, 0.98, -0.34]), left: [-0.2, 0.98, -0.34], lean: 0.2, nod: -0.1 + 0.05 * slow };
     case "pull": return { hand: H([0.08, 1.3 + 0.3 * w, -0.34]), left: [-0.08, 1.3 - 0.3 * w, -0.34], lean: 0.08, stance: 0.4 };
     default: return { hand: H([0.24, 0.94, -0.1]), left: [-0.24, 0.94, -0.1], nod: 0.04 * slow };
@@ -557,7 +563,11 @@ const MADE = new Map<string, Life>();
 export function lifeOf(mission: string): Life | null {
   if (!LIFE[mission]) return null;
   let l = MADE.get(mission);
-  if (!l) MADE.set(mission, (l = LIFE[mission]()));
+  if (!l) {
+    l = LIFE[mission]();
+    const more = again(mission);
+    MADE.set(mission, (l = { ...l, things: [...l.things, ...(more.things ?? [])], souls: [...l.souls, ...(more.souls ?? [])] }));
+  }
   return l;
 }
 /** Every model its people and things may show. */

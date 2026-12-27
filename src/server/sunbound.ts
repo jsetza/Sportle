@@ -6,8 +6,8 @@
  */
 import { TUNE, BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView, isPose, POSE_LIST } from "../shared/sunbound.ts";
 import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
-import { missionOf, readSave, stageOf } from "../shared/sunboundstory.ts";
-import { REVEALS } from "../shared/sunboundguide.ts";
+import { campaignOf, checkpointFor, emptySave, isCampaign, missionOf, readSave, routeOf, stageOf } from "../shared/sunboundstory.ts";
+import { CUES, REVEALS } from "../shared/sunboundguide.ts";
 import { isLevel } from "../shared/sunboundwar.ts";
 import { courseOf, ground } from "../shared/sunboundworld.ts";
 import { stepFoes } from "./sunboundai.ts";
@@ -18,9 +18,9 @@ import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
 import { guideFor } from "./sunboundguide.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
-import { dimmed, dismissed, endReveal, held, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
+import { dimmed, dismissed, endReveal, held, offerCue, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
 import { apart, crewOf, dodgeOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover, poseOf } from "./sunboundparty.ts";
-import { SPECS, byPhone, event, leadOf, newControl, newSun, spawn, together, type Control, type Sun } from "./sunboundstate.ts";
+import { SPECS, byPhone, event, leadOf, newControl, newSun, sameCampaign, spawn, together, useSave, type Control, type Sun } from "./sunboundstate.ts";
 export { joinParty, leaveParty, leadOf, newSun, type Sun };
 
 /** A phone took the katana (again). Presses it made before the drop are not replayed. */
@@ -146,19 +146,32 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
 function touchKeys(g: Sun) {
   g.lastKeys = g.time;
 }
+/** The save a page starts from, in the campaign it says it is for. Nothing is written if the two don't agree. */
+function take(g: Sun, a: Record<string, unknown>) {
+  if (a.campaign !== undefined && !isCampaign(a.campaign)) throw Error("Unknown campaign");
+  const s = a.save === undefined ? (isCampaign(a.campaign) ? g.slots[a.campaign] : g.save) : readSave(a.save);
+  if (isCampaign(a.campaign) && campaignOf(s) !== a.campaign) throw Error("That save belongs to the other campaign");
+  useSave(g, s);
+  sameCampaign(g);
+}
+/** Which of Reenacted's pictures the leader hasn't seen yet, or wants every time. */
+const cuesIn = (v: unknown) => Object.keys(CUES).filter((c) => Array.isArray(v) && v.includes(c));
 export function sunAct(g: Sun, a: Record<string, unknown>) {
   const act = String(a.do ?? "");
   if (act === "start" || act === "continue" || act === "restart" || act === "menu") {
     g.soon = "";
     g.show = false;
+    g.cues = [];
     g.reveal = null;
   }
   if (act === "start") {
-    if (a.save !== undefined) g.save = readSave(a.save);
+    take(g, a);
     g.show = a.reveal === true;
-    startMission(g, String(a.mission ?? "ashes"));
+    g.cues = cuesIn(a.cues);
+    startMission(g, String(a.mission ?? routeOf(g.save.c)[0].id));
   } else if (act === "continue") {
-    if (a.save !== undefined) g.save = readSave(a.save);
+    take(g, a);
+    g.cues = cuesIn(a.cues);
     if (!g.save.at) throw Error("No checkpoint saved yet");
     // Only one that is still ahead: coming back to a place is not arriving there.
     const stages = missionOf(g.save.at.m)!.stages.map((s) => s.id);
@@ -190,7 +203,11 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     // Only scenes with nothing to do can be skipped, and a look at the place is one of them.
     if (g.reveal && g.phase === "play") {
       if (!g.seat) endReveal(g);
-    } else if (g.phase === "play" && g.stage === "fall" && g.st < 30) g.st = 30;
+    } else if (g.phase === "play" && g.stage === "fall" && g.st < 30) {
+      // In Reenacted what is skipped is the picture, never the lever in the middle of it.
+      const to = !g.props.again || g.props.lever || g.st >= 25.5 ? 30 : 17.4;
+      if (g.st < to) (g.st = to), g.props.again && (g.props.blink = to);
+    }
     else if (g.phase === "play" && g.mission === "lessons") next(g);
   } else if (act === "pause" || act === "resume") {
     if (g.phase === "play") {
@@ -236,12 +253,17 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
 }
 /** Tests and screenshots only (SPORTLE_TEST=1): jump to a stage, or set a few numbers. */
 function testAid(g: Sun, a: Record<string, unknown>) {
+  if (typeof a.mission === "string" || isCampaign(a.campaign)) {
+    const c = isCampaign(a.campaign) ? a.campaign : routeOf(g.save.c).some((m) => m.id === a.mission) || !routeOf("reenacted").some((m) => m.id === a.mission) ? campaignOf(g.save) : "reenacted";
+    if (c !== campaignOf(g.save)) useSave(g, g.slots[c] ?? emptySave(c)), sameCampaign(g);
+  }
   // What the run is to remember, before the mission reads it.
   if (a.picks && typeof a.picks === "object") g.save.picks = { ...(a.picks as Record<string, string>) };
   if (Array.isArray(a.done)) g.save.done = Object.fromEntries((a.done as string[]).map((m) => [m, g.save.done[m] ?? { t: 1, d: 0 }])) as Sun["save"]["done"];
   if (typeof a.mission === "string") {
     g.save.all = true;
     startMission(g, a.mission);
+    g.reveal = null;
     if (typeof a.stage === "string" && stageOf(a.mission, a.stage)) {
       g.save.at = { m: a.mission, s: a.stage, t: 0, d: 0 };
       startMission(g, a.mission, a.stage);
@@ -251,7 +273,9 @@ function testAid(g: Sun, a: Record<string, unknown>) {
   }
   // The opening pictures, held at one moment of them.
   if (typeof a.look === "number") {
-    if (!g.reveal) (g.show = true), offerReveal(g, false);
+    if (!g.reveal) (g.show = true), (g.cues = cuesIn(Object.keys(CUES))), offerReveal(g, false);
+    const mid = Object.keys(CUES).find((c) => CUES[c].mid && CUES[c].mission === g.mission && CUES[c].stage === g.stage);
+    if (!g.reveal && mid) offerCue(g, mid);
     if (g.reveal) g.reveal.t = a.look;
   }
   if (Array.isArray(a.at)) {
@@ -367,7 +391,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice), ...signal(f), ...(f.ward > 0 ? { ward: r2(f.ward / WARD.time) } : {}), ...(f.rage ? { rage: true } : {}), ...(f.last && f.s === "broken" ? { last: true } : {}), ...(f.fin ? { fin: f.fin.map(r2) as [number, number, number], finBy: f.finBy } : {}),
   });
   return {
-    phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), mission: g.mission, stage: g.stage, st: r3(g.st),
+    phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), campaign: campaignOf(leadOf(g).save), mission: g.mission, stage: g.stage, st: r3(g.st),
     x: r3(g.x), y: r3(g.y), z: r3(g.z), yaw: r4(g.yaw), pitch: r4(g.pitch), ack: g.tv.ack, seq: g.tv.seq,
     // Before a mission the display shows the phone's blade straight away, to calibrate against.
     bq: (g.phase === "menu" && g.phone.q ? g.phone.q : g.bq).map(r4) as SunView["bq"], bp: g.bp.map(r3) as SunView["bp"], speed: r2(Math.hypot(g.vx, g.vz)),
