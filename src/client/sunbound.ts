@@ -364,8 +364,9 @@ function display() {
   }
   /** Leaving a photograph or a replay: to the menu it was opened from, or straight back into the world. */
   let direct = false,
-    /** On the way back in, waiting for the server's word; and whether Escape was pressed meanwhile. */
-    leaving = false,
+    /** On the way back in, waiting for the server's word (which going it is, 0 for none); and whether Escape was pressed meanwhile. */
+    leaving = 0,
+    goings = 0,
     stopAgain = false;
   const leaveStudio = async () => {
     if (leaving) return;
@@ -373,11 +374,14 @@ function display() {
     if (!direct) return show(home());
     aside = false;
     if (v?.paused && !v.seat) {
-      leaving = true;
+      const me = (leaving = ++goings), from = screen;
       await net.api("resume", {}).catch(fail);
       // The newest picture may still say paused: the answer can overtake it.
-      for (let i = 0; i < 60 && v?.paused && !stopAgain; i++) await new Promise((r) => setTimeout(r, 50));
-      leaving = false;
+      for (let i = 0; i < 60 && v?.paused && !stopAgain && leaving === me && screen === from; i++) await new Promise((r) => setTimeout(r, 50));
+      // A late word never takes away what the player has opened since.
+      if (leaving !== me) return;
+      leaving = 0;
+      if (screen && screen !== from) return void (stopAgain = false);
     }
     show(home());
     if (stopAgain) {
@@ -390,6 +394,7 @@ function display() {
   const photo = async () => {
     if (!v || v.phase !== "play" || studio.mode) return;
     direct = !screen;
+    leaving = 0;
     controls.release();
     // Alone, the world waits. With friends it goes on, and only this picture stands still.
     if (v.crew.length > 1) {
@@ -401,6 +406,7 @@ function display() {
   const replay = () => {
     if (!v || studio.mode) return;
     direct = false;
+    leaving = 0;
     if (!studio.replay()) return fail("There is nothing to look back at yet.");
     show("replay");
   };
@@ -1111,7 +1117,7 @@ function display() {
     }
     if (screen && screen !== "mapScreen") {
       if (e.code === "Escape") {
-        if (leaving) stopAgain = true;
+        if (leaving && (screen === "photo" || screen === "replay")) stopAgain = true;
         else if (screen === "pauseScreen") resume().catch(fail);
         else if (screen === "keysScreen") $("keysBack").click();
         else if (["pairing", "options", "missions", "party"].includes(screen)) goBack();
