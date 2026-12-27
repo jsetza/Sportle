@@ -1,9 +1,3 @@
-/** Out of the stripes, with the way on straight back through them: stand still until they are done. */
-function passing(g: Sun, to: { x: number; z: number }): Step | null {
-  const l = own(g), d = Math.hypot(to.x - l.x, to.z - l.z), far = Math.min(d, 7);
-  for (let r = 0.4; r <= far + 0.4; r += 0.5) { const u = Math.min(r, far) / Math.max(0.01, d); if (hotAt(g, l.x + (to.x - l.x) * u, l.z + (to.z - l.z) * u, 0.45)) return { k: "wait", t: "Let it pass", what: "pass", spot: at(g, to), lift: 1, near: true }; }
-  return null;
-}
 /**
  * SUNBOUND: the Helion guide. For each player it answers one question: what is the next thing to
  * do, and where is the next place they can really get to? It reads the same conditions the scenes
@@ -122,6 +116,13 @@ const under = (g: Sun, rake: number | string, suns: number | string): Step | nul
   if (!e && (g.stage === "spirewake" || g.stage === "spirerun") && hotAt(g, l.x, l.z, 1.2)) return { k: "wait", t: "Let it pass", what: "pass", quiet: true };
   return e && { k: "danger", t: e.k === "suns" ? suns : rake, what: "out", spot: at(g, e.at), lift: 0.4, near: true, to: "out of it" };
 };
+
+/** Out of the stripes, with the way on straight back through them: stand still until they are done. */
+function passing(g: Sun, to: { x: number; z: number }): Step | null {
+  const l = own(g), d = Math.hypot(to.x - l.x, to.z - l.z), far = Math.min(d, 7);
+  for (let r = 0.4; r <= far + 0.4; r += 0.5) { const u = Math.min(r, far) / Math.max(0.01, d); if (hotAt(g, l.x + (to.x - l.x) * u, l.z + (to.z - l.z) * u, 0.45)) return { k: "wait", t: "Let it pass", what: "pass", spot: at(g, to), lift: 1, near: true }; }
+  return null;
+}
 
 /** From in front of the sled to the bar behind it is round one side, not through the bomb. */
 const roundSled = (g: Sun, h: { x: number; z: number }): Partial<Step> | null => {
@@ -357,7 +358,11 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     if (on) return { k: "cut", t: 2, what: "crab" + on.id, spot: at(g, on), lift: 0.7, near: true, ...m, why: "It holds the sled" };
     // Something of theirs, open, within reach.
     const soft = (g.spire?.m ?? []).find((q) => bare(q) && off(g, q) < 6.5);
-    if (soft && mine === undefined) return { k: "cut", t: soft.k === "kite" ? "Hit the open hinge" : soft.k === "ram" ? "Strike the vent at its back" : "Strike its lit underside", what: "soft" + soft.id, spot: at(g, soft.k === "ram" ? { x: soft.x - Math.sin(soft.h) * 2.2, z: soft.z + Math.cos(soft.h) * 2.2 } : soft), lift: soft.k === "kite" ? 2.4 : 0.8, near: true, ...m };
+    if (soft && mine === undefined) {
+      // Open, but under a mark: nobody is sent in after it.
+      const to = soft.k === "ram" ? { x: soft.x - Math.sin(soft.h) * 2.2, z: soft.z + Math.cos(soft.h) * 2.2 } : soft, hot = passing(g, to);
+      return hot ? { ...hot, ...m } : { k: "cut", t: soft.k === "kite" ? "Hit the open hinge" : soft.k === "ram" ? "Strike the vent at its back" : "Strike its lit underside", what: "soft" + soft.id, spot: at(g, to), lift: soft.k === "kite" ? 2.4 : 0.8, near: true, ...m };
+    }
     if (mine !== undefined) {
       const to = SLED.catches.find((c) => c > s) ?? SLED.run;
       return { k: "steer", t: 1, what: "catch" + to, spot: at(g, sledAt(to)), lift: 1.6, near: true, lean: Math.abs(p.sledx ?? 0) > 0.2 ? Math.round(-(p.sledx ?? 0) * 40) : 0, ...m, name: to === SLED.run ? "the lit cradle" : "the next brake catch" };
