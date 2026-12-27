@@ -175,8 +175,9 @@ export function stepSaga(g: Sun, dt: number) {
   for (const s of g.party) {
     if (s.down || s.away || g.mode !== "walk") continue;
     // Nobody walks out of the story.
-    s.x = clamp(s.x, p.x - p.hw - 3, p.x + p.hw + 3);
-    s.z = clamp(s.z, p.z - p.hd - 3, p.z + p.hd + 3);
+    const [w, e, n, so] = p.walk ?? [-p.hw - 3, p.hw + 3, -p.hd - 3, p.hd + 3];
+    s.x = clamp(s.x, p.x + w, p.x + e);
+    s.z = clamp(s.z, p.z + n, p.z + so);
     if (g.mission === "tempest" && !g.props.calmed) blown(g, s, p, dt);
     if (g.mission === "furnace") {
       HAMMERS.forEach((h, i) => {

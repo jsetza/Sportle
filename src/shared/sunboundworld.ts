@@ -6,6 +6,7 @@
 import { clamp, smooth, wrap, type V3 } from "./sunbound.ts";
 import { ALL_MIRRORS, FIELD, GREAT, TOWER, WAGON, WAGONS } from "./sunboundfield.ts";
 import { AT, DIVE, PLACES, type Place } from "./sunboundplaces.ts";
+import { SHORE, shoreGround } from "./sunboundshore.ts";
 
 const hash = (x: number, z: number, s: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
@@ -116,6 +117,11 @@ export const CUTS: Cut[] = [
   across(RAVINE.gap + RAVINE.bridge + RAVINE.width, 460),
 ];
 export function height(x: number, z: number) {
+  // Orris has ground of its own. The shader below never draws it, so it has no twin there.
+  if (x > SHORE.x - SHORE.hx) {
+    const h = shoreGround(x, z);
+    if (h !== null) return h;
+  }
   let h = wild(x, z);
   for (const s of SITES) {
     const dx = x - s.x,
@@ -391,7 +397,7 @@ export const FLOORS: Floor[] = [
 ];
 /** Where a later mission's place stands: its middle, and the height everything in it is measured from. */
 export type Stand = Place & { gy: number };
-const STANDS = new Map<string, Stand>(PLACES.map((p) => [p.id, { ...p, gy: (p.r ? siteAt(p.id).level : Math.round(wild(p.x, p.z) * 100) / 100) + p.up }]));
+const STANDS = new Map<string, Stand>(PLACES.map((p) => [p.id, { ...p, gy: p.gy ?? (p.r ? siteAt(p.id).level : Math.round(wild(p.x, p.z) * 100) / 100) + p.up }]));
 export const standAt = (id: string) => STANDS.get(id)!;
 /** The place a mission is fought over, or undefined for the first ones. */
 export const standOf = (mission: string) => STANDS.get(AT[mission] ?? "");
@@ -1019,8 +1025,9 @@ const keep = <T>(m: Map<string, T>, k: string, most: number, make: () => T): T =
 };
 const gridOf = (p: Stand, name: string, gone: (id: string) => boolean): Grid =>
   keep(GRIDS, name, 24, () => {
-    const w = Math.ceil(p.hw * 2) + 9,
-      h = Math.ceil(p.hd * 2) + 9,
+    const { hw, hd } = p.nav ?? p,
+      w = Math.ceil(hw * 2) + 9,
+      h = Math.ceil(hd * 2) + 9,
       // A place hung over nothing may have a lower tier: only what is under all of it is a fall.
       least = p.gy + Math.min(0, ...p.floors.map((f) => Math.min(f.y, f.y2))) - 1.5,
       g: Grid = { w, h, x0: p.x - w / 2, z0: p.z - h / 2, y: new Float32Array(w * h), ok: new Uint8Array(w * h) };
@@ -1083,6 +1090,8 @@ export function skirt(x: number, y: number, z: number, tx: number, tz: number, r
 export function pathTo(mission: string, x: number, y: number, z: number, tx: number, tz: number, gone: (id: string) => boolean): [number, number] {
   const p = standOf(mission);
   if (!p || clearWay(x, y, z, tx, tz, gone)) return [tx, tz];
+  // Out past what is mapped the ground is open: they go round what is in front of them.
+  if (p.nav && (Math.abs(x - p.x) > p.nav.hw || Math.abs(z - p.z) > p.nav.hd || Math.abs(tx - p.x) > p.nav.hw || Math.abs(tz - p.z) > p.nav.hd)) return skirt(x, y, z, tx, tz, 0.4, gone);
   const name = p.id + p.boxes.filter((b) => b.id && gone(b.id)).map((b) => b.id).join(),
     g = gridOf(p, name, gone),
     cell = (px: number, pz: number) => {
