@@ -1,5 +1,20 @@
 # Handoff status — 2026-12-27 (Claude session)
 
+## SUNBOUND: Reenacted, Stormspire (2026-12-27)
+
+**Going live 2026-12-27** at the owner's word, from the branch `sunbound-stormspire`. Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_STORMSPIRE.md](prompts/SUNBOUND_STORMSPIRE.md). **No person has played it, nobody has heard its sounds, and no real phone was used.**
+
+- **A tower at the end of The Black Shore.** Stormspire rises behind the rail terminus with one eye for the ground and one for the ships. Reach the blue arch, break two clamps, push a sun bomb thirty metres under it on a sled, alone or two at the bar, lock it, run for the blast doors, press the trigger. Three attacks, each shown before it lands; three machines with one weak place each; cover that breaks and stays broken. The ruin stays for the rest of the campaign.
+- **Three reported faults, found and fixed** ([issue log](SUNBOUND_ISSUES.md)): soldiers sliding away as you walk at them, Tavi running between friends, buildings you could walk through.
+- **The fleet rebuilt** in five outlines with working parts and their own sounds; Seven's hull and the fleet no longer cross her guns' lanes. The terminus looks lived in, residents run to a shelter, and each army has its own mark on the shoulder.
+- **Found by playing it from the screen alone:** with hands on the bar and eyes to one side, forward did nothing. Forward now means along the rails. The guide's arrow went through the bomb; it goes round.
+- **Saves:** closing the page in every stage of the tower, in both district orders and with both fates of Twelve, comes back to the right place. Older saves enter it before the rail; players past the rail keep their progress.
+- **Tests:** type check and build clean; **811 of 811** unit tests; 126 sounds rendered, none silent or broken. In a real browser: The Drop (on the shore after 204 s) and the tower to High Orris (186 s, never lost, page fetched again half way) on a keyboard by the on-screen guide; phone (synthetic), keyboard, screen, friends, slots and odd cases.
+- **Frame times** at High, 2560×1440, one M5 Mac: about half a millisecond more on the ground than before. **Four players there sit at the 60 a second limit** ([numbers](SUNBOUND_PERFORMANCE.md)).
+- **Not done:** four people finishing the tower in real browsers (on the server alone, one, two, three and four scripted players all finish it, and leaving, dropping and joining late are covered). The storm in flight is still nearly plain grey.
+- **Captures:** [before and after, and the tower](screenshots/sunbound/stormspire.jpg).
+- **Next:** give somebody the tower without help. Ask where they thought they should stand, and what the water was telling them.
+
 ## SUNBOUND: Reenacted, The Hundred-Ship War (2026-12-27)
 
 **Merged to main and live since 2026-12-27** ([pull request 10](https://github.com/jsetza/Sportle/pull/10)). Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_HUNDRED_SHIPS.md](prompts/SUNBOUND_HUNDRED_SHIPS.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
