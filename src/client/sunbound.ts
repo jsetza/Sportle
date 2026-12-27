@@ -805,8 +805,10 @@ function display() {
       await net.api("sunbound/act", act);
       for (let i = 0; i < 60 && !(v?.phase === "play" && v.mission === mission); i++) await new Promise((r) => setTimeout(r, 16));
       await drawnTwice();
-      show("");
-      if (v?.phone !== "ready" && !document.pointerLockElement) lockMouse();
+      // Whoever has paused already keeps their menu: it was hidden here and brought back a moment later.
+      const now = v && v.phase !== "menu" ? home() : "";
+      if (now !== screen) show(now);
+      if (!now && v?.phone !== "ready" && !document.pointerLockElement) lockMouse();
     } finally {
       loadingOver();
     }

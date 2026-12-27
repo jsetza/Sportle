@@ -221,9 +221,9 @@ async function slots() {
   await act({ do: "test", campaign: "reenacted", mission: "r_shore", stage: "wall" });
   await until("a checkpoint on the shore", async () => (await saved(p))[1]?.at?.s === "wall");
   const quit = async () => {
-    await until("the pause menu", async () => { if (await p.locator("#quit").isVisible()) return true; await p.keyboard.press("Escape"); await sleep(slow(400)); return false; });
+    await until("the pause menu", async () => { if (await p.locator("#quit").isVisible()) return true; await p.keyboard.press("Escape"); return p.waitForSelector("#quit:visible", { timeout: slow(6000) }).then(() => true, () => false); }, 25000);
     await p.click("#quit");
-    // This hung once on GitHub (2026-12-27) and never here in 287 tries: if it does again, say what was on the screen.
+    // This hung on GitHub, most likely because Escape was pressed again before a slow page had drawn the menu: the second closes it, and the click on Quit is lost. If it hangs again, say what was on the screen.
     await p.waitForSelector("#title:visible").catch(async (e) => {
       console.log("no title:", JSON.stringify(await p.evaluate(() => { const v = window.sun.scene.view; return [v?.phase, v?.paused, v?.mission, v?.stage, [...document.querySelectorAll(".screen")].filter((q) => !q.hidden).map((q) => q.id), document.querySelector("#error")?.textContent]; })));
       throw e;
