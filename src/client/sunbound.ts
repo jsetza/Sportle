@@ -722,7 +722,31 @@ function display() {
   const HINTS = ["A dodge at the last moment opens a counter. Cut straight away.", "Stone leaves no tracks, and hides none.", "Hold guard as a gold blow falls to turn it aside.", "Red means no guard will hold. Move.", "Stand still and gather light: the next strike lands harder.", "A cut across the line of a guard goes through it.", "The creature answers the hand that is calm. Lean, don’t pull.", "A Sinkstone pulls them together. Then one cut is enough.", "Small wrist cuts are as quick as big ones, and kinder to the lamp.", "Small, sharp turns of the phone are read best. It feels turning, not distance.", "F fills the screen. Escape gives it back.", "Friends can lift you when you fall. So can the end of the fight.", "If the blade on the screen has wandered, press Recentre while you hold it still."];
   let hint = Math.floor(Math.random() * HINTS.length),
     closing = 0;
+  /** Every kind of lettering on the page, laid out once behind the loading picture: the first use of each stops the page for 10 to 40 ms, and in play that was a dropped frame with the first words. */
+  let set = false;
+  function faces() {
+    if (set) return;
+    set = true;
+    const e = document.createElement("div");
+    e.setAttribute("aria-hidden", "true");
+    e.style.cssText = "position:fixed;left:0;top:0;opacity:0;pointer-events:none;white-space:nowrap";
+    const kinds = new Set<string>();
+    for (const q of Array.from(document.body.querySelectorAll("*"))) {
+      const c = getComputedStyle(q);
+      kinds.add(["font-family", "font-size", "font-weight", "font-style", "font-variant-numeric", "font-variant-caps", "letter-spacing", "text-transform"].map((k) => k + ":" + c.getPropertyValue(k)).join(";"));
+    }
+    for (const kind of kinds) {
+      const s = document.createElement("span");
+      s.style.cssText = kind;
+      s.textContent = "Aa Zz 0123456789 .,:;!?'’“”…—–-+×·•±◆[]()%/←→↑↓";
+      e.append(s);
+    }
+    document.body.append(e);
+    void e.offsetWidth;
+    e.remove();
+  }
   function loading(mission: string) {
+    faces();
     const m = missionOf(mission),
       e = $("loading");
     clearTimeout(closing);

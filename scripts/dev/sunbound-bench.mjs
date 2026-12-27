@@ -212,6 +212,8 @@ try {
       new PerformanceObserver((l) => l.getEntries().forEach((e) => m.long.push(e.duration))).observe({ entryTypes: ["longtask"] });
     });
     const LEGS = (process.env.LEGS || "flight,ground,four").split(","), secs = Number(process.env.SECS) || 20;
+    // Sounds are made outside the frame: what the dearest of them cost.
+    await p.evaluate(() => { const a = window.sun.audio, own = a.event.bind(a); window.loud = []; a.event = (e, ...x) => { const t = performance.now(); own(e, ...x); window.loud.push([+(performance.now() - t).toFixed(1), e.k + ":" + (e.t ?? "")]); }; });
     let seq = 0;
     for (const leg of LEGS) {
       const place = { flight: ["r_drop", "screen"], ground: ["r_shore", "wall"], four: ["r_shore", "beach"], spire: ["r_shore", "spirepush"] }[leg];
@@ -231,7 +233,7 @@ try {
       const steer = leg === "flight" ? 0 : (async () => { for (let i = 0; i < 4; i++) { await p.keyboard.down("KeyW"); await sleep(1400); await p.keyboard.up("KeyW"); for (const k of ["KeyJ", "KeyL"]) await p.keyboard.press(k), await sleep(500); await p.keyboard.down("KeyS"); await sleep(1100); await p.keyboard.up("KeyS"); await sleep(1000); } })().catch(() => {});
       const h0 = await heap(), c0 = cpu(), t0 = performance.now();
       const r = await p.evaluate(async (secs) => {
-        const s = window.sun.scene, gl = s.gfx.gl, px = new Uint8Array(4), f = s.frame.bind(s), gap = [], work = [], whole = [], calls = [], m = window.route;
+        const s = window.sun.scene, gl = s.gfx.gl, px = new Uint8Array(4), f = s.frame.bind(s), gap = [], work = [], whole = [], calls = [], slow = [], m = window.route;
         m.long.length = 0; m.most = m.voices;
         let last = 0;
         await new Promise((done) => {
@@ -239,6 +241,8 @@ try {
           s.frame = (now) => {
             const a = performance.now(), c = m.calls;
             if (last) gap.push(a - last);
+            // What was going on when one took long: how much of it was the page's, and what had just been heard.
+            if (last && a - last > 28) slow.push([+((a - t0) / 1000).toFixed(1), Math.round(a - last), +(work.at(-1) ?? 0).toFixed(1), +(whole.at(-1) ?? 0).toFixed(1), (s.view.events ?? []).slice(-4).map((e) => e.k + ":" + (e.t ?? "")).join(" ")]);
             last = a;
             f(now);
             work.push(performance.now() - a);
@@ -248,13 +252,15 @@ try {
             if (a - t0 > secs * 1000) (s.frame = f), done();
           };
         });
-        return { gap, work, whole, calls, long: [...m.long], most: m.most, size: s.w + "x" + s.h, q: s.look0?.preset ?? "" };
+        return { slow, gap, work, whole, calls, long: [...m.long], most: m.most, size: s.w + "x" + s.h, q: s.look0?.preset ?? "" };
       }, secs);
       const took = (performance.now() - t0) / 1000, used = cpu() - c0;
       clearInterval(heal), clearInterval(hands);
       await steer;
       const h1 = await heap();
       console.log(`${leg.padEnd(7)} ${r.size} ${r.q}\n  between frames ${dist(r.gap)}   over 33 ms: ${r.gap.filter((x) => x > 33.4).length} of ${r.gap.length}   longest ${Math.max(...r.gap).toFixed(0)}\n  page's work    ${dist(r.work)}\n  whole          ${dist(r.whole)}\n  draw calls ${pick(r.calls, 0.5)} (most ${Math.max(...r.calls)})   voices at once ${r.most}   long tasks ${r.long.length}${r.long.length ? " (longest " + Math.max(...r.long).toFixed(0) + " ms)" : ""}   heap ${h0.toFixed(0)} → ${h1.toFixed(0)} MB   server CPU ${((used / took) * 100).toFixed(0)}%`);
+      for (const q of r.slow) console.log("  slow at " + q[0] + " s: " + q[1] + " ms, of which page " + q[2] + ", whole " + q[3] + "  " + q[4]);
+      console.log("  dearest sounds " + JSON.stringify(await p.evaluate(() => window.loud.splice(0).sort((a, b) => b[0] - a[0]).slice(0, 4))));
       for (const k of keys) void post("leave", k, {}).catch(() => {});
     }
   } else if (part === "switch") {
