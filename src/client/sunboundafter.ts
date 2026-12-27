@@ -4,8 +4,7 @@
  * screen, so friends see the same and a skipped picture leaves nothing behind. No rules here.
  */
 import { add, clamp, forward, lerp, qmul, qrot, smooth, type Q4, type SunView, type V3 } from "../shared/sunbound.ts";
-import { DIALS, DOCK, LAND, LATCHES, MARKET, PULSE, SITES, cartAt, draught, lowered } from "../shared/sunboundafter.ts";
-import { QUAY } from "../shared/sunboundorris.ts";
+import { DIALS, DOCK, MARKET, PULSE, cartAt, draught } from "../shared/sunboundafter.ts";
 import type { Frame, Item, Look } from "./sunboundgfx.ts";
 import { matrix, rx, ry, rz, single, type Body } from "./sunboundpose.ts";
 import type { OrrisCtx, OrrisShot } from "./sunboundorris.ts";
@@ -31,7 +30,6 @@ const ago = (v: SunView, id: string) => { const a = v.props[id]; return a === un
 /** How far the draught has carried a scrap of paper by now (m): down the street, and back up it when a carrier goes by. */
 const CARRIED = (() => { const a = [0]; for (let i = 0; i < 340; i++) a.push(a[i] + draught(i / 10) * 0.1); return a; })();
 const carried = (t: number) => Math.floor(t / 34) * CARRIED[340] + CARRIED[Math.floor((t % 34) * 10)];
-const DECK: V3 = [0, 1.55, 40.2];
 
 export function afterShot(cue: string, r: number, calm: boolean): OrrisShot | null {
   const k = (a: number, b: number) => (calm ? (r < (a + b) / 2 ? 0 : 1) : smooth(a, b, r));

@@ -1194,7 +1194,8 @@ export class SunScene {
     if (!this.menu && !this.view?.ride && !this.view?.sled && Math.abs(y - ground(x, z, y + 0.5)) < 0.3) this.stood.push(x, y, z, 0.62);
     items.push({ mesh: this.mesh((FIGHTS.test(style) ? "trooper:" : "person:") + style + (isGun(arm) ? ":bare" : "")), bones, sand: 0.12, ...extra });
     if (this.tool && this.tool < 3 && style.endsWith(":bare") && !isGun(arm)) items.push({ mesh: this.mesh(this.tool === 1 ? "hookcutter" : "baton"), bones: bones.slice(BONE.weapon * 16, BONE.weapon * 16 + 16), ...extra });
-    if (isGun(arm)) items.push({ mesh: this.mesh(arm === "glass" ? "sandglass" : "longnoon"), bones: gunOn(arm, bones.subarray(BONE.weapon * 16, BONE.weapon * 16 + 16)), ...extra, glow: extra.glow ?? 1 });
+    // The twin gun stands on its own mounting: nobody holds it.
+    if (isGun(arm) && arm !== "helion") items.push({ mesh: this.mesh(arm === "glass" ? "sandglass" : "longnoon"), bones: gunOn(arm, bones.subarray(BONE.weapon * 16, BONE.weapon * 16 + 16)), ...extra, glow: extra.glow ?? 1 });
   }
   private base(look: Look, yaw: number, pitch: number, fov: number): Omit<Frame, "vp" | "handVP" | "invVP" | "items"> {
     return {
@@ -2161,6 +2162,8 @@ export class SunScene {
     return (at.bones = poseBody(body));
   }
   private foe(items: Item[], a: FoeView, b: FoeView, k: number, v: SunView, dt: number) {
+    // Somebody off the war's roll, one picture after it: they stayed behind on Orris.
+    if (b.man !== undefined && !atWar(v.mission)) return;
     const at = this.actor(b),
       far = Math.hypot(a.x - b.x, a.z - b.z) > 6;
     const x = far ? b.x : lerp(a.x, b.x, k),

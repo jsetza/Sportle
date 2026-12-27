@@ -396,10 +396,12 @@ No physical phone tests have been performed (added 2026-12-21). Everything so fa
 
 ### Sunbound, Reenacted
 
-- [ ] Someone who has never seen it plays the first seven minutes with no help. Ask afterwards: what did you just save, whose voice did you hear, where are you going next?
-- [ ] With a phone: the brake, the tow with the thumb stick, both cuts on the fork, the berth. Did moving the blade ever turn the view?
-- [ ] Listen, with speakers and then with headphones: the two taps, the wire on the pulley, the three bells, the recorded voice's static, the silence of the orbit shot. Then play the opening muted. Is anything lost?
-- [ ] The orbit shot, the ships in the market's sky and the last landing: does any of it make anyone feel sick? Again with reduced motion.
+- [ ] Someone who has never seen it plays the first seven minutes with no help. Ask afterwards: what did you just take, what did it cost, who asked you to come?
+- [ ] With a phone: aim and fire the twin gun, hold the needles together with the thumb stick, cut the hatch's two catches. Did pointing the gun or moving the blade ever turn the view? Is the gun tiring after three minutes?
+- [ ] Listen, with speakers and then with headphones: the two taps, the cases, the wall's bell before it fires, shields meeting along the line, the six city bells, the silence in orbit. Is anything too loud? Then play it muted with captions. Is anything lost?
+- [ ] The storm, the capital rising, the departure and the last landing: does any of it make anyone feel sick? Again with reduced motion.
+- [ ] On the beach: can people tell whose side is whose at a glance, including anyone who is colour-blind?
+- [ ] Four phones and four screens: who gets which gun, whose turn it is at the needles, and the two districts taken by two pairs.
 - [ ] Original on one screen, Reenacted on another, the same browser after a day: both Continue where they were.
 
 ### Sunbound with friends

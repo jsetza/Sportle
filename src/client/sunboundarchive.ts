@@ -3,7 +3,7 @@
  * of it comes from the server's numbers and the clock of the picture on the screen, so everybody
  * sees the same and a skipped picture leaves nothing behind. No rules here.
  */
-import { add, clamp, forward, lerp, qmul, qrot, smooth, type Q4, type SunView, type V3 } from "../shared/sunbound.ts";
+import { add, lerp, qmul, qrot, smooth, type Q4, type SunView, type V3 } from "../shared/sunbound.ts";
 import type { Frame, Item, Look } from "./sunboundgfx.ts";
 import { matrix, rx, ry, rz, single } from "./sunboundpose.ts";
 import type { OrrisCtx, OrrisShot } from "./sunboundorris.ts";

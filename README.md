@@ -525,7 +525,7 @@ Run `node --test tests/rowing.test.ts`, `npm run check` and `npm run test:rowing
 
 Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A first-person science-fantasy samurai adventure for one to four players: the display is your eyes, your phone is the katana Mourning Star. The world, story, creatures and sound are original and made in code.
 
-**What is built.** Two campaigns, seven short lessons and a training ground. **Original** has nineteen missions on five worlds with four endings. **Reenacted** tells the same war with six more: three aboard and below the flying city of Orris before the fall, and three after the throne. Start asks which; each keeps its own save, war map and choices, and neither needs the other.
+**What is built.** Two campaigns, seven short lessons and a training ground. **Original** has nineteen missions on five worlds with four endings. **Reenacted** tells the same war with six more: a hundred-ship assault on the planet Orris in three parts before the fall, and three after the throne. Start asks which; each keeps its own save, war map and choices, and neither needs the other.
 
 - **Learn the blade**: cuts, guard, parry, dodge and gathered light, about three minutes. Enter skips a lesson.
 - **From the Ashes**: the crash, the wreck, a search party, the temple, the duel with Harrow Veil, the Sahrakai.
@@ -549,8 +549,10 @@ Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A fir
 
 Only in Reenacted:
 
-- **Seven Above Us**, **Everybody Downstairs**, **In My Name**: hold a city's seventh cable, prove with three bells that people live there, and find out who is giving orders in your voice.
-- **The Tomorrow Market**, **A Voice With No Lungs**, **The Eighth Line**: a market that sells water it hasn't got, seven ships obeying a dead voice, and a city that decides where to land.
+- **The Drop**: you begin at the forward gun of ship Seven, one of a hundred, with a piece of the last ship coming at the glass. Clear the way, ride the storm down, silence the harbour guns.
+- **The Shore**: a thousand soldiers on each side. Break the shield line at the customs wall, take the fleet yard and the cliff battery in either order, hold the railway.
+- **The Crown**: board the flying capital, cross its bridge, face Marshal Valech in a flooded square, and hear six cities answer. Then find out whose voice asked you to come.
+- **The Tomorrow Market**, **A Voice With No Lungs**, **The Occupation**: a market that sells water it hasn't got, seven ships obeying a dead voice, and Orris a year later, when somebody finally asks it what it wants.
 
 Missions open in order on the **war map**, which also shows who holds each region and is where skills and blades are chosen; **Open every built mission** skips the order. The Field of Mirrors is optional. Decisions are made with the blade: cut left or right to pick, the same way again to swear. They change who fights beside you later, what people say to you, and what you see at the end.
 

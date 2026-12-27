@@ -4,17 +4,16 @@
  * a year on, asking to be let down. The ending the campaign was given changes the last of them.
  */
 import { TUNING as C, clamp, type V3 } from "../shared/sunbound.ts";
-import { DIALS, DOCK, LAND, LATCHES, MARKET, PULSE, SITES, lowered, padAt } from "../shared/sunboundafter.ts";
-import { BELLS_OF, QUAY } from "../shared/sunboundorris.ts";
+import { DIALS, DOCK, MARKET, PULSE, padAt } from "../shared/sunboundafter.ts";
 import { endingId, type Ending } from "../shared/sunbounddawn.ts";
 import { bandOf, heard, holds, once, pullAt, r3, speak, trimmed, turning } from "./sunboundhands.ts";
 import { hurt } from "./sunboundfight.ts";
 import { next, type Scene } from "./sunboundmission.ts";
-import { P, aim, alive, bringIn, close, from, leave, need, open, put2 } from "./sunboundsaga.ts";
+import { P, aim, close, from, leave, need, open } from "./sunboundsaga.ts";
 import { heardOf } from "../shared/sunboundscript.ts";
 import { ask, type Ask } from "./sunboundscenes.ts";
 import { offerCue } from "./sunboundreveal.ts";
-import { converse, event, leadOf, levelOf, quiet, say, standing, type Sun } from "./sunboundstate.ts";
+import { event, leadOf, levelOf, quiet, say, standing, type Sun } from "./sunboundstate.ts";
 
 const drop = (g: Sun, ...keys: string[]) => { for (const k of keys) delete g.props[k]; };
 /** Everything is answered from the save of whoever's campaign this is, and never from what a file might be missing. */

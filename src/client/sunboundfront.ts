@@ -104,7 +104,6 @@ export class FrontView {
   private shells: Shell[] = [];
   private kick = [0, 0];
   private barrel = 1;
-  private spun = 0;
   private fold = 0;
   private flash = 0;
   private met = 0;
@@ -744,5 +743,5 @@ export const FRONT_WANT: Record<string, string[]> = {
   r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop],
   r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore],
   r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", ...RANKS_WANT, ...GROUND_WANT.r_crown],
-  r_line: [...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line],
+  r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line],
 };
