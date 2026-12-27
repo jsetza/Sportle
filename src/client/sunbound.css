@@ -340,6 +340,7 @@
   align-items: start;
   background: linear-gradient(90deg, #0a0605f5 0%, #0a0605eb 60%, #0a0605c9 100%);
 }
+#orrisMap,
 #warMap {
   width: 100%;
   height: auto;
