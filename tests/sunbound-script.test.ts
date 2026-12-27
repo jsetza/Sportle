@@ -75,7 +75,7 @@ test("an exchange waits its turn, and none of it is cut short", () => {
 
 // ——— the second campaign ———
 const again = (w: Past): Past => ({ ...w, c: "reenacted" });
-const LIVED = ["r_lift", "r_quay", "r_witness"];
+const LIVED = ["r_drop", "r_shore", "r_crown"];
 const lived = (witness?: string): Past => again({ ...done(...LIVED, ...MISSIONS.map((m) => m.id)), ...(witness ? { picks: { witness } } : {}) });
 test("Reenacted: the nineteen keep their words until the first three missions have been lived", () => {
   // Jumping ahead assumes nothing: only the new fall and Seli's counting are there, and they lean on nothing.
@@ -85,7 +85,7 @@ test("Reenacted: the nineteen keep their words until the first three missions ha
   for (const t of TALKS) if (!["handoff", "own"].includes(t)) assert.deepEqual(talk(t, fresh), talk(t, everything), t);
   assert.deepEqual(echoLines("helm", fresh), ECHO_LINES.helm);
   // And an original run that somehow remembers them says nothing of it.
-  assert.deepEqual(stageLines("moon", "answer", { ...everything, done: { ...everything.done, r_lift: { t: 1, d: 0 } } }), stageLines("moon", "answer", everything));
+  assert.deepEqual(stageLines("moon", "answer", { ...everything, done: { ...everything.done, r_drop: { t: 1, d: 0 } } }), stageLines("moon", "answer", everything));
 });
 test("Reenacted: what is remembered is said whole, in time to be read, and tells the two answers apart", () => {
   for (const w of [lived(), lived("public"), lived("sealed")])

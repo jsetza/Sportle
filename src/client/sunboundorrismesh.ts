@@ -6,7 +6,7 @@
 import { lerp, type V3 } from "../shared/sunbound.ts";
 import { HERON, PIER } from "../shared/sunboundorris.ts";
 import { SKIN, STYLES, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin, type Style } from "./sunboundmesh.ts";
-import { AMBER, CLAY, DARKWIN, LINER, OCHRE, PAINT, PALEROCK, PATCH, RED, ROOFS, WALLS, WHITE, YELLOW, block, house, pane } from "./sunboundorriskit.ts";
+import { AMBER, CLAY, DARKWIN, LINER, OCHRE, PAINT, PATCH, RED, WALLS, WHITE, YELLOW, block, house, pane } from "./sunboundorriskit.ts";
 
 /** A number as stencilled on a hull: seven strokes, some missing. Lies in x and y, faces `f` along z. */
 const SEGS: [number, number, number, number][] = [[0, 1, 0.5, 0.12], [0.5, 0.5, 0.12, 0.42], [0.5, -0.5, 0.12, 0.42], [0, -1, 0.5, 0.12], [-0.5, -0.5, 0.12, 0.42], [-0.5, 0.5, 0.12, 0.42], [0, 0, 0.5, 0.12]];
@@ -104,15 +104,6 @@ export function heronCabin(b: Builder) {
   b.use(SKIN.wrap).at([2.38, 1.15, 6], turnZ(Math.PI / 2), () => b.lathe([[-0.06, 0.24], [0, 0.29], [0.07, 0.24]], 14, false, false));
   b.use(SKIN.iron).box([HERON.pedal.x + 0.35, 0.05, HERON.pedal.z], 0.5, 0.1, 0.5, 0.02);
 }
-/** The brake: bone 0 is its quadrant on the sill, bone 1 the handle, turning about its foot. */
-export const heronbrake = () =>
-  build((b) => {
-    b.use(SKIN.iron, 0).box([0, -0.1, 0], 0.16, 0.1, 0.42, 0.02);
-    b.loft([-0.045, 0.045].map((x) => Array.from({ length: 12 }, (_, i) => { const a = lerp(-1, 1, i / 11); return [x, Math.cos(a) * 0.2 - 0.12, Math.sin(a) * 0.2] as V3; })), { flat: true });
-    b.use({ ...YELLOW, glow: 0.12 }, 1).tube([[0, -0.06, 0], [0, 0.2, 0]], 0.022, 8).box([0, 0.26, 0], 0.05, 0.16, 0.06, 0.02);
-    b.use(SKIN.wrap, 1).box([0, 0.27, 0], 0.054, 0.09, 0.064, 0.02);
-    b.use({ ...WHITE, glow: 0.4 }, 1).box([0, 0.35, 0], 0.04, 0.02, 0.05, 0.008);
-  });
 /** The two marks on the glass: bone 0 what the load does, bone 1 what the trim answers. Same white, different shape. */
 export const needles = () =>
   build((b) => {
@@ -161,8 +152,6 @@ export const wrap = (n: number) =>
     if (n) b.box([-0.118, 0, 0], 0.004, 0.26, 0.01, 0.001);
     else b.box([-0.118, 0, 0], 0.004, 0.01, 0.26, 0.001);
   });
-/** The white line that must not be cut: it carries the Heron. */
-export const whiteline = () => build((b) => void b.use(WHITE).tube([[0, 0.5, 0], [0.1, 1.3, 0.05], [0, 2.2, 0]], 0.035, 8));
 /** A sheet of hull bent across the opening. */
 export const fairing = () =>
   build((b) => {
@@ -179,23 +168,6 @@ export const fork = () =>
     b.use(YELLOW, 0).box([6.7, 0.6, 9.4 - 0.42], 0.14, 0.32, 0.18, 0.03).box([6.7, 0.6, 9.4 + 0.42], 0.14, 0.32, 0.18, 0.03);
     b.use(SKIN.steel, 1).box([0, 0, 0.42], 0.24, 0.26, 0.9, 0.05);
     b.use(YELLOW, 1).box([0, 0.15, 0.42], 0.2, 0.05, 0.6, 0.01);
-  });
-/** What the fork shuts on: a post of pale rock with an iron jaw let into it, its middle at y 0. */
-export const berthrock = () =>
-  build((b) => {
-    const r = rand(77), rings: V3[][] = [];
-    for (let i = 0; i < 16; i++) {
-      const y = -46 + i * 3.4, w = 3.4 + (15 - i) * 0.3;
-      rings.push(Array.from({ length: 11 }, (_, k) => { const a = (k / 11) * Math.PI * 2, q = w * (0.86 + r() * 0.28); return [Math.max(-0.2, 3.6 + Math.cos(a) * q), y + r() * 0.8, Math.sin(a) * q * 0.95] as V3; }));
-    }
-    b.use(PALEROCK).loft(rings, { flat: true });
-    b.use(SKIN.iron).box([-0.1, 0, 0], 0.5, 0.9, 2.1, 0.08).box([-0.5, 0.36, 0], 0.7, 0.16, 1.5, 0.04).box([-0.5, -0.36, 0], 0.7, 0.16, 1.5, 0.04);
-    b.use(YELLOW).box([-0.86, 0.36, 0], 0.05, 0.18, 1.52, 0.01).box([-0.86, -0.36, 0], 0.05, 0.18, 1.52, 0.01);
-    // Ladders and lamps going by are what says how fast.
-    b.use(SKIN.oldGold);
-    for (let y = -40; y < 5; y += 0.6) b.box([-0.35, y, 1.9], 0.05, 0.05, 0.5, 0.01);
-    b.use(AMBER);
-    for (let y = -40; y < 5; y += 7) b.box([-0.4, y, -1.9], 0.12, 0.3, 0.12, 0.03);
   });
 /** The seventh cable, a unit long and a unit across: stretched to wherever it runs. */
 export const line7 = () => build((b) => void b.use({ ...SKIN.steel, c: [0.34, 0.33, 0.32], rough: 0.5 }).lathe([[0, 1], [1, 1]], 10, false, false));
@@ -393,14 +365,6 @@ export const kitchen = () =>
     pane(b, [0, 0, 0], [1.9, 0, 0], [0, 0, 1.2], [0, -1, 0]);
     pane(b, [0, 0.02, 0], [-1.9, 0, 0], [0, 0, 1.2], [0, 1, 0]);
   });
-/** One of Seven's outer vanes, by itself. */
-export const loosevane = () =>
-  build((b) => {
-    b.use(tint(SKIN.oldGold, 0.8)).loft([[[-5, -0.25, -8.5], [5, -0.25, -8.5], [5, 0.25, -8.5], [-5, 0.25, -8.5]], [[-5.2, 0.6, 0], [4.8, -0.1, 0], [4.8, 0.4, 0], [-5.2, 1.1, 0]], [[-4, 0.2, 7], [5, -0.3, 8.5], [5, 0.2, 8.5], [-4, 0.7, 7]]], { flat: true });
-    b.use(SKIN.iron);
-    for (const q of [-6, 0, 5]) b.box([0, -0.5, q], 10, 0.5, 0.6, 0.06);
-    b.use({ ...SKIN.ember, glow: 3 }).box([-4.9, 0.4, 3], 0.4, 0.3, 6, 0.05).box([3, 0.1, 8.3], 3, 0.25, 0.3, 0.05);
-  });
 /** The Pale Heron from outside: 38 m, a white stripe, radiator leaves folded back, one panel in the wrong white. */
 export const heronship = () =>
   build((b) => {
@@ -455,27 +419,7 @@ export const terrace = () =>
     b.use(SKIN.crimson).drape([[-9.4, -0.4, 0.3], [-8, -0.4, 0.3], [-6.8, -0.4, 0.3]], [[-9.3, -2, 0.4], [-8, -2.3, 0.4], [-6.9, -2, 0.4]], 5, 0.7);
     b.use(SKIN.linen).drape([[6.4, -0.4, 0.3], [7.4, -0.4, 0.3], [8.6, -0.4, 0.3]], [[6.5, -1.7, 0.4], [7.4, -1.9, 0.4], [8.5, -1.6, 0.4]], 5, 0.8);
   });
-/** One clay roof tile, and one bolt. */
-export const rooftile = () => build((b) => void b.use(CLAY).loft([[[-0.12, 0, 0.17], [0, 0.05, 0.17], [0.12, 0, 0.17], [0.1, -0.02, 0.17], [0, 0.03, 0.17], [-0.1, -0.02, 0.17]], [[-0.1, 0, -0.17], [0, 0.045, -0.17], [0.1, 0, -0.17], [0.08, -0.02, -0.17], [0, 0.025, -0.17], [-0.08, -0.02, -0.17]]], { flat: true }));
 export const bolt = () => build((b) => void b.use(SKIN.steel).at([0, 0.022, 0], turnX(Math.PI / 2), () => b.lathe([[-0.07, 0.014], [0.05, 0.014]], 8).lathe([[0.05, 0.026], [0.075, 0.026]], 6, true)));
-/** A room behind a window, going by at arm's length: bone 0 only. `k` 0 a shop, 1 a workshop, 2 a classroom. */
-export const cityroom = (k: number) =>
-  build((b) => {
-    b.use(WALLS[k]).box([0, -0.2, -1.6], 6, 0.3, 4, 0.05).box([0, 3.2, -1.6], 6.2, 0.3, 4.2, 0.05).box([-2.9, 1.5, -1.6], 0.3, 3.2, 4, 0.05).box([2.9, 1.5, -1.6], 0.3, 3.2, 4, 0.05).box([0, 1.5, -3.5], 6, 3.4, 0.3, 0.05);
-    b.use(CLAY).box([0, 3.55, -1.4], 6.8, 0.3, 4.8, 0.06);
-    b.use(SKIN.wood).box([-2.6, 1.5, 0.3], 0.5, 3, 0.2, 0.03).box([2.6, 1.5, 0.3], 0.5, 3, 0.2, 0.03).box([0, 0.25, 0.3], 5, 0.5, 0.2, 0.03);
-    b.use({ ...AMBER, glow: 3 }).ball([0, 2.75, -1.6], 0.16, 8);
-    if (k === 0) {
-      b.use(SKIN.wood).box([0, 0.8, -2.9], 4.6, 0.1, 0.6, 0.02).box([0, 1.7, -3.2], 4.6, 0.08, 0.4, 0.02);
-      for (let i = 0; i < 9; i++) b.use(i % 2 ? CLAY : SKIN.oldGold).at([-2 + i * 0.5, 0.85 + (i % 3 ? 0.9 : 0), -3], null, () => b.lathe([[0, 0.12], [0.2, 0.16], [0.34, 0.07]], 8));
-    } else if (k === 1) {
-      b.use(SKIN.iron).box([1.6, 0.9, -2.9], 1.8, 0.12, 0.8, 0.02).at([1.4, 1.3, -2.9], turnX(1), () => b.lathe([[-0.2, 0.34], [0.2, 0.34]], 12));
-      b.use(SKIN.wrap).tube([[-2, 2.6, -3], [-1, 2.1, -3.1], [0, 2.6, -3]], 0.05, 6);
-    } else {
-      b.use(SKIN.charcoal).box([0, 1.9, -3.3], 3.4, 1.2, 0.06, 0.02);
-      b.use(WHITE).box([-0.9, 2, -3.26], 0.9, 0.03, 0.01, 0.002).box([0.2, 1.8, -3.26], 0.03, 0.6, 0.01, 0.002).box([0.8, 2.1, -3.26], 0.5, 0.03, 0.01, 0.002, turnZ(0.6));
-    }
-  });
 
 // ——— who is aboard, and who is on the pier ———
 const CLOTH = (c: V3): Skin => ({ ...SKIN.umber, c });

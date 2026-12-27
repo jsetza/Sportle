@@ -150,7 +150,7 @@ export function wind(g: Sun, f: Foe, a: Attack) {
 }
 function pickGuard(g: Sun, f: Foe) {
   const own = f.k === "duelist" || f.k === "castellan" || !!BOSSES[f.k];
-  if (f.k === "marshal" && f.phase === 1) return void (f.g = null);
+  if ((f.k === "marshal" || f.k === "valech") && f.phase === 1) return void (f.g = null);
   // Nobody keeps a guard up while the ground is taking them.
   if (g.pools.length && mire(g, f.x, f.z) > 0.5) {
     f.guardAt = g.time + 0.4;
@@ -425,7 +425,7 @@ export function stepFoes(w: Sun, dt: number) {
     }
     if (f.s !== "circle") state(f, "circle");
     // A shield turns slowly: quick feet get round it.
-    turn(f, toMe, shielded(f) ? (f.k === "marshal" ? 2.1 : f.k === "mirror" ? 2.4 : 1.7) : 5, dt);
+    turn(f, toMe, shielded(f) ? (f.k === "marshal" || f.k === "valech" ? 2.1 : f.k === "mirror" ? 2.4 : 1.7) : 5, dt);
     // Circle: those without the token drift round to the flanks.
     const lead = g.foes.filter((o) => foeAlive(o) && o.seen).sort((a, b) => a.id - b.id)[0] === f;
     const back = wrap(yawTo(T.x, T.z, f.x, f.z));
@@ -639,7 +639,8 @@ export function bossPhase(g: Sun, f: Foe) {
   f.atk = null;
   for (const p of g.party) p.slow = 0;
   event(g, "roar", midOf(f), 1, f.k);
-  say(g, b.say[f.phase - 2]);
+  // Some of them say nothing in a fight.
+  if (b.say[f.phase - 2]) say(g, b.say[f.phase - 2]);
   g.props["phase" + f.phase] = 1;
   if (together(g)) crowdPhase(g, f);
 }

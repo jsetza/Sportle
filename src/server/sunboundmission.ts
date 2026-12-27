@@ -14,8 +14,11 @@ import { bossPhase } from "./sunboundai.ts";
 import { MORE } from "./sunboundscenes.ts";
 import { FIELD_SCENES } from "./sunboundlight.ts";
 import { SAGA, stepSaga } from "./sunboundsaga.ts";
-import { REENACTED } from "./sunboundreenacted.ts";
 import { AFTER_SCENES } from "./sunboundafter.ts";
+import { OCCUPATION } from "./sunboundoccupation.ts";
+import { ASSAULT } from "./sunboundassault.ts";
+import { written } from "./sunboundbattle.ts";
+import { newOperation, type Operation } from "../shared/sunboundoperation.ts";
 import { callbacks } from "./sunboundcallbacks.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
@@ -44,7 +47,20 @@ export function startMission(g: Sun, m: string, s?: string) {
   g.phase = "play";
   g.paused = g.lost = false;
   g.props = {};
+  g.army = null;
+  g.op = assault(m) ? operationFor(g, m, !!s) : null;
   resume(g, s ? checkpointFor(m, s) : def.stages[0].id);
+}
+/** The three missions that are one assault on Orris, and the state of it they hand on to each other. */
+const assault = (m: string) => m === "r_drop" || m === "r_shore" || m === "r_crown";
+function operationFor(g: Sun, m: string, back: boolean): Operation {
+  const at = g.save.at;
+  // Where it was left; straight on from the mission before; as it once went; or a new day.
+  if (back && at?.m === m && at.o) return { ...at.o };
+  if (m !== "r_drop" && g.op && !(m === "r_shore" ? g.op.p : g.op.p.length < 2)) return g.op;
+  const was = g.save.war;
+  if (m !== "r_drop" && was) return { ...was, p: m === "r_shore" ? "" : was.p, n: 0, o: 0, a: undefined, r: undefined };
+  return { ...newOperation(Math.floor(random(g) * 0xffffffff)), t: m === "r_drop" ? 0 : 1, p: m === "r_crown" ? "yb" : "" };
 }
 /** Begin at a checkpoint: a clean slate, then the stage's own scene. */
 export function resume(g: Sun, s: string) {
@@ -130,7 +146,8 @@ function enter(g: Sun, s: string, resumed: boolean) {
   const def = stageOf(g.mission, s)!;
   g.goal = { t: def.goal, x: g.x, z: g.z };
   if (def.cp && g.mission !== "training" && g.mission !== "lessons") {
-    g.save.at = { m: g.mission, s, t: Math.round(g.run), d: g.deaths };
+    if (g.op && g.army && !resumed) g.op.r = written(g.army);
+    g.save.at = { m: g.mission, s, t: Math.round(g.run), d: g.deaths, ...(g.op ? { o: { ...g.op } } : {}) };
     g.saves++;
     if (!resumed) event(g, "checkpoint");
   }
@@ -148,7 +165,7 @@ function enter(g: Sun, s: string, resumed: boolean) {
 type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
 export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
 /** Missions live in several files; which one makes no difference to play. */
-const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage] ?? REENACTED[g.mission + "." + g.stage] ?? AFTER_SCENES[g.mission + "." + g.stage];
+const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage] ?? ASSAULT[g.mission + "." + g.stage] ?? OCCUPATION[g.mission + "." + g.stage] ?? AFTER_SCENES[g.mission + "." + g.stage];
 export const thing = (x: number, z: number, t: string, r: number, go: () => void, lift = 0.9): Thing => ({ x, z, y: height(x, z) + lift, t, r, go });
 export const echoes = (g: Sun, ids: string[]): Thing[] =>
   ECHOES.filter((e) => ids.includes(e.id) && !g.props["echo_" + e.id]).map((e) =>

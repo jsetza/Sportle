@@ -17,7 +17,9 @@ export type Clouds = {
   gap: [number, number, number, number];
 };
 /** Water lying on something flat: camera-relative x0, x1, z0, z1 and height, and rings spreading on it (x, z, age). */
-export type Pool = { box: [number, number, number, number]; y: number; rings: Float32Array; tint: V3; depth: number; shake: number; /** How much light it throws up at what stands round it (0..1). */ lit?: number };
+export type Pool = {
+  /** Open water rather than a basin: how much it moves (0..1). */
+  swell?: number; box: [number, number, number, number]; y: number; rings: Float32Array; tint: V3; depth: number; shake: number; /** How much light it throws up at what stands round it (0..1). */ lit?: number };
 /** Breath on a pane that faces +z: its middle from the eye, half its size, how much has been wiped away and how much is left. */
 export type Breath = { at: V3; hw: number; hh: number; wipe: number; left: number };
 /** The planet, instead of the sky: how far the picture has pulled back (0..1), and seconds. */
@@ -118,7 +120,7 @@ export const POOL_VS = `
 layout(location=0) in vec2 aQuad; uniform mat4 uVP; uniform vec4 uBox; uniform float uY; out vec3 vRel; out vec2 vQ;
 void main(){ vQ = aQuad*0.5+0.5; vRel = vec3(mix(uBox.x,uBox.y,vQ.x),uY,mix(uBox.z,uBox.w,vQ.y)); gl_Position = uVP*vec4(vRel,1.0); }`;
 export const POOL_FS = (SKY: string, TONE: string) => `
-in vec3 vRel; in vec2 vQ; out vec4 fragColor; uniform sampler2D uMirror; uniform vec2 uSize, uDrift; uniform vec3 uRing[6]; uniform int uRings; uniform vec4 uBox, uTint; uniform float uEyeY, uShake, uHave;
+in vec3 vRel; in vec2 vQ; out vec4 fragColor; uniform sampler2D uMirror; uniform vec2 uSize, uDrift; uniform vec3 uRing[6]; uniform int uRings; uniform vec4 uBox, uTint; uniform float uEyeY, uShake, uHave, uSwell;
 ${SKY}${TONE}
 void main(){
   vec2 w = vRel.xz+uDrift; float dist = length(vRel); vec3 V = -vRel/dist;
@@ -135,6 +137,14 @@ void main(){
   float h1 = vn(w*2.1+uClock*0.23), h2 = vn(w*2.1+vec2(0.31,0.0)+uClock*0.23), h3 = vn(w*2.1+vec2(0.0,0.31)+uClock*0.23);
   n += vec2(h2-h1,h3-h1)*0.05*(1.0+uShake*3.0)*near;
   n += vec2(sin(w.x*41.0+uClock*52.0),sin(w.y*37.0-uClock*47.0))*0.012*uShake*near;
+  if(uSwell>0.0){
+    // Open water: long waves coming in, shorter ones across them, and every drop of the rain near the eye.
+    float a1 = w.y*0.21+w.x*0.05+uClock*1.1+1.6*vn(w*0.031), a2 = w.y*0.47-w.x*0.23+uClock*1.7+1.3*vn(w*0.09+4.0);
+    float far = 1.0/(1.0+dist*0.012); n += uSwell*far*(vec2(0.05,0.21)*cos(a1)*0.32+vec2(-0.23,0.47)*cos(a2)*0.10);
+    float c1 = vn(w*0.75+vec2(0.3,1.1)*uClock), c2 = vn(w*0.75+vec2(0.34,0.0)+vec2(0.3,1.1)*uClock), c3 = vn(w*0.75+vec2(0.0,0.34)+vec2(0.3,1.1)*uClock);
+    n += uSwell*vec2(c2-c1,c3-c1)*0.22*far;
+    if(dist<26.0){ vec2 cell = floor(w*1.7), q = fract(w*1.7)-0.5; float s = h21(cell), t1 = fract(uClock*1.3+s), r1 = length(q-0.22*vec2(s-0.5,fract(s*37.0)-0.5)); n += uSwell*normalize(q+1e-3)*sin((r1-t1*0.5)*62.0)*exp(-abs(r1-t1*0.5)*26.0)*(1.0-t1)*0.20*smoothstep(26.0,8.0,dist); }
+  }
   vec3 N = normalize(vec3(-n.x,1.0,-n.y)); vec2 uv = gl_FragCoord.xy/uSize;
   float slope = 1.0/(1.0+dist*0.12);
   vec2 at = uv+vec2(n.x,-n.y*0.0+length(n)*0.5*sign(n.y))*0.16*slope;

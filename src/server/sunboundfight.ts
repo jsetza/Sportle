@@ -15,7 +15,7 @@ import { balance, grudge, scaled, tough, warded } from "./sunboundcrowd.ts";
 import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
 import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
-import { orrisCuts } from "./sunboundreenacted.ts";
+import { assaultCuts } from "./sunboundassault.ts";
 import { MOON } from "../shared/sunboundplaces.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
@@ -159,7 +159,7 @@ function poseBlade(g: Sun, dt: number, now: number) {
 }
 export const GAIN = { blockedPoise: 0.4 };
 /** A blow lands on a foe. Decides guard, armour, damage, stagger and death. */
-export const READERS: ReadonlySet<string> = new Set(["duelist", "castellan", "executioner", "nahl", "marshal", "governor", "reflection", "champion", "ilsabet", "sovereign"]);
+export const READERS: ReadonlySet<string> = new Set(["duelist", "castellan", "executioner", "nahl", "marshal", "governor", "reflection", "champion", "valech", "ilsabet", "sovereign"]);
 export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number; k: "slash" | "thrust"; charged: number; quick: boolean; tired: boolean; repeat: number }, at: V3, high = 0.6) {
   const spec = SPECS[f.k];
   const line = s.k === "thrust" ? null : Math.atan2(s.dy, s.dx);
@@ -401,7 +401,7 @@ function staged(g: Sun): Cuttable[] {
   // The ropes that hold the great mirrors.
   if (g.mission === "mirrors" && g.stage === "glare") return TIES.map((t) => ({ id: t.id, x: FIELD.x + t.x, y: height(FIELD.x + t.x, FIELD.z + t.z), z: FIELD.z + t.z, half: 0, r: 0.6, line: null }));
   if (g.mission === "banners" && g.goal && g.props.standard) return [{ id: "standard" + g.props.standard, x: g.goal.x, y: g.y, z: g.goal.z, half: 0, r: 0.7, line: null }];
-  return g.mission.startsWith("r_") ? orrisCuts(g) : sagaCuts(g);
+  return g.mission.startsWith("r_") ? assaultCuts(g) : sagaCuts(g);
 }
 /** A foe's blow reaches the player: clash, parry, block, or hurt. Returns what happened. */
 export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "block" | "hurt" {

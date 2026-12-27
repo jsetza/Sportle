@@ -4,9 +4,9 @@
  * be stood on or walked into comes from the tables in sunboundafter.ts, which the server uses too.
  */
 import { lerp, type V3 } from "../shared/sunbound.ts";
-import { DOCK, LAND, LATCHES, MARKET } from "../shared/sunboundafter.ts";
+import { DOCK, LAND, MARKET } from "../shared/sunboundafter.ts";
 import { SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
-import { AMBER, DARKWIN, LINER, OCHRE, PAINT, PATCH, WALLS, WHITE, YELLOW, block, pane } from "./sunboundorriskit.ts";
+import { AMBER, DARKWIN, LINER, OCHRE, PAINT, PATCH, WALLS, WHITE, YELLOW, pane } from "./sunboundorriskit.ts";
 import { chalk, home, paved, sail, under } from "./sunboundquaymesh.ts";
 
 const LOW = MARKET.low, ROOF = MARKET.roof,
@@ -260,8 +260,6 @@ export function dockDress(b: Builder) {
   // Seats still bolted down, and one belt that has been done up on nobody.
   for (let i = 0; i < 4; i++) b.at([-11 + (i % 2) * 2, 0, -15 + Math.floor(i / 2) * 3], null, () => { b.use(LINER).box([0, 0.45, 0], 0.7, 0.14, 0.66, 0.05).box([0, 0.95, 0.32], 0.7, 1, 0.12, 0.05); if (i === 2) b.use(YELLOW).box([0, 0.56, 0], 0.72, 0.03, 0.08, 0.005); });
 }
-/** A lamp round the edge of a platform, along x, one long. */
-export const edgelamp = () => build((b) => void b.use({ ...SKIN.sea, glow: 3 }).box([0, 0.04, 0], 1, 0.05, 0.1, 0.01));
 /** A courier: twenty-two metres, white once, and mended where they all break. */
 export const courier = () =>
   build((b) => {
@@ -290,33 +288,6 @@ export const veyraball = () => build((b) => void b.use({ ...SKIN.bareRock, c: [0
 // ——— Orris, a year on ———
 /** Two straps that used to hold people down, a board, and whoever is small enough. Hangs from its origin; swings about it. */
 export const swing = () => build((b) => { b.use(YELLOW); for (const s of [-0.28, 0.28]) b.box([s, -1.1, 0], 0.07, 2.2, 0.015, 0.004); b.use(SKIN.steel).box([0.28, -0.7, 0], 0.13, 0.1, 0.04, 0.01); b.use(SKIN.wood).box([0, -2.2, 0], 0.74, 0.05, 0.26, 0.015); });
-export const swingframe = () => build((b) => { b.use(SKIN.iron); for (const x of [-3, 3]) for (const z of [-1, 1]) b.tube([[x, 0, z], [x, 2.7, 0]], 0.05, 6); b.tube([[-3.2, 2.7, 0], [3.2, 2.7, 0]], 0.055, 7); });
-/** Glass that was hit once. Somebody has put a star where it went in. Faces +z. */
-export const starpane = () =>
-  build((b) => {
-    b.use(SKIN.wood).box([0, 0.66, 0], 1.3, 0.1, 0.1, 0.02).box([0, -0.66, 0], 1.3, 0.1, 0.1, 0.02).box([-0.62, 0, 0], 0.1, 1.3, 0.1, 0.02).box([0.62, 0, 0], 0.1, 1.3, 0.1, 0.02);
-    b.use({ ...AMBER, glow: 0.8 }).box([0, 0, -0.01], 1.2, 1.24, 0.02, 0.004);
-    b.use(BRASS);
-    for (let i = 0; i < 5; i++) { const a = i * 1.2566; b.tube([[0.12, 0.1, 0.02], [0.12 + Math.sin(a) * 0.2, 0.1 + Math.cos(a) * 0.2, 0.02]], (k) => 0.045 * (1 - k) + 0.004, 5); }
-    for (const [x, y] of [[-0.5, 0.5], [0.55, -0.3], [-0.3, -0.58]]) b.tube([[0.12, 0.1, 0.015], [lerp(0.12, x, 0.5) + 0.05, lerp(0.1, y, 0.5), 0.015], [x, y, 0.015]], 0.006, 4);
-  });
-/** Seven ships drawn by a school, six lines and a seventh, and one more that goes to a house. */
-export const fleetchart = () =>
-  build((b) => {
-    b.use(SKIN.wood).box([0, 0, -0.03], 3.4, 2, 0.05, 0.02);
-    b.use({ ...PAPER, glow: 0.1 }).box([0, 0, 0], 3.2, 1.8, 0.02, 0.004);
-    const line = (pts: [number, number][], s: Skin, w = 0.012) => b.use(s).tube(pts.map(([x, y]): V3 => [x, y, 0.015]), w, 4);
-    for (let i = 0; i < 7; i++) { const x = -1.3 + i * 0.36; line([[x - 0.12, 0.6], [x + 0.12, 0.6], [x + 0.08, 0.7], [x - 0.08, 0.7], [x - 0.12, 0.6]], INK, 0.009); line([[x, 0.6], [lerp(x, -0.25, 0.8), -0.25]], INK, 0.006); }
-    line(Array.from({ length: 13 }, (_, i): [number, number] => [-0.25 + Math.cos((i / 12) * 6.283) * 0.75, -0.35 + Math.sin((i / 12) * 6.283) * 0.13]), INK, 0.01);
-    // The eighth is in another hand, and in crayon.
-    const RED: Skin = { ...SKIN.crimson, c: [0.75, 0.14, 0.06] };
-    line([[0.45, -0.38], [0.8, -0.5], [1.05, -0.62]], RED, 0.018);
-    line([[1, -0.8], [1, -0.55], [1.17, -0.38], [1.34, -0.55], [1.34, -0.8], [1, -0.8]], RED, 0.018);
-    line([[1.13, -0.8], [1.13, -0.66], [1.22, -0.66], [1.22, -0.8]], RED, 0.012);
-  });
-/** One of the two latches on the old receiver's line: bone 0 the post, bone 1 the arm that drops. */
-export const latchpost = () => build((b) => { b.use(tint(SKIN.iron, 0.9), 0).box([0, 0.55, 0], 0.3, 1.1, 0.3, 0.04).box([0, 0.04, 0], 0.7, 0.08, 0.7, 0.02); b.use(YELLOW, 0).box([0, 1.12, 0], 0.34, 0.05, 0.34, 0.01); b.use(YELLOW, 1).box([0, 0.36, 0], 0.09, 0.75, 0.07, 0.015); b.use(SKIN.wood, 1).ball([0, 0.76, 0], 0.085, 9); });
-export const LATCH_AT = LATCHES;
 /** The valley: level where people are going to live, a dry gully with a footbridge over it, and the old road going off. */
 export const valley = () =>
   build((b) => {
@@ -348,43 +319,5 @@ export const valley = () =>
       b.use(SKIN.iron).tube([[s * 0.8, -0.2, G.z0 + 0.6], [s * 0.8, -2.2, (G.z0 + G.z1) / 2], [s * 0.8, -0.2, G.z1 - 0.6]], 0.07, 6);
     }
   });
-/** The winch at the ground end of the eighth line. Bone 0 stands; bone 1 is the drum, turning about x. */
-export const groundwinch = () =>
-  build((b) => {
-    b.use(tint(SKIN.iron, 0.9), 0).box([0, 0.12, 0], 2.6, 0.24, 1.3, 0.05);
-    for (const s of [-1, 1]) b.loft([[[s * 1.05 - 0.06, 0.2, -0.55], [s * 1.05 + 0.06, 0.2, -0.55], [s * 1.05 + 0.06, 0.2, 0.55], [s * 1.05 - 0.06, 0.2, 0.55]], [[s * 1.05 - 0.06, 1.05, -0.16], [s * 1.05 + 0.06, 1.05, -0.16], [s * 1.05 + 0.06, 1.05, 0.16], [s * 1.05 - 0.06, 1.05, 0.16]]], { flat: true });
-    b.use({ ...SKIN.linen, c: [0.62, 0.42, 0.2] }, 1).at([0, 0, 0], turnZ(Math.PI / 2), () => { for (let i = 0; i < 14; i++) b.lathe([[-0.9 + i * 0.128, 0.3], [-0.84 + i * 0.128, 0.34], [-0.78 + i * 0.128, 0.3]], 16, false, false); });
-    b.use(YELLOW, 1);
-    for (let i = 0; i < 4; i++) b.at([1.2, 0, 0], turnX(i * 1.5708), () => b.box([0, 0.32, 0], 0.07, 0.64, 0.07, 0.015));
-  });
 /** A berth: four corner stakes with cloth on them, and a bell on a post in front. The bell is somebody else's model. */
 export const berth = () => build((b) => { b.use(SKIN.wood); for (const x of [-5, 5]) for (const z of [-9, -1.6]) b.box([x, 0.7, z], 0.12, 1.4, 0.12, 0.015), b.use(CLOTHS[2]).drape([[x, 1.36, z], [x + 0.5, 1.36, z]], [[x, 1, z], [x + 0.44, 1, z]], 3, 1.2), b.use(SKIN.wood); chalk(b, -5, -9, 5, -9, 0.02, 0.02), chalk(b, -5, -1.6, 5, -1.6, 0.02, 0.02), chalk(b, -5, -9, -5, -1.6, 0.02, 0.02), chalk(b, 5, -9, 5, -1.6, 0.02, 0.02); b.use(SKIN.wood).box([1.4, 1.2, 0], 0.14, 2.4, 0.14, 0.02).box([0.8, 2.36, 0], 1.4, 0.12, 0.14, 0.02); });
-/** The table with the valley on it. */
-export const maptable = () =>
-  build((b) => {
-    b.use(SKIN.wood).box([0, 0.86, -1.1], 2.6, 0.07, 1.5, 0.02);
-    for (const x of [-1.2, 1.2]) for (const z of [-1.75, -0.45]) b.box([x, 0.42, z], 0.09, 0.84, 0.09, 0.01);
-    b.use(PAPER).box([0, 0.9, -1.1], 2.2, 0.012, 1.2, 0.003);
-    b.use(INK).tube([[-0.9, 0.91, -0.7], [-0.4, 0.91, -1], [0.2, 0.91, -0.9], [0.9, 0.91, -1.4]], 0.007, 4).tube([[-0.8, 0.91, -1.5], [0, 0.91, -1.35], [0.4, 0.91, -1.6]], 0.005, 4);
-  });
-export const maproad = () => build((b) => void b.use({ ...SKIN.crimson, c: [0.72, 0.13, 0.06] }).tube([[-1, 0.915, -1.2], [-0.5, 0.915, -1.25], [0, 0.915, -1.1], [0.5, 0.915, -1.2], [1, 0.915, -1.05]], 0.012, 4));
-/** The clerk's veto: heavy, with a wooden handle and one word on its foot. */
-export const vetostamp = () => build((b) => { b.use(BRASS).lathe([[0, 0.12], [0.05, 0.12], [0.08, 0.05], [0.12, 0.03]], 14); b.use(tint(SKIN.wood, 0.6)).lathe([[0.12, 0.035], [0.18, 0.045], [0.26, 0.05], [0.29, 0.02]], 12); });
-/** What the stamp came in, open, on a stool. */
-export const stampcase = () => build((b) => { b.use(SKIN.wood).box([0, 0.48, 0], 0.5, 0.96, 0.5, 0.03).box([0, 1, 0.12], 0.44, 0.1, 0.3, 0.02).box([0, 1.16, -0.05], 0.44, 0.3, 0.03, 0.01); b.use({ ...SKIN.crimson, c: [0.4, 0.05, 0.05] }).box([0, 1.052, 0.12], 0.38, 0.01, 0.24, 0.003); });
-/** A receiver put up for a settlement that hasn't said anything yet: a post, and a horn that listens. Faces +z. */
-export const homereceiver = () => build((b) => { b.use(tint(SKIN.iron, 0.9)).lathe([[0, 0.5], [0.12, 0.42], [0.18, 0.14], [1.6, 0.1]], 14); b.use(tint(SKIN.oldGold, 0.9)).at([0, 1.95, 0], turnX(Math.PI / 2), () => b.lathe([[-0.45, 0.12], [0, 0.22], [0.4, 0.62]], 22, false, false)); b.use(INK).at([0, 1.95, 0.02], turnX(Math.PI / 2), () => b.lathe([[0, 0.24], [0.01, 0.02]], 18)); b.use(YELLOW).box([0, 1.2, 0.14], 0.3, 0.2, 0.04, 0.01); });
-/** The house the kettle is in: one room, its front open to the evening, and a stove. Front toward +z. */
-export const lasthouse = () =>
-  build((b) => {
-    const W = WALLS[1];
-    b.use(tint(SKIN.sandstone, 0.7)).box([0, 0.06, -2.6], 6.6, 0.14, 5.6, 0.03);
-    b.use(W).box([-3.2, 1.5, -2.6], 0.3, 2.9, 5.2, 0.05).box([3.2, 1.5, -2.6], 0.3, 2.9, 5.2, 0.05).box([0, 1.5, -5.1], 6.4, 2.9, 0.3, 0.05).box([-2.2, 1.5, 0], 2.2, 2.9, 0.3, 0.05).box([2.7, 1.5, 0], 1.3, 2.9, 0.3, 0.05).box([0.5, 2.6, 0], 3.2, 0.7, 0.3, 0.05);
-    b.use(tint(SKIN.wood, 0.8)).box([0, 3.05, -2.5], 7.2, 0.2, 6.2, 0.05);
-    b.use(SKIN.iron).box([-1.9, 0.5, -4.4], 1.1, 0.8, 0.8, 0.06).tube([[-1.9, 0.9, -4.7], [-1.9, 3.6, -4.7]], 0.09, 8);
-    b.use({ ...SKIN.ember, glow: 3.4 }).box([-1.9, 0.44, -3.99], 0.5, 0.26, 0.02, 0.005);
-    b.use(SKIN.wood).box([1.2, 0.74, -3], 1.5, 0.07, 0.9, 0.02).box([0.6, 0.37, -3], 0.08, 0.72, 0.7, 0.01).box([1.8, 0.37, -3], 0.08, 0.72, 0.7, 0.01);
-    for (const x of [0.9, 1.5]) b.use(CLOTHS[1]).at([x, 0.78, -3], null, () => b.lathe([[0, 0.05], [0.09, 0.06]], 12, false));
-    b.use({ ...AMBER, glow: 2 }).ball([0, 2.5, -2.6], 0.1, 8);
-    void block;
-  });

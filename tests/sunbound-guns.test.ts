@@ -129,7 +129,7 @@ test("a gun is in hand at once, fires on a press, runs dry and drinks sand", () 
 });
 test("the holstered Sandglass and the suns do their own refilling", () => {
   const { g, p } = field();
-  g.kit.mags = { glass: 0, noon: 0 };
+  g.kit.mags = { glass: 0, noon: 0, helion: 99 };
   g.tod = 0.5;
   p.run(CHARGE + 0.2);
   assert.equal(g.kit.mags.noon, 1, "one noon in " + CHARGE + " s of midday");
@@ -642,7 +642,7 @@ test("packets: old pages still work, nonsense is refused, a weapon key counts on
   p.press("arm");
   p.run(0.5);
   assert.equal(g.kit.arm, "glass", "and the wheel goes round");
-  assert.equal(ARMS.length, 3);
+  assert.equal(ARMS.length, 4);
 });
 for (const [m, seconds] of [["horizon", 260], ["ashes", 700], ["mirrors", 420], ["back", 420], ["banners", 700]] as const)
   test("with guns in hand: " + m + " can be finished", () => {

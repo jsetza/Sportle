@@ -232,7 +232,14 @@ Places and numbers are in `src/shared/sunboundplaces.ts`, scenes in `src/server/
 | take, bind | The New Sun | Five streets open their shutters at once. A hand waits for a bell before it turns a cup |
 
 ### Reenacted
-A second campaign with its own slot. The script is [SUNBOUND_REENACTED.md](SUNBOUND_REENACTED.md). `r_lift → r_quay → r_witness → ashes → the usual route → r_market → r_return → r_line`. One idea each: balancing a load for people you can't see; evidence that somebody lives here; two recordings that only agree side by side; paper sold for water; an order that answers to nobody living; a landing that people vote on.
+A second campaign with its own slot. The script is [SUNBOUND_HUNDRED_SHIPS.md](SUNBOUND_HUNDRED_SHIPS.md); it replaced the opening of the earlier [SUNBOUND_REENACTED.md](SUNBOUND_REENACTED.md), whose market, returning ships and callbacks stay. `r_drop → r_shore → r_crown → ashes → the usual route → r_market → r_return → r_line`. One idea each: a gun that looks where you look, among a hundred ships; ground that is held, not just crossed; a capital that has to answer six times; paper sold for water; an order that answers to nobody living; asking the people who live there.
+
+- **The fleet** (`src/shared/sunboundfleet.ts`): a hundred ships, each one number, one berth, one flight path and one of a few states. A total is always counted from the list, never kept beside it. Forty is always lost; Twelve and up to two siege ships depend on the gunner.
+- **The armies** (`sunboundarmy.ts`, `src/server/sunboundbattle.ts`): two thousand people with permanent numbers, 40 companies of five teams of five a side. The server moves companies and decides fates; the page works out where each person stands. Whoever fights a player is taken off the same roll and put back on it. Every promotion, casualty, checkpoint and surrender keeps the sum.
+- **The operation** (`sunboundoperation.ts`, `war` in the save, `at.o` in a checkpoint): the battle's seed, Twelve, ships lost, which district fell first, cities that have answered. Both armies are drawn again from it.
+- **Seats:** the pilot, forward gun, two wings and tail are places in Seven; one person at a time has the needles, by name.
+- **The gun** looks where the player looks. Pointing it with a phone never turns the camera.
+- **The map of Orris** (`src/client/sunboundorrismap.ts`): the corridor, three districts, six cities. Veyra's nine marks and the five worlds are as they were.
 
 - Two more answers, `witness` (sealed or public) and `market` (a name or nobody), which only this campaign's reader accepts. The six missions give no skill points.
 - `campaign` is in the save (`c`) and in every snapshot. Without it, a save is Original's. The page writes a snapshot's save only to the slot it names.
@@ -329,10 +336,13 @@ Each stage should end in something a person can play from start to finish. Stage
 | `src/client/sunboundperf.ts` | Graphics timer and the F3 display |
 | `src/client/sunboundline.ts`, `src/server/wire.ts` | The open line (WebSocket) for input, and the server's end of it; HTTP when it can't be had |
 | `src/shared/sunboundorris.ts`, `sunboundafter.ts` | Reenacted: places, sizes and timings of the missions before the fall, and after the throne |
-| `src/server/sunboundreenacted.ts`, `sunboundafter.ts` | Their scenes |
+| `src/shared/sunboundfleet.ts`, `sunboundarmy.ts`, `sunboundshore.ts`, `sunboundoperation.ts` | The Hundred-Ship War: the ships, the two armies, the places, and what a save keeps of it |
+| `src/server/sunboundassault.ts`, `sunboundbattle.ts`, `sunboundranks.ts` | Its three missions, the battle, and the people lent to a player's fight |
+| `src/server/sunboundafter.ts`, `sunboundoccupation.ts` | The three missions after the throne |
+| `src/client/sunboundfront.ts`, `sunboundground.ts`, `sunboundranksview.ts`, `sunboundophud.ts`, `sunboundorrismap.ts` | What the war looks like: the sky, the ground, the soldiers, the writing on the glass, the map |
 | `src/server/sunboundhands.ts` | Things two people can work: wheels, dials, latches |
 | `src/server/sunboundcallbacks.ts` | What the nineteen say and do because of Orris |
-| `src/client/sunboundorris.ts` | What Reenacted draws, and its picture cameras; hands over to `sunboundquay.ts`, `sunboundarchive.ts`, `sunboundafter.ts` and `sunboundagain.ts` (the nineteen), each with its `…mesh.ts` |
+| `src/client/sunboundorris.ts` | What Reenacted draws, and its picture cameras; hands over to `sunboundfront.ts`, `sunboundarchive.ts`, `sunboundafter.ts` and `sunboundagain.ts` (the nineteen), each with its `…mesh.ts` |
 | `src/client/sunboundskies.ts` | Shaders for cloud sheets, reflecting water, the planet from outside, breath on glass |
 | `src/shared/sunbounddelta.ts` | Only what changed, for the pictures of the world |
 | `src/client/sunboundmesh.ts` | Models |

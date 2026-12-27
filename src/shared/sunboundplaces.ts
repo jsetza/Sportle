@@ -5,6 +5,7 @@
  */
 import { box, deck, place, post, type Place } from "./sunboundplacekit.ts";
 import { ORRIS_AT, ORRIS_PLACES } from "./sunboundorris.ts";
+import { WAR_AT, WAR_PLACES } from "./sunboundshore.ts";
 export type { PBox, PFloor, PPost, Place, Style } from "./sunboundplacekit.ts";
 
 // ——— Into the Black Storm: ribs of an old ship, and three masts that feed the wind ———
@@ -268,14 +269,14 @@ const hall = place("hall", 10500, 400, 96, 220, {
   posts: [[-10, 64], [10, 64], [-10, 39], [10, 39], [-10, 13], [10, 13], [-17, -30], [17, -30], [-17, -48], [17, -48]].map(([x, z]) => post(x, z, 1, 14, "gold")),
 });
 
-export const PLACES: Place[] = [storm, cistern, road, obol, fleet, foundry, drowned, garden, arena, moon, steps, hall, ...ORRIS_PLACES];
+export const PLACES: Place[] = [storm, cistern, road, obol, fleet, foundry, drowned, garden, arena, moon, steps, hall, ...ORRIS_PLACES, ...WAR_PLACES];
 /** Which mission happens where. */
 export const AT: Record<string, string> = {
-  tempest: "storm", sleeping: "cistern", caravan: "road", siege: "obol", fleet: "fleet", furnace: "foundry", tide: "drowned", garden: "garden", blades: "arena", moon: "moon", descent: "steps", sovereign: "hall", ...ORRIS_AT,
+  tempest: "storm", sleeping: "cistern", caravan: "road", siege: "obol", fleet: "fleet", furnace: "foundry", tide: "drowned", garden: "garden", blades: "arena", moon: "moon", descent: "steps", sovereign: "hall", ...ORRIS_AT, ...WAR_AT,
 };
 export const placeOf = (mission: string) => PLACES.find((p) => p.id === AT[mission]);
 /** Missions that are not on Veyra: none of its landmarks can be seen from them. */
-export const AWAY: ReadonlySet<string> = new Set(["fleet", "furnace", "tide", "garden", "blades", "moon", "descent", "sovereign", ...Object.keys(ORRIS_AT)]);
+export const AWAY: ReadonlySet<string> = new Set(["fleet", "furnace", "tide", "garden", "blades", "moon", "descent", "sovereign", ...Object.keys(ORRIS_AT), ...Object.keys(WAR_AT)]);
 /** Lamps to put out, by mission: a guard near one sees you as if by day. */
 export const lampsOf = (mission: string): [number, number][] => {
   const p = placeOf(mission);

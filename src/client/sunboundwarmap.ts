@@ -6,6 +6,8 @@
 import { clamp } from "../shared/sunbound.ts";
 import { GEAR, GUN } from "../shared/sunboundarms.ts";
 import { CAMPAIGNS, afterOf, campaignOf, missionOf, routeOf, unlocked, type Save } from "../shared/sunboundstory.ts";
+import { shipsLeft } from "../shared/sunboundoperation.ts";
+import { drawOrris } from "./sunboundorrismap.ts";
 import { height } from "../shared/sunboundworld.ts";
 import { BLADES, FACTIONS, REGIONS, SKILLS, WORLDS, bladeOf, freed, has, holderOf, marksLeft, ownsBlade, standing, type FactionId, type Region } from "../shared/sunboundwar.ts";
 
@@ -117,6 +119,7 @@ const MOOD = (n: number) => (n >= 3 ? "sworn to you" : n === 2 ? "with you" : n 
 const ROLE: Record<string, string> = { back: "Continue the campaign", mirrors: "Optional • Reopen the daylight road" };
 export function warMap(save: Save, start: (id: string) => void, changed: () => void) {
   draw(save);
+  drawOrris(save, $<HTMLCanvasElement>("orrisMap"), $("orrisLine"));
   const again = () => (changed(), warMap(save, start, changed));
   const box = $("missionList"),
     focus = (document.activeElement as HTMLElement | null)?.dataset;
@@ -203,6 +206,8 @@ export function spoils(save: Save, id: string): string[] {
   if (b) out.push("New blade: " + b.name + ".");
   for (const g of Object.values(GUN)) if (g.from === id) out.push("New gun: " + g.name + ".");
   for (const g of Object.values(GEAR)) if (g.from === id) out.push("New gear: " + g.name + ".");
+  if (id === "r_shore") out.push("The port is held. The way up is open.");
+  if (id === "r_crown" && save.war) out.push(`Orris is taken. ${shipsLeft(save.war)} of 100 ships are still flying or landed.`);
   if (id === "mirrors") out.push("The Long Noon fills twice as fast.");
   const n = marksLeft(save);
   if (n) out.push(n + (n === 1 ? " skill point" : " skill points") + " to spend on the war map.");

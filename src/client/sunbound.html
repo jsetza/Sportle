@@ -50,7 +50,7 @@
           <article id="slot_original" aria-labelledby="slotName_original">
             <img src="/sunbound-original.jpg" width="960" height="540" alt="" />
             <h3 id="slotName_original"><small>Original</small>The Shattered Dominion</h3>
-            <p>“Your ship is falling. Somewhere in the wreck is your sword.”</p>
+            <p>“Survive the fall of the Pale Heron. Find Mourning Star.”</p>
             <p class="next" id="slotNext_original"></p>
             <div class="row">
               <button id="slotGo_original">Start</button>
@@ -59,8 +59,8 @@
           </article>
           <article id="slot_reenacted" aria-labelledby="slotName_reenacted">
             <img src="/sunbound-reenacted.jpg" width="960" height="540" alt="" />
-            <h3 id="slotName_reenacted"><small>Reenacted</small>The City on the End of a Rope</h3>
-            <p>“Seven ships carry a city through a storm. Someone aboard is giving orders in your voice.”</p>
+            <h3 id="slotName_reenacted"><small>Reenacted</small>The Hundred-Ship War</h3>
+            <p>“Break through the storm. Land the army. Take Orris.”</p>
             <p class="next" id="slotNext_reenacted"></p>
             <div class="row">
               <button id="slotGo_reenacted">Start</button>
@@ -82,6 +82,8 @@
           <button class="back" data-back>Back</button>
         </div>
         <div id="warRight">
+          <canvas id="orrisMap" width="1040" height="380" role="img" hidden></canvas>
+          <p id="orrisLine" class="fine" hidden></p>
           <canvas id="warMap" width="1040" height="640" role="img"></canvas>
           <dl id="factions"></dl>
           <h3>Skills</h3>
@@ -278,6 +280,7 @@
           <button id="quit">Main menu</button>
           <button id="pauseLeave" hidden>Leave the party</button>
         </nav>
+        <table id="opReport" aria-label="Operation report" hidden></table>
         <dl id="keyList"></dl>
         <button id="pauseKeys" class="line">Change keys</button>
       </section>
@@ -307,7 +310,6 @@
         <p id="choiceHint"></p>
       </div>
       <div id="card" hidden aria-live="polite"></div>
-      <p id="cueTitle" hidden><b>SUNBOUND</b><span>REENACTED</span></p>
       <div id="guide" hidden role="status"><p id="guideT"></p><p id="guideW"></p></div>
       <p id="revealHint" hidden></p>
       <p id="sound" hidden aria-live="polite"></p>

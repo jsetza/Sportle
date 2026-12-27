@@ -1,8 +1,25 @@
-# Handoff status — 2026-12-26 (Claude session)
+# Handoff status — 2026-12-27 (Claude session)
+
+## SUNBOUND: Reenacted, The Hundred-Ship War (2026-12-27)
+
+**In the `sunbound-hundred-ships` pull request; the owner asked for it to go live on 2026-12-27.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_HUNDRED_SHIPS.md](prompts/SUNBOUND_HUNDRED_SHIPS.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
+
+- **A new opening in three missions, one operation.** *A Hundred Going In*: the first picture is a gun sight, and you can fire at once. *The Black Shore*: two armies of a thousand; the shield line, two districts in either order, the railway. *Take the Sky Throne*: the flying capital, Marshal Valech, six cities that answer one by one, and a recording to open or seal. Original is untouched.
+- **A hundred ships and two thousand soldiers are each somebody.** Every ship has a number, berth and path; every soldier a permanent number and one fate. Both armies go on fighting when Ren stands still: in a minute 740 to 1,290 people moved in every ten seconds, and each side still added up to 1,000. Whoever fights a player is lent from that roll and goes back to it.
+- **What a save keeps:** Twelve's outcome, ships lost, the order of the districts, cities that have answered, everybody's fate, and the two answers. The nineteen later missions, the market, the returning ships and the four endings speak of it; the last mission is now *The Occupation*, a year on.
+- **Friends:** four guns on Seven, needles held by one person at a time by name, districts taken by two pairs. The wing and roof guns sit in bubbles outside the hull; they were first inside, where a friend saw a slit of sky.
+- **Map and card:** Orris has its own map over Veyra's. The campaign card says and shows the new war.
+- **Tests:** type check and build clean; **774 of 774** unit tests, 343 of them SUNBOUND's. In a real browser: The Drop from a blank save on a keyboard alone (first shot at 0.0 s, on the shore after 198 s); phone, keyboard, friends and screen checks; `sunbound-reenacted-smoke.mjs slots` (campaigns alternated twice, refresh, friend, new room) and the new `odd` (reduced motion with guidance and sound off, the map, the twin gun by synthetic phone without turning the view, a lost graphics context). No model is built during play in either campaign. 69 sounds rendered, none silent or broken.
+- **The friends and slots checks time out when other checks run beside them:** two or three pages drawn without a graphics card share one thread. The live version's friends check is as slow (123 to 136 s). Run them alone.
+- **Frame times** at High and 2560×1440 on one M5 Mac: 4 to 7 ms in flight, 14 to 15 in the ground battles, with little to spare. **Ultra misses 60 a second there** (18 to 19 ms). Original matches the live version ([numbers](SUNBOUND_PERFORMANCE.md), [pictures](screenshots/sunbound/original-before-after.jpg)).
+- **Length:** a scripted player who reads nothing and is never lost takes 181, 497, 247, 131, 105 and 256 seconds for the six new missions, about 24 minutes. People will be slower; nobody knows by how much.
+- **Not done:** the brief's test with someone who has never seen it; memory during a single long battle (only across mission changes). Fog is drawn by distance, height and shafts of light, not as separate volumes. Surface relief is computed, not stored in normal maps; skin light uses an estimate. The storm's rags of cloud are faint. The other games' browser checks were not run; none of their files changed.
+- **Captures:** [the war](screenshots/sunbound/reenacted.jpg).
+- **Next:** give somebody the first seven minutes without help and ask what they took, what it cost, and who asked them to come.
 
 ## SUNBOUND: Reenacted, a second campaign (2026-12-26)
 
-**On the `sunbound-reenacted` branch: not pushed, not merged, not live.** Asked for by the owner in a written script and shot list, kept whole in [docs/prompts/SUNBOUND_REENACTED.md](prompts/SUNBOUND_REENACTED.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
+**Merged to main and live since 2026-12-26** ([pull request 9](https://github.com/jsetza/Sportle/pull/9)). **Its three missions before the fall are replaced on the `sunbound-hundred-ships` branch** (the entry above); its later ones stay, the last with a new story. Asked for by the owner in a written script and shot list, kept whole in [docs/prompts/SUNBOUND_REENACTED.md](prompts/SUNBOUND_REENACTED.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
 
 - **Two campaigns at Start,** side by side, each with its own Continue, war map, choices, checkpoints and times. Original is as it was, with the same save. Reenacted has 25 missions: three before the fall, the nineteen with callbacks, three after the throne. Settings, keys and calibration are shared.
 - **Seven Above Us:** aboard the Pale Heron. Pull the brake that saves a clinic, balance the tow, cut the fouled fork free, land beside the city of Orris. **Everybody Downstairs:** three neighbourhoods prove with bells that they are lived in. **In My Name:** a drowned archive, and orders recorded in Ren's voice; seal the originals or send them. The descent into From the Ashes is rewritten: an early press on the lever now stops at the lever, and does not decide it.
@@ -13,7 +30,6 @@
 - **Frame times:** 4.3 to 9.9 ms in the middle and 10.8 at the 99th percentile in the eight new places, at High and 2560×1440 on one M5 Mac; the longest gap at 60 Hz was 21 ms. The old missions are within the measurement's own spread ([numbers](SUNBOUND_PERFORMANCE.md)).
 - **Shorter than the script asked:** a scripted player who reads nothing, looks at nothing and is never lost takes 92, 197, 142, 125, 105 and 201 seconds for the six new missions, about 14 minutes in all, where the script aimed for about an hour. People will be slower; nobody knows by how much.
 - **Not done:** the brief's test with someone who has never seen it. Fog is drawn by distance and by shafts of light on High and Ultra, not as separate volumes at each vent. Skin light uses an estimate, not a thickness map. Surface relief is computed, not stored in normal maps. Memory was not measured. The other games' browser checks were not run; none of their code changed.
-- **Captures:** [the new scenes](screenshots/sunbound/reenacted.jpg), and [the original campaign before and after](screenshots/sunbound/original-before-after.jpg), which looks the same.
 - **Next:** give somebody the first seven minutes without help and ask what they saved, whose voice they heard and where they are going.
 
 ## Every other game: the richer look (2026-12-26)

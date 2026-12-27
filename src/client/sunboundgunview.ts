@@ -13,12 +13,14 @@ export const LEVEL: Q4 = rx(-Math.PI / 2);
 export const PARTS: Record<GunId, { muzzle: V3; fore: V3; lean: number; bones: number }> = {
   glass: { muzzle: [0, 0.46, 0.084], fore: [0, 0.262, 0.016], lean: 0.26, bones: 7 },
   noon: { muzzle: [0, 0.99, 0.074], fore: [0, 0.31, 0.046], lean: 0.3, bones: 5 },
+  // Bolted to a ship: its own view draws it, and these only keep the tables whole.
+  helion: { muzzle: [0, 2.2, 0], fore: [0, 0.2, 0], lean: 0, bones: 4 },
 };
 /** The handle in view space: from the hip, and raised so the sights meet the eye. */
-const HIP: Record<GunId, V3> = { glass: [0.155, -0.2, -0.42], noon: [0.15, -0.215, -0.36] },
-  EYE: Record<GunId, V3> = { glass: [0, -0.166, -0.44], noon: [0, -0.127, -0.2] };
+const HIP: Record<GunId, V3> = { glass: [0.155, -0.2, -0.42], noon: [0.15, -0.215, -0.36], helion: [0, -0.4, -0.5] },
+  EYE: Record<GunId, V3> = { glass: [0, -0.166, -0.44], noon: [0, -0.127, -0.2], helion: [0, -0.4, -0.5] };
 /** How stiffly each settles after a shot, and how hard it is thrown back. */
-const SPRING: Record<GunId, [number, number, number]> = { glass: [430, 31, 2.1], noon: [150, 17, 3.3] };
+const SPRING: Record<GunId, [number, number, number]> = { glass: [430, 31, 2.1], noon: [150, 17, 3.3], helion: [620, 34, 1.1] };
 
 /** What the player's own hands are doing with a gun. It follows the server's word and fills in the movement between. */
 export class GunHand {
@@ -133,8 +135,8 @@ export function gunHold(id: GunId, aim: number, pitch: number, off: readonly [nu
 
 // ——— light and lines in the world ———
 /** What a shot leaves in the air. World places; `t` is when it was drawn first. */
-export type Thread = { a: V3; b: V3; t: number; k: "glass" | "noon" | "bolt"; /** From the player's own gun: it stays at the mouth of it. */ own?: boolean };
-export const LASTS = { glass: 0.34, noon: 0.42, bolt: 0.2 };
+export type Thread = { a: V3; b: V3; t: number; k: "glass" | "noon" | "bolt" | "helion"; /** From the player's own gun: it stays at the mouth of it. */ own?: boolean };
+export const LASTS = { glass: 0.34, noon: 0.42, bolt: 0.2, helion: 0.42 };
 const NOTHING: V3 = [0, 0, 0];
 /** Loose triangles for the renderer's strip pass: position from the eye 3, premultiplied colour 4. */
 export class Strips {
@@ -184,6 +186,12 @@ export class Strips {
       // And the heat it leaves.
       const h = 0.32 * (1 - age / LASTS.glass) ** 2;
       if (head > 0.3) this.line(at(0), at(head), 0.008, wide(at(head), 0.012), [h, h * 0.5, h * 0.18], [h, h * 0.5, h * 0.18]);
+      return;
+    }
+    if (s.k === "helion") {
+      // A bar of hot light that crosses half a mile while it is being looked at.
+      const head = Math.min(l, 1500 * age + 6), tail = clamp(1500 * age - 46, 0, l), f = 1 - smooth(0.75, 1, age / LASTS.helion);
+      if (tail < l - 0.5) this.line(at(tail), at(head), wide(at(tail), 0.02), wide(at(head), 0.09), [4 * f, 1.5 * f, 0.4 * f], [12 * f, 7 * f, 2.6 * f]);
       return;
     }
     const f = clamp(1 - age / LASTS[s.k], 0, 1);

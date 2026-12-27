@@ -3,6 +3,8 @@
  * voice, and a score of skin drums, bowed drones and a breathy flute that only builds when steel
  * is drawn. Sounds are placed around the listener. Nothing is loaded from a file.
  */
+import type { Noise } from "./sunboundfront.ts";
+import { CITIES } from "../shared/sunboundshore.ts";
 import { clamp, type SunEvent, type SunView, type V3 } from "../shared/sunbound.ts";
 import type { GunId } from "../shared/sunboundarms.ts";
 
@@ -23,21 +25,24 @@ const THEMES: Record<string, { voice: "bow" | "horn" | "flute"; every: number; n
   sovereign: { voice: "horn", every: 8, notes: [0, 7, 12, 8, 7, 3, 8, 7, 0, 7, 14, 12, 8, 7, 3, 1] },
   castellan: { voice: "bow", every: 4, notes: [0, null, 3, null, 2, null, -1, null] },
   tower: { voice: "bow", every: 8, notes: [0, null, 1, null, 0, null, 6, 5, 0, null, 1, null, 3, null, 1, -4] },
+  valech: { voice: "bow", every: 4, notes: [0, null, 0, 1, 0, null, -4, null, 0, null, 3, 2, 0, null, -5, -4] },
   war: { voice: "horn", every: 8, notes: [0, null, null, null, 3, 2, 0, null, 7, null, null, null, 8, 7, 3, null] },
 };
+/** How hard the drums go in each part of the war when nobody has a line of their own. */
+const WAR: Record<string, number> = {
+  "r_drop.contact": 0.62, "r_drop.screen": 0.76, "r_drop.breach": 0.5, "r_drop.storm": 0.55, "r_drop.guns": 0.84, "r_drop.land": 0.5, "r_drop.exit": 0.2,
+  "r_shore.beach": 0.6, "r_shore.wall": 0.76, "r_shore.port": 0.62, "r_shore.return": 0.78, "r_crown.climb": 0.6, "r_crown.bridge": 0.64, "r_crown.square": 0.72, "r_crown.claim": 0, "r_crown.record": 0, "r_crown.passage": 0.1,
+  "r_line.inspect": 0, "r_line.vote": 0, "r_line.descent": 0.16, "r_line.after": 0,
+};
 const PICTURES: Record<string, [number, string][]> = {
-  "r_lift.open": [[1.9, "relay"], [2.05, "load"], [4.18, "splash"], [4.62, "splash"], [6.25, "slack"], [8.7, "relay"], [9.15, "relay"], [9.6, "relay"], [10.15, "drop"], [11, "catch"], [11.3, "chatter"]],
-  "r_witness.token": [[0.1, "tokenRoll"], [3.4, "tokenDown"]],
-  "r_witness.public": [[1.1, "channel0"], [1.7, "channel1"], [2.2, "channel2"], [2.8, "channel0"], [3.4, "channel1"], [4.3, "channel2"]],
-  "r_witness.sealed": [[1.4, "relayed"], [3, "allLights"]],
-  "r_witness.launch": [[0.1, "letgo"], [4, "lines"], [8, "cloudIn"], [12.2, "craft"], [13.4, "hardover"], [15.5, "struck"], [16.6, "pressure"], [18.6, "tapped"], [22.7, "tapped"], [26.4, "bite"]],
+  "r_shore.victory": [[0.15, "cloth"], [2.1, "lifting"], [4.2, "cables"]],
+  "r_crown.victory": [[0.1, "engineburst"], [2.45, "hullhum"], [3.3, "faint0"], [3.75, "faint1"], [4.2, "faint2"], [4.65, "faint3"], [5.1, "faint4"], [5.55, "faint5"]],
+  "r_crown.launch": [[0.1, "letgo"], [4, "lines"], [8, "cloudIn"], [12.2, "craft"], [13.4, "hardover"], [15.5, "struck"], [16.6, "pressure"], [18.6, "tapped"], [22.7, "tapped"], [26.4, "bite"]],
   "r_market.paper": [[0.05, "press"], [2.9, "slip"], [6, "crowd"]],
   "r_market.strip": [[0.1, "press"], [4.9, "slip"], [5.4, "palm"]],
   "r_return.open": [[0.4, "slack"], [4.4, "speaker"]],
   "r_return.tap": [[1.2, "finger"], [1.55, "finger"], [3.2, "finger"]],
-  "r_line.open": [[0.1, "relay"], [2, "splash"], [4, "palm"], [6.9, "bell0"]],
-  "r_line.kettle": [[0.1, "kettle"]],
-  "r_lift.survey": [[0.1, "winch"], [2.7, "wheel"], [4.6, "above"], [10.05, "orbit"], [16.3, "finger"], [17.9, "finger"]],
+  "r_line.kettle": [[0.1, "gust"], [5.2, "birdwhistle"]],
 };
 export class SunAudio {
   ctx: AudioContext | null = null;
@@ -54,6 +59,10 @@ export class SunAudio {
   private deep!: { g: GainNode; f: BiquadFilterNode };
   /** The tower's light: a hum you feel, and what it does to sand. */
   private ray!: { g: GainNode; o: OscillatorNode; o2: OscillatorNode; hiss: GainNode; f: BiquadFilterNode };
+  /** The war's own beds: rain on whatever is overhead, the sea, and a great many people. */
+  private beds!: { rain: { g: GainNode; f: BiquadFilterNode }; sea: { g: GainNode; f: BiquadFilterNode }; crowd: { g: GainNode; f: BiquadFilterNode } };
+  /** What there is to hear of a battle, or nothing. Set by the page every frame. */
+  war: Noise | null = null;
   private beatAt = 0;
   private step = 0;
   private heat = 0;
@@ -176,6 +185,7 @@ export class SunAudio {
     rf.connect(rg).connect(this.fx);
     r1.start();
     r2.start();
+    this.beds = { rain: loop("highpass", 3400, 0.4, this.fx, 1.15), sea: loop("bandpass", 420, 0.35, this.fx, 0.55), crowd: loop("bandpass", 620, 0.7, this.fx, 0.7) };
     this.ray = { g: rg, o: r1, o2: r2, hiss: sizzle.g, f: sizzle.f };
     this.beatAt = c.currentTime + 0.3;
     this.phraseAt = c.currentTime + 6;
@@ -266,6 +276,17 @@ export class SunAudio {
   }
   /** The two guns. One is sand forced through a narrow place, with glass ringing after it. The other hardly breathes. */
   private gun(id: GunId, to: AudioNode) {
+    if (id === "helion") {
+      // Two barrels, never quite together: a crack, a weight behind it, and the case going into its tray.
+      const p = Math.random() * 0.1;
+      this.burst(to, { f: 2300, f1: 300, q: 0.45, t: 0.17, g: 0.8 });
+      this.tone(to, { f: 178 - 20 * p, f1: 40, t: 0.24, g: 0.75 });
+      this.burst(to, { f: 5600, f1: 2600, q: 1, t: 0.05, g: 0.28 });
+      this.steel(to, 420 + 300 * p, 0.12, 0.3, 3);
+      this.tone(to, { f: 1650 + 900 * p, t: 0.16, g: 0.035, at: 0.19 + p, type: "triangle" });
+      this.tone(to, { f: 2100 + 700 * p, t: 0.1, g: 0.025, at: 0.27 + p, type: "triangle" });
+      return;
+    }
     if (id === "glass") {
       const p = 1850 + Math.random() * 320;
       this.burst(to, { f: 2700, f1: 620, q: 0.55, t: 0.12, g: 0.7 });
@@ -358,6 +379,7 @@ export class SunAudio {
         this.tone(self, { f: 190, f1: 140, t: 0.05, g: 0.16, type: "triangle" });
         break;
       case "load":
+        if (e.t === "vent") { this.burst(self, { f: 5200, f1: 1500, q: 0.5, t: 1.5, g: 0.5, rise: 0.03 }); this.steel(self, 260, 0.3, 0.6, 4); break; }
         if (e.t === "noon") { this.tone(self, { f: 1176, t: 0.9, g: 0.05, rise: 0.02 }); this.tone(self, { f: 1764, t: 0.7, g: 0.03, at: 0.05, rise: 0.02 }); }
         else if (p < 0.5) this.burst(self, { f: 3000, f1: 5400, q: 1.1, t: 1, g: 0.17, rise: 0.22 });
         else { this.burst(self, { f: 1800, q: 3, t: 0.04, g: 0.35 }); this.tone(self, { f: 1568, t: 0.35, g: 0.06, at: 0.02 }); this.tone(self, { f: 130, f1: 90, t: 0.07, g: 0.2 }); }
@@ -441,6 +463,12 @@ export class SunAudio {
         if (e.t === "steam") { this.burst(here(40), { f: 5200, f1: 1800, q: 0.4, t: 3.6, g: 0.9, rise: 0.05 }); this.tone(here(40), { f: 70, f1: 30, t: 1, g: 0.8 }); break; }
         if (e.t === "door") { this.steel(self, 62, 0.8, 3, 7); this.burst(self, { f: 260, f1: 90, q: 0.7, t: 2.4, g: 0.8, rise: 0.3 }); this.rumble(0.6, 2.4); break; }
         if (e.t === "noon") { this.steel(self, 588, 0.5, 2.6, 6); this.tone(self, { f: 1176, f1: 294, t: 1.6, g: 0.2, rise: 0.01 }); this.drum(self, 34, 1.2); break; }
+        // What the drop is made of: glass by the ear, plates that come apart, and things a long way off that are not small.
+        if (e.t === "shard") { this.steel(here(60), 96, 0.9, 1.6, 6); this.shards(here(60), 0.1, 22, 0.8, 1800); this.rumble(0.7, 1.2); break; }
+        if (e.t === "joint") { this.steel(here(200), 128, 1, 2.4, 7); this.burst(here(200), { f: 1900, f1: 160, q: 0.4, t: 0.9, g: 1 }); this.rumble(0.8, 1.6); break; }
+        if (e.t === "raider") { this.burst(here(90), { f: 1500, f1: 110, q: 0.4, t: 0.9, g: 1 }); this.tone(here(90), { f: 110, f1: 32, t: 0.7, g: 0.8 }); break; }
+        if (e.t === "drum" || e.t === "engine") { this.tone(here(300), { f: 62, f1: 22, t: 2.6, g: 1.2 }); this.burst(here(300), { f: 900, f1: 60, q: 0.35, t: 2.8, g: 1.1 }); for (let i = 0; i < 6; i++) this.steel(here(300), 70 + i * 23, 0.4, 2, 5); this.rumble(1, 3); break; }
+        if (e.t === "drumface" || e.t === "ring") { this.steel(here(160), e.t === "ring" ? 210 : 150, 0.5, 0.7, 5); break; }
         const big = e.t === "crash" ? 1.4 : e.t === "bolt" ? 1 : 0.55;
         const to = here(30);
         this.tone(to, { f: 90, f1: 24, t: 0.5 + big, g: Math.min(1.2, big * p) });
@@ -503,8 +531,90 @@ export class SunAudio {
       case "fail": this.drum(self, 36, 1); this.tone(self, { f: ROOT, f1: ROOT * 0.75, t: 3.5, g: 0.3, rise: 0.1 }); break;
     }
   }
+  /** The Hundred-Ship War, by name. True when the name was one of these. */
+  private assault(n: string, to: AudioNode, self: AudioNode): boolean {
+    const bell = /^(citybell|faint)([0-5])$/.exec(n);
+    if (bell) {
+      // Six bells, one for each city: the same six wherever they are heard.
+      const f = CITIES[+bell[2]].bell, far = bell[1] === "faint";
+      this.bronze(far ? this.hall : to, f * (far ? 2 : 1), far ? 0.18 : 0.8, far ? 2.2 : 4.6, 0);
+      return true;
+    }
+    switch (n) {
+      case "gunfold": for (let i = 0; i < 5; i++) this.burst(self, { f: 700 + i * 90, q: 4, t: 0.05, g: 0.5, at: i * 0.12 }); this.tone(self, { f: 90, f1: 61, t: 0.9, g: 0.4, type: "sawtooth", rise: 0.15 }); this.steel(self, 118, 0.6, 0.9, 5); break;
+      case "gunlock": this.tone(self, { f: 61, f1: 90, t: 0.7, g: 0.4, type: "sawtooth", rise: 0.15 }); this.steel(self, 142, 0.8, 1, 5); this.drum(self, 36, 0.9, 0.02); break;
+      case "thunder": this.burst(self, { f: 1100, f1: 130, q: 0.4, t: 0.5, g: 0.5, at: 0.25 }); this.burst(self, { f: 150, f1: 50, q: 0.6, t: 4.5, g: 0.9, at: 0.4, rise: 0.4 }); this.rumble(0.8, 3.4); break;
+      case "scrapeby": this.burst(self, { f: 700, f1: 260, q: 2.4, t: 1.6, g: 0.9, rise: 0.2 }); this.burst(self, { f: 2900, f1: 1300, q: 5, t: 1.1, g: 0.35, rise: 0.1 }); this.steel(self, 87, 0.8, 2, 6); this.rumble(0.9, 1.8); break;
+      case "wake": this.burst(self, { f: 130, f1: 420, q: 0.6, t: 1.8, g: 0.8, rise: 0.6 }); this.tone(self, { f: 44, f1: 36, t: 2, g: 0.5, rise: 0.5 }); break;
+      case "jets": this.burst(self, { f: 260, f1: 900, q: 0.4, t: 4.4, g: 0.85, rise: 1.6 }); this.tone(self, { f: 52, f1: 74, t: 4, g: 0.4, type: "sawtooth", rise: 1.4 }); break;
+      // The foot takes it, sinks, and is caught.
+      case "foot": this.drum(self, 28, 0.9); this.burst(self, { f: 420, f1: 110, q: 0.6, t: 0.9, g: 0.9 }); this.steel(self, 74, 0.8, 1.8, 6); this.burst(self, { f: 240, f1: 90, q: 1.2, t: 1.4, g: 0.5, at: 0.5, rise: 0.3 }); this.drum(self, 32, 0.8, 1.6); this.rumble(1, 2.4); break;
+      case "buckles": for (let i = 0; i < 22; i++) this.burst(self, { f: 2300 + (i % 5) * 260, q: 7, t: 0.03, g: 0.2 + 0.25 * Math.random(), at: i * 0.045 + Math.random() * 0.03 }); break;
+      case "green": this.tone(self, { f: 880, t: 0.35, g: 0.14 }); this.tone(self, { f: 1320, t: 0.6, g: 0.1, at: 0.14 }); this.burst(self, { f: 1900, q: 5, t: 0.03, g: 0.4 }); break;
+      case "hatch": this.steel(self, 92, 0.7, 2.6, 7); this.drum(self, 30, 0.8, 0.5); this.burst(self, { f: 300, f1: 2400, q: 0.35, t: 2.4, g: 0.9, rise: 0.25, at: 0.45 }); this.rumble(0.8, 1.8); break;
+      // Three strokes, high and cracked: there is time to get behind something.
+      case "seabell": for (const at of [0, 0.42, 0.84]) this.bronze(to, 466, 0.8, 1.1, at); break;
+      case "seawave": this.burst(to, { f: 240, f1: 700, q: 0.4, t: 3.4, g: 1, rise: 1.4 }); this.burst(to, { f: 2600, f1: 900, q: 0.5, t: 2.6, g: 0.5, at: 1.5, rise: 0.2 }); this.rumble(0.7, 2.6); break;
+      case "cloth": this.burst(self, { f: 380, f1: 900, q: 0.6, t: 1.4, g: 0.8, rise: 0.3 }); for (let i = 0; i < 8; i++) this.burst(self, { f: 620 + Math.random() * 500, q: 0.9, t: 0.14, g: 0.4, at: 0.2 + i * 0.16 }); this.drum(self, 40, 0.5, 1.6); break;
+      case "skimmer": this.tone(to, { f: 58, f1: 164, t: 3.4, g: 0.5, type: "sawtooth", rise: 1.6 }); this.burst(to, { f: 300, f1: 2200, q: 0.5, t: 3.4, g: 0.6, rise: 1.8 }); break;
+      case "shutter": this.drum(self, 32, 1.1); this.steel(to, 104, 1, 2, 7); for (let i = 0; i < 9; i++) this.steel(to, 220 + Math.random() * 400, 0.2, 0.5, 3); this.burst(to, { f: 2000, f1: 200, q: 0.4, t: 1, g: 1 }); break;
+      case "train": for (let i = 0; i < 16; i++) this.burst(to, { f: 210 + (i % 2) * 90, q: 3, t: 0.08, g: 0.3 + i * 0.04, at: i * 0.21 }); this.tone(to, { f: 41, f1: 58, t: 4.2, g: 0.7, type: "sawtooth", rise: 2.4 }); this.horn(to, 196, 1.4, 0.5, 0.3); this.horn(to, 247, 1.4, 0.5, 0.2); break;
+      case "armbite": this.steel(self, 96, 0.8, 1, 6); this.steel(self, 101, 0.6, 1, 6); this.drum(self, 32, 0.9, 0.18); this.drum(self, 30, 1, 0.5); break;
+      case "armlock": for (let i = 0; i < 4; i++) this.steel(self, 128 + i * 9, 0.5, 0.6, 5); this.drum(self, 29, 1.1); this.rumble(0.6, 1.2); break;
+      case "barrier": for (let i = 0; i < 8; i++) this.burst(to, { f: 540, q: 5, t: 0.05, g: 0.5, at: i * 0.1 }); this.steel(to, 134, 0.8, 1.6, 6); break;
+      case "archfall": this.burst(to, { f: 260, f1: 90, q: 0.7, t: 2.4, g: 0.7, rise: 0.5 }); this.drum(self, 26, 0.8, 2); this.burst(to, { f: 1500, f1: 120, q: 0.4, t: 1.6, g: 0.6, at: 2 }); this.rumble(0.7, 3.6); break;
+      case "relayvoice": this.burst(to, { f: 1500, q: 4, t: 0.05, g: 0.6 }); this.throat(to, 0.1); break;
+      case "drain": this.burst(to, { f: 900, f1: 240, q: 0.6, t: 6, g: 0.9, rise: 0.5 }); this.burst(to, { f: 170, f1: 70, q: 2, t: 6, g: 0.7, rise: 1 }); for (let i = 0; i < 12; i++) this.tone(to, { f: 260 - i * 9, f1: 120, t: 0.12, g: 0.16, at: 1.4 + i * 0.34 }); break;
+      case "engineburst": this.burst(self, { f: 130, f1: 760, q: 0.45, t: 2.4, g: 0.7, rise: 0.5 }); this.tone(self, { f: 40, f1: 66, t: 2.4, g: 0.45, type: "sawtooth", rise: 0.5 }); this.rumble(0.8, 2); break;
+      case "enginedie": this.tone(self, { f: 74, f1: 21, t: 4.6, g: 0.5, type: "sawtooth" }); this.burst(self, { f: 700, f1: 70, q: 0.5, t: 4.2, g: 0.7 }); this.rumble(0.7, 3.4); break;
+      case "sealslide": this.burst(to, { f: 2400, f1: 1500, q: 4, t: 1.1, g: 0.4, rise: 0.05 }); for (const at of [0.2, 0.55, 0.8]) this.tone(to, { f: 1760, t: 0.2, g: 0.06, at, type: "triangle" }); break;
+      case "ceramic": this.tone(to, { f: 1420, t: 0.4, g: 0.16, type: "triangle" }); this.tone(to, { f: 2130, t: 0.25, g: 0.08, at: 0.01, type: "triangle" }); this.shards(to, 0.05, 5, 0.3); break;
+      case "column": this.burst(to, { f: 230, f1: 420, q: 1.2, t: 5, g: 0.8, rise: 1 }); this.tone(to, { f: 55, f1: 82, t: 5.4, g: 0.45, type: "sawtooth", rise: 1.6 }); this.bow(0, 5, 0.4, 0.14); this.bow(7, 4.6, 1.4, 0.1); this.rumble(0.6, 3.4); break;
+      case "sealtake": this.steel(to, 523, 0.3, 1.4, 5); this.burst(to, { f: 900, q: 2, t: 0.08, g: 0.3 }); break;
+      case "sealslot": this.burst(to, { f: 640, q: 2.4, t: 0.09, g: 0.9 }); this.steel(to, 98, 0.6, 1.6, 6); this.drum(self, 38, 0.8, 0.1); break;
+      case "gears": for (let i = 0; i < 18; i++) this.burst(to, { f: 330 + (i % 3) * 110, q: 5, t: 0.05, g: 0.4, at: i * 0.16 }); this.tone(to, { f: 49, f1: 61, t: 3.2, g: 0.4, type: "sawtooth", rise: 0.8 }); break;
+      case "paper": this.burst(to, { f: 3100, f1: 2100, q: 1.2, t: 0.34, g: 0.3, rise: 0.06 }); this.burst(to, { f: 2300, f1: 3600, q: 1.4, t: 0.2, g: 0.2, at: 0.36, rise: 0.05 }); break;
+      // Many people who have been asked something; and many people who are waiting to be.
+      case "crowdvote": case "crowdwait": { const loud = n === "crowdvote", c = loud ? 26 : 9; for (let i = 0; i < c; i++) { const f = 120 + Math.random() * 190, at = 0.2 + Math.random() * 3; this.tone(to, { f, f1: f * (loud ? 1.14 : 0.86), t: 0.24 + Math.random() * 0.3, g: loud ? 0.07 : 0.04, at, type: "sawtooth", rise: 0.06 }); } this.burst(to, { f: 640, f1: 520, q: 0.7, t: 3.8, g: loud ? 0.5 : 0.2, rise: 1 }); break; }
+      // Wind across clay: breath first, the note leaning up into itself, and the breath again.
+      case "birdwhistle": this.burst(to, { f: 1900, f1: 2300, q: 1.5, t: 2.6, g: 0.12, rise: 0.8 }); for (const [f, f1, at, t] of [[1175, 1245, 0.5, 0.8], [1397, 1319, 1.35, 1.5]] as const) { this.tone(to, { f, f1, t, g: 0.16, at, rise: 0.2 }); this.tone(this.hall, { f, f1, t, g: 0.1, at, rise: 0.2 }); this.burst(to, { f: f * 2, q: 9, t, g: 0.05, at, rise: 0.2 }); } break;
+      case "lifting": this.burst(self, { f: 90, f1: 380, q: 0.4, t: 3.8, g: 0.6, rise: 1.6 }); this.tone(self, { f: 32, f1: 55, t: 3.8, g: 0.45, type: "sawtooth", rise: 1.4 }); this.rumble(0.6, 3); break;
+      case "cables": for (let i = 0; i < 6; i++) this.steel(this.hall, 58 + i * 7, 0.4, 1.4, 6); this.burst(self, { f: 2400, f1: 600, q: 0.8, t: 1.4, g: 0.3 }); break;
+      // Outside there is nothing to carry a sound. One note, through the hull.
+      case "hullhum": this.tone(self, { f: 49, t: 5.2, g: 0.6, rise: 0.05 }); this.tone(self, { f: 98.4, t: 4.6, g: 0.12, rise: 0.4 }); break;
+      default: return false;
+    }
+    return true;
+  }
+  /** A battle, from wherever the ear is: blades and voices where companies are fighting, later the further off they are. */
+  private battle(dt: number, quiet: boolean) {
+    const w = this.war, c = this.ctx!, t = c.currentTime, on = w && !quiet ? 1 : 0, out = on ? w!.out : 0,
+      swell = 0.6 + 0.4 * Math.sin(t * 0.62) * Math.sin(t * 0.21 + 1);
+    this.beds.rain.g.gain.setTargetAtTime(on && w!.rain ? 0.035 * (w!.aboard ? 0.7 + w!.gale : 1) : 0, t, 0.35);
+    this.beds.rain.f.frequency.setTargetAtTime(w?.aboard ? 1500 : 3600, t, 0.4);
+    this.beds.sea.g.gain.setTargetAtTime(on ? 0.22 * w!.sea * swell * out : 0, t, 0.4);
+    if (!on) { this.beds.crowd.g.gain.setTargetAtTime(0, t, 0.6); if (w) w.met.length = 0; return; }
+    const near = w!.fights.map((f) => ({ x: f.x, z: f.z, d: Math.hypot(f.x - this.ear.x, f.z - this.ear.z) })).filter((f) => f.d < 420).sort((a, b) => a.d - b.d).slice(0, 6),
+      mass = near.reduce((a, f) => a + 1 / (1 + f.d / 45), 0);
+    this.beds.crowd.g.gain.setTargetAtTime(Math.min(0.2, 0.05 * mass + 0.1 * w!.heat) * out, t, 0.9);
+    this.beds.crowd.f.frequency.setTargetAtTime(out < 1 ? 240 : 620, t, 0.5);
+    if (out > 0.5) for (const f of near) {
+      if (Math.random() > dt * 1.7) continue;
+      const a = Math.random() * 6.28, r = Math.random() * 9, { to, far } = this.place([f.x + Math.cos(a) * r, this.ear.y + 1, f.z + Math.sin(a) * r], 26), at = far / 340, k = Math.random();
+      if (k < 0.5) this.burst(to, { f: 2100 + 1800 * Math.random(), q: 7, t: 0.16, g: 0.5, at }), this.tone(to, { f: 900 + 700 * Math.random(), t: 0.3, g: 0.08, at, type: "triangle" });
+      else if (k < 0.76) this.burst(to, { f: 330, f1: 170, q: 1.4, t: 0.13, g: 0.9, at });
+      else { const h = 135 + 110 * Math.random(); this.tone(to, { f: h, f1: h * (0.8 + 0.5 * Math.random()), t: 0.2 + 0.3 * Math.random(), g: 0.13, at, type: "sawtooth", rise: 0.04 }); this.burst(to, { f: h * 5, q: 4, t: 0.26, g: 0.24, at, rise: 0.04 }); }
+    }
+    // Shields meeting: it starts where they touch, and runs out along the line both ways.
+    for (const m of w!.met.splice(0, 2)) {
+      const d = Math.hypot(m.x - this.ear.x, m.z - this.ear.z);
+      if (d > 300 || out < 0.5) continue;
+      for (let i = 0; i < 9; i++) { const side = i % 2 ? 1 : -1, off = Math.ceil(i / 2) * 1.6, { to, far } = this.place([m.x + side * off, this.ear.y + 1, m.z], 34), at = far / 340 + Math.ceil(i / 2) * 0.085; this.burst(to, { f: 520 + i * 30, f1: 160, q: 0.9, t: 0.2, g: 1 - i * 0.07, at }); this.steel(to, 190 + i * 13, 0.2, 0.5, 3); }
+    }
+  }
   /** The sounds of Orris, by name: where they are is already in `to`. */
   private orris(n: string, to: AudioNode, self: AudioNode, p: number) {
+    if (this.assault(n, to, self)) return;
     const drip = (at: number, g: number) => { this.tone(to, { f: 900 + Math.random() * 500, f1: 1900, t: 0.07, g, at }); };
     switch (n) {
       // Metal that wants to move and can't: six small teeth.
@@ -753,20 +863,22 @@ export class SunAudio {
     if (v?.mission === "banners" && !boss && v.phase === "play") want = v.stage === "garrison" ? 0 : Math.max(want, v.stage === "saddle" ? 0.6 : 0.5);
     if (v?.ride && v.mission === "back" && v.ride.s > 1) want = v.stage === "guns" || v.stage === "storm" ? 0.8 : v.stage === "crest" || v.stage === "arrive" ? 0.3 : 0.55;
     if (v?.stage === "sprint") want = 0.7;
+    // The war has a shape of its own: it lets go when a front does.
+    if (v && !boss && WAR[v.mission + "." + v.stage] !== undefined) want = v.props.won || v.props.took ? 0 : WAR[v.mission + "." + v.stage];
     const ray = v?.beam && !quiet ? v.beam : null;
     if (ray && ray.k !== "dark") want = Math.max(want, v!.stage === "eye" ? 0.85 : v!.lit && ray.k === "hunt" ? 0.8 : 0.56);
     if (v?.stage === "dusk") want = 0;
     if (v?.mission === "training" || menu || quiet) want = 0;
     this.heat += (want - this.heat) * (1 - Math.exp(-dt / (want > this.heat ? 1.2 : 3.2)));
     const gust = 0.6 + 0.4 * Math.sin(t * 0.31) * Math.sin(t * 0.13 + 2);
-    // Before anybody has said anything there is only water and a town asleep.
-    const still = this.pic.id === "r_lift.open" && !!v?.reveal && v.reveal.id === "r_lift.open" && this.pic.r < 4 ? 0.15 : 1,
-      aloft = v?.mission === "r_lift" && !quiet && !menu ? (v.props.latched !== undefined ? Math.max(0, 1 - (v.st - v.props.latched) * 0.22) : still < 1 ? 0 : 1) : 0;
-    wind *= still * (v?.mission === "r_lift" ? 0.35 + 0.65 * aloft : 1);
+    // There is no wind to hear in orbit, and only some of it through a hull. A picture from up there has none either.
+    const w = this.war, aloft = w?.aboard && !quiet && !menu ? 1 + w.gale : 0;
+    if (w && !menu) wind = w.out === 0 ? 0 : w.aboard ? 0.5 + 0.9 * w.gale : wind;
+    this.battle(dt, quiet || menu);
     this.wind.g.gain.setTargetAtTime((0.05 + 0.2 * wind) * gust, t, 0.3);
     this.wind.f.frequency.setTargetAtTime(200 + 420 * wind * gust, t, 0.3);
     this.wind.g2.gain.setTargetAtTime((0.006 + 0.05 * wind * wind) * gust, t, 0.4);
-    this.drone.g.gain.setTargetAtTime(menu ? 0.3 : quiet ? 0.08 : still < 1 ? 0 : 0.09 + this.heat * 0.34, t, 0.8);
+    this.drone.g.gain.setTargetAtTime(menu ? 0.3 : quiet ? 0.08 : 0.09 + this.heat * 0.34, t, 0.8);
     this.drone.f.frequency.setTargetAtTime(menu ? 330 : 190 + this.heat * 900, t, 0.8);
     const sp = v?.sled ? v.sled.sp : v?.stage === "fall" ? 34 : 0;
     this.engine.g.gain.setTargetAtTime(quiet || menu ? 0 : v?.sled ? 0.045 + sp * 0.0011 : v?.stage === "fall" && v.st < 31 ? 0.075 : aloft * 0.04, t, 0.12);

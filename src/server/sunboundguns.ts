@@ -11,20 +11,24 @@ import {
   type ArmId, type GearId, type GunId, type KitView,
 } from "../shared/sunboundarms.ts";
 import { DISCS, DISC_R, GUNS, JAR, JUGS, TOLL, TOLL_CELLS, TOLL_LAMPS, castWorld, collide, discAt, ground, gunshipAt, height, jarsIn, walled, type Jar, goneFrom } from "../shared/sunboundworld.ts";
+import { HEAT } from "../shared/sunboundfleet.ts";
 import { READERS, breakFoe, fell, hurt, targetOf } from "./sunboundfight.ts";
 import { fieldMarks, lookHere } from "./sunboundlight.ts";
+import { flightMarks } from "./sunboundassault.ts";
 import { sagaCuts } from "./sunboundsaga.ts";
 import { balance, tough, warded } from "./sunboundcrowd.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, pressed, random, say, shielded, standing, together, type Foe, type Kit, type Sun } from "./sunboundstate.ts";
 
 const saves = (g: Sun) => g.party.map((p) => p.save);
-export const hasGun = (g: Sun, id: GunId) => g.armed && !bladesOnly(g.mission) && owns(saves(g), GUN[id].from, id, g.props, g.mission);
+/** Sitting at one of the ship's guns. */
+export const mounted = (g: Sun) => !!g.props.mount;
+export const hasGun = (g: Sun, id: GunId) => id === "helion" ? mounted(g) : g.armed && !bladesOnly(g.mission) && owns(saves(g), GUN[id].from, id, g.props, g.mission);
 export const hasGear = (g: Sun, id: GearId) => g.armed && !bladesOnly(g.mission) && owns(saves(g), GEAR[id].from, id, g.props, g.mission);
 export const hasFlask = (g: Sun) => g.armed && g.mission !== "lessons" && owns(saves(g), "ashes", "water", g.props, g.mission);
 /** Hands empty: the sword away and no gun out. Quiet, and quick to draw. */
 export const bare = (g: Sun) => !g.drawn && g.kit.arm === "blade";
 /** Somewhere a gun can be out at all: on foot or riding, and not while a question waits for the blade. */
-const gunsOut = (g: Sun) => (g.mode === "walk" || g.mode === "ride") && !g.choice;
+const gunsOut = (g: Sun) => mounted(g) || (g.mode === "walk" || g.mode === "ride") && !g.choice;
 /** Push a standing body out of walls, posts and jars. */
 export function solid(g: Sun, p: { x: number; z: number }, y: number, r: number) {
   collide(p, y, r, goneFrom(g));
@@ -43,7 +47,9 @@ const gearOf = (g: Sun): GearId | "" => (hasGear(g, g.kit.gear) ? g.kit.gear : (
 /** Everything full, as at a checkpoint. */
 export function refill(g: Sun) {
   const k = g.kit;
-  k.mags = { glass: GUN.glass.mag, noon: GUN.noon.mag };
+  k.mags = { glass: GUN.glass.mag, noon: GUN.noon.mag, helion: GUN.helion.mag };
+  k.heat = 0;
+  k.vent = false;
   k.stock = { sink: GEAR.sink.most, mirage: GEAR.mirage.most };
   k.more = { sink: 0, mirage: 0 };
   k.sips = FLASK.sips;
@@ -142,14 +148,23 @@ export function stepKit(g: Sun, dt: number, now: number) {
   k.swap = Math.max(0, k.swap - dt);
   k.bloom = Math.max(0, k.bloom - dt * 0.055);
   // ——— what is in the hand ———
+  if (mounted(g)) {
+    // Both hands are on it. There is nothing else to take up until the gun folds away.
+    g.press.arm = g.press.gear = g.press.throw = g.press.drink = g.press.reload = g.press.sheathe = 0;
+    k.want = null;
+    k.mags.helion = GUN.helion.mag;
+    if (k.arm !== "helion") Object.assign(k, { arm: "helion", swap: 0, load: 0, trig: -9, fired: -9 }), level(k);
+  } else if (k.arm === "helion") toBlade(g);
+  k.heat = Math.max(0, k.heat - HEAT.cool * dt * (g.time - k.fired > 0.2 ? 1 : 0.25));
+  if (k.vent && k.heat < HEAT.clear) k.vent = false;
   if (pressed(g, "arm")) {
-    const list = ARMS.filter((a) => !isGun(a) || hasGun(g, a));
+    const list = ARMS.filter((a) => a !== "helion" && (!isGun(a) || hasGun(g, a)));
     if (list.length > 1) k.want = list[(list.indexOf(k.want ?? k.arm) + 1) % list.length];
   }
   if (k.want && take(g, k.want)) k.want = null;
   if (isGun(k.arm) && (!gunsOut(g) || !hasGun(g, k.arm))) toBlade(g);
   // Guard pressed as a blow comes down means guard, whatever is in the hand.
-  if (isGun(k.arm) && src.guard && !braced && threatened(g)) toBlade(g);
+  if (isGun(k.arm) && !mounted(g) && src.guard && !braced && threatened(g)) toBlade(g);
   // ——— everything that comes back by itself ———
   const glass = GUN.glass.mag,
     noon = GUN.noon.mag;
@@ -202,7 +217,7 @@ export function stepKit(g: Sun, dt: number, now: number) {
   // ——— the gun ———
   const gun = isGun(k.arm) ? k.arm : null;
   const still = !!gun && free && k.swap <= 0 && !k.drink && !g.dodge;
-  const aiming = still && (src.guard || (g.cinema && (!!targetOf(g, GUN[gun!].range > 60 ? 60 : 30, 0.2) || !!lookHere(g))));
+  const aiming = still && (src.guard || (g.cinema && gun !== "helion" && (!!targetOf(g, GUN[gun!].range > 60 ? 60 : 30, 0.2) || !!lookHere(g))));
   const low = k.aim;
   k.aim = clamp(k.aim + (aiming ? dt * 7.5 : -dt * 7.5), 0, 1);
   if (!gun) {
@@ -227,7 +242,14 @@ export function stepKit(g: Sun, dt: number, now: number) {
     asked = g.time - k.trig < 0.22,
     due = g.time - k.fired >= def.every * (asked ? 1 : HELD);
   if (still && due && (asked || src.hold)) {
-    if (k.mags[gun] > 0) shoot(g, gun, phone);
+    if (gun === "helion") {
+      // Held down it runs hot, and stops by itself until it has breathed out.
+      if (!k.vent) {
+        shoot(g, gun, phone);
+        k.heat += HEAT.shot;
+        if (k.heat >= HEAT.vent) (k.vent = true), event(g, "load", null, 1, "vent");
+      }
+    } else if (k.mags[gun] > 0) shoot(g, gun, phone);
     else if (asked || g.time - k.dry > 0.6) {
       k.trig = -9;
       k.dry = g.time;
@@ -352,6 +374,9 @@ const done = (g: Sun, id: string, at: V3, p = 1) => {
 /** What can be shot to pieces in each mission. `back` is how old the shooter's picture is. */
 export const MARKS: Record<string, (g: Sun, back: number) => Mark[]> = {
   mirrors: (g) => fieldMarks(g),
+  r_drop: (g, back) => flightMarks(g, back),
+  r_crown: (g, back) => (g.stage === "climb" ? flightMarks(g, back) : []),
+  r_shore: () => [],
   shadow: (g) => [
     ...TOLL_LAMPS.flatMap(([x, z], i) => {
       const at: V3 = [TOLL.x + x + 0.56, TOLL.y + 2.75, TOLL.z + z];
@@ -465,9 +490,9 @@ function shoot(g: Sun, id: GunId, phone: boolean) {
     spread = spreadOf(id, k.aim, speed, k.bloom) * (phone ? 0.6 : 1);
   k.bloom = Math.min(0.05, k.bloom + def.bloom);
   let dir = aimDir(g.yaw, g.pitch, k.off);
-  dir = helped(g, from, dir, g.cinema || g.lock ? HELP.lock : phone ? HELP.phone : HELP.mouse, def.range, seen);
+  dir = helped(g, from, dir, id === "helion" ? HELP.mount * (g.cinema ? 5 : phone ? 3 : 1) : g.cinema || g.lock ? HELP.lock : phone ? HELP.phone : HELP.mouse, def.range, seen);
   dir = scatter(dir, spread, random(g), random(g));
-  const wall = castWorld(from, dir, def.range, goneFrom(g));
+  const wall = id === "helion" ? { d: def.range, on: undefined } : castWorld(from, dir, def.range, goneFrom(g));
   const end = add(from, mul(dir, wall.d));
   // Everything on the way, nearest first.
   type Got = { d: number; f?: Foe; m?: Mark; head: boolean; at: V3 };
@@ -730,7 +755,7 @@ export function kitView(g: Sun): KitView {
     gun = isGun(k.arm) ? k.arm : null;
   return {
     arm: k.arm, want: k.want ?? "", has: (["glass", "noon"] as const).filter((i) => hasGun(g, i)), gears: GEAR_IDS.filter((i) => hasGear(g, i)),
-    n: gun ? k.mags[gun] : 0, next: gun === "noon" ? r2(k.charge) : 0, load: r2(k.load), swap: r2(k.swap / SWAP), aim: r2(k.aim),
+    n: gun ? k.mags[gun] : 0, next: gun === "noon" ? r2(k.charge) : 0, load: r2(gun === "helion" ? Math.min(1, k.heat) : k.load), ...(k.vent ? { vent: true } : {}), swap: r2(k.swap / SWAP), aim: r2(k.aim),
     sp: gun ? r4(spreadOf(gun, k.aim, Math.hypot(g.vx, g.vz), k.bloom)) : 0, off: [r4(k.off[0]), r4(k.off[1])],
     gear, left: gear ? k.stock[gear] : 0, more: gear ? r2(k.more[gear]) : 0, sips: hasFlask(g) ? k.sips : 0, drink: k.drink > 0 ? r2(1 - k.drink / FLASK.time) || 0.01 : 0, shut: bladesOnly(g.mission),
     arc: g.phone.lob && g.phone.ready && !!gear && k.stock[gear] > 0 && g.mode === "walk",

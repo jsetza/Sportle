@@ -6,6 +6,9 @@ import { FLASK, GEAR, GUN, type ArmId, type GearId, type GunId } from "../shared
 import type { Reveal } from "../shared/sunboundguide.ts";
 import { LEVELS, bladeOf, has, type Level, type SkillId } from "../shared/sunboundwar.ts";
 import { ground } from "../shared/sunboundworld.ts";
+import { SEATED } from "../shared/sunboundfleet.ts";
+import type { Operation } from "../shared/sunboundoperation.ts";
+import type { Army } from "./sunboundbattle.ts";
 
 export type Attack = {
   name: string;
@@ -224,6 +227,18 @@ export const SPECS: Record<FoeKind, Spec> = {
       { name: "gravity", line: V, wind: 1.35, strike: 0.22, rest: 1.5, damage: 32, reach: 6, raw: true, heavy: true, ring: 6, phase: 3 },
     ],
   },
+  // A long ceremonial shield and deliberate thrusts; then the shield comes apart into two blades.
+  valech: {
+    hp: 620, armour: 0.1, poise: 130, r: 0.36, h: 1.9, walk: 1.5, run: 3.9, ring: 3.2, sight: 60, guards: true, tempo: [1, 2],
+    attacks: [
+      { name: "measure", line: null, wind: 0.82, strike: 0.2, rest: 1, damage: 18, reach: 3.3, lunge: 1.8, until: 1, weight: 2 },
+      { name: "kerb", line: V, wind: 0.95, strike: 0.22, rest: 1.15, damage: 22, reach: 2.8, lunge: 0.7, heavy: true, until: 1 },
+      { name: "left", line: B, wind: 0.6, strike: 0.18, rest: 0.45, damage: 17, reach: 2.8, lunge: 0.8, then: "right", phase: 2, weight: 2 },
+      { name: "right", line: A, wind: 0.42, strike: 0.18, rest: 0.85, damage: 17, reach: 2.8, lunge: 0.7, phase: 2, then: "both" },
+      { name: "both", line: H, wind: 0.5, strike: 0.2, rest: 1.15, damage: 21, reach: 2.9, lunge: 0.9, phase: 3 },
+      { name: "cross", line: H, wind: 1.3, strike: 0.24, rest: 1.35, damage: 31, reach: 3.5, raw: true, heavy: true, lunge: 1.5, phase: 2 },
+    ],
+  },
   ally: {
     hp: 90, armour: 0.05, poise: 60, r: 0.33, h: 1.78, walk: 1.7, run: 4.1, ring: 2.3, sight: 60, guards: false, tempo: [1.5, 2.9],
     attacks: [
@@ -255,10 +270,11 @@ export const BOSSES: Partial<Record<FoeKind, { at: number[]; say: string[] }>> =
   reflection: { at: BOSS_BAR.reflection.at, say: ["THE OTHER REN: You lived. Say what that cost. Say it."] },
   champion: { at: [], say: [] },
   ilsabet: { at: BOSS_BAR.ilsabet.at, say: ["ILSABET ORRIN: Better. You always rushed the third cut.", "ILSABET ORRIN: I locked the doors, Ren. Do not go easy on me."] },
+  valech: { at: BOSS_BAR.valech.at, say: ["", ""] },
   sovereign: { at: BOSS_BAR.sovereign.at, say: ["THE SOVEREIGN: Five worlds stand still because I hold them. Feel it.", "THE SOVEREIGN: Then let it all fall, and see what you have freed."] },
 };
 /** They give up rather than die: what happens to them is somebody's decision. */
-export const YIELDS: ReadonlySet<FoeKind> = new Set<FoeKind>(["nahl", "governor", "ilsabet", "reflection"]);
+export const YIELDS: ReadonlySet<FoeKind> = new Set<FoeKind>(["nahl", "governor", "ilsabet", "reflection", "valech"]);
 export type Foe = {
   id: number;
   k: FoeKind;
@@ -310,6 +326,8 @@ export type Foe = {
   last: number;
   fin: [number, number, number] | null;
   finBy: number;
+  /** Which of the two thousand this is, when it is one of them; -1 when it isn't. */
+  man: number;
   /** Where it was these last few moments (time, x, y, z, over and over), so a shot is judged by what the shooter saw. */
   was: number[];
   /** The seat of the player it has its eye on, and since when. Only matters with friends. */
@@ -386,13 +404,16 @@ export type Kit = {
   stock: Record<GearId, number>;
   more: Record<GearId, number>;
   sips: number;
+  /** The twin gun: how hot, and whether it is breathing. */
+  heat: number;
+  vent: boolean;
   /** Seconds of the sip still to go. */
   drink: number;
   /** How far behind the world the player's picture is (s). */
   back: number;
 };
 export const newKit = (): Kit => ({
-  arm: "blade", want: null, swap: 0, mags: { glass: GUN.glass.mag, noon: GUN.noon.mag }, charge: 0, trickle: 0, load: 0, fired: -9, trig: -9, dry: -9, bloom: 0, aim: 0, braced: false,
+  arm: "blade", want: null, swap: 0, mags: { glass: GUN.glass.mag, noon: GUN.noon.mag, helion: GUN.helion.mag }, heat: 0, vent: false, charge: 0, trickle: 0, load: 0, fired: -9, trig: -9, dry: -9, bloom: 0, aim: 0, braced: false,
   off: [0, 0], to: [0, 0], base: null, raw: null, gear: "sink", stock: { sink: GEAR.sink.most, mirage: GEAR.mirage.most }, more: { sink: 0, mirage: 0 }, sips: FLASK.sips, drink: 0, back: 0,
 });
 /** The tower's light in the Field of Mirrors. Rules in sunboundlight.ts. */
@@ -500,6 +521,9 @@ export type Sun = {
   mirages: { id: number; x: number; y: number; z: number; h: number; t: number; hits: number; seat: number }[];
   stones: { id: number; k: GearId; eye: V3; yaw: number; pitch: number; t: number; p: V3; h: number; seat: number }[];
   beam: Beam | null;
+  /** The two thousand, while they are on the field, and what this run remembers of the assault. */
+  army: Army | null;
+  op: Operation | null;
   /** Marked ground about to go up. */
   blasts: { id: number; x: number; y: number; z: number; r: number; t: number; done: boolean }[];
   tokenAt: number;
@@ -588,7 +612,7 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
     tune: { n: 0, by: "", sens: 1.15, smooth: 1, slash: 1, buzz: 1, again: 0 }, soon: "", ready: "",
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     guard: false, guardAt: -9, guardLine: null, pose: null, iai: 0, poseAsk: 0, auto: false, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
-    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
+    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: slots[first], slots, seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0, show: false, cues: [], reveal: null, reveals: 0, opened: "",
@@ -659,7 +683,7 @@ export function showCard(g: Sun, lines: string[], seconds = 5.5) {
   g.card = lines;
   g.cardUntil = g.time + seconds;
 }
-export const eyeOf = (g: Sun): V3 => [g.x, g.y + (g.mode === "ride" ? 1.42 : C.eye), g.z];
+export const eyeOf = (g: Sun): V3 => [g.x, g.y + (g.mode === "ride" ? 1.42 : g.mode === "still" && g.props.seat ? SEATED : C.eye), g.z];
 export const midOf = (f: Foe): V3 => [f.x, f.y + SPECS[f.k].h * 0.62, f.z];
 export const gapTo = (g: Sun, f: { x: number; z: number }) => Math.hypot(f.x - g.x, f.z - g.z);
 /** How squarely a spot is being faced: 1 dead ahead. */
@@ -672,7 +696,7 @@ export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> 
   const s = SPECS[k];
   const f: Foe = {
     id: ++g.foeId, k, x, y: ground(x, z, (o.y ?? 1e4)), z, vy: 0, h: 0, s: "patrol", a: 0, span: 0, hp: s.hp, poise: 0, g: null, guardAt: 0, atk: null, done: false,
-    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, chips: 0, reel: 0, grudge: [], turns: [], crowdAt: g.time + 6, ward: 0, wardBy: [], rage: false, last: 0, fin: null, finBy: -1, was: [], prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
+    feinted: false, next: g.time + 1 + random(g), seen: false, notice: 0, look: null, route: [], leg: 0, side: random(g) < 0.5 ? -1 : 1, v: null, vAt: -9, phase: 1, lines: [], tag: "", mark: 0, chips: 0, reel: 0, man: -1, grudge: [], turns: [], crowdAt: g.time + 6, ward: 0, wardBy: [], rage: false, last: 0, fin: null, finBy: -1, was: [], prey: 0, preyAt: -9, fromX: x, fromZ: z, ...o,
   };
   // Word of an example made travels ahead of you.
   if (g.save.picks?.garrison === "fear" && (k === "infantry" || k === "warden" || k === "marksman")) f.poise = s.poise * 0.25;
@@ -681,7 +705,7 @@ export function spawn(g: Sun, k: FoeKind, x: number, z: number, o: Partial<Foe> 
   return f;
 }
 /** A door carried in front of the body: nothing gets past it from there until it is opened. */
-export const shielded = (f: Foe) => f.k === "warden" || ((f.k === "marshal" || f.k === "mirror") && f.phase === 1);
+export const shielded = (f: Foe) => f.k === "warden" || ((f.k === "marshal" || f.k === "mirror" || f.k === "valech") && f.phase === 1);
 /** Take a press if there is one. */
 export function pressed(g: Sun, b: string) {
   if (!g.press[b]) return false;

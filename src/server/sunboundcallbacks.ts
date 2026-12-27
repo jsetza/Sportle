@@ -12,11 +12,11 @@ import { converse, event, say, type Sun } from "./sunboundstate.ts";
 
 /** Sounds at their own moments: [seconds into the stage, sound, where from the middle of the place]. */
 const HEARD: Record<string, { knows: string; at: [number, string, V3][] }> = {
-  "tide.bells": { knows: "r_lift", at: [[2.2, "tapped", [-9, 0.8, 46]], [9.6, "tapped", [9, -2, 30]]] },
-  "garden.self": { knows: "r_quay", at: [[6.2, "breathclean", [0, 1.5, -37]], [12.4, "breathrag", [0, 1.5, -37]]] },
-  "moon.answer": { knows: "r_lift", at: [[14.2, "tapped", [0, 2, 0]]] },
-  "sovereign.crown": { knows: "r_witness", at: [[11, "cylout", [1.4, 1.8, -54]]] },
-  "fleet.helm": { knows: "r_lift", at: [[0.3, "aligned", [0, 1.6, -70]]] },
+  "tide.bells": { knows: "r_drop", at: [[2.2, "tapped", [-9, 0.8, 46]], [9.6, "tapped", [9, -2, 30]]] },
+  "garden.self": { knows: "r_crown", at: [[6.2, "breathclean", [0, 1.5, -37]], [12.4, "breathrag", [0, 1.5, -37]]] },
+  "moon.answer": { knows: "r_drop", at: [[14.2, "tapped", [0, 2, 0]]] },
+  "sovereign.crown": { knows: "r_crown", at: [[11, "cylout", [1.4, 1.8, -54]]] },
+  "fleet.helm": { knows: "r_drop", at: [[0.3, "aligned", [0, 1.6, -70]]] },
 };
 /** How much longer a stage stays, for what is said in it now. */
 export const longer = (g: Sun, seconds: number, knows: string) => (heardOf(g.save, knows) ? seconds : 0);
@@ -37,7 +37,7 @@ export function callbacks(g: Sun) {
     case "ashes.cross":
     case "ashes.supplies":
     case "ashes.patrol": {
-      if (!g.props.echo_helm || g.props.answered2 || !heardOf(g.save, "r_lift")) return;
+      if (!g.props.echo_helm || g.props.answered2 || !heardOf(g.save, "r_drop")) return;
       g.props.heardHelm ??= g.time;
       if (g.time - g.props.heardHelm < 11.2) return;
       g.props.answered2 = 1;
@@ -47,7 +47,7 @@ export function callbacks(g: Sun) {
     }
     case "master.stones":
       // Only the first question: the answer they were taught to give, and then their own.
-      if ((g.props.asked ?? 0) >= 1 && !g.props.own && heardOf(g.save, "r_quay")) {
+      if ((g.props.asked ?? 0) >= 1 && !g.props.own && heardOf(g.save, "r_crown")) {
         g.props.own = 1;
         if (g.props.asked === 1) g.sub = "", converse(g, "own");
       }
@@ -64,7 +64,7 @@ export function callbacks(g: Sun) {
     }
     case "siege.verdict": {
       const f = g.foes.find((q) => q.tag === "boss");
-      if (!f || !heardOf(g.save, "r_witness")) return;
+      if (!f || !heardOf(g.save, "r_crown")) return;
       // He looks to the people behind the clerk for the answer, and then has to look back.
       const to = g.sub.startsWith("GOVERNOR VASHKAR: You.") ? 1.77 : Math.atan2(g.x - f.x, -(g.z - f.z));
       f.h += Math.atan2(Math.sin(to - f.h), Math.cos(to - f.h)) * 0.02;

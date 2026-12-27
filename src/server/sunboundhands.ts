@@ -38,10 +38,10 @@ export function pullAt(wave: number, t: number, sat: number) {
   return lerp(full, w.pull * 0.4, sat) + w.sway * (1 - sat) * Math.sin(t * 1.7) * smooth(from, from + 2, t);
 }
 /** The player's side of it: the mark follows the lean, and being level long enough is one pull answered. `t`: seconds into the pull; `ready`: when it can first be over. */
-export function trimmed(g: Sun, dt: number, t: number, ready: number, helped: string, done: string) {
+export function trimmed(g: Sun, dt: number, t: number, ready: number, helped: string, done: string, hands?: number) {
   const p = g.props;
   // The trim itself: held over, it goes on moving; let go, it stays.
-  const lean = clamp(leaning(g)[0], -1, 1),
+  const lean = clamp(hands ?? leaning(g)[0], -1, 1),
   gap = p.pull - p.mark,
   right = Math.sign(lean) === Math.sign(gap),
   eager = (p.miss >= 2 || g.assist === 2) && right ? 1.35 : 1;

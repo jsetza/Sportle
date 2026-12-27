@@ -175,8 +175,9 @@ export function stepSaga(g: Sun, dt: number) {
   for (const s of g.party) {
     if (s.down || s.away || g.mode !== "walk") continue;
     // Nobody walks out of the story.
-    s.x = clamp(s.x, p.x - p.hw - 3, p.x + p.hw + 3);
-    s.z = clamp(s.z, p.z - p.hd - 3, p.z + p.hd + 3);
+    const [w, e, n, so] = p.walk ?? [-p.hw - 3, p.hw + 3, -p.hd - 3, p.hd + 3];
+    s.x = clamp(s.x, p.x + w, p.x + e);
+    s.z = clamp(s.z, p.z + n, p.z + so);
     if (g.mission === "tempest" && !g.props.calmed) blown(g, s, p, dt);
     if (g.mission === "furnace") {
       HAMMERS.forEach((h, i) => {
@@ -809,7 +810,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.76, start: [0, -50, 0], keep: (g) => already(g, "bellows", ["kdoor", ...BELLOWS.map((b) => b.id)]) }, (g) => { g.goal!.n = ""; Object.assign(g.props, { ashes: 1 }); }),
     step(g) {
       aim(g, { x: 0, z: -58 });
-      if (g.st > 20 + longer(g, 13, "r_witness")) leave(g);
+      if (g.st > 20 + longer(g, 13, "r_crown")) leave(g);
     },
   },
 
@@ -996,7 +997,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.95, start: [0, 8, 0], keep: (g) => { already(g, "relays", RELAYS.map((r) => r.id)); g.props.call = 1; } }, (g) => void (g.goal!.n = "")),
     step(g) {
       aim(g, { x: 0, z: 5 });
-      if (g.st > 13 + longer(g, 6, "r_lift")) leave(g);
+      if (g.st > 13 + longer(g, 6, "r_drop")) leave(g);
     },
   },
 
@@ -1075,7 +1076,7 @@ export const SAGA: Record<string, Scene> = {
     enter: open({ tod: 0.7, start: [0, -46, 0], keep: (g) => { already(g, "seals", DOORS.map((d) => d.id)); delete g.props.edict; } }, (g) => { g.foes = g.foes.filter((f) => !foeAlive(f)); aim(g, { x: 0, z: -54 }); }),
     step: (g) => {
       // The third stone's question first, and a breath after it.
-      if (g.st > 14.4 + longer(g, 9.4, "r_witness") && ask(g, CROWN) > 5) next(g);
+      if (g.st > 14.4 + longer(g, 9.4, "r_crown") && ask(g, CROWN) > 5) next(g);
     },
   },
   "sovereign.people": {

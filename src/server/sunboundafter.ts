@@ -4,16 +4,16 @@
  * a year on, asking to be let down. The ending the campaign was given changes the last of them.
  */
 import { TUNING as C, clamp, type V3 } from "../shared/sunbound.ts";
-import { DIALS, DOCK, LAND, LATCHES, MARKET, PULSE, SITES, lowered, padAt } from "../shared/sunboundafter.ts";
-import { BELLS_OF, QUAY } from "../shared/sunboundorris.ts";
+import { DIALS, DOCK, MARKET, PULSE, padAt } from "../shared/sunboundafter.ts";
 import { endingId, type Ending } from "../shared/sunbounddawn.ts";
 import { bandOf, heard, holds, once, pullAt, r3, speak, trimmed, turning } from "./sunboundhands.ts";
 import { hurt } from "./sunboundfight.ts";
 import { next, type Scene } from "./sunboundmission.ts";
-import { P, aim, alive, bringIn, close, from, leave, need, open, put2 } from "./sunboundsaga.ts";
+import { P, aim, close, from, leave, need, open } from "./sunboundsaga.ts";
+import { heardOf } from "../shared/sunboundscript.ts";
 import { ask, type Ask } from "./sunboundscenes.ts";
 import { offerCue } from "./sunboundreveal.ts";
-import { converse, event, leadOf, levelOf, quiet, say, standing, type Sun } from "./sunboundstate.ts";
+import { event, leadOf, levelOf, quiet, say, standing, type Sun } from "./sunboundstate.ts";
 
 const drop = (g: Sun, ...keys: string[]) => { for (const k of keys) delete g.props[k]; };
 /** Everything is answered from the save of whoever's campaign this is, and never from what a file might be missing. */
@@ -98,7 +98,7 @@ const TOMORROW: Record<string, Scene> = {
     enter: marketAt(0, -46, 0, -4, (g) => { drop(g, "matched", "tries", "hands0", "hands1", "turnAt0", "turnAt1", "plateUp", "ask2"); [g.props.ring0, g.props.ring1] = DIALS.start; }),
     step(g) {
       const p = g.props;
-      once(g, "meter", g.st > 0.5, () => speak(g, [[0.1, "PRESS FOREMAN: The meter says what's in the ground. The slip says what's allowed. Don't mix them up."], [5.2, "TAVI: Two dials. Same trick as the archive. Bring the marks together."]]));
+      once(g, "meter", g.st > 0.5, () => speak(g, [[0.1, "PRESS FOREMAN: The meter says what's in the ground. The slip says what's allowed. Don't mix them up."], [5.2, "TAVI: Two dials. Like the wheels at the gatehouse. Bring the marks together."]]));
       if (p.matched === undefined) {
         turning(g, MARKET.dials, DIALS.meet, DIALS.stops);
         const good = (i: number) => p["ring" + i] === DIALS.meet[i];
@@ -107,7 +107,7 @@ const TOMORROW: Record<string, Scene> = {
           p.matched = r3(g.st);
           g.queue = [];
           heard(g, "aligned", 0, L + 1, -53);
-          speak(g, [[0.8, "TAVI: They match. The meter and the slip. There's plenty down there."], [4.8, "Then why is it shut?"], [6.6, "TAVI: There's a number on that plate. I've stamped that number."]]);
+          speak(g, [[0.8, "TAVI: They match. The meter and the slip. There's plenty down there."], [4.8, "Then why is it shut?"], [6.6, "TAVI: There's a number on that plate. It was on every crate at the port."]]);
         }
         return;
       }
@@ -116,13 +116,14 @@ const TOMORROW: Record<string, Scene> = {
       const t = g.st - p.plateUp;
       once(g, "block", t > 1, () => speak(g, [
         [0.1, "TAVI: Sun. Hand. Fish. …That's all six of us. Cut into one block."],
-        [5, "PRESS FOREMAN: Registry sent it. There was a fuel quota, and it needed a street with nobody in it."],
-        [11.4, "PRESS FOREMAN: My job was to print the answer before anyone went and asked."],
-        [16.6, "TAVI: So the slips are lies."],
-        [18.8, "PRESS FOREMAN: The numbers are right. They're all drawing a week's water on the same day."],
-        [24.4, "Because of tomorrow."],
+        [5, "PRESS FOREMAN: Registry bureau. They wanted the Strand, and a fleet needs asking. So they wrote the asking themselves."],
+        [12.2, heardOf(leadOf(g).save, "r_crown") ? "We flew a hundred ships in on that letter." : "Nobody at Orris sent for the fleet."],
+        [16, "PRESS FOREMAN: I printed the surrender before the first one launched. They paid on time."],
+        [22, "TAVI: And these? Are these lies too?"],
+        [24.6, "PRESS FOREMAN: The figures are good. It's everybody drawing a week's water on the same day."],
+        [30.4, "Because of tomorrow."],
       ]));
-      if (t > 26 && quiet(g)) next(g);
+      if (t > 32 && quiet(g)) next(g);
     },
     things(g) {
       const p = g.props;
@@ -299,195 +300,4 @@ const NO_LUNGS: Record<string, Scene> = {
   },
 };
 
-// ——— The Eighth Line ———
-const yearAt = (x: number, z: number, yaw: number, y = 1, keep?: (g: Sun) => void) =>
-  open({ tod: 0.4, start: [x, z, yaw, y], hp: true, keep: (g) => { Object.assign(g.props, { bridgegate: 1, liftdoor: 1, shutter: 1 }); keep?.(g); } }, (g, resumed) => {
-    if (resumed) return void (g.foes = []);
-    // The ground is another place: whoever was in the bell court is let down to it in the dark between.
-    if (g.stage !== "descent") return;
-    put2(g, x, z, yaw, y);
-    g.fade = 1;
-  });
-const ANSWERS = ["LAUNDRY, on its bell: The old road.", "CLINIC, on its bell: The old road. I'll take the soldiers.", "SCHOOL, on its bell: The old road. Bring trees."] as const;
-/** The order they are waited for in, and how far apart (s). */
-const TURNS = [["bell0", 2.6], ["bell1", 7.4], ["bell2", 13.6]] as const;
-
-const EIGHTH: Record<string, Scene> = {
-  "r_line.inspect": {
-    enter: yearAt(QUAY.door.x, 63.4, 0, 1, (g) => drop(g, "site0", "site1", "site2", "siteAt")),
-    step(g) {
-      const p = g.props, left = SITES.filter((s) => !p[s.id]);
-      once(g, "year", g.st > 0.6, () => speak(g, [[0.1, "TAVI: Laundry, clinic, school. They've each got a place picked. Ask them what's wrong with it."]]));
-      const far = (s: (typeof SITES)[number]) => Math.hypot(g.x - P(g).x - s.at.x, g.z - P(g).z - s.at.z) + (Math.abs(P(g).gy + s.y - g.y) > 3 ? 46 : 0);
-      if (left.length) return aim(g, [...left].sort((a, b) => far(a) - far(b))[0].at, 3 - left.length + " of 3");
-      aim(g, QUAY.court, "3 of 3");
-      once(g, "heard3", quiet(g), () => speak(g, [[0.2, "TAVI: Three places and three things wrong. That's more than anyone ever told us before."]]));
-      if (p.heard3 && quiet(g)) next(g);
-    },
-    things: (g) => SITES.filter((s) => !g.props[s.id] && g.st - (g.props.siteAt ?? -9) > 3).map((s) => ({ ...need(s.at.x, s.at.z, "Ask where Orris should land", 2.6, () => {
-      g.props[s.id] = g.props.siteAt = r3(g.st || 0.01);
-      g.queue = [];
-      heard(g, "chalk", s.at.x, s.y + 1, s.at.z);
-      speak(g, [[0.1, s.who + ": " + s.says[0]], [5, s.who + ": " + s.says[1]]]);
-    })(g), y: P(g).gy + s.y + 1 })),
-  },
-
-  "r_line.cutoff": {
-    enter: yearAt(0, 34, 0, 1, (g) => { for (const s of SITES) g.props[s.id] = -1; drop(g, "latch0", "latch1", "lifting", "manual", "band0", "band1"); }),
-    step(g) {
-      const p = g.props, left = LATCHES.filter((l) => !p[l.id]);
-      once(g, "goes", g.st > 0.3, () => {
-        p.lifting = r3(g.st);
-        event(g, "alarm", null, 0.8, "far");
-        event(g, "quake", null, 0.7);
-        speak(g, [[0.6, "WITNESS, over the city speakers: This floor is empty. Lift all lines."], [5, "MARO, radio: Seven's flying herself! I can't get the stick!"], [8.6, "TAVI: The old receiver. Two latches, by hand. Drop them both!"]]);
-      });
-      // Whoever still does what the voice says comes for the latches: one lot for each that drops.
-      const n = LATCHES.length - left.length;
-      if (g.st > 5 && !p.band0) (p.band0 = 1), bringIn(g, [["infantry", -3, 54, { hp: 40 }], ["infantry", 3, 55, { hp: 40 }]]);
-      if (n > 0 && !p.band1) (p.band1 = 1), bringIn(g, [["infantry", 18, 44, { hp: 40 }], [g.party.length > 1 ? "duelist" : "infantry", 20, 46, { hp: 46 }]]);
-      if (left.length) return aim(g, [...left].sort((a, b) => close(g, a) - close(g, b))[0], n + " of 2");
-      p.manual ??= r3(g.st);
-      once(g, "free2", g.st - p.manual > 0.6, () => ((g.queue = []), heard(g, "hardover", 0, 60, 0), speak(g, [[0.6, "MARO, radio: She's mine. She's mine! Coming level."], [4.2, "TAVI: You down there! Who told you to?"], [6.8, "TAVI: …Then stop listening to it."]])));
-      const f = g.foes.find((q) => q.s !== "dead" && q.hp > 0);
-      if (f && alive(g)) return aim(g, { x: f.x - P(g).x, z: f.z - P(g).z });
-      aim(g, QUAY.court);
-      if (!alive(g) && quiet(g) && g.st - p.manual > 6) next(g);
-    },
-    things: (g) => LATCHES.filter((l) => !g.props[l.id]).map((l) => need(l.x, l.z, "Drop the latch by hand", 2.4, () => {
-      g.props[l.id] = r3(g.st || 0.01);
-      heard(g, "lock", l.x, 1, l.z);
-      event(g, "lever", null, 0.7, "latch");
-    })(g)),
-  },
-
-  "r_line.vote": {
-    enter: yearAt(0, 27, 0, 1, (g) => { g.props.latch0 = g.props.latch1 = g.props.manual = -1; drop(g, "taught", "polled", "bell0", "bell1", "bell2", "rungAt"); }),
-    step(g) {
-      const p = g.props, crews = pick(g, "market") !== "ren";
-      once(g, "polls", g.st > 0.5, () => speak(g, crews
-        ? [[0.1, "TAVI: The well crews sent word how it's done. One bell a street, and nobody rings twice."]]
-        : [[0.1, "TAVI: They're waiting for you to say. They'll copy whatever you ring."], [4.4, "Then I'll ring the question. Not the answer."]]));
-      if (!crews && !p.taught) return aim(g, QUAY.laundry);
-      if (!p.polled) return aim(g, QUAY.court);
-      const t = g.st - p.polled;
-      TURNS.forEach(([id, at], i) => {
-        if (t < at || p[id]) return;
-        p[id] = r3(g.st);
-        p.rungAt = r3(g.st);
-        const b = BELLS_OF[i];
-        event(g, "cue", [P(g).x + b.at.x, P(g).gy + b.y + 3, P(g).z + b.at.z], 1, b.id);
-        speak(g, [[1.4, ANSWERS[i]]]);
-      });
-      const n = TURNS.filter(([id]) => p[id]).length;
-      aim(g, BELLS_OF[Math.min(2, n)].at, n + " of 3");
-      once(g, "agreed", n === 3 && t > 17 && quiet(g), () => speak(g, [[0.2, "TAVI: The old road, then. Nobody's first choice."], [3.4, "TAVI: That's how you know they all meant it."]]));
-      if (p.agreed && quiet(g)) leave(g);
-    },
-    things: (g) => {
-      const p = g.props;
-      if (p.polled || g.st < 1.5) return [];
-      if (pick(g, "market") === "ren" && !p.taught) return [need(QUAY.laundry.x, QUAY.laundry.z, "Ring two short: the question", 2.6, () => {
-        p.taught = r3(g.st);
-        heard(g, "bell0", QUAY.laundry.x, 3, QUAY.laundry.z);
-        speak(g, [[1.8, "LAUNDRY KEEPER: Two short. That's a question? Nobody's ever rung us a question."]]);
-      })(g)];
-      return [need(QUAY.court.x, QUAY.court.z, "Ask every street", 2.8, () => ((p.polled = r3(g.st)), (g.queue = []), heard(g, "relayed", 0, 2, 22)))(g)];
-    },
-  },
-
-  "r_line.descent": {
-    enter: yearAt(LAND.winch.x, LAND.winch.z, 0, 1, (g) => drop(g, "pull", "mark", "hold", "miss", "wave", "waveAt", "help", "tryAt", "w0", "w1", "w2", "level", "palm", "fist", "let", "early")),
-    step(g, dt) {
-      const p = g.props;
-      aim(g, LAND.winch);
-      once(g, "line8", g.st > 0.6, () => speak(g, [[0.1, "TAVI: Eighth line. They wound it themselves, out of everything that used to tie us down."], [5.8, "MARO, radio: Seven ships, seven hands. Yours is the one on the ground."]]));
-      p.pull ??= p.mark ??= p.hold ??= p.miss ??= p.wave ??= 0;
-      p.band = r3(bandOf(g));
-      p.waveAt ??= r3(g.st + 9.5);
-      const t = g.st - p.waveAt;
-      if (!p.level) {
-        g.mode = "still";
-        if (t < 0) p.pull = r3(p.pull * Math.exp(-dt * 0.7));
-        else {
-          once(g, "w" + p.wave, true, () => {
-            heard(g, ["gust", "carrier", "lines"][p.wave], 0, 30, LAND.winch.z - 20);
-            if (p.wave === 1) speak(g, [[0.6, "TAVI, over the city speakers: Orris. On the floor. Hold someone's hand."]]);
-          });
-          p.pull = r3(p.help ? p.pull + (p.help - p.pull) * Math.min(1, dt * 1.5) : pullAt(p.wave, t, 0));
-        }
-        trimmed(g, dt, t, p.wave === 1 ? 5 : 2, "TAVI: I've got your other side. Bring the marks together.", "TAVI: Level. Don't let go of it. Wait for my hand.");
-        if (p.wave >= 3) (p.level = r3(g.st)), (g.mode = "walk");
-        return;
-      }
-      p.pull = r3(p.pull * Math.exp(-dt * 0.8));
-      p.mark = r3(p.mark * Math.exp(-dt * 0.8));
-      const s = g.st - p.level;
-      // One palm, up. And then it shuts. Nobody could be hurried by this who has seen it before.
-      if (s > 1.2) p.palm ??= r3(g.st);
-      if (s > 7.4 && !p.fist) (p.fist = r3(g.st)), heard(g, "fist", LAND.tavi.x, 1.6, LAND.tavi.z);
-      if (!p.let) return;
-      const d = g.st - p.let;
-      once(g, "over2", d > 1, () => heard(g, "lines", 0, 40, LAND.winch.z));
-      once(g, "sun", d > 11.6, () => heard(g, "allLights", 0, 2, LAND.winch.z - 10));
-      once(g, "touch", lowered(d).up < 15, () => (event(g, "quake", null, 0.8), heard(g, "bite", 0, 0, LAND.z), speak(g, [[1.6, "MARO, radio: …Is that it?"], [3.6, "TAVI: The kettle's not swinging."]])));
-      if (p.touch && quiet(g) && d > 25) leave(g);
-    },
-    things: (g) => {
-      const p = g.props;
-      if (!p.level || p.let) return [];
-      return [need(LAND.winch.x, LAND.winch.z - 0.6, p.fist ? "Release the winch" : "Wait for Tavi's hand", 2.6, () => {
-        if (!p.fist) {
-          if (g.st - (p.early ?? -9) > 2.4) (p.early = r3(g.st)), heard(g, "stop", LAND.winch.x, 1, LAND.winch.z), say(g, "TAVI: Not yet. Look at me.");
-          return;
-        }
-        p.let = r3(g.st);
-        heard(g, "letgo", LAND.winch.x, 1, LAND.winch.z);
-      })(g)];
-    },
-  },
-
-  "r_line.after": {
-    enter: yearAt(0, LAND.winch.z - 5, 0, 1, (g) => { drop(g, "berth0", "berth1", "berth2", "stamp", "drawn", "opened", "lifted", "kettle", "did", "crossed2", "late7"); Object.assign(g.props, { level: -1, fist: -1, let: -99 }); }),
-    step(g) {
-      const p = g.props, e = endingOf(g);
-      p.end = ["open", "exile", "hollow", "sun"].indexOf(e);
-      once(g, "walk", g.st > 0.8, () => speak(g, FIRST[e]));
-      const what = LEFT[e](g);
-      once(g, "late7", e === "sun" && g.st > 6.4, () => heard(g, "bellcut", 24, 6, LAND.z - 30));
-      if (what) return aim(g, what);
-      p.did ??= r3(g.st);
-      aim(g, LAND.home);
-      if (g.st - p.did > 2 && quiet(g) && !p.kettle) (p.kettle = r3(g.st)), void offerCue(g, "r_line.kettle");
-      if (p.kettle && !g.reveal) leave(g);
-    },
-    things: (g) => {
-      const p = g.props;
-      switch (endingOf(g)) {
-        case "open": return LAND.bells.filter((b) => !p[b.id]).map((b) => need(b.x, b.z, "Ring this berth", 2.4, () => {
-          p[b.id] = r3(g.st || 0.01);
-          const n = LAND.bells.filter((q) => p[q.id]).length;
-          heard(g, "bell" + LAND.bells.indexOf(b), b.x, 3, b.z);
-          speak(g, [[1.4, ["TAVI: The laundry's having that one. For the wind.", "TAVI: Clinic there. By the road.", "TAVI: And the school. They've dug the holes for the trees already."][n - 1]]]);
-        })(g));
-        case "exile": return p.stamp ? (p.drawn ? [] : [need(LAND.map.x, LAND.map.z, "Set the stamp on the corner of the map", 2.4, () => ((p.drawn = r3(g.st)), heard(g, "stampdown", LAND.map.x, 1, LAND.map.z), converse(g, "mapheld", 0.8)))(g)]) : [need(LAND.map.x + 3.4, LAND.map.z + 1, "Take the veto stamp", 2.4, () => ((p.stamp = r3(g.st)), heard(g, "slid", LAND.map.x + 3, 1, LAND.map.z), speak(g, [[0.2, "It's heavy."], [1.8, "CLERK: It's meant to be."]])))(g)];
-        case "hollow": return p.opened ? [] : [need(LAND.crews.x, LAND.crews.z, "Open your hand", 3, () => ((p.opened = r3(g.st)), heard(g, "palm", LAND.crews.x, 1.4, LAND.crews.z), converse(g, "copied", 2.4)))(g)];
-        default: return p.lifted ? [] : [need(LAND.receiver.x, LAND.receiver.z, "Lift the cloth on the receiver", 2.4, () => ((p.lifted = r3(g.st)), heard(g, "sheets", LAND.receiver.x, 1.4, LAND.receiver.z), converse(g, "folded", 1.6)))(g)];
-      }
-    },
-  },
-};
-const FIRST: Record<Ending, readonly (readonly [number, string])[]> = {
-  open: [[0.1, "TAVI: They've changed their minds. Three places, not one."], [3.4, "TAVI: Ring them in. Then come and see the bridge."]],
-  exile: [[0.1, "CLERK: They chose the old road. You advised against it. You may still say no."]],
-  hollow: [[0.1, "TAVI: Six crews are still holding on. They won't let go till they've seen you do it."]],
-  sun: [[0.1, "MARO, radio: All seven, in the same second. I've never seen it done so well."], [5.4, "(A seventh bell starts, late, and stops.)"], [8.4, "What was that?"], [10, "TAVI: Nothing. It's on time now."]],
-};
-const LEFT: Record<Ending, (g: Sun) => { x: number; z: number } | null> = {
-  open: (g) => LAND.bells.filter((b) => !g.props[b.id]).sort((a, b) => close(g, a) - close(g, b))[0] ?? (close(g, LAND.far) < 8 || g.props.crossed2 ? ((g.props.crossed2 = 1), null) : LAND.far),
-  exile: (g) => (!g.props.stamp ? { x: LAND.map.x + 3.4, z: LAND.map.z + 1 } : g.props.drawn ? null : LAND.map),
-  hollow: (g) => (g.props.opened ? null : LAND.crews),
-  sun: (g) => (g.props.lifted ? null : LAND.receiver),
-};
-
-export const AFTER_SCENES: Record<string, Scene> = { ...TOMORROW, ...NO_LUNGS, ...EIGHTH };
+export const AFTER_SCENES: Record<string, Scene> = { ...TOMORROW, ...NO_LUNGS };

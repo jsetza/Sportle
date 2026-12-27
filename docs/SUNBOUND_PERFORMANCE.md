@@ -125,26 +125,27 @@ What the neighbourhoods, people and crystal cost, against the version before the
 
 The page's own work stayed at 1.2 to 1.5 ms. Low, Medium and Ultra were not measured this time. The longest 99th percentile at High is 8.1 ms.
 
-## Reenacted (2026-12-26)
+## Reenacted: The Hundred-Ship War (2026-12-26)
 
-The second campaign's own places. One Apple M5 Mac, Chrome, High, 2560×1440, each frame waited for until the graphics chip had finished it. `REENACTED=1 node scripts/dev/sunbound-bench.mjs gpu`.
+A hundred ships overhead and two armies of a thousand on the ground. One Apple M5 Mac, Chrome, each frame waited for until the graphics chip had finished it, one measurement at a time. Median / 95th percentile, ms. `REENACTED=1 LOOK=high node scripts/dev/sunbound-bench.mjs gpu`.
 
-| Place | Median ms | 95% | 99% |
-| --- | --- | --- | --- |
-| Reflected city (opening) | 5.8 | 9.3 | 9.4 |
-| Seven carriers | 6.2 | 10.3 | 10.8 |
-| The storm (the tow) | 8.7 | 9.0 | 9.5 |
-| Quay | 9.8 | 10.2 | 10.5 |
-| Archive pool | 9.2 | 9.4 | 9.5 |
-| Tomorrow market | 9.9 | 10.2 | 10.5 |
-| Seven returns | 4.3 | 5.2 | 6.2 |
-| Final landing | 5.9 | 6.6 | 7.6 |
+| Place | Performance, 1400×784 | Low, 1632×920 | Medium, 2064×1160 | High, 2560×1440 | Ultra, 2560×1440 |
+| --- | --- | --- | --- | --- | --- |
+| First exchange in orbit | 3.4 / 4.7 | 3.7 / 5.0 | 4.4 / 5.5 | 5.8 / 6.7 (6.8 / 7.6 on another run) | 6.8 / 7.5 |
+| The storm | 2.7 / 4.5 | 3.3 / 4.8 | 3.1 / 4.7 | 3.9 / 6.0 | 5.1 / 7.2 |
+| Shore assault | 6.3 / 7.6 | 7.5 / 9.3 | 9.4 / 10.2 | 13.9 / 14.9 | 17.7 / 18.6 |
+| Shield wall | 6.9 / 8.5 | 7.5 / 9.2 | 9.7 / 10.8 | 14.6 / 15.3 | 18.9 / 20.4 |
+| Flooded square | 5.5 / 7.7 | 6.3 / 9.0 | 9.7 / 14.1 | 14.2 / 15.0 | 18.6 / 19.2 |
+| Victory from orbit | 2.3 / 3.5 | 2.2 / 2.5 | 2.9 / 4.3 | 4.0 / 4.7 | 5.0 / 5.7 |
 
-The first 4.5 seconds in each place at the screen's own 60 Hz: no frame over 25 ms, the longest 21 ms.
+**Ultra does not hold 60 frames a second in the ground battles** at this size on this Mac. High does, but barely: the heaviest place, the gate bridge, takes 15.1 / 16.4, with 17.0 at the 99th percentile. Two savings came last, for every look but Ultra: soldiers cast a simpler shape's shadow, and on High the flooded square reflects at half size.
 
-The original missions against the live version (`a4890a3`), three runs each in changing order, median ms before → after: open desert 6.7 → 6.7, temple fight 5.4 → 5.4, sandstorm 6.1–6.4 → 6.4–6.5, garden 6.3–6.6 → 6.5–6.6, throne boss 5.9–6.1 → 6.3–6.4. Desert and temple were measured once each. The 95th percentile moved between 6 and 9 ms on both sides.
-
-Performance kept 60 frames a second in the five scenes photographed at it. Low, Medium and Ultra were not timed, nor was memory.
+- **Also at High,** before those savings: two waves 5.5 / 6.3, harbour guns 7.9 / 8.7, market 9.5 / 10.1, seven returns 4.1 / 5.1, a year after 12.3 / 13.2, last landing 12.3 / 13.3.
+- **The page's own work:** 1.1 to 1.8 ms, 95% within 3.2 ms.
+- **Hitches:** 13 places entered at the screen's own 60 Hz: no frame over 25 ms, the longest 22 ms.
+- **Memory:** 10.1 to 11.0 MB of page memory over 52 missions one after another; 225 models, steady.
+- **Original against the live version** at High: desert 6.7 / 7.6 against 6.7 / 7.0, temple 5.5 / 6.2 against 5.6 / 6.0, sled 5.7 / 6.0 against 5.6 / 5.9, banner 6.3 / 6.6 against 6.4 / 6.9. The same, within the measurement's own spread.
+- **Without a graphics card** (drawn on the processor, Low, 720×408): the battle settles at about 110 ms a frame, the title screen the same. The first seconds after it loads are far slower.
 
 ## Still to test by hand
 

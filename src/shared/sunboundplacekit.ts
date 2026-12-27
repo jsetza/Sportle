@@ -11,6 +11,10 @@ export type Place = {
   x: number; z: number; r: number; fall: number; lift: number;
   /** Height of the place above that ground: decks and shards hang in the air. */
   up: number;
+  /** Its height in the world outright, for a place that has ground of its own. */
+  gy?: number;
+  /** Where people may go, when that isn't the whole of it (west, east, north, south), and the part that is mapped for finding a way. */
+  walk?: readonly [number, number, number, number]; nav?: { hw: number; hd: number };
   /** Half the width and depth of the part people walk about in. */
   hw: number; hd: number;
   boxes: PBox[]; floors: PFloor[]; posts: PPost[];

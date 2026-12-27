@@ -1,10 +1,12 @@
 // Browser check for SUNBOUND, Reenacted. Tests only.
-//   play:  the first minutes from an empty slot on a keyboard alone, at their real pace, both pictures
-//          watched: the brake, the tow, the cutter, the berth, the bridge and the first fight on the quay.
+//   play:  The Drop from an empty slot on a keyboard alone, at its real pace: the first shot, the two
+//          raiders, the lock, the storm, the harbour guns, the landing, the hatch, and out onto the shore.
 //          Nothing is placed or skipped; the script does what the guide on the screen says.
 //   slots: the two campaigns side by side: each keeps its own checkpoint through switches, a refresh
 //          and a new room; skipping either picture leaves the same thing to do; a friend joins it.
-//   node scripts/sunbound-reenacted-smoke.mjs [play|slots]
+//   odd:   reduced motion with guidance and sound off; the map of Orris; the twin gun pointed with a
+//          (synthetic) phone; the graphics context lost.
+//   node scripts/sunbound-reenacted-smoke.mjs [play|slots|odd]
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -12,6 +14,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { patientBrowser, slow } from "./patient.mjs";
+import { aim, cut, pairKatana } from "./sunbound-phone.mjs";
 const part = process.argv[2] || "both",
   port = String(32600 + (process.pid % 300)),
   base = "http://127.0.0.1:" + port,
@@ -41,7 +44,8 @@ async function display(name, at = "", viewport = { width: 960, height: 540 }) {
 }
 const look = (p) => p.evaluate(() => {
   const s = window.sun.scene, v = s.view;
-  return v && { m: v.mission, stage: v.stage, st: v.st, phase: v.phase, x: v.x, z: v.z, yaw: s.yaw, hp: v.hp, props: v.props, guide: v.guide, prompt: v.prompt, reveal: v.reveal && !v.reveal.over ? v.reveal.id ?? "a picture" : null, campaign: v.campaign, foes: v.foes.map((f) => ({ x: f.x, z: f.z, s: f.s, k: f.k })), sub: v.sub };
+  const q = v?.guide?.at && s.project(...v.guide.at);
+  return v && { aim: q && [(q.x - 0.5) * 1.78, q.y - 0.5, q.d], heat: v.kit?.load ?? 0, vent: !!v.kit?.vent, army: !!v.army, m: v.mission, stage: v.stage, st: v.st, phase: v.phase, x: v.x, z: v.z, yaw: s.yaw, hp: v.hp, props: v.props, guide: v.guide, prompt: v.prompt, reveal: v.reveal && !v.reveal.over ? v.reveal.id ?? "a picture" : null, campaign: v.campaign, foes: v.foes.map((f) => ({ x: f.x, z: f.z, s: f.s, k: f.k })), sub: v.sub };
 });
 /** Start a campaign from the title, and the room it was given. */
 async function begin(p, slot) {
@@ -59,14 +63,15 @@ async function play() {
     for (const k of want) if (!down.has(k)) down.add(k), await p.keyboard.down(k);
   };
   const made = await begin(p, "reenacted");
-  await until("the lift begins", async () => (await look(p))?.m === "r_lift", 25000);
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  const live = Date.now();
   if (process.env.FROM) {
     // To look at one stage while writing this: not a test.
     const [mission, stage] = process.env.FROM.split(".");
     await fetch(base + "/api/sunbound/act?room=" + made.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + made.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission, stage }) });
     await sleep(600);
   }
-  let last = 0, first = null, done = false, said = "";
+  let last = 0, first = null, ships = null, done = false;
   while (!done) {
     const s = await look(p), now = Date.now(), key = s.m + "." + s.stage, g = s.guide;
     if (!(key in at)) (at[key] = Math.round((now - t0) / 1000)), console.log("  " + at[key] + " s", key);
@@ -77,9 +82,10 @@ async function play() {
       await sleep(60);
       continue;
     }
-    first ??= (now - t0) / 1000;
-    if (s.sub) said += s.sub + "\n";
-    done = s.m === "r_quay" && !["step", "shutters"].includes(s.stage);
+    // A gun is in hand from the first picture: the first shot is asked for at once.
+    if (first === null) (await p.keyboard.press("Enter")), (first = (Date.now() - live) / 1000);
+    ships ??= s.m === "r_drop" ? s.stage : null;
+    done = s.m === "r_shore" && s.st > 2;
     const press = async (k, gap = 700) => { if (now - last > gap) (last = now), await p.keyboard.press(k); };
     const go = async (x, z, near) => {
       const d = Math.hypot(x - s.x, z - s.z), e = Math.atan2(Math.sin(Math.atan2(x - s.x, s.z - z) - s.yaw), Math.cos(Math.atan2(x - s.x, s.z - z) - s.yaw)), keys = [];
@@ -91,7 +97,13 @@ async function play() {
     const foe = s.foes.filter((f) => !["dead", "broken", "down"].includes(f.s)).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
     if (s.prompt?.act === "interact") await press("KeyE");
     if (!g || ["wait", "auto", "free"].includes(g.k)) await hold();
-    else if (g.k === "steer") await hold(...(g.lean > 1 ? ["KeyD"] : g.lean < -1 ? ["KeyA"] : []));
+    else if (g.k === "aim") {
+      const [x, y, d] = s.aim ?? [1, 0, 100], keys = [], near = Math.max(0.012, 4 / d);
+      if (Math.abs(x) > near) keys.push(x > 0 ? "ArrowRight" : "ArrowLeft");
+      if (Math.abs(y) > near) keys.push(y > 0 ? "ArrowDown" : "ArrowUp");
+      await hold(...keys);
+      if (Math.abs(x) < near * 3 && Math.abs(y) < near * 3 && !s.vent) await press("Enter", 90);
+    } else if (g.k === "steer") await hold(...(g.lean > 1 ? ["KeyD"] : g.lean < -1 ? ["KeyA"] : []));
     else if ((g.k === "fight" || g.k === "duel") && foe) (await go(foe.x, foe.z, 1.7)) && (await press(["KeyJ", "KeyL", "KeyK"][Math.floor(now / 900) % 3], 520));
     else if (g.to && g.at) await go(g.at[0], g.at[2], 0.35); // a corner on the way, not the thing itself
     else if (g.k === "cut" && g.at) (await go(g.at[0], g.at[2], 1.7)) && (await press(Math.abs(Math.sin(g.line ?? 0)) > 0.7 ? "KeyK" : "KeyL"));
@@ -100,30 +112,30 @@ async function play() {
     await sleep(30);
   }
   await hold();
-  assert.ok(first < 20 * (process.env.CI ? 4 : 1), "something to do within " + first + " s of pressing Start");
-  assert.deepEqual(seen.slice(0, 2), ["r_lift.open", "r_lift.survey"], "both pictures of the first mission were shown");
+  assert.ok(first < 2 * (process.env.CI ? 4 : 1), "something to do " + first + " s after it began");
+  assert.equal(ships, "contact", "no title, no briefing");
+  assert.deepEqual(seen.filter((id) => id.startsWith("r_drop")), [], "nothing in the drop takes the gun away");
   const [o, r] = await saved(p);
   assert.equal(o, null, "nothing was written for the other campaign");
-  assert.ok(r.done.r_lift && r.at.m === "r_quay", "the landing is saved, and the quay after it");
-  console.log("SUNBOUND Reenacted play passed: first control after " + first.toFixed(1) + " s; pictures " + seen.join(", ") + "; past the first fight after " + Math.round((Date.now() - t0) / 1000) + " s");
+  assert.ok(r.done.r_drop && r.at.m === "r_shore", "the landing is saved, and the shore after it");
+  console.log("SUNBOUND Reenacted play passed: first shot asked for " + first.toFixed(1) + " s after the drop began; on the shore after " + Math.round((Date.now() - t0) / 1000) + " s");
   await p.close();
 }
 async function slots() {
   const p = await display("slots");
   const made = await begin(p, "reenacted");
-  await until("the lift begins", async () => (await look(p))?.reveal === "r_lift.open", 25000);
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
   const { code, credential } = made;
   const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify(o) });
-  // Each picture is passed over by itself, and what is left to do is the stage's own first step.
+  // A picture is passed over by itself, and what is left to do is the stage's own next step.
   const enter = (id) => until("Enter passes over " + id, async () => { const s = await look(p); if (s.reveal !== id) return true; await p.keyboard.press("Enter"); await sleep(slow(250)); return false; }, 9000);
-  await enter("r_lift.open");
-  await until("the brake is asked for", async () => { const s = await look(p); return s.stage === "brake" && s.guide?.k === "act"; });
-  await until("Act pulls the brake", async () => { await p.keyboard.press("KeyE"); await sleep(slow(200)); return (await look(p)).props.brake !== undefined; });
-  await until("the second picture", async () => (await look(p)).reveal === "r_lift.survey", 25000);
-  await enter("r_lift.survey");
-  await until("the needles are asked for", async () => { const s = await look(p); return s.stage === "trim" && s.guide?.k === "steer"; });
-  await act({ do: "test", campaign: "reenacted", mission: "r_quay", stage: "count" });
-  await until("a checkpoint on the quay", async () => (await saved(p))[1]?.at?.s === "count");
+  await act({ do: "test", campaign: "reenacted", mission: "r_crown", stage: "claim", props: { sealed: 1, slot: 1, push: 0.1, rises: 0.1, cities: 6, cityAt: 0, city5: -9 } });
+  await until("the picture from orbit", async () => (await look(p)).reveal === "r_crown.victory", 25000);
+  await enter("r_crown.victory");
+  await until("the record is next", async () => { const s = await look(p); return s.stage === "record" && !s.reveal; }, 25000);
+  assert.equal((await saved(p))[1].war?.o, 1, "Orris is written down as taken");
+  await act({ do: "test", campaign: "reenacted", mission: "r_shore", stage: "wall" });
+  await until("a checkpoint on the shore", async () => (await saved(p))[1]?.at?.s === "wall");
   const quit = async () => {
     await until("the pause menu", async () => { if (await p.locator("#quit").isVisible()) return true; await p.keyboard.press("Escape"); await sleep(slow(400)); return false; });
     await p.click("#quit");
@@ -145,12 +157,14 @@ async function slots() {
     }
     await quit();
     await begin(p, "reenacted");
-    await until("the quay again", async () => { const s = await look(p); return s.m === "r_quay" && s.stage === "count"; }, 25000);
+    await until("the shore again", async () => { const s = await look(p); return s.m === "r_shore" && s.stage === "wall" && s.army; }, 25000);
     assert.equal((await saved(p))[0].at.s, "patrol");
     if (!turn) await quit();
   }
   // A friend comes into it: told which campaign it is, and nothing lands in their other slot.
   await act({ do: "party", open: true, name: "Mira" });
+  // Both pages are drawn on one thread here, and the host's has two armies in it: a small window while the friend's loads.
+  await p.setViewportSize({ width: 320, height: 180 });
   const b = await display("friend", "&join=" + code, { width: 640, height: 360 });
   await b.waitForSelector("#partyDoor:visible");
   await b.fill("#partyName", "Ash");
@@ -158,7 +172,7 @@ async function slots() {
   await b.waitForSelector("#partyLook:visible");
   assert.match(await b.locator("#partyLook").innerText(), /Reenacted/);
   await b.click("#partyJoin");
-  await until("the friend is on the quay", async () => { const s = await look(b).catch(() => null); return s?.m === "r_quay" && s.campaign === "reenacted"; }, 25000);
+  await until("the friend is on the shore", async () => { const s = await look(b).catch(() => null); return s?.m === "r_shore" && s.campaign === "reenacted"; }, 25000);
   assert.equal((await saved(b))[0], null, "the friend's original slot is untouched");
   // Two pages drawn in software share one thread, and the friend has nothing left to show.
   await b.context().close();
@@ -167,15 +181,88 @@ async function slots() {
   await p.goto(base + "/sunbound?debug=1", { timeout: slow(60_000) });
   await p.waitForSelector("#title:visible");
   await begin(p, "reenacted");
-  await until("the quay from the save", async () => { const s = await look(p); return s?.m === "r_quay" && s.stage === "count"; }, 25000);
+  await until("the shore from the save", async () => { const s = await look(p); return s?.m === "r_shore" && s.stage === "wall"; }, 25000);
   assert.equal((await saved(p))[0].at.s, "patrol");
-  console.log("SUNBOUND Reenacted slots passed: both pictures skipped, two campaigns alternated twice, refresh, friend, new room");
+  console.log("SUNBOUND Reenacted slots passed: a picture skipped, two campaigns alternated twice, refresh, friend, new room");
+}
+async function odd() {
+  // ——— everything turned down: reduced motion, no guidance, no sound, the lightest picture ———
+  const c = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: "reduce" });
+  await c.addInitScript(() => {
+    localStorage.setItem("pov-quality", "performance");
+    localStorage.getItem("sunbound-options") ?? localStorage.setItem("sunbound-options", JSON.stringify({ guide: "off", sfx: 0, music: 0, calm: true, shake: 0, flash: 0 }));
+  });
+  const p = await c.newPage();
+  p.on("pageerror", (e) => errors.push("quiet: " + (e.stack || e)));
+  await p.goto(base + "/sunbound?debug=1", { timeout: slow(60_000) });
+  await p.waitForSelector("#title:visible");
+  const { code, credential } = await begin(p, "reenacted");
+  const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify(o) });
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  await until("the gun fires with everything turned down", async () => { await p.keyboard.press("Enter"); return (await look(p)).heat > 0.02; });
+  await sleep(1500);
+  assert.equal(await p.locator("#guide").isVisible(), false, "guidance is off");
+  for (const [mission, stage] of [["r_shore", "wall"], ["r_crown", "square"]]) {
+    await act({ do: "test", campaign: "reenacted", mission, stage });
+    await until(mission + " " + stage + " is drawn", async () => { const s = await look(p); return s.m === mission && s.stage === stage && s.army; }, 25000);
+    await sleep(800);
+    assert.equal(await p.locator("#guide").isVisible(), false, "guidance stays off in " + stage);
+  }
+  // ——— the war map: Orris over Veyra, with what this save has done ———
+  await p.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("sunbound-save-reenacted"));
+    s.done = { r_drop: { t: 190, d: 0 }, r_shore: { t: 420, d: 1 } };
+    localStorage.setItem("sunbound-save-reenacted", JSON.stringify(s));
+    sessionStorage.clear();
+  });
+  await p.goto(base + "/sunbound?debug=1", { timeout: slow(60_000) });
+  await p.waitForSelector("#title:visible");
+  await p.click("#start");
+  await p.click("#slotMap_reenacted");
+  await p.waitForSelector("#orrisMap:visible");
+  assert.ok((await p.locator("#orrisLine").innerText()).length > 10, "the map of Orris says something");
+  assert.ok(await p.evaluate(() => { const m = document.querySelector("#orrisMap"), d = m.getContext("2d").getImageData(0, 0, m.width, m.height).data; const s = new Set(); for (let i = 0; i < d.length; i += 404) s.add(d[i] + "," + d[i + 1] + "," + d[i + 2]); return s.size > 20; }), "and is drawn");
+  if (process.env.SUNBOUND_SHOTS) await p.setViewportSize({ width: 1280, height: 720 }), await sleep(300), await p.screenshot({ path: join(process.env.SUNBOUND_SHOTS, "orris-map.png") });
+  assert.ok(await p.locator('[data-mission="r_crown"]').isEnabled());
+  await c.close();
+
+  // ——— the gun pointed with a phone (synthetic sensors): it turns, it fires, and the view stays where it was ———
+  const tv = await display("tv", "", { width: 640, height: 360 });
+  const made = tv.waitForResponse((r) => r.url().endsWith("/api/create")), paired = tv.waitForResponse((r) => r.url().includes("/api/pair"));
+  await tv.click("#connect");
+  const room = await (await made).json(), { pair } = await (await paired).json();
+  const phone = await pairKatana(browser, base, room.code, pair, (q) => q.on("pageerror", (e) => errors.push("phone: " + (e.stack || e))));
+  for (const way of ["down", "left"]) await cut(phone, way);
+  await phone.click("#pTestDone");
+  await phone.waitForSelector("#pPlay:visible");
+  await fetch(base + "/api/sunbound/act?room=" + room.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + room.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission: "r_drop", stage: "contact" }) });
+  await until("the drop, with a phone", async () => (await look(tv))?.m === "r_drop", 25000);
+  await phone.waitForSelector("#pFire:visible");
+  const v0 = await look(tv);
+  await aim(phone, { right: 14 });
+  await sleep(400);
+  const v1 = await look(tv);
+  assert.ok(Math.abs(v1.yaw - v0.yaw) < 0.01, "pointing the gun turned the view by " + (v1.yaw - v0.yaw));
+  assert.ok(v1.heat < 0.02, "not fired yet");
+  const box = await phone.locator("#pFire").boundingBox();
+  assert.ok(box && box.width >= 44 && box.height >= 44, "the trigger is big enough for a thumb");
+  await phone.locator("#pFire").dispatchEvent("pointerdown", { pointerId: 1, isPrimary: true, bubbles: true });
+  await until("the phone's trigger fires the twin gun", async () => (await look(tv)).heat > 0.02);
+  await phone.locator("#pFire").dispatchEvent("pointerup", { pointerId: 1, isPrimary: true, bubbles: true });
+  // ——— the picture lost under the game, as when a laptop changes its graphics card ———
+  await tv.evaluate(() => void (window.old = true));
+  await tv.evaluate(() => document.querySelector("#view").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+  await sleep(300);
+  await until("the same drop goes on after the page has fetched itself again", async () => { const s = await look(tv).catch(() => null); return s?.m === "r_drop" && !(await tv.evaluate(() => window.old)); }, 25000);
+  if (process.env.SUNBOUND_SHOTS) await tv.screenshot({ path: join(process.env.SUNBOUND_SHOTS, "lost.png") });
+  console.log("SUNBOUND Reenacted odd passed: everything turned down, the map of Orris, the gun by phone, a lost picture came back");
 }
 try {
   await until("server", () => fetch(base + "/healthz").then((r) => r.ok, () => false));
   browser = patientBrowser(await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.SUNBOUND_GPU ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }));
-  if (part !== "slots") await play();
-  if (part !== "play") await slots();
+  if (part === "both" || part === "play") await play();
+  if (part === "both" || part === "slots") await slots();
+  if (part === "both" || part === "odd") await odd();
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();
