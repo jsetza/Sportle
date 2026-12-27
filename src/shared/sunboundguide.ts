@@ -24,6 +24,8 @@ export type Guide = {
   /** Done so far, and how many there are. */
   n?: number;
   of?: number;
+  /** Counted in metres, not in things. */
+  unit?: "m";
   /** Per cent, or whole seconds left. */
   pct?: number;
   left?: number;
@@ -64,6 +66,12 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "r_shore.wall": ["Break the shield line", "Cut down the iron standard", "Hold the customs wall", "Drive them out of the circle", "The wall is yours"],
   "r_shore.port": ["Take the fleet yard", "Release the red clamp", "Walk beside the skimmer", "Drive out the yard's guard", "Take the cliff battery", "Defeat the battery captain", "Take the command spindle", "Keep the two white marks together", "Hold them there", "Two of three. Catch your breath", "All three are yours"],
   "r_shore.return": ["Hold the rail terminus", "Drive them out of the circle", "Defeat the remaining Guard", "Run aboard Seven", "Go to the rail terminus"],
+  "r_shore.spirewake": ["Reach the blue arch", "Get out of the marked strip"],
+  "r_shore.spirebase": ["Break the two clamps", "Sidestep when it clicks", "Strike its lit underside"],
+  "r_shore.spirepush": ["Take the handle", "Push the bomb under the tower", "Strike the crab off the sled", "Get out of the marked strip", "Get out of the rings", "Let go and dodge out of it"],
+  "r_shore.spirelock": ["Get your shoulder to it", "Lock the bomb into the cradle", "Listen"],
+  "r_shore.spirerun": ["Get behind the blast doors", "Wait for the others", "Lift them up"],
+  "r_shore.spirefall": ["Trigger the sun bomb", "Stay behind the doors", "Board Seven"],
 
   "r_crown.climb": ["Clear the boarding lane", "Hold on", "Keep the two white marks together", "Hold them there", "Wait for Tavi's fist", "Lock the bridge"],
   "r_crown.bridge": ["Hold the guard off while Tavi lifts the barrier", "Cross the bridge", "Clear the gatehouse", "Take hold of a gate wheel", "Turn it until the raised ticks meet", "Let go of the wheel", "Go in under the arch"],
@@ -244,7 +252,8 @@ export const REVEALS: Readonly<Record<string, RevealDef>> = {
  */
 export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean; lines?: readonly CueLine[] }>> = {
   // The port is safe: along the wall, up the cliff, and out over everything they have taken, to the city climbing away from it.
-  "r_shore.victory": { mission: "r_shore", stage: "return", time: 6, mid: true, lines: [[0.4, "MARO, radio: They're taking the whole city up."], [2.8, "TAVI: How high can you get us?"], [4.6, "MARO, radio: Get on.", true]] },
+  "r_shore.spire": { mission: "r_shore", stage: "spirewake", time: 7, lines: [[0.9, "TAVI: Maro. Get off the ground.", true], [4, "MARO, radio: I've got one on my wing. Ren, that thing's looking at the ground too.", true]] },
+  "r_shore.victory": { mission: "r_shore", stage: "spirefall", time: 6, mid: true, lines: [[0.4, "MARO, radio: They're taking the whole city up."], [2.8, "TAVI: How high can you get us?"], [4.6, "MARO, radio: Get on.", true]] },
   // The sixth city has answered. Up past Seven to what is left of the hundred.
   "r_crown.victory": { mission: "r_crown", stage: "claim", time: 8, mid: true },
   "r_crown.launch": {
@@ -264,3 +273,5 @@ export type CueLine = readonly [number, string, true?];
 export const cuesOf = (mission: string) => Object.keys(CUES).filter((c) => CUES[c].mission === mission);
 /** On its way: which one, which showing of it, how far it has got and how long it is (s). */
 export type Reveal = { id: string; n: number; t: number; of: number; over: boolean; /** The first thing there will be to reach, for the last picture to look at. */ to?: [number, number, number] };
+/** How far along a step is, in the words the display uses: "12 m / 30 m", or "2 of 3". */
+export const amount = (n: { n?: number; of?: number; unit?: "m" }) => (n.unit === "m" ? (n.n ?? 0) + " m / " + n.of + " m" : (n.n ?? 0) + " of " + n.of);

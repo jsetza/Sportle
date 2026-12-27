@@ -508,7 +508,8 @@ function stepAllies(g: Sun, dt: number) {
     if (!f) {
       // Nothing to fight: stay by the player, or at the place they were told to hold.
       const [x, z] = o.route[0] ?? [g.x, g.z];
-      if (Math.hypot(x - o.x, z - o.z) > (o.route.length ? 1.5 : 5)) {
+      // Once they set off they come all the way: nobody rocks at the edge of being near enough.
+      if (Math.hypot(x - o.x, z - o.z) > (o.route.length ? (g.army && o.s !== "chase" ? 2 : 1.2) : g.army ? (o.s === "chase" ? 2.6 : 5.6) : 5)) {
         if (o.s !== "chase") state(o, "chase");
         go(g, o, ...(mazy(g) ? toward(g, o, x, o.y, z) : ([x, z] as const)), spec.run * 0.8, dt);
       } else if (o.s !== "idle") state(o, "idle");

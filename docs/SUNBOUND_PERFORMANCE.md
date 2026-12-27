@@ -147,6 +147,27 @@ A hundred ships overhead and two armies of a thousand on the ground. One Apple M
 - **Original against the live version** at High: desert 6.7 / 7.6 against 6.7 / 7.0, temple 5.5 / 6.2 against 5.6 / 6.0, sled 5.7 / 6.0 against 5.6 / 5.9, banner 6.3 / 6.6 against 6.4 / 6.9. The same, within the measurement's own spread.
 - **Without a graphics card** (drawn on the processor, Low, 720×408): the battle settles at about 110 ms a frame, the title screen the same. The first seconds after it loads are far slower.
 
+## Stormspire (2026-12-27)
+
+"Before" is `797175a`, the live version. Both were driven by the same seeded script (`sunbound-bench.mjs route`) for 20 seconds a leg on one Mac (Apple M5), in Chrome without a window, at 2560×1440 on High. "Whole" is one frame drawn to its end, graphics card included; the target is under 16.7 ms.
+
+| ms, median / 95th / 99th | Before | After |
+| --- | --- | --- |
+| In flight | 11.7 / 13.2 / 13.8 | 11.9 / 13.4 / 13.9 |
+| Busiest ground fight | 15.1 / 16.0 / 16.5 | 15.6 / 16.5 / 16.9 |
+| Four players (three scripted) | 15.6 / 16.7 / 17.3 | 16.2 / 17.3 / 17.9 |
+| At the tower | not there | 13.5 / 14.5 / 15.0 |
+
+- **It costs about half a millisecond more on the ground.** The houses, the solid shore and the ships' working parts are paid for there. No frame in those legs took over 33 ms, before or after. **Four players at 1440p on High now have nothing to spare**: the slowest twentieth of frames are over the 16.7 ms target.
+- **Draw calls**, median: 138 → 209 in flight, 185 → 234 on the ground, 216 → 263 with four, 197 at the tower.
+- **Voices at once**, most: 188 → 104 on the ground, 155 → 104 with four, 95 at the tower.
+- **The worst spike:** 53 ms, with the first warning of a game, in both campaigns. The mark ◆ is not in the typeface, so the browser searched every font on the computer. All lettering is now laid out once behind the loading picture. Longest frame at that moment since: 18 to 20 ms in three runs.
+- **First explosions** of the war, in fresh browsers: longest frame 17 and 18 ms. **The tower's fall:** 26 and 27 ms, none over 33.
+- **Twenty minutes of battle** (four legs of five minutes, ground and tower in turn): memory 9 → 14, 14 → 13, 13 → 16 and 14 → 13 MB, so it does not grow. Voices at once, most: 104. **Its frame times are not a fair figure:** another 3D game was running on the same Mac, on battery, by the end of it, and the ground legs gave a median of 18.7 to 19.8 ms, with 63 of 64,438 frames over 33 ms and one stop of 562 ms that is not explained. Under that load the live version and this one were then run in turn, twice each: 17.8 and 18.2 ms against 18.3 and 18.4. Worth repeating on a quiet machine.
+- **Models built during play:** none, in any stage of the second campaign.
+
+**Not measured:** Ultra or Low times, constrained hardware or its 30 fps option, a phone, another computer or browser, and a real connection.
+
 ## Still to test by hand
 
 - Any phone: hand-to-screen delay filmed in slow motion, on Wi-Fi and cellular; vibration; Safari's use of the WebSocket line and the worker.

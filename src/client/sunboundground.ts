@@ -5,11 +5,12 @@
  * middle of the shore; the city's own are moved to where it hangs. No rules here.
  */
 import { add, clamp, lerp, qmul, qrot, smooth, type Q4, type V3 } from "../shared/sunbound.ts";
-import { CITIES, CITY, CROWN, GATE, HOME, NEWFORTY, PORT, SEVEN, landAt, skimmerAt } from "../shared/sunboundshore.ts";
+import { CITIES, CITY, CROWN, GATE, HOME, KIDRAIL, NEWFORTY, PORT, SEVEN, landAt, skimmerAt } from "../shared/sunboundshore.ts";
 import { DRUM, DRUMS, faceOf, seeded } from "../shared/sunboundfleet.ts";
 import { rx, ry, rz } from "./sunboundpose.ts";
 import { cityAt } from "./sunboundshoremesh.ts";
 import { ENGINES } from "./sunboundcitymesh.ts";
+import { isSpire } from "../shared/sunboundspire.ts";
 import type { Kit } from "./sunboundfront.ts";
 
 const QI: Q4 = [0, 0, 0, 1], TAU = Math.PI * 2;
@@ -97,7 +98,7 @@ export function drawShore(k: Kit) {
     k.put("longguns", ry(Math.PI * smooth(0, 1, turned) + (year ? 0.4 : 0)), top);
     k.put("spindle", ry((p.pull ?? 0) * 0.9 + turned * 6), k.rel(PORT.spindle.x, PORT.plateau, PORT.spindle.z));
     // Until they are turned round they fire at the ships; afterwards the other way.
-    if (!year && st !== "return" && v.mission === "r_shore") {
+    if (!year && st !== "return" && !isSpire(st) && v.mission === "r_shore") {
       const w = 4.4, n = Math.floor(T / w), u = T - n * w, back = turned >= 1;
       if (u < 1.4 && (!back || seeded(n, 7) < 0.6)) {
         const s = back ? -1 : 1, from: V3 = [PORT.battery.x + (n % 2 ? 1.5 : -1.5), PORT.plateau + 11, PORT.battery.z + 16 * s], to: V3 = back ? [-120 + 240 * seeded(n, 8), 40, -420] : [-300 + 600 * seeded(n, 8), 160, 900];
@@ -112,8 +113,11 @@ export function drawShore(k: Kit) {
     if (t !== null) {
       const u = 1 - (1 - clamp(t / 7.4, 0, 1)) ** 2, z = lerp(PORT.train.z0, PORT.train.z1 - 14, u), y = landAt(0, z) + 0.05;
       k.put("landcarrier", ry(Math.PI), k.rel(0, y, z));
-      k.lamp(0, y + 3, z + 16, 9 + 12 * (1 - u));
-      const f = t < 9 ? 1 : 0.5;
+      // When the rail is nearly held its lights go out, one length after another, toward the sea.
+      const dark = clamp(((p.hold ?? 0) / PORT.railHold - 0.8) * 5, 0, 1) * 3.4;
+      for (let i = 0; i < 3; i++) if (dark < i + 1) for (const s of [-1, 1]) k.line([s * 2.46, y + 3.5, z + 10 - i * 8], [s * 2.46, y + 3.5, z + 4 - i * 8], 0.06, 0.06, [2.2, 2, 1.5], [2.2, 2, 1.5]);
+      k.lamp(0, y + 3, z + 16, (9 + 12 * (1 - u)) * (dark > 0.4 ? 0.05 : 1));
+      const f = dark > 0.4 ? 0.02 : t < 9 ? 1 : 0.5;
       // One straight bar of light down the line, and the lamp itself.
       const far = Math.min(150, k.v.z - k.rel(0, 0, 0)[2] - k.c.eye[2] - z - 22);
       if (far > 8) k.line([0, y + 2.6, z + 13.4], [0, 2, z + 13.4 + far], 0.2, 0.5, [0.34 * f, 0.37 * f, 0.42 * f], [0, 0, 0]);
@@ -217,6 +221,16 @@ function yearOn(k: Kit) {
     const e = k.rel(x, 0, z), d = Math.hypot(e[0], e[2]), to = Math.atan2(-e[0], e[2]), off = Math.atan2(Math.sin(to - h), Math.cos(to - h)), look = d < 7 ? clamp(off, -1.2, 1.2) : 0.25 * Math.sin(k.t * 0.5 + i);
     k.person(folk[i % 4], x, Math.max(0, landAt(x, z)), z, h, { turn: look, nod: 0.08 + 0.05 * Math.sin(k.t * 0.9 + i), lean: 0.03, stance: 0.4, left: hollow && did > 1.4 + (i ? 2.4 + i * 0.35 : 0) ? [-0.34, 1.5, -0.36] : i % 3 ? undefined : [-0.18, 1.06, -0.3] });
   });
+  // A child leaning on the rail by the street, who has learned something from the people that came.
+  if (st === "inspect" && near(KIDRAIL.x, KIDRAIL.z)) {
+    const y = PORT.mid, a = KIDRAIL.z - KIDRAIL.w / 2, b = KIDRAIL.z + KIDRAIL.w / 2, iron: V3 = [0.05, 0.045, 0.04], u = since(k, "kid");
+    for (const h of [KIDRAIL.h, 0.5]) k.put("railbar", QI, k.rel(KIDRAIL.x, y + h, KIDRAIL.z));
+    for (let i = 0; i < 4; i++) k.put("railpost", QI, k.rel(KIDRAIL.x, y, lerp(a, b, i / 3)));
+    const e = k.rel(KIDRAIL.kid.x, 0, KIDRAIL.kid.z), to = Math.atan2(-e[0], e[2]), h = -Math.PI / 2, off = clamp(Math.atan2(Math.sin(to - h), Math.cos(to - h)), -1.2, 1.2);
+    // Two knocks, then still, listening for the answer; and a wave once it has come.
+    const knock = u === null || u > 0.7 ? 0 : 0.09 * Math.abs(Math.sin((u / 0.3) * Math.PI)), got = u === null ? 0 : smooth(1.5, 1.9, u) * (1 - smooth(4.2, 4.8, u));
+    k.person("folk2", KIDRAIL.kid.x, y, KIDRAIL.kid.z, h, { scale: 0.68, turn: off, nod: 0.05, lean: 0.1, stance: 0.3, left: [-0.2, 1.36, -0.46], hand: { p: [0.2 + 0.1 * got, 1.38 + knock + 0.5 * got, -0.46 + 0.2 * got + 0.05 * got * Math.sin(k.t * 9)], q: rx(-1.2) } });
+  }
   if (st === "after") lastThing(k, did);
   const w = p.whistle ? since(k, "whistle") : null;
   if (st === "after") k.put("claybird", ry(k.t * 0.2), k.rel(0, 4.4 + 0.04 * Math.sin(k.t), PORT.arch.z), w !== null ? 0.4 : 0.34);
@@ -316,5 +330,5 @@ export const GROUND_WANT: Record<string, string[]> = {
   r_drop: [...SHARED, "drumbase", "drumwheel", "drumknot", "seaskimmer"],
   r_shore: SHARED,
   r_crown: ["barrier", "greatarch", "gatewheel", "wheelring", "laststandard", "signalcolumn", "columnband", "commandseal", "fleetseal", "receipt", "heronship", "swordcase", "satchel", ...["folk", "folk2", "teacher", "dockhand", "eska", "valech"].map((s) => "person:" + s)],
-  r_line: ["ironpole", "standard:free", "wallbell", "longguns", "postdesk", "customsbook", "crewnames", "receipt", "commandseal", "spindle", "gatewheel", "wheelring", "claybird", "slunghull:0", "slunghull:1", "slunghull:2", ...["folk", "folk2", "teacher", "dockhand", "tavi"].map((s) => "person:" + s)],
+  r_line: ["railbar", "railpost", "ironpole", "standard:free", "wallbell", "longguns", "postdesk", "customsbook", "crewnames", "receipt", "commandseal", "spindle", "gatewheel", "wheelring", "claybird", "slunghull:0", "slunghull:1", "slunghull:2", ...["folk", "folk2", "teacher", "dockhand", "tavi"].map((s) => "person:" + s)],
 };

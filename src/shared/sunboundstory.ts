@@ -389,6 +389,12 @@ export const OPENING: MissionDef[] = [
       { id: "wall", goal: "Break the shield line", cp: true },
       { id: "port", goal: "Take the fleet yard and the cliff battery", cp: true },
       { id: "return", goal: "Hold the rail terminus", cp: true },
+      { id: "spirewake", goal: "Reach the blue arch", cp: true },
+      { id: "spirebase", goal: "Break the two clamps", cp: true },
+      { id: "spirepush", goal: "Push the bomb under the tower", cp: true },
+      { id: "spirelock", goal: "Lock the bomb into the cradle", cp: true },
+      { id: "spirerun", goal: "Get behind the blast doors", cp: true },
+      { id: "spirefall", goal: "Trigger the sun bomb", cp: true },
     ],
   },
   {

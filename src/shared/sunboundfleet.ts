@@ -41,7 +41,8 @@ export type FlightStage = keyof typeof FLY;
 export const isFlight = (stage: string): stage is FlightStage => Object.hasOwn(FLY, stage);
 export const DOWN = FLY.land[1];
 /** Forty stops answering this far into the flight, halfway through a word; her capsules are out six seconds later. */
-export const FORTY = { hit: 80, clear: 86 } as const;
+/** Forty is hit; the count of her capsules begins; and the fifth light is seen, which nobody was sure of. */
+export const FORTY = { hit: 80, clear: 85, last: 88.6 } as const;
 
 type Props = Readonly<Record<string, number>>;
 /** What the record of a run remembers of the ships. */
@@ -331,10 +332,10 @@ export function shipAt(n: number, fly: number, time: number, l: Ledger, me: Pose
 export const CAPSULES: readonly (readonly [number, number])[] = [[306, 92], [322, 104], [340, 96], [356, 108], [372, 98]];
 export function capsuleAt(i: number, fly: number, me: Pose): V3 | null {
   const t0 = FORTY.hit + 1.2 + i * 0.5;
-  if (fly < t0) return null;
-  const s = slotAt(40), [x, z] = CAPSULES[i], land = 150 + i * 1.6,
-    from: V3 = [me.p[0] + s[0] * 0.3 + (i - 2) * 22, me.p[1] + s[1] - 60, me.p[2] + s[2] * 0.4];
-  if (fly < 97) return [from[0] + (fly - t0) * 3 * (i - 2), from[1] - (fly - t0) * 34, from[2] - (fly - t0) * 6];
+  if (fly < (i === 4 ? FORTY.last : t0)) return null;
+  const [x, z] = CAPSULES[i], land = 150 + i * 1.6;
+  // Ahead of the glass and a little to the right, one after another, where whoever is flying can count them.
+  if (fly < 97) return [me.p[0] + 34 + (i - 2) * 24 + (fly - t0) * 1.4 * (i - 2), me.p[1] + 4 - (fly - FORTY.hit - 1.2 - i * 1.1) * 8, me.p[2] - 210 - i * 9];
   const k = clamp((fly - 97) / (land - 97), 0, 1);
   return [lerp(x * 1.4, x, k), lerp(600, Math.max(0, landAt(x, z)), 1 - (1 - k) ** 1.2), lerp(2300, z, k)];
 }
@@ -380,5 +381,21 @@ export const MOUNTS: readonly { x: number; z: number; y: number; yaw: number; na
   { x: 0, z: SEVEN.gun.z, y: SEVEN.gun.y, yaw: 0, name: "forward gun" },
   { x: -4.5, z: SEVEN.z - 5.4, y: SEVEN.deck + 1.5, yaw: -0.3, name: "port gun" },
   { x: 4.5, z: SEVEN.z - 5.4, y: SEVEN.deck + 1.5, yaw: 0.3, name: "starboard gun" },
-  { x: 0, z: SEVEN.z + 1, y: SEVEN.deck + 3.3, yaw: 0, name: "roof gun" },
+  { x: 0, z: SEVEN.z + 1, y: SEVEN.deck + 3.65, yaw: 0, name: "roof gun" },
 ];
+
+// ——— the parts of a ship that move ———
+/** Where the moving parts hang, in the ship's own metres. */
+export const HINGE = {
+  /** Three brake vanes a side along a transport's flanks, front edge first; and the straps on her roof. */
+  vanes: [12.2, 15, 17.8], vane: { x: 3.9, y: 4.9 }, straps: [-3.4, 3.2, 8.4], strap: { x: 1.5, y: 6.35 },
+  legs: [-8, 10.6],
+  /** The root of an interceptor's blade. */
+  blade: { x: 0.95, y: 1.9, z: 0.6 },
+  /** Shutters along a siege ship's galleries, from the stern forward, and how high. */
+  shutters: Array.from({ length: 11 }, (_, i) => 52 - i * 10.4), shutter: { x: 33.5, y: 21 },
+  /** The lips of a command ship's slabs that the rain runs off: [how far out, how high, from, to]. */
+  lips: [[13, 6.4, -40, 34], [9.6, 11.4, -30, 30], [6.4, 16.4, -20, 26]] as const,
+  /** The two leaves under the Heron. */
+  shell: { x: 1.9, y: -0.35 },
+} as const;

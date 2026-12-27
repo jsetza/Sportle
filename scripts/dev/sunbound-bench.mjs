@@ -1,7 +1,7 @@
 // SUNBOUND's before-and-after benchmark. Runs against any checkout, so an old copy and this one are
 // measured the same way on the same machine. Tests only: scripted players, synthetic sensors, the
 // server's test aid (SPORTLE_TEST=1).
-//   node scripts/dev/sunbound-bench.mjs cpu|gpu|play|hitch|switch|smooth|net|phone|memory [root of a checkout] [lag ms]   (LOOK=ultra … for another look,
+//   node scripts/dev/sunbound-bench.mjs cpu|gpu|play|route|hitch|switch|smooth|net|phone|memory [root of a checkout] [lag ms]   (LOOK=ultra … for another look,
 //   OVER='{"ao":false}' for one part of it changed, ONLY="temple fight,garden" for some of the places)
 import { chromium } from "playwright";
 import { spawn, execFileSync } from "node:child_process";
@@ -194,6 +194,76 @@ try {
       console.log(name.padEnd(24), dist(r.ms), (1000 / (w.reduce((a, b) => a + b, 0) / w.length)).toFixed(0).padStart(6), "fps  enemies", r.foes, " friends", r.friends);
     }
     clearInterval(crowd?.hands);
+  } else if (part === "route") {
+    // The same seeded minute in every version: twenty seconds of the flight, twenty of the busiest fight on the ground,
+    // twenty of four players walking up the shore. At the display's own pace; the card is waited for, so its cost is in "whole".
+    await launch(true);
+    const p = await display(1280, 720, 2);
+    await enter(p);
+    const cdp = await p.context().newCDPSession(p);
+    await cdp.send("Performance.enable");
+    const heap = async () => (await cdp.send("HeapProfiler.collectGarbage"), (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "JSHeapUsedSize").value / 1048576);
+    const cpu = () => { const s = execFileSync("/bin/ps", ["-o", "time=", "-p", String(server.pid)]).toString().trim().split(":"); return Number(s.at(-1)) + 60 * Number(s.at(-2)); };
+    await p.evaluate(() => {
+      const gl = window.sun.scene.gfx.gl, m = (window.route = { calls: 0, voices: 0, most: 0, long: [] });
+      for (const k of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) { const f = gl[k].bind(gl); gl[k] = (...a) => { m.calls++; f(...a); }; }
+      const P = AudioScheduledSourceNode.prototype, start = P.start;
+      for (const C of [AudioBufferSourceNode, OscillatorNode, ConstantSourceNode]) { const own = Object.hasOwn(C.prototype, "start") ? C.prototype.start : start; C.prototype.start = function (...a) { m.most = Math.max(m.most, ++m.voices); this.addEventListener("ended", () => m.voices--); return own.apply(this, a); }; }
+      new PerformanceObserver((l) => l.getEntries().forEach((e) => m.long.push(e.duration))).observe({ entryTypes: ["longtask"] });
+    });
+    const LEGS = (process.env.LEGS || "flight,ground,four").split(","), secs = Number(process.env.SECS) || 20;
+    // Sounds are made outside the frame: what the dearest of them cost.
+    await p.evaluate(() => { const a = window.sun.audio, own = a.event.bind(a); window.loud = []; a.event = (e, ...x) => { const t = performance.now(); own(e, ...x); window.loud.push([+(performance.now() - t).toFixed(1), e.k + ":" + (e.t ?? "")]); }; });
+    let seq = 0;
+    for (const leg of LEGS) {
+      const place = { flight: ["r_drop", "screen"], ground: ["r_shore", "wall"], four: ["r_shore", "beach"], spire: ["r_shore", "spirepush"], first: ["r_drop", "contact"], fall: ["r_shore", "spirefall"] }[leg];
+      await p.evaluate((m) => window.sun.scene.load?.(m), place[0]);
+      let keys = [], hands = 0;
+      if (leg === "four") {
+        await act({ mission: "training", stage: "ring" });
+        await post("sunbound/act", key, { do: "party", open: true, name: "A" });
+        for (let i = 1; i < 4; i++) keys.push((await post("join", null, { role: "display", name: "B" + i })).credential);
+      }
+      await act({ seed: 7, campaign: "reenacted", mission: place[0], stage: place[1], ...(leg === "fall" ? { st: 2, props: { boom: 3 } } : {}) });
+      await p.waitForFunction((s) => window.sun.scene.view?.stage === s, place[1]);
+      if (keys.length) hands = setInterval(() => { seq++; keys.forEach((k, i) => void post("sunbound/input", k, { seq, t: Date.now(), mv: [Math.sin(seq / 40 + i) * 0.4, 0.5], look: [0, 0], btn: [0, 0, 0, 0, 0, 0, 0], ready: true })); }, 50);
+      // The first explosions have to be in the picture, so nothing is waited out there.
+      await sleep(leg === "first" || leg === "fall" ? 0 : 1500);
+      const heal = setInterval(() => void act({ hp: 100, ...(keys.length ? { party: [1, 2, 3].map((seat) => ({ seat, hp: 100 })) } : {}) }), 500);
+      // The walk, the turns and the cuts by the clock, the same ones every time.
+      const steer = leg === "flight" || leg === "first" || leg === "fall" ? 0 : (async () => { for (let i = 0; i < 4; i++) { await p.keyboard.down("KeyW"); await sleep(1400); await p.keyboard.up("KeyW"); for (const k of ["KeyJ", "KeyL"]) await p.keyboard.press(k), await sleep(500); await p.keyboard.down("KeyS"); await sleep(1100); await p.keyboard.up("KeyS"); await sleep(1000); } })().catch(() => {});
+      const h0 = await heap(), c0 = cpu(), t0 = performance.now();
+      const r = await p.evaluate(async (secs) => {
+        const s = window.sun.scene, gl = s.gfx.gl, px = new Uint8Array(4), f = s.frame.bind(s), gap = [], work = [], whole = [], calls = [], slow = [], m = window.route;
+        m.long.length = 0; m.most = m.voices;
+        let last = 0;
+        await new Promise((done) => {
+          const t0 = performance.now();
+          s.frame = (now) => {
+            const a = performance.now(), c = m.calls;
+            if (last) gap.push(a - last);
+            // What was going on when one took long: how much of it was the page's, and what had just been heard.
+            if (last && a - last > 28) slow.push([+((a - t0) / 1000).toFixed(1), Math.round(a - last), +(work.at(-1) ?? 0).toFixed(1), +(whole.at(-1) ?? 0).toFixed(1), (s.view.events ?? []).slice(-4).map((e) => e.k + ":" + (e.t ?? "")).join(" ")]);
+            last = a;
+            f(now);
+            work.push(performance.now() - a);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            whole.push(performance.now() - a);
+            calls.push(m.calls - c);
+            if (a - t0 > secs * 1000) (s.frame = f), done();
+          };
+        });
+        return { slow, gap, work, whole, calls, long: [...m.long], most: m.most, size: s.w + "x" + s.h, q: s.look0?.preset ?? "" };
+      }, secs);
+      const took = (performance.now() - t0) / 1000, used = cpu() - c0;
+      clearInterval(heal), clearInterval(hands);
+      await steer;
+      const h1 = await heap();
+      console.log(`${leg.padEnd(7)} ${r.size} ${r.q}\n  between frames ${dist(r.gap)}   over 33 ms: ${r.gap.filter((x) => x > 33.4).length} of ${r.gap.length}   longest ${Math.max(...r.gap).toFixed(0)}\n  page's work    ${dist(r.work)}\n  whole          ${dist(r.whole)}\n  draw calls ${pick(r.calls, 0.5)} (most ${Math.max(...r.calls)})   voices at once ${r.most}   long tasks ${r.long.length}${r.long.length ? " (longest " + Math.max(...r.long).toFixed(0) + " ms)" : ""}   heap ${h0.toFixed(0)} → ${h1.toFixed(0)} MB   server CPU ${((used / took) * 100).toFixed(0)}%`);
+      for (const q of r.slow) console.log("  slow at " + q[0] + " s: " + q[1] + " ms, of which page " + q[2] + ", whole " + q[3] + "  " + q[4]);
+      console.log("  dearest sounds " + JSON.stringify(await p.evaluate(() => window.loud.splice(0).sort((a, b) => b[0] - a[0]).slice(0, 4))));
+      for (const k of keys) void post("leave", k, {}).catch(() => {});
+    }
   } else if (part === "switch") {
     // Things a player changes in the middle of play, at the display's own pace.
     await launch(true);

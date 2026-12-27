@@ -9,6 +9,7 @@
  */
 import { clamp, lerp, smooth } from "./sunbound.ts";
 import { box, deck, place, post, type PBox, type PFloor, type PPost, type Place } from "./sunboundplacekit.ts";
+import { BASIN, SPIRE_BOXES, SPIRE_FLOORS } from "./sunboundspire.ts";
 
 /** Middle of the shore in the world, and how far its own ground reaches. */
 export const SHORE = { x: 30000, z: -14000, hx: 1100, z0: -620, z1: 700 } as const;
@@ -51,6 +52,8 @@ export const HOME = {
 } as const;
 /** A year on, the new hull with the old number, drawn up beside the arch, and where its names can be read. */
 export const NEWFORTY = { x: -17.4, z: 82, read: { x: -7.5, z: 90.4 } } as const;
+/** A year on: the rail by the street that a child leans on (`x`, `z` its middle, `w` its length), and how high its top is. */
+export const KIDRAIL = { x: 5.4, z: -38, w: 4.4, h: 0.92, kid: { x: 6, z: -37.6 } } as const;
 /** Where the last thing is done. The endings are 0 open, 1 exile, 2 hollow, 3 sun. */
 export const deedAt = (end: number): { x: number; z: number } => (end === 3 ? NEWFORTY.read : HOME.deed);
 /** The skimmer, k of the way through the yard. */
@@ -77,10 +80,12 @@ export function landAt(x: number, z: number): number {
     shelf = z > 190 ? -0.055 * (z - 190) : 0;
   let y = beach + Math.max(-14, shelf);
   const mid = lerp(PORT.mid, 4, smooth(-52, -62, z)) + 34 * smooth(-150, -420, z) + 5 * smooth(-130, -200, z) * lumps(x / 60, z / 60);
+  // Behind the terminus the rain has nowhere to go: a basin, ankle deep, with the line running out through it.
   const west = smooth(-104, -150, x);
   if (z < 60) {
     const behind = lerp(mid, lerp(1.6, 9, smooth(20, -90, z)) + 26 * smooth(-150, -420, z), west);
     y = lerp(y, behind, smooth(60, lerp(56.5, 20, west), z));
+    if (z < BASIN.z1 + 1 && Math.abs(x) < BASIN.x + 3) y = lerp(y, BASIN.floor, smooth(BASIN.z1 + 1, BASIN.z1 - 0.6, z) * smooth(BASIN.x + 3, BASIN.x, Math.abs(x)) * smooth(BASIN.z0 - 14, BASIN.z0, z));
   }
   // The yard is dug down to the tide.
   const yard = smooth(-104, -101, x) * (1 - smooth(-43, -35, x)) * smooth(-36, -33, z) * (1 - smooth(35, 38, z));
@@ -132,46 +137,85 @@ const bridge = (x0: number, x1: number, z: number, w: number, y0: number, y1: nu
 const RAMP = bridge(2.5, SEVEN.foot.x, SEVEN.hatch.z, SEVEN.hatch.w - 0.2, D, -0.1);
 
 /** The cliff, as something nobody walks up: in lengths, following its edge, with the broken slope left open. */
-const cliffs: PBox[] = Array.from({ length: 34 }, (_, i) => 100 + i * 26).flatMap((x) => (x + 26 > CLIMB.x0 - 8 && x < CLIMB.x1 + 8 ? [] : [none(x + 13, cliffZ(x + 13) + 0.7, 27, 3.4, 26, -4)]));
+const cliffs: PBox[] = Array.from({ length: 98 }, (_, i) => 100 + i * 8).flatMap((x) => (x + 8 > CLIMB.x0 - 8 && x < CLIMB.x1 + 8 ? [] : [none(x + 4, cliffZ(x + 4) + 0.6, 8.4, 2.4, 26, -4)]));
 const wallLine = (x0: number, x1: number, z: number, h: number, y = 0, t = 1.6) => none((x0 + x1) / 2, z, x1 - x0, t, h, y);
 const G = PORT.gate.w / 2;
 export const HOMES: readonly (readonly [number, number, number, number])[] = [[-24, 34, 11, 9], [24, 36, 11, 9], [-25, -30, 10, 12], [24, -44, 9, 10], [-26, 8, 8, 12], [26, 12, 7, 12]];
 export const STALLS: readonly (readonly [number, number])[] = [[-9, 24], [9, 18], [-9, 4], [9, -6], [-9, -18], [9, -28]];
+
+// ——— what else stands on the shore ———
+// Every piece is written here once. The model is drawn from these numbers and the same numbers stop
+// people, shots, sight and the camera, so nothing can be seen and walked through.
+const sown = (seed: number) => { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
+/** Middle, width, height, depth, turn (the way a solid turns), and how light its stone is. `y` is the foot of it. */
+export type Piece = { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; tone: number };
+const list = (n: number, seed: number, make: (r: () => number, i: number) => Piece | null) => { const r = sown(seed); return Array.from({ length: n }, (_, i) => make(r, i)).filter((p): p is Piece => !!p); };
+/** Lengths of sea wall along the western flats, and the squat towers on them. */
+export const SEAWALL: readonly (Piece & { tower: boolean })[] = (() => {
+  const r = sown(800), out: (Piece & { tower: boolean })[] = [];
+  for (const [x0, x1] of [[-760, -420], [-380, -112]] as const) for (let x = x0; x < x1; x += 20) { const z = 26 + 5 * Math.sin(x * 0.02); out.push({ x: x + 10, y: landAt(x, z) - 2, z, w: 20.1, h: 4.6 + r() * 0.8, d: 2.4, yaw: 0, tone: 0.7 + r() * 0.25, tower: r() < 0.28 }); }
+  return out;
+})();
+/** The low town inland: blocks people live and work in. */
+export const TOWN = list(90, 801, (r) => { const x = lerp(-780, 800, r()), z = lerp(-60, -300, r()), w = 7 + r() * 12, h = 5 + r() * 14, d = w * (0.6 + r() * 0.7), tone = 0.45 + r() * 0.4; return Math.abs(x) < 118 || Math.abs(z - HIGH.z) < HIGH.w / 2 + d / 2 + 1 ? null : { x, y: landAt(x, z) - 4, z, w, h: h + 4, d, yaw: 0, tone }; });
+/** Three crossed irons, to stop a hull: `y` is the ground under them. */
+export const TRAPS = list(26, 802, (r) => { const x = lerp(-96, 96, r()), z = lerp(74, 122, r()), yaw = r() * 3; return Math.abs(x) < 9 || Math.abs(Math.abs(x) - 17) < 4.6 || (Math.abs(x) < 26 && Math.abs(z - 100) < 9) ? null : { x, y: landAt(x, z), z, w: 1.5, h: 1.5, d: 1.5, yaw, tone: 1 }; });
+export const CRATES = list(22, 803, (r) => ({ x: lerp(-99, -40, r()), y: PORT.low, z: r() < 0.5 ? lerp(-32, -24, r()) : lerp(29, 34, r()), w: 1 + r(), h: 1 + r(), d: 1 + r(), yaw: r(), tone: 1 }));
+/** What fell off the arch. */
+export const RUBBLE = list(16, 804, (r, i) => ({ x: (i % 2 ? 1 : -1) * (17 + r() * 7), y: 0.2, z: PORT.arch.z + (r() - 0.5) * 14, w: 1.6 + r() * 3, h: 1.2 + r() * 1.8, d: 1.6 + r() * 2, yaw: r() * 3, tone: 0.8 + r() * 0.5 }));
+export const BREAKWATERS = [...[-196, 232].flatMap((x, k) => { const r = sown(805 + k), out: Piece[] = []; for (let z = 145; z < 338; z += 5) out.push({ x: x + (r() - 0.5) * 5, y: -1.8, z, w: 5 + r() * 3, h: 3.6 + r() * 1.6, d: 5, yaw: r() * 3, tone: 0.8 + r() * 0.6 }); return out; })];
+export const HUTS: readonly (readonly [number, number])[] = [[84, -38], [92, -20], [88, 6]];
+/** The legs of the viaduct: how far along, and the ground each stands on. */
+export const PIERS: readonly { x: number; y: number; lamp: boolean }[] = Array.from({ length: 24 }, (_, i) => ({ x: HIGH.x0 + 12 + i * 24, y: 0, lamp: i % 2 === 1 })).filter((p) => Math.abs(p.x) > 8).map((p) => ({ ...p, y: landAt(p.x, HIGH.z) })).filter((p) => p.y <= HIGH.y - 2);
+/** Lamps in the streets, [x, height of the ground, z]. */
+export const STREETLAMPS: readonly (readonly [number, number, number])[] = [...([[-6.8, 44], [6.8, 30], [-6.8, 12], [6.8, -14], [-6.8, -40], [6.8, -56]] as const).map(([x, z]) => [x, PORT.mid, z] as const), ...([[-9.6, -64], [9.6, -64], [-10, -92], [10, -92]] as const).map(([x, z]) => [x, 4, z] as const)];
+/** The cliff's own columns, shoulder to shoulder along its edge, with the broken slope left open. `w`, `d` across the foot, `h` to the top. */
+export const COLUMNS = list(106, 806, (r, i) => { const x = 108 + i * 7.4 + (r() - 0.5) * 1.6, z = cliffZ(x) + 1 + r() * 1.2; return x > CLIMB.x0 - 9 && x < CLIMB.x1 + 9 ? null : { x, y: -2, z, w: 9.4 + r() * 2, h: 20 + r() * 5, d: 5.6 + r() * 1.4, yaw: 0, tone: 0.8 + r() * 0.7 }; });
+const solidOf = (p: Piece, foot = p.y): PBox => none2(p.x, p.z, p.w, p.d, p.y + p.h - foot, foot, p.yaw);
+const none2 = (x: number, z: number, w: number, d: number, h: number, y: number, yaw: number): PBox => box(x, z, w, d, h, { y, yaw, k: "none" });
+const SCENERY: PBox[] = [
+  ...SEAWALL.map((p) => solidOf(p)), ...SEAWALL.filter((p) => p.tower).map((p) => none2(p.x, p.z - 2, 6.4, 6.4, 11, p.y, 0)), ...TOWN.map((p) => solidOf(p)), ...CRATES.map((p) => solidOf(p)),
+  // Boulders are round: the solid is what stands inside the stone.
+  ...RUBBLE.map((p) => none2(p.x, p.z, p.w * 0.86, p.d * 0.86, p.h * 0.9, p.y - 1, p.yaw)), ...BREAKWATERS.map((p) => solidOf(p)),
+  ...COLUMNS.map((p) => none2(p.x, p.z, p.w * 0.86, p.d * 0.86, p.h, p.y, 0)),
+  ...HUTS.map(([x, z]) => none2(x, z, 7, 6, 3.8, PORT.plateau, 0)), ...PIERS.map((p) => none2(p.x, HIGH.z, 4.6, 6.8, HIGH.y - 1 - p.y + 2, p.y - 2, 0)),
+];
 const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
-  hw: 820, hd: 330, gy: 0, walk: [-800, 560, -122, 178], nav: { hw: 108, hd: 160 },
+  hw: 820, hd: 330, gy: 0, walk: [-800, 560, -152, 178], nav: { hw: 108, hd: 160, top: 30 },
   boxes: [
     ...SEVEN_BOXES,
     // The arch: two legs of basalt.
-    none(-11.5, PORT.arch.z, 7, 8, 16, -1), none(11.5, PORT.arch.z, 7, 8, 16, -1),
+    ...[-12, 12].flatMap((x) => [none(x, PORT.arch.z, 9.4, 5.4, 16, -1), none(x, PORT.arch.z, 6.2, 9.2, 16, -1)]),
     // The landing foot that broke, in the middle of the beach, and what is left of the walkway on its right.
     none(0, 82, 7, 9, 4.2, -1), box(-7.4, 86, 5, 2.4, 1.5, { y: -0.4, yaw: 0.5, k: "none" }), box(8.6, 76, 3, 2.2, 1.3, { yaw: -0.3, k: "none" }),
     // A year on: the desk by the arch, or the new hull.
     none(-1.9, HOME.deed.z - 0.2, 0.9, 1.7, 0.9, -0.2, "@deed"), none(-24.5, NEWFORTY.z, 41, 10.4, 8, -1, "@forty"),
+    none(KIDRAIL.x + 0.3, KIDRAIL.z, 0.9, KIDRAIL.w, 1.1, PORT.mid, "@kidrail"),
     // The customs wall, west and east of its opening, and the corners it turns.
-    wallLine(-103, -G, PORT.customs.z, 7.4, -1), wallLine(G, 44, PORT.customs.z, 7.4, -1), none(-G - 1.6, 55, 2.4, 5.6, 9.4, -1), none(G + 1.6, 55, 2.4, 5.6, 9.4, -1),
+    wallLine(-103, -G, PORT.customs.z, 7.4, -1, 2.4), wallLine(G, 44, PORT.customs.z, 7.4, -1, 2.4), none(-G - 1.6, 55, 2.4, 5.6, 9.4, -1), none(G + 1.6, 55, 2.4, 5.6, 9.4, -1),
     // The plateau's foot, all round but for the gate in the slab.
-    none(43.6, 5, 1.6, 48, 24, -1), none(43.6, -45, 1.6, 34, 24, -1), none(70, 29.4, 54, 2.4, 24, -1), none(70, -62, 54, 2.4, 24, -1),
+    none(43.6, 5, 2.6, 48, 20.4, -1), none(43.6, -45, 2.6, 34, 20.4, -1), none(70, 29.2, 54, 2.9, 20, -1), none(70, -62, 54, 2.9, 20, -1),
     // The yard: its walls, the way in from the market, and the shutter at the far end.
-    none(-103, 1, 2, 72, 9, -1), none(-36, 25, 2, 26, 9, -1), none(-36, -16, 2, 38, 9, -1), none(-86, -35, 32, 2, 9, -1), none(-50, -35, 28, 2, 9, -1), none(-86, 36.4, 34, 2, 9, -1), none(-50, 36.4, 28, 2, 9, -1),
+    none(-103, 1, 2.7, 72, 9, -1), none(-36, 25, 2.7, 26, 9, -1), none(-36, -16, 2.7, 38, 9, -1), none(-86, -35, 32, 2.7, 9, -1), none(-50, -35, 28, 2.7, 9, -1), none(-86, 36.4, 34, 2.7, 9, -1), none(-50, 36.4, 28, 2.7, 9, -1),
     none(-86.6, PORT.shutter.z, 31, 1.4, 6, 0), none(-49.4, PORT.shutter.z, 25, 1.4, 6, 0), none(PORT.shutter.x, PORT.shutter.z, 9, 0.8, 5, 0, "shutter"),
     none(-90, 10, 7, 15, 3.6, 0), none(-47, -4, 6, 12, 3.2, 0),
     // Homes behind gates, the covered market's stalls, and the sheds at the terminus.
-    ...HOMES.map(([x, z, w, d]) => none(x, z, w, d, 8, 1)), ...STALLS.map(([x, z]) => none(x, z, 3.4, 1.6, 1.1, PORT.mid)),
-    none(-16, -84, 9, 14, 6, 3), none(17, -84, 9, 14, 6, 3), none(-31, -66, 14, 2, 6, 2), none(31, -66, 1, 2, 6, 2), none(0, -97, 44, 1.4, 1.4, 4),
+    ...HOMES.map(([x, z, w, d]) => none(x, z, w + 0.3, d + 0.3, 8, 1)), ...STALLS.map(([x, z]) => none(x, z, 3.4, 1.6, 1.1, PORT.mid)),
+    none(17, -84, 9, 14, 6, 3), none(-31, -66, 14, 2, 6, 2), none(31, -66, 1, 2, 6, 2), ...SPIRE_BOXES,
     // The slab: a gallery cut through one upright stone, its gate, and the rail of the battery.
-    none(50, -27.2, 14, 1.6, 9, PORT.plateau), none(50, -18.8, 14, 1.6, 9, PORT.plateau), none(80, 26.6, 74, 0.6, 1.2, PORT.plateau), none(66, -13.6, 2.6, 2.2, 1.2, PORT.plateau),
+    ...[-27.6, -18.4].flatMap((z) => [none(50, z, 8, 3.6, 13, PORT.plateau - 4), none(50, z, 14.6, 1.8, 13, PORT.plateau - 4)]), none(80, 26.6, 74, 0.6, 1.2, PORT.plateau), none(66, -13.6, 2.6, 2.2, 1.2, PORT.plateau),
     // The two ramps' rails.
     none(33.6, 0, 0.5, 40.6, 21, -1), none(33.6, -46, 0.5, 40, 21, -1), none(33.6, -23, 0.5, 7, 21, -1),
-    ...cliffs,
+    ...cliffs, ...SCENERY,
   ],
   floors: [
-    ...SEVEN_FLOORS, ...RAMP,
+    ...SEVEN_FLOORS, ...RAMP, ...SPIRE_FLOORS,
     // The fallen walkway: a way over the shallows on the right.
     deck(PORT.right.x, 92.5, 3.4, 8, 2, "none", 0), deck(PORT.right.x, 82, 3.4, 13.2, 2, "none"), deck(PORT.right.x, 72.4, 3.4, 6.2, 1.2, "none", 2),
     // Stairs and incline, and the landing where they meet.
     deck(PORT.stairs.x, 0, 8.4, 40, PORT.plateau, "none", PORT.mid), deck(PORT.incline.x, -46, 8.4, 40, 4, "none", PORT.plateau), deck(PORT.incline.x + 1.8, -23, 12.6, 6.2, PORT.plateau, "none"),
   ],
-  posts: [post(PORT.standard.x + 3.4, PORT.standard.z, 0.3, 9, "none"), post(-60, 26, 0.8, 9, "none"), post(-60, -8, 0.8, 9, "none"), post(-78, 26, 0.8, 9, "none"), post(-78, -8, 0.8, 9, "none"), ...ROCKS.map(([x, z, r]): PPost => post(x, z, r * 0.72, 14, "none"))],
+  posts: [...TRAPS.map((p) => post(p.x, p.z, 0.75, p.y + 1.5, "none")), ...STREETLAMPS.map(([x, y, z]) => post(x, z, 0.12, y + 4.4, "none")), post(PORT.standard.x + 3.4, PORT.standard.z, 0.3, 9, "none"), post(-60, 26, 0.8, 9, "none"), post(-60, -8, 0.8, 9, "none"), post(-78, 26, 0.8, 9, "none"), post(-78, -8, 0.8, 9, "none"), ...ROCKS.map(([x, z, r]): PPost => post(x, z, r * 0.8, 14, "none"))],
 });
 
 // ——— High Orris ———
@@ -206,6 +250,8 @@ const crown = place("crown", SHORE.x + CROWN.x, SHORE.z + CROWN.z, 0, 1, {
     none(39, -40, 0.4, 13, 1.1), none(37, -46.8, 5, 0.4, 1.1), none(37, -53.2, 5, 0.4, 1.1),
     // The market balcony's stair wall, benches round the pool, and the relay on the west side.
     none(-26, 12, 1, 12, 1.1), none(26, 6, 1, 12, 1.1), none(CITY.relay.x, CITY.relay.z, 2.6, 2.6, 3.4),
+    // Under the dais and its steps is stone: nobody walks in beneath it.
+    none(CITY.dais.x, -50.1, 24, 10.6, 0.9),
   ],
   floors: [
     deck(0, 98.4, 5, 14, 0, "none"), deck(0, 66, CITY.bridge.w, 52.4, 0, "none"), deck(0, 33, 29, 14.6, 0, "none"), deck(PL.x, PL.z, 70, 82, 0, "none"),

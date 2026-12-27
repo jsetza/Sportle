@@ -14,7 +14,7 @@ export type Place = {
   /** Its height in the world outright, for a place that has ground of its own. */
   gy?: number;
   /** Where people may go, when that isn't the whole of it (west, east, north, south), and the part that is mapped for finding a way. */
-  walk?: readonly [number, number, number, number]; nav?: { hw: number; hd: number };
+  walk?: readonly [number, number, number, number]; nav?: { hw: number; hd: number; /** Floors up to this high over the ground count as the way: stairs and what they lead to. */ top?: number };
   /** Half the width and depth of the part people walk about in. */
   hw: number; hd: number;
   boxes: PBox[]; floors: PFloor[]; posts: PPost[];

@@ -16,6 +16,7 @@ import { READERS, breakFoe, fell, hurt, targetOf } from "./sunboundfight.ts";
 import { fieldMarks, lookHere } from "./sunboundlight.ts";
 import { flightMarks } from "./sunboundassault.ts";
 import { sagaCuts } from "./sunboundsaga.ts";
+import { letGo, machineMarks } from "./sunboundspire.ts";
 import { balance, tough, warded } from "./sunboundcrowd.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, pressed, random, say, shielded, standing, together, type Foe, type Kit, type Sun } from "./sunboundstate.ts";
 
@@ -441,7 +442,7 @@ const others = (g: Sun): Mark[] =>
     const at: V3 = [c.x, c.y + 1.3, c.z];
     return { id: c.id, at, r: 0.55, hit: () => (c.go?.(), done(g, c.id, at)) };
   });
-const marksOf = (g: Sun, back = 0) => [...(MARKS[g.mission]?.(g, back) ?? others(g)), ...jarsIn(g.mission, g.props).map((j) => jarMark(g, j))];
+const marksOf = (g: Sun, back = 0) => [...(MARKS[g.mission]?.(g, back) ?? others(g)), ...jarsIn(g.mission, g.props).map((j) => jarMark(g, j)), ...machineMarks(g)];
 /** A jar lets go of its light all at once. */
 export function burst(g: Sun, j: { id: string; x: number; y: number; z: number }) {
   const at: V3 = [j.x, j.y + 0.7, j.z];
@@ -478,6 +479,7 @@ export function burst(g: Sun, j: { id: string; x: number; y: number; z: number }
 }
 /** Pull the trigger once. */
 function shoot(g: Sun, id: GunId, phone: boolean) {
+  letGo(g, g);
   const k = g.kit,
     def = GUN[id],
     from = eyeOf(g),

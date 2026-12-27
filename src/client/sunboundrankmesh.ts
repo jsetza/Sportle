@@ -62,10 +62,25 @@ const ridge = (b: Builder, fine: boolean) => {
   b.loft([top.map(([z, y]) => [-0.012, y - 0.07, z * 0.8] as V3), top.map(([z, y]) => [0, y, z] as V3), top.map(([z, y]) => [0.012, y - 0.07, z * 0.8] as V3)], { open: true });
 };
 const join = (...l: Float32Array[]) => { const o = new Float32Array(l.reduce((n, a) => n + a.length, 0)); let i = 0; for (const a of l) o.set(a, i), (i += a.length); return o; };
+/** Whose they are, on the plate of the shoulder: a pale stripe split down its middle, or a raised chevron. */
+function badge(b: Builder, guard: boolean, k: number, fine: boolean) {
+  const x = (fine ? (guard ? 0.128 : 0.102) : guard ? 0.1 : 0.078) * k, white: Skin = { ...PALE, c: [0.78, 0.76, 0.68], rough: 0.6 }, dark: Skin = { ...GREY, c: [0.16, 0.2, 0.23] };
+  for (const s of guard ? [1, -1] : [1]) {
+    b.use(guard ? dark : white, s > 0 ? BONE.armR : BONE.armL);
+    const quad = (y0: number, z0: number, y1: number, z1: number, w: number, d: number) => {
+      const p = (y: number, z: number): V3 => [s * (x + d), y, z];
+      if (fine) return void b.at([s * (x + d / 2), (y0 + y1) / 2, (z0 + z1) / 2], turnX(Math.atan2(z1 - z0, y1 - y0)), () => b.box([0, 0, 0], d + 0.03, Math.hypot(y1 - y0, z1 - z0), w, 0.003));
+      const [a, c, e, f] = [p(y0, z0 - w / 2), p(y0, z0 + w / 2), p(y1, z1 + w / 2), p(y1, z1 - w / 2)];
+      if (s > 0) b.tri(a, e, c), b.tri(a, f, e); else b.tri(a, c, e), b.tri(a, e, f);
+    };
+    if (guard) for (const z of [-1, 1]) quad(-0.105, z * 0.062, -0.035, 0, 0.026, 0.02);
+    else for (const z of [-0.021, 0.021]) quad(-0.12, z, 0.045, z, 0.026, 0.012);
+  }
+}
 /** A whole soldier: "free", "free2", "bareheaded", "guard", "guard2", "captain". */
 export const trooper = (v: string, bare = false) => {
   const own = WAR_STYLES[v] ?? FREE, s: Style = bare ? { ...own, weapon: "away" } : own, guard = v.startsWith("guard") || v === "captain";
-  return join(person(s), build((b) => (guard ? (ridge(b, true), v !== "captain" && crescent(b, 16, true)) : tails(b, s.bulk, true))));
+  return join(person(s), build((b) => { guard ? (ridge(b, true), v !== "captain" && crescent(b, 16, true)) : tails(b, s.bulk, true); badge(b, guard, s.bulk, true); }));
 };
 /** The one who holds it: a white ceramic guard on the right shoulder, big enough to know him by. A bone of its own, so it can come off. */
 export const valech = (v?: string) =>
@@ -94,6 +109,7 @@ export const rank = (v: string) => {
       b.use(guard ? s.plate : s.under, sd > 0 ? BONE.shinR : BONE.shinL).lathe([[0, 0.07 * k], [-0.4, 0.045 * k]], 4, true, false);
       b.use(SKIN.leather, sd > 0 ? BONE.footR : BONE.footL).box([0, -0.02, -0.05], 0.09, 0.08, 0.24, 0.01);
     }
+    badge(b, guard, k, false);
     if (guard) {
       ridge(b, false);
       crescent(b, 8, false);

@@ -366,11 +366,15 @@ export const kitchen = () =>
     pane(b, [0, 0.02, 0], [-1.9, 0, 0], [0, 0, 1.2], [0, 1, 0]);
   });
 /** The Pale Heron from outside: 38 m, a white stripe, radiator leaves folded back, one panel in the wrong white. */
-export const heronship = () =>
-  build((b) => {
+function heronbody(b: Builder) {
     const sec = (z: number, w: number, h: number, dy = 0): V3[] => Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2; return [Math.cos(a) * w, 1.2 + dy + Math.sin(a) * h, z]; });
     b.use(PAINT).loft([sec(-14, 0.5, 0.5, -0.4), sec(-10, 1.7, 1.3, -0.2), sec(-4.4, 3.1, 1.9)], { caps: [true, false] });
-    b.loft([sec(4.8, 3.2, 1.95), sec(13, 3.4, 2.1), sec(19, 2.5, 1.7), sec(24, 1.5, 1.2)], { caps: [false, true] });
+    b.loft([sec(4.8, 3.2, 1.95), sec(13, 3.4, 2.1), sec(19, 2.3, 1.5), sec(21.4, 0.95, 0.7)], { caps: [false, true] });
+    // A needle behind her, and the dark places where the shell folds.
+    b.loft([sec(21.2, 0.66, 0.5), sec(24, 0.24, 0.2, 0.1), sec(30, 0.03, 0.03, 0.3)], { caps: [true, true] });
+    b.use(SKIN.black).loft([sec(21, 1, 0.76), sec(21.5, 0.96, 0.72)], { caps: true });
+    for (const [z, w, k] of [[-10, 1.72, 1.32], [-4.6, 3.12, 1.92], [5, 3.24, 1.99], [13, 3.44, 2.14], [18.9, 2.36, 1.56]] as const) b.loft([sec(z - 0.13, w, k, z < -8 ? -0.2 : 0), sec(z + 0.13, w, k, z < -8 ? -0.2 : 0)], { caps: false });
+    b.use(PAINT);
     b.box([-2.86, 1.3, 0.2], 0.1, 2.6, 9.2, 0.04).box([0, 3, 0.2], 5.4, 0.2, 9.4, 0.06).box([0, -0.4, 0.2], 5.6, 0.3, 9.4, 0.08);
     b.use(WHITE).box([-2.93, 1.7, 0.2], 0.06, 0.34, 9.4, 0.01).loft([sec(4.7, 3.24, 0.18, 0.5), sec(13, 3.45, 0.2, 0.5), sec(19, 2.56, 0.18, 0.5)], { caps: false });
     b.use(PATCH).box([-2.95, 0.7, 2.4], 0.07, 1.1, 1.9, 0.02);
@@ -381,9 +385,14 @@ export const heronship = () =>
       for (let i = 0; i < 4; i++) b.use(i % 2 ? SKIN.hull : PAINT).loft([[[s * 2.6, 2.3 + i * 0.12, 6 + i * 2.4], [s * 2.6, 2.4 + i * 0.12, 6 + i * 2.4], [s * 2.6, 2.4 + i * 0.12, 9 + i * 2.4], [s * 2.6, 2.3 + i * 0.12, 9 + i * 2.4]], [[s * (8.4 - i), 3.4 + i * 0.3, 12 + i * 2.6], [s * (8.4 - i), 3.5 + i * 0.3, 12 + i * 2.6], [s * (8.4 - i), 3.5 + i * 0.3, 14 + i * 2.6], [s * (8.4 - i), 3.4 + i * 0.3, 14 + i * 2.6]]].map((q) => q as V3[]), { flat: true });
       b.use(SKIN.iron).at([s * 3.9, 0.5, 15], turnX(Math.PI / 2), () => b.lathe([[-5, 1], [3, 1.3], [5, 0.9]], 12));
       b.use({ ...SKIN.ember, glow: 6 }).at([s * 3.9, 0.5, 20.1], turnX(Math.PI / 2), () => b.lathe([[0, 0.8], [0.1, 0.7]], 12));
-      b.use(SKIN.iron).tube([[s * 2, -0.4, -2], [s * 2.8, -2.2, -2.4]], 0.14, 6).tube([[s * 2, -0.4, 9], [s * 3, -2.2, 9.4]], 0.16, 6).box([s * 2.8, -2.25, -2.4], 0.9, 0.14, 1.3, 0.04).box([s * 3, -2.25, 9.4], 0.9, 0.14, 1.3, 0.04);
     }
-  });
+}
+const legs = (b: Builder) => { for (const s of [-1, 1]) b.use(SKIN.iron).tube([[s * 2, -0.4, -2], [s * 2.8, -2.2, -2.4]], 0.14, 6).tube([[s * 2, -0.4, 9], [s * 3, -2.2, 9.4]], 0.16, 6).box([s * 2.8, -2.25, -2.4], 0.9, 0.14, 1.3, 0.04).box([s * 3, -2.25, 9.4], 0.9, 0.14, 1.3, 0.04); };
+export const heronship = () => build((b) => { heronbody(b); legs(b); });
+/** The same ship in the air: her legs are inside, and come down between two leaves that open just far enough. */
+export const heronflying = () => build(heronbody);
+export const heronlegs = () => build(legs);
+export const heronleaf = (side: string) => build((b) => { const s = side === "l" ? -1 : 1; b.use(PAINT).loft([[-3.6, 0.5], [-2, 1], [9, 1], [11, 0.5]].map(([z, k]) => [[0, -0.02, z], [s * 1.3 * k, 0.14, z], [s * 1.3 * k, 0.05, z], [0, -0.11, z]] as V3[]).map((g) => (s > 0 ? g : [...g].reverse())), { flat: true, caps: true }); b.use(SKIN.black).tube([[0, -0.05, -3.4], [0, -0.05, 10.6]], 0.07, 6); });
 /** The place it is all going: a black wall and a pale shelf, with a cradle cut into it. */
 export const plateau = () =>
   build((b) => {

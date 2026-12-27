@@ -7,6 +7,9 @@ import type { Noise } from "./sunboundfront.ts";
 import { CITIES } from "../shared/sunboundshore.ts";
 import { clamp, type SunEvent, type SunView, type V3 } from "../shared/sunbound.ts";
 import type { GunId } from "../shared/sunboundarms.ts";
+import { BASIN } from "../shared/sunboundspire.ts";
+import { SHORE } from "../shared/sunboundshore.ts";
+import { SpireBed, WARNINGS, shipSound, spireSound } from "./sunboundspiresound.ts";
 
 type Ear = { x: number; y: number; z: number; yaw: number };
 /** Hirajoshi-like steps in semitones: open, unresolved. */
@@ -31,10 +34,13 @@ const THEMES: Record<string, { voice: "bow" | "horn" | "flute"; every: number; n
 /** How hard the drums go in each part of the war when nobody has a line of their own. */
 const WAR: Record<string, number> = {
   "r_drop.contact": 0.62, "r_drop.screen": 0.76, "r_drop.breach": 0.5, "r_drop.storm": 0.55, "r_drop.guns": 0.84, "r_drop.land": 0.5, "r_drop.exit": 0.2,
-  "r_shore.beach": 0.6, "r_shore.wall": 0.76, "r_shore.port": 0.62, "r_shore.return": 0.78, "r_crown.climb": 0.6, "r_crown.bridge": 0.64, "r_crown.square": 0.72, "r_crown.claim": 0, "r_crown.record": 0, "r_crown.passage": 0.1,
+  "r_shore.beach": 0.6, "r_shore.wall": 0.76, "r_shore.port": 0.62, "r_shore.return": 0.78, "r_shore.spirewake": 0.7, "r_shore.spirebase": 0.76, "r_shore.spirepush": 0.88, "r_shore.spirelock": 0.7, "r_shore.spirerun": 0.9, "r_shore.spirefall": 0.12, "r_crown.climb": 0.6, "r_crown.bridge": 0.64, "r_crown.square": 0.72, "r_crown.claim": 0, "r_crown.record": 0, "r_crown.passage": 0.1,
   "r_line.inspect": 0, "r_line.vote": 0, "r_line.descent": 0.16, "r_line.after": 0,
 };
+/** How many sounds may be made at once: the small ones stop being added first, warnings never. */
+const VOICES = { small: 64, most: 104, ever: 150 };
 const PICTURES: Record<string, [number, string][]> = {
+  "r_shore.spire": [[0.05, "cheer"], [0.5, "rise"], [1.7, "towerturn"], [3.9, "passing"], [4.5, "roofoff"]],
   "r_shore.victory": [[0.15, "cloth"], [2.1, "lifting"], [4.2, "cables"]],
   "r_crown.victory": [[0.1, "engineburst"], [2.45, "hullhum"], [3.3, "faint0"], [3.75, "faint1"], [4.2, "faint2"], [4.65, "faint3"], [5.1, "faint4"], [5.55, "faint5"]],
   "r_crown.launch": [[0.1, "letgo"], [4, "lines"], [8, "cloudIn"], [12.2, "craft"], [13.4, "hardover"], [15.5, "struck"], [16.6, "pressure"], [18.6, "tapped"], [22.7, "tapped"], [26.4, "bite"]],
@@ -48,8 +54,32 @@ export class SunAudio {
   ctx: AudioContext | null = null;
   sfx = 0.9;
   music = 0.7;
+  /** Voices, the radio and Eska's taps; wind, rain, the sea and the crowd. */
+  talk = 0.9;
+  amb = 0.8;
   private out!: GainNode;
   private fx!: GainNode;
+  /** Everything that steps back for a warning or somebody speaking; and what doesn't. */
+  private body!: GainNode;
+  private clear!: GainNode;
+  speech!: GainNode;
+  private air!: GainNode;
+  private live = new Set<AudioScheduledSourceNode>();
+  /** Most sounds at once since this was last read. */
+  peak = 0;
+  private vital = false;
+  private late = 0;
+  private warnedTo = 0;
+  private spokenTo = 0;
+  private stillTo = 0;
+  private bed = new SpireBed();
+  private tower!: { breath: { g: GainNode; f: BiquadFilterNode }; groan: { g: GainNode; f: BiquadFilterNode }; sled: { g: GainNode; f: BiquadFilterNode } };
+  private feetAt = 0;
+  /** The Helion guns: when the last shot was, how many in this burst, which barrel, and the bed under them. */
+  private burstOf = { at: -9, n: 0, side: 0 };
+  private roll!: { g: GainNode; f: BiquadFilterNode };
+  private hitAt = new Map<string, number>();
+  private ran = "";
   private score!: GainNode;
   private hall!: ConvolverNode;
   private noise!: AudioBuffer;
@@ -85,8 +115,16 @@ export class SunAudio {
     this.out.connect(press).connect(c.destination);
     this.fx = c.createGain();
     this.score = c.createGain();
-    this.fx.connect(this.out);
-    this.score.connect(this.out);
+    this.body = c.createGain();
+    this.clear = c.createGain();
+    this.speech = c.createGain();
+    this.air = c.createGain();
+    this.body.connect(this.out);
+    this.fx.connect(this.body);
+    this.score.connect(this.body);
+    this.air.connect(this.body);
+    this.clear.connect(this.out);
+    this.speech.connect(this.out);
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
     const d = this.noise.getChannelData(0);
     let brown = 0;
@@ -127,8 +165,10 @@ export class SunAudio {
       s.start();
       return { f, g };
     };
-    const low = loop("bandpass", 240, 0.5, this.score),
-      high = loop("bandpass", 1700, 1.6, this.score, 0.8);
+    const low = loop("bandpass", 240, 0.5, this.air),
+      high = loop("bandpass", 1700, 1.6, this.air, 0.8);
+    this.roll = loop("bandpass", 135, 0.8, this.fx, 0.55);
+    this.tower = { breath: loop("bandpass", 170, 5, this.air, 0.4), groan: loop("bandpass", 430, 11, this.fx, 0.5), sled: loop("bandpass", 1500, 0.6, this.fx, 0.9) };
     this.wind = { g: low.g, f: low.f, g2: high.g };
     this.deep = loop("lowpass", 70, 1, this.fx, 0.35);
     // Drone: five detuned strings and a sub, opened by a filter as the fight heats up.
@@ -185,17 +225,21 @@ export class SunAudio {
     rf.connect(rg).connect(this.fx);
     r1.start();
     r2.start();
-    this.beds = { rain: loop("highpass", 3400, 0.4, this.fx, 1.15), sea: loop("bandpass", 420, 0.35, this.fx, 0.55), crowd: loop("bandpass", 620, 0.7, this.fx, 0.7) };
+    this.beds = { rain: loop("highpass", 3400, 0.4, this.air, 1.15), sea: loop("bandpass", 420, 0.35, this.air, 0.55), crowd: loop("bandpass", 620, 0.7, this.air, 0.7) };
     this.ray = { g: rg, o: r1, o2: r2, hiss: sizzle.g, f: sizzle.f };
     this.beatAt = c.currentTime + 0.3;
     this.phraseAt = c.currentTime + 6;
     this.levels();
   }
-  levels(sfx = this.sfx, music = this.music) {
+  levels(sfx = this.sfx, music = this.music, talk = this.talk, amb = this.amb) {
     this.sfx = sfx;
     this.music = music;
+    this.talk = talk;
+    this.amb = amb;
     if (!this.ctx) return;
-    this.fx.gain.setTargetAtTime(sfx, this.ctx.currentTime, 0.05);
+    for (const n of [this.fx, this.clear]) n.gain.setTargetAtTime(sfx, this.ctx.currentTime, 0.05);
+    this.speech.gain.setTargetAtTime(talk, this.ctx.currentTime, 0.05);
+    this.air.gain.setTargetAtTime(amb, this.ctx.currentTime, 0.05);
     this.score.gain.setTargetAtTime(music, this.ctx.currentTime, 0.05);
   }
   hush(on: boolean) {
@@ -204,7 +248,8 @@ export class SunAudio {
   /** A place in the world: quieter with distance, left or right of where you look, duller behind. */
   private place(at: V3 | null, reach = 14): { to: AudioNode; far: number } {
     const c = this.ctx!;
-    if (!at) return { to: this.fx, far: 0 };
+    const bus = this.vital ? this.clear : this.fx;
+    if (!at) return { to: bus, far: 0 };
     const dx = at[0] - this.ear.x,
       dz = at[2] - this.ear.z,
       d = Math.hypot(dx, dz, at[1] - this.ear.y - 1.5);
@@ -216,15 +261,59 @@ export class SunAudio {
     g.gain.value = 1 / (1 + (d / reach) ** 1.4);
     f.type = "lowpass";
     f.frequency.value = clamp(16000 / (1 + d / 40) * (Math.cos(a) < -0.2 && d > 1 ? 0.45 : 1), 300, 18000);
-    f.connect(g).connect(p).connect(this.fx);
+    f.connect(g).connect(p).connect(bus);
     const w = c.createGain();
     w.gain.value = clamp(0.12 + d / 160, 0, 0.7);
     p.connect(w).connect(this.hall);
     return { to: f, far: d };
   }
-  private burst(to: AudioNode, o: { f: number; f1?: number; q?: number; t: number; g: number; at?: number; type?: BiquadFilterType; rise?: number; rate?: number }) {
+  /** Is there room for one more? The quiet ones give way first. */
+  private room(g: number) {
+    const n = this.live.size;
+    return n < VOICES.small || (n < VOICES.most && g >= 0.09) || (n < VOICES.ever && this.vital);
+  }
+  private keep(s: AudioScheduledSourceNode) {
+    this.live.add(s);
+    this.peak = Math.max(this.peak, this.live.size);
+    s.onended = () => { this.live.delete(s); s.disconnect(); };
+  }
+  /** Begun again somewhere else: whatever was still ringing is let down in a moment and thrown away. */
+  private sweep() {
+    const c = this.ctx!, t = c.currentTime;
+    for (const n of [this.body, this.clear, this.speech]) { const g = n === this.body ? 1 : n === this.clear ? this.sfx : this.talk; n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(0, t, 0.015); n.gain.setTargetAtTime(g, t + 0.09, 0.05); }
+    for (const s of this.live) try { s.stop(t + 0.08); } catch { /* it had not begun */ }
+    this.warnedTo = this.spokenTo = 0;
+    this.stillTo = t + 0.1;
+    this.burstOf.n = 0;
+  }
+  across(from: number, to: number, t: number): AudioNode {
+    const c = this.ctx!, p = c.createStereoPanner(), g = c.createGain();
+    p.pan.setValueAtTime(clamp(from, -1, 1), c.currentTime);
+    p.pan.linearRampToValueAtTime(clamp(to, -1, 1), c.currentTime + t);
+    g.gain.value = 0.9;
+    g.connect(p).connect(this.vital ? this.clear : this.fx);
+    return g;
+  }
+  still(t: number) {
+    const now = this.ctx!.currentTime;
+    this.stillTo = now + t;
+    this.body.gain.cancelScheduledValues(now);
+    this.body.gain.setTargetAtTime(t ? 0.015 : 1, now, 0.02);
+  }
+  /** A line has begun: the radio opens before it, and what matters is not shouted over. Nobody's voice is recorded; there are only the words. */
+  line(words: string, radio: boolean) {
+    const c = this.ctx;
+    if (!c || c.state !== "running" || !words) return;
+    if (/[!…]|\bRen\b/.test(words)) this.spokenTo = c.currentTime + Math.min(3.2, 0.8 + words.length * 0.045);
+    if (!radio) return;
+    this.burst(this.speech, { f: 1900, q: 3, t: 0.05, g: 0.16 });
+    this.burst(this.speech, { f: 2300, f1: 1700, q: 0.9, t: Math.min(2.4, 0.4 + words.length * 0.035), g: 0.022, rise: 0.05 });
+    this.burst(this.speech, { f: 1500, q: 4, t: 0.04, g: 0.1, at: Math.min(2.4, 0.4 + words.length * 0.035) });
+  }
+  burst(to: AudioNode, o: { f: number; f1?: number; q?: number; t: number; g: number; at?: number; type?: BiquadFilterType; rise?: number; rate?: number }) {
+    if (!this.room(o.g)) return;
     const c = this.ctx!,
-      t = c.currentTime + (o.at ?? 0),
+      t = c.currentTime + (o.at ?? 0) + this.late,
       s = c.createBufferSource(),
       f = c.createBiquadFilter(),
       g = c.createGain();
@@ -238,12 +327,14 @@ export class SunAudio {
     g.gain.linearRampToValueAtTime(o.g, t + (o.rise ?? 0.004));
     g.gain.exponentialRampToValueAtTime(0.0001, t + o.t);
     s.connect(f).connect(g).connect(to);
+    this.keep(s);
     s.start(t, Math.random() * 2);
     s.stop(t + o.t + 0.05);
   }
-  private tone(to: AudioNode, o: { f: number; f1?: number; t: number; g: number; at?: number; type?: OscillatorType; rise?: number }) {
+  tone(to: AudioNode, o: { f: number; f1?: number; t: number; g: number; at?: number; type?: OscillatorType; rise?: number }) {
+    if (!this.room(o.g * 1.6)) return;
     const c = this.ctx!,
-      t = c.currentTime + (o.at ?? 0),
+      t = c.currentTime + (o.at ?? 0) + this.late,
       s = c.createOscillator(),
       g = c.createGain();
     s.type = o.type ?? "sine";
@@ -253,18 +344,19 @@ export class SunAudio {
     g.gain.linearRampToValueAtTime(o.g, t + (o.rise ?? 0.004));
     g.gain.exponentialRampToValueAtTime(0.0001, t + o.t);
     s.connect(g).connect(to);
+    this.keep(s);
     s.start(t);
     s.stop(t + o.t + 0.05);
   }
   /** Struck steel: inharmonic partials over a hard transient. */
-  private steel(to: AudioNode, base: number, g: number, ring: number, n = 6) {
+  steel(to: AudioNode, base: number, g: number, ring: number, n = 6) {
     const R = [1, 1.483, 2.09, 2.756, 3.79, 5.404, 6.85];
     for (let i = 0; i < n; i++) this.tone(to, { f: base * R[i] * (1 + (Math.random() - 0.5) * 0.012), t: ring / (1 + i * 0.42), g: (g * 0.24) / (1 + i * 0.35), type: i > 3 ? "triangle" : "sine" });
     this.burst(to, { f: 5200, q: 0.7, t: 0.05, g: g * 0.8, type: "highpass" });
     this.burst(to, { f: 420, q: 1.2, t: 0.09, g: g * 0.8 });
     this.tone(to, { f: 170, f1: 70, t: 0.13, g: g * 0.7 });
   }
-  private drum(to: AudioNode, f: number, g: number, at = 0, skin = 0.3) {
+  drum(to: AudioNode, f: number, g: number, at = 0, skin = 0.3) {
     this.tone(to, { f: f * 1.7, f1: f, t: 0.62, g, at });
     this.tone(to, { f: f * 2.9, f1: f * 2.2, t: 0.2, g: g * 0.3, at });
     this.burst(to, { f: 900, f1: 200, q: 0.8, t: 0.09, g: g * skin, at });
@@ -277,14 +369,24 @@ export class SunAudio {
   /** The two guns. One is sand forced through a narrow place, with glass ringing after it. The other hardly breathes. */
   private gun(id: GunId, to: AudioNode) {
     if (id === "helion") {
-      // Two barrels, never quite together: a crack, a weight behind it, and the case going into its tray.
-      const p = Math.random() * 0.1;
-      this.burst(to, { f: 2300, f1: 300, q: 0.45, t: 0.17, g: 0.8 });
-      this.tone(to, { f: 178 - 20 * p, f1: 40, t: 0.24, g: 0.75 });
-      this.burst(to, { f: 5600, f1: 2600, q: 1, t: 0.05, g: 0.28 });
-      this.steel(to, 420 + 300 * p, 0.12, 0.3, 3);
-      this.tone(to, { f: 1650 + 900 * p, t: 0.16, g: 0.035, at: 0.19 + p, type: "triangle" });
-      this.tone(to, { f: 2100 + 700 * p, t: 0.1, g: 0.025, at: 0.27 + p, type: "triangle" });
+      // Two mechanisms, one after the other, each with a pitch of its own, so a long burst can be followed.
+      const b = this.burstOf, now = this.ctx!.currentTime, own = to === this.fx, gap = now - b.at, side = own ? (b.side ^= 1) : Math.random() < 0.5 ? 1 : 0, k = side ? 1.09 : 0.94, p = Math.random() * 0.04, fast = own && gap < 0.3;
+      if (own) (b.n = gap < 0.4 ? b.n + 1 : 1), (b.at = now);
+      // The first thirty-five thousandths: a dry latch, and a short hard crack.
+      this.burst(to, { f: 6300 * k, q: 1.4, t: 0.014, g: 0.42, rise: 0.001, type: "highpass" });
+      this.tone(to, { f: 1750 * k, f1: 1300 * k, t: 0.02, g: 0.12, type: "square", rise: 0.001 });
+      this.burst(to, { f: 3300 * k, f1: 780, q: 0.45, t: 0.05, g: 1, at: 0.006, rise: 0.001 });
+      // Then the weight: the chest, and a knock on the hull that a small speaker can still make.
+      this.tone(to, { f: 104 * k, f1: 41, t: 0.17, g: 0.85, at: 0.022 });
+      this.burst(to, { f: 330 * k, f1: 210, q: 1.7, t: 0.12, g: 0.62, at: 0.03 });
+      this.tone(to, { f: 262 * k, f1: 185, t: 0.09, g: 0.26, at: 0.03, type: "triangle" });
+      if (!own) return;
+      // A shiver in the housing of the sight.
+      this.tone(to, { f: 870 * k, t: 0.11, g: 0.03, at: 0.05, type: "triangle" });
+      // What it puts back: every shot when they are slow, shared between them when they aren't.
+      if (!fast || b.n % 3 === 0) for (const at of [0.19 + p, 0.25 + p]) { this.burst(to, { f: 1900 * k, q: 7, t: 0.03, g: 0.2, at }); this.tone(to, { f: 1240 * k, t: 0.07, g: 0.045, at, type: "triangle" }); }
+      this.burst(to, { f: 760, f1: 420, q: 0.9, t: 0.13, g: 0.17, at: 0.085, rise: 0.02 });
+      if (!fast || b.n % 4 === 1) this.burst(this.hall, { f: 430, f1: 170, q: 0.7, t: 0.46, g: 0.34, at: 0.24, rise: 0.06 });
       return;
     }
     if (id === "glass") {
@@ -306,9 +408,33 @@ export class SunAudio {
   shot(id: GunId) {
     if (this.ctx?.state === "running") this.gun(id, this.fx);
   }
+  /** The trigger is let go: something spinning runs down, a valve breathes out, and the last case rolls across the deck. */
+  private released() {
+    const b = this.burstOf, long = b.n >= 5, to = this.fx;
+    b.n = 0;
+    this.tone(to, { f: long ? 210 : 150, f1: 38, t: long ? 1.15 : 0.6, g: 0.075, type: "sawtooth" });
+    if (!long) return;
+    this.burst(to, { f: 5200, f1: 1500, q: 0.6, t: 0.75, g: 0.17, at: 0.12, rise: 0.05 });
+    const roll = this.across(0.5, -0.6, 1.3);
+    for (let i = 0; i < 6; i++) this.tone(roll, { f: 1900 + (i % 2) * 260, t: 0.06, g: 0.05 * (1 - i / 8), at: 0.3 + 0.09 * i + 0.022 * i * i, type: "triangle" });
+    this.burst(this.hall, { f: 340, f1: 130, q: 0.6, t: 1.1, g: 0.4, at: 0.1, rise: 0.15 });
+  }
   /** `early`: this shot was already heard. */
   event(e: SunEvent, v: SunView, early = false) {
     if (!this.ctx || this.ctx.state !== "running") return;
+    const t = this.ctx.currentTime, d = Math.hypot(e.x - this.ear.x, e.y - this.ear.y, e.z - this.ear.z);
+    if (e.k === "impact" || e.k === "struck") {
+      // Ten things hit in the same instant are one sound; and from a long way off it takes its time.
+      const id = e.k + e.t, far = clamp((d - 60) / 343, 0, 1.2);
+      if (t - (this.hitAt.get(id) ?? -9) < 0.045) return;
+      this.hitAt.set(id, t);
+      this.late = far;
+    }
+    this.vital = e.k === "warn" || (e.k === "cue" && !!v.spire && WARNINGS.has(e.t ?? ""));
+    if (this.vital) this.warnedTo = Math.max(this.warnedTo, t + (e.k === "warn" ? 0.45 : 1.1));
+    try { this.heard(e, v, early); } finally { this.vital = false; this.late = 0; }
+  }
+  private heard(e: SunEvent, v: SunView, early: boolean) {
     const at: V3 = [e.x, e.y, e.z],
       // A friend's own sounds come from where the friend is, and some only they would hear.
       theirs = e.w !== undefined && e.w !== v.seat,
@@ -415,6 +541,8 @@ export class SunAudio {
         if (e.t === "stone") { this.burst(self, { f: 1100, q: 1, t: 0.05, g: 0.1 + p * 0.1 }); this.tone(self, { f: 95, f1: 60, t: 0.07, g: 0.14 }); }
         else { this.burst(self, { f: 2300, f1: 900, q: 0.5, t: 0.15, g: 0.07 + p * 0.09, rise: 0.03 }); this.burst(self, { f: 240, q: 0.8, t: 0.1, g: 0.12 }); }
         this.burst(self, { f: 5200, q: 3, t: 0.04, g: 0.025, at: 0.05 });
+        // Ankle deep: the boot goes in, and comes out again.
+        if (v.spire && !theirs && e.z - SHORE.z < BASIN.z1 && Math.abs(e.x - SHORE.x) < BASIN.x && e.y < BASIN.water + 0.2) { this.burst(self, { f: 700, f1: 1700, q: 0.9, t: 0.16, g: 0.2 + p * 0.1, rise: 0.02 }); this.burst(self, { f: 2900, f1: 1500, q: 1.4, t: 0.18, g: 0.09, at: 0.13, rise: 0.05 }); }
         break;
       }
       case "land": this.burst(self, { f: 500, f1: 120, q: 0.6, t: 0.25, g: 0.2 + p * 0.5 }); this.tone(self, { f: 80, f1: 40, t: 0.2, g: 0.2 + p * 0.4 }); break;
@@ -467,7 +595,7 @@ export class SunAudio {
         if (e.t === "shard") { this.steel(here(60), 96, 0.9, 1.6, 6); this.shards(here(60), 0.1, 22, 0.8, 1800); this.rumble(0.7, 1.2); break; }
         if (e.t === "joint") { this.steel(here(200), 128, 1, 2.4, 7); this.burst(here(200), { f: 1900, f1: 160, q: 0.4, t: 0.9, g: 1 }); this.rumble(0.8, 1.6); break; }
         if (e.t === "raider") { this.burst(here(90), { f: 1500, f1: 110, q: 0.4, t: 0.9, g: 1 }); this.tone(here(90), { f: 110, f1: 32, t: 0.7, g: 0.8 }); break; }
-        if (e.t === "drum" || e.t === "engine") { this.tone(here(300), { f: 62, f1: 22, t: 2.6, g: 1.2 }); this.burst(here(300), { f: 900, f1: 60, q: 0.35, t: 2.8, g: 1.1 }); for (let i = 0; i < 6; i++) this.steel(here(300), 70 + i * 23, 0.4, 2, 5); this.rumble(1, 3); break; }
+        if (e.t === "drum" || e.t === "engine") { this.tone(here(300), { f: 62, f1: 22, t: 2.6, g: 1 }); this.burst(here(300), { f: 900, f1: 60, q: 0.35, t: 2.8, g: 0.9 }); for (let i = 0; i < 6; i++) this.steel(here(300), 70 + i * 23, 0.4, 2, 5); this.rumble(1, 3); break; }
         if (e.t === "drumface" || e.t === "ring") { this.steel(here(160), e.t === "ring" ? 210 : 150, 0.5, 0.7, 5); break; }
         const big = e.t === "crash" ? 1.4 : e.t === "bolt" ? 1 : 0.55;
         const to = here(30);
@@ -499,6 +627,7 @@ export class SunAudio {
       case "anchor": this.steel(self, 200, 0.8, 0.8, 5); this.drum(self, 48, 0.8); this.voice(self, 0.25); break;
       case "pickup": this.burst(self, { f: 1400, q: 0.8, t: 0.14, g: 0.22, rise: 0.04 }); this.tone(self, { f: 440, t: 0.5, g: 0.06 }); break;
       case "cue": {
+        if (e.t && (v.spire || /^(rail|plate)tap$/.test(e.t)) && spireSound(this, e.t, here, this.vital ? this.clear : self, v, this.ear)) break;
         const to = here(30);
         if (e.t === "chain") { for (const at of [0, 0.06, 0.13, 0.24]) this.tone(to, { f: 900 + at * 900, t: 0.3, g: 0.16 * 0.5, type: "triangle", at: at }); this.tone(to, { f: 1760, t: 0.9, g: 0.05, at: 0.35 }); }
         if (e.t === "tap") { for (let i = 0; i < 5; i++) this.tone(to, { f: 1500, t: 0.08, g: 0.08 * 0.5, type: "triangle", at: 0.4 + i * 0.16 }); this.burst(to, { f: 2400, f1: 1500, q: 0.7, t: 2.6, g: 0.1, rise: 0.5, at: 1.2 }); }
@@ -548,6 +677,9 @@ export class SunAudio {
       case "wake": this.burst(self, { f: 130, f1: 420, q: 0.6, t: 1.8, g: 0.8, rise: 0.6 }); this.tone(self, { f: 44, f1: 36, t: 2, g: 0.5, rise: 0.5 }); break;
       case "jets": this.burst(self, { f: 260, f1: 900, q: 0.4, t: 4.4, g: 0.85, rise: 1.6 }); this.tone(self, { f: 52, f1: 74, t: 4, g: 0.4, type: "sawtooth", rise: 1.4 }); break;
       // The foot takes it, sinks, and is caught.
+      // A bolt down the inside of the glass, and a hand; and what is left in a cabin when everybody stops talking.
+      case "boltfall": for (let i = 0; i < 9; i++) this.tone(self, { f: 2300 + (i % 3) * 410, t: 0.05, g: 0.13, at: 0.35 + i * 0.075 + (i % 2) * 0.02, type: "triangle" }); this.burst(self, { f: 700, f1: 420, q: 1.4, t: 0.09, g: 0.7, at: 1.14 }); break;
+      case "hushed": { const now = this.ctx!.currentTime; this.stillTo = now + 5.2; this.body.gain.cancelScheduledValues(now); this.body.gain.setTargetAtTime(0.28, now + 0.9, 0.5); for (let i = 0; i < 3; i++) { this.burst(this.speech, { f: 760, f1: 1100, q: 0.9, t: 0.7, g: 0.12, at: 1.2 + i * 1.5, rise: 0.4 }); this.burst(this.speech, { f: 900, f1: 420, q: 0.9, t: 0.8, g: 0.14, at: 1.95 + i * 1.5, rise: 0.15 }); } for (let i = 0; i < 9; i++) this.burst(this.speech, { f: 2700 + (i % 2) * 300, q: 7, t: 0.03, g: 0.22, at: 1 + i * 0.5 + Math.random() * 0.12 }); break; }
       case "foot": this.drum(self, 28, 0.9); this.burst(self, { f: 420, f1: 110, q: 0.6, t: 0.9, g: 0.9 }); this.steel(self, 74, 0.8, 1.8, 6); this.burst(self, { f: 240, f1: 90, q: 1.2, t: 1.4, g: 0.5, at: 0.5, rise: 0.3 }); this.drum(self, 32, 0.8, 1.6); this.rumble(1, 2.4); break;
       case "buckles": for (let i = 0; i < 22; i++) this.burst(self, { f: 2300 + (i % 5) * 260, q: 7, t: 0.03, g: 0.2 + 0.25 * Math.random(), at: i * 0.045 + Math.random() * 0.03 }); break;
       case "green": this.tone(self, { f: 880, t: 0.35, g: 0.14 }); this.tone(self, { f: 1320, t: 0.6, g: 0.1, at: 0.14 }); this.burst(self, { f: 1900, q: 5, t: 0.03, g: 0.4 }); break;
@@ -563,6 +695,12 @@ export class SunAudio {
       case "armlock": for (let i = 0; i < 4; i++) this.steel(self, 128 + i * 9, 0.5, 0.6, 5); this.drum(self, 29, 1.1); this.rumble(0.6, 1.2); break;
       case "barrier": for (let i = 0; i < 8; i++) this.burst(to, { f: 540, q: 5, t: 0.05, g: 0.5, at: i * 0.1 }); this.steel(to, 134, 0.8, 1.6, 6); break;
       case "archfall": this.burst(to, { f: 260, f1: 90, q: 0.7, t: 2.4, g: 0.7, rise: 0.5 }); this.drum(self, 26, 0.8, 2); this.burst(to, { f: 1500, f1: 120, q: 0.4, t: 1.6, g: 0.6, at: 2 }); this.rumble(0.7, 3.6); break;
+      // The thing in the harbour, and what goes by over everybody's head.
+      case "rise": this.burst(self, { f: 60, f1: 210, q: 0.7, t: 3.4, g: 1, rise: 1.6 }); this.steel(self, 41, 0.9, 4, 7); this.tone(self, { f: 27, f1: 41, t: 3.6, g: 0.6, rise: 1.2 }); this.rumble(0.5, 2.6); break;
+      case "towerturn": this.burst(self, { f: 150, f1: 420, q: 4, t: 3.2, g: 0.9, rise: 1.4 }); this.burst(self, { f: 620, f1: 230, q: 9, t: 3, g: 0.35, rise: 1 }); break;
+      case "passing": for (let i = 0; i < 16; i++) this.burst(this.across(-0.8 + i * 0.1, -0.6 + i * 0.1, 0.1), { f: 2500, f1: 360, q: 0.8, t: 0.09, g: 0.6, at: i * 0.075 }); this.burst(self, { f: 200, f1: 90, q: 0.8, t: 1.6, g: 0.7, at: 0.5, rise: 0.5 }); break;
+      case "roofoff": this.steel(self, 87, 0.9, 1.6, 6); this.burst(self, { f: 900, f1: 220, q: 0.6, t: 1.1, g: 0.9 }); break;
+      case "cheer": this.burst(this.speech, { f: 850, f1: 1250, q: 1.3, t: 0.95, g: 0.34, rise: 0.3 }); for (let i = 0; i < 12; i++) { const f = 160 + Math.random() * 190; this.tone(this.speech, { f, f1: f * 1.2, t: 0.7, g: 0.05, at: Math.random() * 0.3, type: "sawtooth", rise: 0.15 }); } break;
       case "relayvoice": this.burst(to, { f: 1500, q: 4, t: 0.05, g: 0.6 }); this.throat(to, 0.1); break;
       case "drain": this.burst(to, { f: 900, f1: 240, q: 0.6, t: 6, g: 0.9, rise: 0.5 }); this.burst(to, { f: 170, f1: 70, q: 2, t: 6, g: 0.7, rise: 1 }); for (let i = 0; i < 12; i++) this.tone(to, { f: 260 - i * 9, f1: 120, t: 0.12, g: 0.16, at: 1.4 + i * 0.34 }); break;
       case "engineburst": this.burst(self, { f: 130, f1: 760, q: 0.45, t: 2.4, g: 0.7, rise: 0.5 }); this.tone(self, { f: 40, f1: 66, t: 2.4, g: 0.45, type: "sawtooth", rise: 0.5 }); this.rumble(0.8, 2); break;
@@ -593,6 +731,12 @@ export class SunAudio {
     this.beds.rain.g.gain.setTargetAtTime(on && w!.rain ? 0.035 * (w!.aboard ? 0.7 + w!.gale : 1) : 0, t, 0.35);
     this.beds.rain.f.frequency.setTargetAtTime(w?.aboard ? 1500 : 3600, t, 0.4);
     this.beds.sea.g.gain.setTargetAtTime(on ? 0.22 * w!.sea * swell * out : 0, t, 0.4);
+    // Ships, each with its own voice. In the dark over the planet there is no air to bring any: only what comes up through the deck.
+    for (const q of w ? w.calls.splice(0) : []) {
+      if (!on || (q.k !== "deck" && out < 0.1)) continue;
+      const reach = { deck: 14, cough: 24, flyby: 60, siege: 420, pulse: 210, heron: 110 }[q.k], { to, far } = this.place([this.ear.x + q.at[0], this.ear.y + 1.5 + q.at[1], this.ear.z + q.at[2]], reach);
+      shipSound(this, { ...q, p: q.p * (q.k === "deck" ? 1 : Math.sqrt(out)) }, to, Math.min(5, far / 340));
+    }
     if (!on) { this.beds.crowd.g.gain.setTargetAtTime(0, t, 0.6); if (w) w.met.length = 0; return; }
     const near = w!.fights.map((f) => ({ x: f.x, z: f.z, d: Math.hypot(f.x - this.ear.x, f.z - this.ear.z) })).filter((f) => f.d < 420).sort((a, b) => a.d - b.d).slice(0, 6),
       mass = near.reduce((a, f) => a + 1 / (1 + f.d / 45), 0);
@@ -619,7 +763,7 @@ export class SunAudio {
     switch (n) {
       // Metal that wants to move and can't: six small teeth.
       case "chatter": for (let i = 0; i < 7; i++) this.burst(to, { f: 1500 + (i % 2) * 500, q: 7, t: 0.03, g: 0.28 * p * (1 - i * 0.1), at: i * 0.045 }); break;
-      case "tapped": for (const at of [0, 0.19]) { this.burst(to, { f: 2600, q: 6, t: 0.03, g: 0.5, at }); this.tone(to, { f: 620, t: 0.12, g: 0.12, at, type: "triangle" }); } break;
+      case "tapped": for (const at of [0, 0.19]) { this.burst(this.speech, { f: 2600, q: 6, t: 0.03, g: 0.5, at }); this.tone(this.speech, { f: 620, t: 0.12, g: 0.12, at, type: "triangle" }); } break;
       case "winch": for (let i = 0; i < 9; i++) this.burst(to, { f: 240 + (i % 3) * 40, q: 5, t: 0.09, g: 0.5, at: i * 0.17 * (1 + i * 0.05) }); this.tone(to, { f: 64, f1: 41, t: 2.6, g: 0.5, type: "sawtooth", rise: 0.3 }); this.tone(to, { f: 311, f1: 196, t: 2.2, g: 0.05, rise: 0.4 }); break;
       case "palm": this.burst(to, { f: 210, f1: 120, q: 1.6, t: 0.14, g: 0.6 }); this.burst(to, { f: 900, q: 2, t: 0.05, g: 0.15 }); break;
       case "gust": this.burst(to, { f: 220, f1: 900, q: 0.8, t: 3.4, g: 0.7, rise: 1.2 }); this.tone(self, { f: 47, f1: 38, t: 2.6, g: 0.16, rise: 0.8 }); break;
@@ -751,7 +895,7 @@ export class SunAudio {
     if (!this.ctx || this.ctx.state !== "running" || !PICTURES[id]) return;
     for (const [at, n] of PICTURES[id]) if (at > was && at <= r) this.orris(n, n === "relay" || n === "slack" || n === "drop" ? this.hall : this.fx, this.fx, 1);
   }
-  private rumble(g: number, t: number) {
+  rumble(g: number, t: number) {
     const c = this.ctx!,
       n = this.deep.g.gain;
     n.cancelScheduledValues(c.currentTime);
@@ -849,6 +993,19 @@ export class SunAudio {
     const c = this.ctx;
     if (!c || c.state !== "running") return;
     const t = c.currentTime;
+    // Another run, another mission, or up again after falling: nothing of the last one goes on sounding.
+    const run = v ? v.mission + (v.phase === "dead" ? "-" : "") : "";
+    if (run !== this.ran) { if (this.ran && (this.ran.endsWith("-") || !run.startsWith(this.ran.replace("-", "")))) this.sweep(); this.ran = run; }
+    if (t > this.stillTo) this.body.gain.setTargetAtTime((t < this.warnedTo ? 0.58 : 1) * (t < this.spokenTo ? 0.76 : 1), t, 0.06);
+    if (this.burstOf.n && t - this.burstOf.at > 0.32) this.released();
+    this.roll.g.gain.setTargetAtTime(this.burstOf.n > 2 ? 0.34 : 0, t, this.burstOf.n > 2 ? 0.06 : 0.22);
+    const near2 = this.bed.read(v, [ear.x, ear.y, ear.z], dt), sigh = 0.55 + 0.45 * Math.sin(t * 0.7);
+    this.tower.breath.g.gain.setTargetAtTime(0.75 * near2.breath * sigh, t, 0.4);
+    this.tower.breath.f.frequency.setTargetAtTime(130 + 90 * sigh, t, 0.4);
+    this.tower.groan.g.gain.setTargetAtTime(0.5 * Math.min(1, near2.groan) * near2.breath, t, 0.12);
+    this.tower.groan.f.frequency.setTargetAtTime(330 + 190 * near2.groan, t, 0.2);
+    this.tower.sled.g.gain.setTargetAtTime(0.16 * Math.min(1.4, near2.sled), t, 0.08);
+    if (near2.feet && t > this.feetAt) { this.feetAt = t + 0.11 + Math.random() * 0.04; this.burst(this.fx, { f: 1500 + Math.random() * 500, q: 6, t: 0.03, g: 0.13 }); }
     const menu = !v || v.phase === "menu",
       quiet = !!v && (v.paused || v.phase === "dead" || ["sheathe", "sit", "meditate", "horizon"].includes(v.pose?.k ?? ""));
     const foes = v && !quiet ? v.foes.filter((f) => f.seen && f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") : [];

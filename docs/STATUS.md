@@ -1,8 +1,23 @@
 # Handoff status — 2026-12-27 (Claude session)
 
+## SUNBOUND: Reenacted, Stormspire (2026-12-27)
+
+**Going live 2026-12-27** at the owner's word, from the branch `sunbound-stormspire`. Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_STORMSPIRE.md](prompts/SUNBOUND_STORMSPIRE.md). **No person has played it, nobody has heard its sounds, and no real phone was used.**
+
+- **A tower at the end of The Black Shore.** Stormspire rises behind the rail terminus with one eye for the ground and one for the ships. Reach the blue arch, break two clamps, push a sun bomb thirty metres under it on a sled, alone or two at the bar, lock it, run for the blast doors, press the trigger. Three attacks, each shown before it lands; three machines with one weak place each; cover that breaks and stays broken. The ruin stays for the rest of the campaign.
+- **Three reported faults, found and fixed** ([issue log](SUNBOUND_ISSUES.md)): soldiers sliding away as you walk at them, Tavi running between friends, buildings you could walk through.
+- **The fleet rebuilt** in five outlines with working parts and their own sounds; Seven's hull and the fleet no longer cross her guns' lanes. The terminus looks lived in, residents run to a shelter, and each army has its own mark on the shoulder.
+- **Found by playing it from the screen alone:** with hands on the bar and eyes to one side, forward did nothing. Forward now means along the rails. The guide's arrow went through the bomb; it goes round.
+- **Saves:** closing the page in every stage of the tower, in both district orders and with both fates of Twelve, comes back to the right place. Older saves enter it before the rail; players past the rail keep their progress.
+- **Tests:** type check and build clean; **811 of 811** unit tests; 126 sounds rendered, none silent or broken. In a real browser: The Drop (on the shore after 204 s) and the tower to High Orris (186 s, never lost, page fetched again half way) on a keyboard by the on-screen guide; phone (synthetic), keyboard, screen, friends, slots and odd cases.
+- **Frame times** at High, 2560×1440, one M5 Mac: about half a millisecond more on the ground than before. **Four players there sit at the 60 a second limit** ([numbers](SUNBOUND_PERFORMANCE.md)).
+- **Not done:** four people finishing the tower in real browsers (on the server alone, one, two, three and four scripted players all finish it, and leaving, dropping and joining late are covered). The storm in flight is still nearly plain grey.
+- **Captures:** [before and after, and the tower](screenshots/sunbound/stormspire.jpg).
+- **Next:** give somebody the tower without help. Ask where they thought they should stand, and what the water was telling them.
+
 ## SUNBOUND: Reenacted, The Hundred-Ship War (2026-12-27)
 
-**In the `sunbound-hundred-ships` pull request; the owner asked for it to go live on 2026-12-27.** Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_HUNDRED_SHIPS.md](prompts/SUNBOUND_HUNDRED_SHIPS.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
+**Merged to main and live since 2026-12-27** ([pull request 10](https://github.com/jsetza/Sportle/pull/10)). Asked for by the owner in a written brief, kept whole in [docs/prompts/SUNBOUND_HUNDRED_SHIPS.md](prompts/SUNBOUND_HUNDRED_SHIPS.md). **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
 
 - **A new opening in three missions, one operation.** *A Hundred Going In*: the first picture is a gun sight, and you can fire at once. *The Black Shore*: two armies of a thousand; the shield line, two districts in either order, the railway. *Take the Sky Throne*: the flying capital, Marshal Valech, six cities that answer one by one, and a recording to open or seal. Original is untouched.
 - **A hundred ships and two thousand soldiers are each somebody.** Every ship has a number, berth and path; every soldier a permanent number and one fate. Both armies go on fighting when Ren stands still: in a minute 740 to 1,290 people moved in every ten seconds, and each side still added up to 1,000. Whoever fights a player is lent from that roll and goes back to it.
@@ -10,6 +25,7 @@
 - **Friends:** four guns on Seven, needles held by one person at a time by name, districts taken by two pairs. The wing and roof guns sit in bubbles outside the hull; they were first inside, where a friend saw a slit of sky.
 - **Map and card:** Orris has its own map over Veyra's. The campaign card says and shows the new war.
 - **Tests:** type check and build clean; **774 of 774** unit tests, 343 of them SUNBOUND's. In a real browser: The Drop from a blank save on a keyboard alone (first shot at 0.0 s, on the shore after 198 s); phone, keyboard, friends and screen checks; `sunbound-reenacted-smoke.mjs slots` (campaigns alternated twice, refresh, friend, new room) and the new `odd` (reduced motion with guidance and sound off, the map, the twin gun by synthetic phone without turning the view, a lost graphics context). No model is built during play in either campaign. 69 sounds rendered, none silent or broken.
+- **GitHub's SUNBOUND group failed twice on that pull request,** for two reasons, after it was merged at the owner's word. The new `odd` check read the view's direction before the mission's first picture (the check's fault, repaired). `slots` waited four minutes for the title after quitting; that was not reproduced here in 287 quits on slowed pages, and is **not explained**. The check now says what was on the screen. All other groups and the unit tests passed there.
 - **The friends and slots checks time out when other checks run beside them:** two or three pages drawn without a graphics card share one thread. The live version's friends check is as slow (123 to 136 s). Run them alone.
 - **Frame times** at High and 2560×1440 on one M5 Mac: 4 to 7 ms in flight, 14 to 15 in the ground battles, with little to spare. **Ultra misses 60 a second there** (18 to 19 ms). Original matches the live version ([numbers](SUNBOUND_PERFORMANCE.md), [pictures](screenshots/sunbound/original-before-after.jpg)).
 - **Length:** a scripted player who reads nothing and is never lost takes 181, 497, 247, 131, 105 and 256 seconds for the six new missions, about 24 minutes. People will be slower; nobody knows by how much.

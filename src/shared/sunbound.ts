@@ -8,6 +8,7 @@
  * toward -z, so a "blade quaternion" is the blade's rotation in view space.
  */
 import type { Guide, Reveal } from "./sunboundguide.ts";
+import type { SpireView } from "./sunboundspire.ts";
 import type { ArmId, GearId, GunId, KitView, MirageView, PoolView, StoneView } from "./sunboundarms.ts";
 export const TITLE = "SUNBOUND";
 export const SUBTITLE = "The Shattered Dominion";
@@ -631,6 +632,8 @@ export type SunView = {
   lit: boolean;
   /** The two armies, while they are on the field: eighty companies and what has become of everybody (sunboundarmy.ts). */
   army: Record<string, string> | null;
+  /** The tower behind the terminus: where its eyes look, what it is throwing, and its machines. */
+  spire: SpireView | null;
 };
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };

@@ -13,6 +13,7 @@ import { clamp } from "../shared/sunbound.ts";
 import { hullState, landTime, seeded, type Ledger } from "../shared/sunboundfleet.ts";
 import { CROWN, SHORE } from "../shared/sunboundshore.ts";
 import { ground } from "../shared/sunboundworld.ts";
+import { SPIRE_STAGES } from "../shared/sunboundspire.ts";
 
 export type Company = Block & {
   side: 0 | 1; no: number;
@@ -301,6 +302,7 @@ export function order(a: Army, o: Order) {
 /** The orders already given by the time each checkpoint is reached. */
 export const GIVEN: Readonly<Record<string, readonly Order[]>> = {
   "r_shore.beach": ["beach"], "r_shore.wall": ["beach", "wall"], "r_shore.port": ["beach", "wall", "customs"], "r_shore.return": ["beach", "wall", "customs", "yard", "battery", "rail"],
+  ...Object.fromEntries(SPIRE_STAGES.map((s) => ["r_shore." + s, ["beach", "wall", "customs", "yard", "battery", "rail"] as const])),
   "r_crown.climb": ["beach", "wall", "customs", "yard", "battery", "rail", "city"], "r_crown.bridge": ["beach", "wall", "customs", "yard", "battery", "rail", "city", "gate"],
   "r_crown.square": ["beach", "wall", "customs", "yard", "battery", "rail", "city", "plaza"], "r_crown.marshal": ["beach", "wall", "customs", "yard", "battery", "rail", "city", "plaza"], "r_crown.claim": ["beach", "wall", "customs", "yard", "battery", "rail", "city", "plaza"],
   "r_crown.record": ["beach", "wall", "customs", "yard", "battery", "rail", "city", "plaza", "surrender"], "r_crown.passage": ["beach", "wall", "customs", "yard", "battery", "rail", "city", "plaza", "surrender"],

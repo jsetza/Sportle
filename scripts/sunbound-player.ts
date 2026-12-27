@@ -382,6 +382,20 @@ export class Player {
    * One thought of somebody who has never played and only does what the guide says: walk to the
    * mark, press or cut when told to, stand still when told to wait. It knows no maps and no goals.
    */
+  /** Out of the way of a machine that has made up its mind: across its path, once it can't turn any more. */
+  sidestep(): boolean {
+    const g = this.g, P = standOf(g.mission)!;
+    for (const m of g.spire!.m) {
+      const dx = g.x - P.x - m.x, dz = g.z - P.z - m.z, d = Math.hypot(dx, dz);
+      const now = (m.s === "click" && m.a > m.span * 0.74 && d < 7) || (m.s === "scrape" && m.a > m.span * 0.7) || (m.s === "charge" && d < 9 && m.a < 0.7);
+      if (!now) continue;
+      const fx = Math.sin(m.h), fz = -Math.cos(m.h), off = -dx * fz + dz * fx, side = off < 0 ? -1 : 1, x = -fz * side, z = fx * side, e = yawTo(0, 0, x, z) - g.yaw;
+      this.mv = [Math.sin(e), Math.cos(e)];
+      if (Math.abs(off) < 1.4) this.press("dodge");
+      return true;
+    }
+    return false;
+  }
   follow() {
     const g = this.g,
       s = guide(g);
@@ -391,7 +405,7 @@ export class Player {
     if (g.phase !== "play" || !s) return;
     if (g.props.mount) return this.gunner();
     const dials = ["r_crown.bridge", "r_market.audit", "r_line.cutoff"].includes(g.mission + "." + g.stage);
-    if (g.prompt?.act === "interact" && !g.prompt.t.startsWith("Read the echo") && !(s.k === "steer" && dials)) {
+    if (g.prompt?.act === "interact" && !g.prompt.t.startsWith("Read the echo") && g.prompt.t !== "Let go" && !(s.k === "steer" && dials)) {
       // A wheel is taken and let go with the same button: once is enough.
       if (!dials || g.time - this.last > 0.5) (this.last = dials ? g.time : this.last), this.press("interact");
     }
@@ -405,6 +419,9 @@ export class Player {
       return d <= near && Math.abs(e) < 0.3;
     };
     if (s.k === "steer" && dials) return void (this.mv = [Math.sign(s.lean ?? 0), 0]);
+    if (g.spire && g.stage.startsWith("spire") && this.sidestep()) return;
+    // At the bar: face the way it goes, lean on it, and bring it back to the middle.
+    if (s.k === "steer" && (g.stage === "spirepush" || g.stage === "spirelock")) return this.faceTo(g.x, g.z - 10), void (this.mv = [Math.max(-1, Math.min(1, (s.lean ?? 0) / 12)), 1]);
     if (s.k === "steer") {
       this.mv = [Math.max(-1, Math.min(1, ((s.lean ?? 0) - (g.ride?.vOff ?? 0) * 0.9) / 22)), 1];
       if (g.mode === "sled" && s.at) this.mv = [Math.max(-1, Math.min(1, wrap(yawTo(g.x, g.z, s.at[0], s.at[2]) - g.sled!.h) * 2.4)), 1];
@@ -423,6 +440,8 @@ export class Player {
     if (s.k === "danger") {
       if (g.mode === "ride") return void (this.guard = true);
       if (g.stage === "throne" && !s.at) return void (this.guard = true);
+      // With both hands on something, a dodge is what lets go of it.
+      if (s.t.startsWith("Let go and dodge") && run(0.4) === false && this.mv[1] + Math.abs(this.mv[0]) !== 0) this.press("dodge");
       return void run(0.4);
     }
     // Whoever is close and has seen us comes first, whatever else there is to do.

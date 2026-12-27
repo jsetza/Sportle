@@ -17,6 +17,8 @@ import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
 import { guideFor } from "./sunboundguide.ts";
+import { announce, bring, smash, spireView } from "./sunboundspire.ts";
+import type { Machine, MachineKind, SpireAttack } from "../shared/sunboundspire.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
 import { dimmed, dismissed, endReveal, held, offerCue, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
 import { apart, crewOf, dodgeOf, friendsOf, gather, joinParty, cleanName, leaveParty, minded, phoneState, recover, poseOf } from "./sunboundparty.ts";
@@ -253,6 +255,7 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
 }
 /** Tests and screenshots only (SPORTLE_TEST=1): jump to a stage, or set a few numbers. */
 function testAid(g: Sun, a: Record<string, unknown>) {
+  if (typeof a.seed === "number") g.seed = a.seed >>> 0;
   if (typeof a.mission === "string" || isCampaign(a.campaign)) {
     const c = isCampaign(a.campaign) ? a.campaign : routeOf(g.save.c).some((m) => m.id === a.mission) || !routeOf("reenacted").some((m) => m.id === a.mission) ? campaignOf(g.save) : "reenacted";
     if (c !== campaignOf(g.save)) useSave(g, g.slots[c] ?? emptySave(c)), sameCampaign(g);
@@ -308,9 +311,20 @@ function testAid(g: Sun, a: Record<string, unknown>) {
     if (typeof o.hp === "number") f.hp = o.hp;
     if (a.ward) f.ward = WARD.time;
   }
+  // Stormspire: machines in a chosen moment of a chosen state, something announced, something broken.
+  if (a.tower && typeof a.tower === "object" && g.spire) {
+    const o = a.tower as { m?: { k: MachineKind; x: number; z: number; h?: number; s?: Machine["s"]; a?: number; span?: number }[]; a?: Omit<SpireAttack, "id" | "at">; smash?: string[]; quiet?: boolean };
+    if (o.quiet) g.spire.due = g.spire.hook = 1e9, (g.spire.a = []), (g.spire.m = []), (g.props.rest = 0);
+    for (const q of o.m ?? []) { const m = bring(g, q.k, q.x, q.z); if (m) Object.assign(m, { h: q.h ?? 0, s: q.s ?? m.s, a: q.a ?? 0, span: q.span ?? 9e3 }); }
+    if (o.a) announce(g, { ...o.a, at: g.time });
+    for (const id of o.smash ?? []) smash(g, id, true);
+  }
   if (Array.isArray(a.blasts)) for (const [x, z, t] of a.blasts as number[][]) g.blasts.push({ id: ++g.foeId, x: g.x + x, z: g.z + z, y: ground(g.x + x, g.z + z, g.y + 1), r: BLAST.r, t: t * BLAST.wait, done: false });
   if (typeof a.stop === "number") g.stop = a.stop;
   if (typeof a.dodge === "string") g.dodge = { t: DODGE.kinds[a.dodge as "left"].dur * 0.35, x: -forward(g.yaw)[2], z: forward(g.yaw)[0], k: a.dodge as "left", safe: 0.2, dur: DODGE.kinds[a.dodge as "left"].dur, speed: 0, fx: g.x, fz: g.z, clean: false };
+  // A deed just done: so many seconds ago.
+  if (typeof a.thread === "number") g.props["thread" + g.seat] = g.time - a.thread;
+  if (typeof a.silent === "number") g.props["silent" + g.seat] = g.time - a.silent;
   if (g.beam && a.beam && typeof a.beam === "object") Object.assign(g.beam, a.beam);
   if (a.kill === true) for (const f of g.foes) if (f.s !== "dead" && f.k !== "dummy" && f.k !== "partner") Object.assign(f, { hp: 0, s: "dead", a: 0, phase: 2 });
 }
@@ -410,7 +424,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     blasts: g.blasts.filter((b) => b.t > 0 && !b.done).map((b) => ({ id: b.id, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.r), f: r3(Math.min(1, b.t / BLAST.wait)) })),
     mirages: g.mirages.map((m) => ({ id: m.id, x: r2(m.x), y: r2(m.y), z: r2(m.z), h: r2(m.h), f: r3(Math.max(0, 1 - m.t / MIRAGE.life)), seat: m.seat })),
     stones: g.stones.map((s) => ({ id: s.id, k: s.k, x: r2(s.p[0]), y: r2(s.p[1]), z: r2(s.p[2]) })),
-    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit, army: g.army?.view ?? null,
+    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit, army: g.army?.view ?? null, spire: spireView(g),
   };
 }
 const pastOf = (g: Sun) => [...Object.keys(g.save.done), ...Object.entries(g.save.picks ?? {}).map(([k, v]) => k + "=" + v)].join();

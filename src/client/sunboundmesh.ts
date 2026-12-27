@@ -166,6 +166,8 @@ export class Builder {
         Y = h / 2,
         Z = d / 2,
         e = Math.min(bevel, X, Y, Z);
+      // Nothing taken off its edges: twelve triangles instead of forty-four, for what is small or far.
+      if (e <= 0) return void this.loft([[[-X, -Y, Z], [X, -Y, Z], [X, -Y, -Z], [-X, -Y, -Z]], [[-X, Y, Z], [X, Y, Z], [X, Y, -Z], [-X, Y, -Z]]], { flat: true, caps: true });
       const ring = (y: number, k: number): V3[] => {
         const x = X - k,
           z = Z - k,
