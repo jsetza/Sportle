@@ -71,11 +71,19 @@ async function play() {
     await fetch(base + "/api/sunbound/act?room=" + made.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + made.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission, stage }) });
     await sleep(600);
   }
-  let last = 0, first = null, ships = null, done = false;
+  let falls = 0, last = 0, first = null, ships = null, done = false;
   while (!done) {
     const s = await look(p), now = Date.now(), key = s.m + "." + s.stage, g = s.guide;
     if (!(key in at)) (at[key] = Math.round((now - t0) / 1000)), console.log("  " + at[key] + " s", key);
     if (now - t0 > (Number(process.env.MOST) || 420) * 1000) throw Error("stuck at " + key + " " + s.st.toFixed(1) + " " + JSON.stringify([[s.x, s.z, s.yaw], g, s.prompt, s.props]));
+    // Shot down by the harbour guns: what anybody would do is try again.
+    if (s.phase === "dead") {
+      await hold();
+      if (await p.locator("#again").isVisible()) falls++, console.log("  lost at " + key + ", again"), await p.click("#again");
+      assert.ok(falls <= 2, "lost three times");
+      await sleep(400);
+      continue;
+    }
     if (s.reveal) {
       if (!seen.includes(s.reveal)) seen.push(s.reveal);
       await hold();
@@ -118,7 +126,7 @@ async function play() {
   const [o, r] = await saved(p);
   assert.equal(o, null, "nothing was written for the other campaign");
   assert.ok(r.done.r_drop && r.at.m === "r_shore", "the landing is saved, and the shore after it");
-  console.log("SUNBOUND Reenacted play passed: first shot asked for " + first.toFixed(1) + " s after the drop began; on the shore after " + Math.round((Date.now() - t0) / 1000) + " s");
+  console.log("SUNBOUND Reenacted play passed: first shot asked for " + first.toFixed(1) + " s after the drop began; lost and tried again " + falls + " times; on the shore after " + Math.round((Date.now() - t0) / 1000) + " s");
   await p.close();
 }
 async function slots() {
@@ -139,7 +147,11 @@ async function slots() {
   const quit = async () => {
     await until("the pause menu", async () => { if (await p.locator("#quit").isVisible()) return true; await p.keyboard.press("Escape"); await sleep(slow(400)); return false; });
     await p.click("#quit");
-    await p.waitForSelector("#title:visible");
+    // This hung once on GitHub (2026-12-27) and never here in 287 tries: if it does again, say what was on the screen.
+    await p.waitForSelector("#title:visible").catch(async (e) => {
+      console.log("no title:", JSON.stringify(await p.evaluate(() => { const v = window.sun.scene.view; return [v?.phase, v?.paused, v?.mission, v?.stage, [...document.querySelectorAll(".screen")].filter((q) => !q.hidden).map((q) => q.id), document.querySelector("#error")?.textContent]; })));
+      throw e;
+    });
   };
   const reen = JSON.stringify((await saved(p))[1].at);
   await quit();
@@ -238,6 +250,8 @@ async function odd() {
   await fetch(base + "/api/sunbound/act?room=" + room.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + room.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission: "r_drop", stage: "contact" }) });
   await until("the drop, with a phone", async () => (await look(tv))?.m === "r_drop", 25000);
   await phone.waitForSelector("#pFire:visible");
+  // The menu looks another way. The mission's own direction is taken with its first picture, not before it.
+  await until("the drop's first picture", async () => Math.abs((await look(tv)).yaw) < 0.01);
   const v0 = await look(tv);
   await aim(phone, { right: 14 });
   await sleep(400);
