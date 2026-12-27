@@ -168,7 +168,7 @@ test("never more than three machines, and each can be got round", () => {
   for (let i = 0; i < 6; i++) bring(g, "crab", -8 + i * 3, -110);
   assert.equal(g.spire!.m.length, 3);
 });
-for (const [friends, level] of [[0, "warrior"], [0, "story"], [3, "warrior"]] as const) test(`it can be finished by ${friends + 1} on ${level}`, () => {
+for (const [friends, level] of [[0, "warrior"], [0, "story"], [1, "warrior"], [2, "warrior"], [3, "warrior"]] as const) test(`it can be finished by ${friends + 1} on ${level}`, () => {
   const r = rig("spirewake", friends, 5), g = r.g;
   g.level = level;
   const seen = new Set<string>();

@@ -216,7 +216,7 @@ try {
     await p.evaluate(() => { const a = window.sun.audio, own = a.event.bind(a); window.loud = []; a.event = (e, ...x) => { const t = performance.now(); own(e, ...x); window.loud.push([+(performance.now() - t).toFixed(1), e.k + ":" + (e.t ?? "")]); }; });
     let seq = 0;
     for (const leg of LEGS) {
-      const place = { flight: ["r_drop", "screen"], ground: ["r_shore", "wall"], four: ["r_shore", "beach"], spire: ["r_shore", "spirepush"] }[leg];
+      const place = { flight: ["r_drop", "screen"], ground: ["r_shore", "wall"], four: ["r_shore", "beach"], spire: ["r_shore", "spirepush"], first: ["r_drop", "contact"], fall: ["r_shore", "spirefall"] }[leg];
       await p.evaluate((m) => window.sun.scene.load?.(m), place[0]);
       let keys = [], hands = 0;
       if (leg === "four") {
@@ -224,13 +224,14 @@ try {
         await post("sunbound/act", key, { do: "party", open: true, name: "A" });
         for (let i = 1; i < 4; i++) keys.push((await post("join", null, { role: "display", name: "B" + i })).credential);
       }
-      await act({ seed: 7, campaign: "reenacted", mission: place[0], stage: place[1] });
+      await act({ seed: 7, campaign: "reenacted", mission: place[0], stage: place[1], ...(leg === "fall" ? { st: 2, props: { boom: 3 } } : {}) });
       await p.waitForFunction((s) => window.sun.scene.view?.stage === s, place[1]);
       if (keys.length) hands = setInterval(() => { seq++; keys.forEach((k, i) => void post("sunbound/input", k, { seq, t: Date.now(), mv: [Math.sin(seq / 40 + i) * 0.4, 0.5], look: [0, 0], btn: [0, 0, 0, 0, 0, 0, 0], ready: true })); }, 50);
-      await sleep(1500);
+      // The first explosions have to be in the picture, so nothing is waited out there.
+      await sleep(leg === "first" || leg === "fall" ? 0 : 1500);
       const heal = setInterval(() => void act({ hp: 100, ...(keys.length ? { party: [1, 2, 3].map((seat) => ({ seat, hp: 100 })) } : {}) }), 500);
       // The walk, the turns and the cuts by the clock, the same ones every time.
-      const steer = leg === "flight" ? 0 : (async () => { for (let i = 0; i < 4; i++) { await p.keyboard.down("KeyW"); await sleep(1400); await p.keyboard.up("KeyW"); for (const k of ["KeyJ", "KeyL"]) await p.keyboard.press(k), await sleep(500); await p.keyboard.down("KeyS"); await sleep(1100); await p.keyboard.up("KeyS"); await sleep(1000); } })().catch(() => {});
+      const steer = leg === "flight" || leg === "first" || leg === "fall" ? 0 : (async () => { for (let i = 0; i < 4; i++) { await p.keyboard.down("KeyW"); await sleep(1400); await p.keyboard.up("KeyW"); for (const k of ["KeyJ", "KeyL"]) await p.keyboard.press(k), await sleep(500); await p.keyboard.down("KeyS"); await sleep(1100); await p.keyboard.up("KeyS"); await sleep(1000); } })().catch(() => {});
       const h0 = await heap(), c0 = cpu(), t0 = performance.now();
       const r = await p.evaluate(async (secs) => {
         const s = window.sun.scene, gl = s.gfx.gl, px = new Uint8Array(4), f = s.frame.bind(s), gap = [], work = [], whole = [], calls = [], slow = [], m = window.route;
