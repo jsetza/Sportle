@@ -188,6 +188,22 @@ A hundred ships overhead and two armies of a thousand on the ground. One Apple M
 - **Aim and steps over a line that stalls** (`sunbound-feel.mjs`): jolts in 478 frames 29 → 0; fastest single step 19.8 → 3.9 m/s; the view at its worst 0.91 → 0.29 radians from the hand.
 - **Not measured:** a slower computer, a phone's own screen, a real network.
 
+## The new look (2026-12-28)
+
+"Before" is `3a6d71b`, the live version. Same script for both, 6 seconds a leg, one Apple M5 Mac, Chrome without a window, 2560×1440 on High.
+
+| Whole frame, ms, median / 95th / 99th | Before | After |
+| --- | --- | --- |
+| Busiest ground fight | 14.3 / 15.5 / 16.4 | 15.4 / 17.0 / 17.7 |
+| Four players (three scripted) | 14.2 / 15.7 / 16.3 | 15.1 / 16.5 / 17.2 |
+| At the tower | 13.3 / 14.6 / 15.2 | 13.2 / 14.2 / 15.0 |
+| In flight | 11.6 / 14.1 / 15.1 | 11.4 / 13.1 / 14.1 |
+
+- **No frame over 33 ms** in any leg, before or after; longest gap 19 to 20 ms.
+- **The ground fight is over 16.7 ms in its slowest twentieth.** Auto Optimize covers that by drawing the world slightly smaller.
+- **The first version of the new look was much slower** (ground 22.7 median, four players 25.5). Causes: debris asked every wall on the map, soldiers were whole at every distance and in every pass, the sky was drawn under everything, and patterns were worked out finer than a pixel.
+- **Not measured:** a slower computer, a phone's own screen, a real network.
+
 ## Still to test by hand
 
 - Any phone: hand-to-screen delay filmed in slow motion, on Wi-Fi and cellular; vibration; Safari's use of the WebSocket line and the worker.

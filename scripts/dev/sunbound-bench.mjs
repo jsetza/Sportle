@@ -276,6 +276,29 @@ try {
       console.log("  dearest sounds " + JSON.stringify(await p.evaluate(() => window.loud.splice(0).sort((a, b) => b[0] - a[0]).slice(0, 4))));
       for (const k of keys) void post("leave", k, {}).catch(() => {});
     }
+  } else if (part === "voices") {
+    // Which lines are heard, how long after their words appear, and how loud against everything else.
+    await launch(true);
+    const p = await display(1280, 720, 1), sent = [];
+    p.on("response", (r) => /\/voices\//.test(r.url()) && sent.push([r.status(), r.url().split("/").at(-1)]));
+    await enter(p);
+    await p.evaluate(() => {
+      const a = window.sun.audio, c = a.ctx, m = (window.said = []), ear = c.createAnalyser(), buf = new Float32Array(2048);
+      ear.fftSize = 2048; a.speech.connect(ear);
+      const start = AudioBufferSourceNode.prototype.start, line = a.line.bind(a);
+      a.line = (w, r, secs) => { m.push({ w, secs, t: performance.now(), at: null, peak: 0 }); return line(w, r, secs); };
+      AudioBufferSourceNode.prototype.start = function (...x) { const l = m.at(-1); if (l?.secs && l.at === null && Math.abs(this.buffer.duration - l.secs) < 0.12) l.at = performance.now() - l.t; return start.apply(this, x); };
+      setInterval(() => { ear.getFloatTimeDomainData(buf); let q = 0; for (const v of buf) q = Math.max(q, Math.abs(v)); if (m.length) m.at(-1).peak = Math.max(m.at(-1).peak, q); }, 30);
+    });
+    for (const [mission, stage, secs] of [["r_drop", "screen", 16], ["r_shore", "beach", 32], ["r_shore", "spirepush", 16], ["r_crown", "relay", 14], ["r_line", "port", 12]]) {
+      await act({ campaign: "reenacted", mission, stage });
+      const heal = setInterval(() => void act({ hp: 100 }), 500);
+      await sleep(secs * 1000);
+      clearInterval(heal);
+      console.log(mission, stage);
+      for (const l of await p.evaluate(() => window.said.splice(0))) console.log("  ", l.at === null ? (l.secs ? "LATE  " : "silent") : (l.at.toFixed(0) + " ms").padEnd(6), l.secs.toFixed(1), "s, peak", l.peak.toFixed(2), " ", l.w);
+    }
+    console.log("files fetched", sent.length, "failed", sent.filter(([s]) => s > 299 && s !== 304).length);
   } else if (part === "switch") {
     // Things a player changes in the middle of play, at the display's own pace.
     await launch(true);

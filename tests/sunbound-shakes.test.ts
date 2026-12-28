@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { newSun, sunAct } from "../src/server/sunbound.ts";
 import { emptySave } from "../src/shared/sunboundstory.ts";
 import { standOf } from "../src/shared/sunboundworld.ts";
+import { blownAbout } from "../src/server/sunboundsaga.ts";
+import { guide } from "../src/server/sunboundguide.ts";
 import { Thumb } from "../scripts/sunbound-player.ts";
 
 process.env.SPORTLE_TEST = "1";
@@ -40,4 +42,23 @@ test("an opponent at the corner of a deck or behind a crate comes on", () => {
       return g.mission !== mission;
     });
   }
+});
+
+test("our own soldiers make way for Tavi: a ring of them at the barrier doesn't hold the mission up", () => {
+  // This very playing of it once stood still for ever at the bridge, with Tavi shut in by five of ours.
+  const r = spawnSync(process.execPath, ["scripts/dev/sunbound-thumb.ts", "--one", "r_crown", "warrior", "go"], { encoding: "utf8", timeout: 90000 });
+  assert.match(r.stdout, /^ok/m, r.stdout + r.stderr);
+});
+
+test("in the open while the storm blows, nobody is told to wait where they stand", () => {
+  const g = newSun({ ...emptySave("original"), all: true }, 7);
+  sunAct(g, { do: "test", campaign: "original", mission: "tempest", stage: "masts" });
+  const p = new Thumb(g), s = standOf("tempest")!;
+  let blown = 0;
+  p.run(30, () => {}, () => {
+    Object.assign(g, { x: s.x - 27, z: s.z + 4, vx: 0, vz: 0, hp: 100 });
+    if (blownAbout(g) && g.phase === "play") blown++, assert.match(guide(g)!.t, /^Raise your guard/);
+    return false;
+  });
+  assert.ok(blown > 200, "the wind blew: " + blown);
 });

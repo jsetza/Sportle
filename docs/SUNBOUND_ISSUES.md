@@ -65,3 +65,20 @@ See `docs/SUNBOUND_PERFORMANCE.md`, "Stormspire".
 - **Cause:** the next rib was looked for only among those nearer to the goal; from the furthest mast none was within one calm.
 - **Fix:** the whole way is planned from rib to rib, so it may begin by going back.
 - **Regression test:** `tests/sunbound-shakes.test.ts`, which also covers opponents that stood for ever at the corner of a deck or a crate.
+
+## 11. Tavi never lifts the barrier
+- **Reproduce:** `node scripts/dev/sunbound-thumb.ts r_crown warrior go` before the fix: the bridge stood still for ever.
+- **Cause:** five of our own idle soldiers had stopped in a ring round Tavi, and nobody makes way for anybody.
+- **Fix:** our idle soldiers step aside for one of ours who has somewhere to be.
+- **Regression test:** `tests/sunbound-shakes.test.ts`; it fails without the fix.
+
+## 12. The customs wall is held, and nothing happens
+- **Cause:** the last shield-bearer was far off, fighting soldiers who cannot hurt one, while the guide said to stay in the circle.
+- **Fix:** an opponent the story sends for the player comes to the player, and the guide points at the last of them.
+- **Regression test:** the thumb plays The Black Shore to its end in `tests/sunbound-thumb.test.ts`.
+
+## 13. "Wait behind the rib", out in the open
+- **Reproduce:** Into the Black Storm: be away from a rib when the wind comes. In the live version of 2026-12-28 as well.
+- **Cause:** once a blow was near, the plan was to stay wherever you stood, sheltered or not.
+- **Fix:** the nearest rib while there is time, "Raise your guard and hold it" while it blows, and no walk round a mast already in reach.
+- **Regression test:** `tests/sunbound-shakes.test.ts`.
