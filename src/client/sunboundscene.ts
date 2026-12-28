@@ -25,6 +25,7 @@ import { FieldView } from "./sunboundfieldview.ts";
 import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
 import { ArchiveView, FALL_WANT } from "./sunboundarchive.ts";
+import { HAVOC_WANT, Havoc } from "./sunboundhavoc.ts";
 import { ORRIS_WANT, OrrisView, awayShot } from "./sunboundorris.ts";
 import { atWar } from "./sunboundfront.ts";
 import { CLIP_WIDE, clips } from "./sunboundrankmesh.ts";
@@ -100,7 +101,7 @@ const rnd = (i: number, s = 0) => {
 const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, s), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
 /** `shake` and `flash` run from 0 (none) to 1; `widen` lets the view open up in a crowd; `calm` keeps the camera steadier. */
 /** What stands in the desert whatever the mission, seen from almost anywhere in it. */
-const LAND = ["gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
+const LAND = [...HAVOC_WANT, "gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
 export type SceneOptions = { /** Film-like camera moves, 0..1; easing of the look; bumps taken out on the creature and the sled. */ cine: number; smooth: number; steadyWorm: number; steadySled: number; fov: number; calm: boolean; shake: number; flash: number; widen: boolean; /** Where the camera stands, and how often it takes a shot of its own (0 never, 1 great moments, 2 often). */ view: View; often: number; /** Cloaks that swing, or simply hang. */ cloth: boolean; /** How much the world smears when the head turns. */ blur: number; /** How much the body's own movement shows. */ move: Comfort; /** Sand in the air and marks left in it, 0.25 to 1. */ sand: number; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
 type Actor = { ease?: [number, number] | null; bones?: Float32Array; from?: V3; skip?: boolean; phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number]; /** Reach of the great blow on its way (minus: all round). */ heavy: number; cloth?: Cloth; stance?: Stance };
 
@@ -590,6 +591,8 @@ export class SunScene {
       // Guns and gear: all of it is in armed().
     } else if (e.k === "impact") {
       const big = e.t === "crash" ? 5 : e.t === "bolt" ? 2 : 1;
+      if (e.t === "blast") this.havoc.boom([e.x, e.y + 0.1, e.z], 1.9, { ground: true });
+      else if (e.t === "crash") this.havoc.boom([e.x, e.y + 0.4, e.z], 4.5, { of: "ship", ground: true, soot: 1 });
       if (e.t === "blast")
         // The ground stands up, and comes down again.
         for (let i = 0; i < 26; i++) {
@@ -744,6 +747,7 @@ export class SunScene {
           this.glow(...from, id === "helion" ? 0.9 : noon ? 0.34 : 0.15, WHITE, 0.07);
           if (v.tod > 0.74) this.flare = { p: from, w: noon ? 6 : 3.4 };
         }
+        if (on && id !== "helion") this.havoc.shot(v, this.mine ? this.eye : [(who as FriendView).x, (who as FriendView).y + TUNING.eye, (who as FriendView).z], at, noon ? 0.55 : id === "glass" ? 0.16 : 0.22, on);
         if (on === "sand") {
           this.dust(...at, noon ? 12 : 5, noon ? 0.55 : 0.3, noon ? 3 : 2, 0.5, 0.9);
           // The sand it struck is glass now, and still hot.
@@ -828,6 +832,7 @@ export class SunScene {
       case "impact":
         if (e.t === "jar") {
           // A day's worth of light, let go at once.
+          this.havoc.boom(at, 1.6, { ground: true, soot: 0.6 });
           this.blaze(...at, 2.9, [9, 4.6, 1.5], 0.3);
           this.blaze(...at, 1.2, [15, 12, 8], 0.18);
           this.sparks(...at, 90, 12, AMBER, 0.9);
@@ -1581,15 +1586,20 @@ export class SunScene {
     this.hurt *= Math.exp(-dt * 1.8);
     this.flash = [this.flash[0], this.flash[1], this.flash[2], this.flash[3] * Math.exp(-dt * 7)];
     this.sharp += ((v.slow > 0 ? 1 : v.evade > 0 ? 0.7 : 0) - this.sharp) * (1 - Math.exp(-dt * (v.evade > 0 ? 18 : 8)));
+    this.havocLamps.length = 0;
+    const hosts = this.havoc.draw(v, { eye, fwd, t: this.t, dt, low: this.lean, busy: this.motes.n / this.motes.cap, mesh: (n) => this.mesh(n), puff: (p) => this.puff(p), lamp: (px, py, pz, w) => this.havocLamps.push(px, py, pz, w) });
     const count = this.stepPuffs(dt, fwd), war = atWar(v.mission);
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     const done: Frame = {
-      ...gr, ...cam, ...sky, eye, look, items, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
+      ...gr, ...cam, ...sky, eye, look, items, hosts, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
       grade: { ...gr.grade, sight: this.sharp, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: Math.max(clamp(lerp(a.fade, b.fade, k), 0, 1), this.orris.dark(), this.shown0 !== null && !v.reveal!.over && v.time < 1 ? 1 - smooth(0, 0.45, this.shown0) : 0), bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
     };
     return war && !this.orris.away ? this.orris.front.turn(done, dt, (q) => this.lens(q, lens2), look2) : done;
   }
   private crowd = 0;
+  /** What shots and explosions leave behind them. */
+  readonly havoc = new Havoc();
+  private havocLamps: number[] = [];
   /** How much of a perfect dodge's moment is on the screen, and the side it went. */
   private near = 0;
   private lately = 0;
@@ -1811,6 +1821,7 @@ export class SunScene {
     }
     const ray = this.field.now;
     if (ray && ray.on > 0.05) out.push(...this.rel(ray.x, ray.y + 2.6, ray.z), ray.on * (9 + Math.sin(this.t * 31)));
+    out.push(...this.havocLamps);
     const own = v.mission.startsWith("r_") ? this.orris.lamps : this.places.lamps;
     if (own.length) {
       // In the war it is the ones that light the most from here; anywhere else the nearest.

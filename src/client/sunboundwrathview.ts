@@ -11,6 +11,7 @@ import { SHORE, landAt } from "../shared/sunboundshore.ts";
 import { PIT, midEye, ventAt, wokenFor } from "../shared/sunboundspire.ts";
 import { RAIN, TEETH, battery, lands, lastRun, onSand, rayAt, razedAt, shellAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
 import { castWorld, goneFrom, ground, type Gone } from "../shared/sunboundworld.ts";
+import { facing } from "../shared/sunboundflight.ts";
 import { rx, ry, rz } from "./sunboundpose.ts";
 import { Blasts } from "./sunboundblast.ts";
 import type { Kit } from "./sunboundfront.ts";
@@ -44,6 +45,7 @@ export class WrathShow {
     const v = k.v;
     if (this.was !== v.mission) (this.was = v.mission), this.blasts.clear(), this.burnt.clear(), this.done.clear(), (this.teeth = -1);
     this.gone = goneFrom(v);
+    this.blasts.walls = (p, dir, far) => { const from = add(S, p), q = castWorld(from, dir, far, this.gone); return q.on === "stone" ? { d: q.d, n: facing(from, dir, q.d, this.gone) } : null; };
     this.blasts.floor = (x, z) => { const y = landAt(x, z); return y < 0.1 ? y : Math.max(y, ground(S[0] + x, S[2] + z, y + 2.4)); };
   }
   draw(k: Kit) {

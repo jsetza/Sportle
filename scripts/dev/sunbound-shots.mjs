@@ -57,6 +57,8 @@ const SHOTS = {
   arc: ["training", "ring", 1.5, { at: [-884, 582], yaw: 0.6, pitch: -0.02 }, { keep: "throw" }], burst: ["training", "ring", 1.5, { at: [-897, 582], yaw: 0.72, pitch: -0.07 }, { arm: 2, guard: true, hold: true, late: 260 }],
   jars: ["training", "ring", 1.5, { at: [-894, 582], yaw: 0.5, pitch: -0.05 }, { arm: 2 }], jugs: ["horizon", "arrive", 9.6, { at: [WELL.x + 13, WELL.z - 4.4], yaw: 1.28, pitch: 0.02, props: { given: 0.1 } }, { arm: 3 }], eye: ["back", "guns", 6, null, { arm: 3, guard: true, aim: "eye", late: 60 }], hip: ["back", "guns", 6, null, { arm: 2, aim: "eye", hold: true, late: 60 }],
   nightgun: ["shadow", "watch", 2, { at: [2368, -604], yaw: -1.1, pitch: 0.02 }, { arm: 2, hold: true }],
+  // What shots leave in a wall, and what a jar going off does to the place it stood in.
+  pocks: ["shadow", "watch", 2, { at: [2344, -604], yaw: -1.57, pitch: 0.02 }, { arm: 2, hold: true, late: 1100 }], pocksand: ["training", "ring", 1.5, { yaw: 0.2, pitch: -0.5 }, { arm: 2, hold: true, late: 1100 }],
   // The Field of Mirrors, in metres from its middle.
   ridge: ["mirrors", "ridge", 3, field(-12, 149, 0, -0.16)], ridgelens: ["mirrors", "ridge", 3, field(-12, 149, 0.16, -0.17), { arm: 3, guard: true }], lookout: ["mirrors", "ridge", 3, field(-30, 60, 0.4, 0)],
   glare: ["mirrors", "glare", 1.2, { ...field(14, 64, -0.2, 0.06), beam: { mode: "prowl", x: 1700 - 6, z: -620 + 40, to: [1700 + 2, -620 + 36], on: 1 } }], shade: ["mirrors", "glare", 1.2, { ...field(-7, 40, 0.1, 0.12), beam: { mode: "prowl", x: 1700 + 4, z: -620 + 22, to: [1700 - 6, -620 + 26], on: 1 } }],

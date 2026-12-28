@@ -25,7 +25,7 @@ import { matrix, rx, ry, rz, single } from "./sunboundpose.ts";
 import { GROUND_WANT, drawCity, drawShore, spray } from "./sunboundground.ts";
 import type { Call } from "./sunboundspiresound.ts";
 import { BARRAGE_WANT } from "./sunboundbarrage.ts";
-import { BLAST_WANT } from "./sunboundblast.ts";
+import { BLAST_WANT, type Blasts } from "./sunboundblast.ts";
 import { SPIRE_WANT, SpireShow } from "./sunboundspireview.ts";
 import { AWNING, BASIN, FALL, VAULT } from "../shared/sunboundspire.ts";
 
@@ -59,7 +59,7 @@ export type Kit = {
   vis: (o: V3, r: number, max?: number) => boolean;
   lamp: (x: number, y: number, z: number, w: number) => void;
   /** One matrix; and the middle of the shore in the world. */
-  one: (q: Q4, o: V3, s?: number) => Float32Array; at: V3;
+  one: (q: Q4, o: V3, s?: number) => Float32Array; at: V3; /** Everything that goes off, and what it leaves. */ havoc: Blasts;
   /** Something with parts of its own, already placed. */
   raw: (item: Item) => void;
   puff: (p: Parameters<OrrisCtx["puff"]>[0]) => void;
@@ -287,7 +287,7 @@ export class FrontView {
       rel: (x, y, z) => [S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2]],
       put: (mesh, q, o, s = 1, more = {}) => void this.items.push({ mesh: ctx.mesh(mesh), bones: single(q, o, s), ...more }),
       two: (mesh, q0, p0, q1, p1, more = {}) => { const m = new Float32Array(32); matrix(m, 0, q0, p0); matrix(m, 1, q1, p1); this.items.push({ mesh: ctx.mesh(mesh), bones: m, ...more }); },
-      raw: (item) => void this.items.push(item), one: single, at: S,
+      raw: (item) => void this.items.push(item), one: single, at: S, havoc: this.spire.wrath.blasts,
       host: (mesh, o, q, s = 1, light = 1, tone = 1) => crowd.add(mesh, o[0], o[1], o[2], s, q[0], q[1], q[2], q[3], -1, light, tone, { shadow: true }),
       vis,
       lamp: (x, y, z, w) => { if (c) this.lampsOut.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); else lamps.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); },
@@ -862,7 +862,7 @@ export class FrontView {
       const all = new Float32Array(marks.length + glow.length);
       all.set(marks);
       all.set(glow, marks.length);
-      return { ...f, items: f.items.concat(this.items), hosts: hosts.concat(aboard), marks: all };
+      return { ...f, items: f.items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all };
     }
     const q = c.q, m = single(q, [0, 0, 0]), spin = (a: ArrayLike<number> & { [i: number]: number }, i: number) => { const x = a[i], y = a[i + 1], z = a[i + 2]; a[i] = m[0] * x + m[4] * y + m[8] * z; a[i + 1] = m[1] * x + m[5] * y + m[9] * z; a[i + 2] = m[2] * x + m[6] * y + m[10] * z; };
     const items = f.items.map((it) => {
@@ -890,7 +890,7 @@ export class FrontView {
     puffs.set(this.motes.data.subarray(0, n * 12));
     puffs.set(f.puffs.subarray(0, f.puffCount * 12), n * 12);
     for (let i = n * 12; i < puffs.length; i += 12) spin(puffs, i), spin(puffs, i + 8);
-    return { ...f, ...cam(qmul(q, view)), eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard), marks: all, trail, lamps, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
+    return { ...f, ...cam(qmul(q, view)), eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all, trail, lamps, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
   }
 }
 const T01 = (x: number) => x - Math.floor(x), SKYBASE = 620;

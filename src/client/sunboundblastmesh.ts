@@ -36,6 +36,14 @@ export const blasthole = (k: number) => build((b) => {
   for (let i = 0; i < 24; i++) { const a = r() * TAU, q = 0.8 + r() * 0.42, w = 0.05 + r() * 0.13; b.use(i % 3 ? EARTH : STONE).box([Math.cos(a) * q, 0.03, Math.sin(a) * q], w, w * 0.7, w * (0.6 + r()), 0.01, turnY(r() * 3)); }
   for (let i = 0; i < 9; i++) { const a = r() * TAU, q = r() * 0.55, w = 0.05 + r() * 0.12; b.use({ ...HOT, glow: 1.5 + 2 * r() }).box([Math.cos(a) * q, 0.022, Math.sin(a) * q], w, 0.018, w * 0.5, 0, turnY(r() * 3)); }
 });
+/** What one shot leaves, about a metre across: broken lighter stone round a black pit, and for a moment something hot in it. */
+export const pock = () => build((b) => {
+  const r = rand(91), n = 9, at = (w: number, y: number, k: number): V3[] => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU, q = w * (1 - k + 2 * k * r()); return [Math.cos(a) * q, y, Math.sin(a) * q]; }), rim = at(0.5, 0.012, 0.3), pit = at(0.27, 0.02, 0.2), hot = at(0.1, 0.028, 0.3);
+  const fan = (e: V3[], y: number) => { for (let i = 0; i < n; i++) b.tri([0, y, 0], e[(i + 1) % n], e[i]); };
+  b.use({ ...STONE, c: [0.36, 0.35, 0.34], rough: 1 }); fan(rim, 0.012);
+  b.use(CHAR); fan(pit, 0.02);
+  b.use(HOT); fan(hot, 0.028);
+});
 /** A length of ground turned to glass, about a metre and a half along z: what glows of it, and the black it leaves. */
 export const melt = () => build((b) => {
   const r = rand(55), side = (s: number, w: number, y: number): V3[] => Array.from({ length: 7 }, (_, i) => [s * w * (0.8 + 0.4 * r()), y, lerp(-0.86, 0.86, i / 6)] as V3);

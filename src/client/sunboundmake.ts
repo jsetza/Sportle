@@ -34,7 +34,7 @@ function made(name: string): Float32Array {
 /** What stands on the sand, so the ground closes in its foot; and what is big and flat enough to divide. */
 const STANDS = /^(wreck|engine|wing|pod|gateway|colossus|stoneHand|temple|yard|thalStones|toll|fortress|city|sael|carcass|rock|slab|standingStone|tent|crates|well|line|lineWeak|pylon|sunTower|mirrors|greatMirror|burntWagon|place|cell|cables|cockpit|jar|jug|drum|supply|cart|stool|bench|oven|halfHouse|cupTable|waterBowl|teachRail)$/;
 /** Whole countries, and lights: nothing stands close enough over them to be worth working out. */
-const OPEN = new Set(["blasthole", "melt", "shoreland", "farshore", "crater", "farsea", "highorris", "liftfire", "streak", "pip", "siegecells", "lipsheet", "holdring", "trimframe", "dot", "cabinlight", "columnband", "warnring"]);
+const OPEN = new Set(["blasthole", "pock", "melt", "shoreland", "farshore", "crater", "farsea", "highorris", "liftfire", "streak", "pip", "siegecells", "lipsheet", "holdring", "trimframe", "dot", "cabinlight", "columnband", "warnring"]);
 export function makeModel(name: string): Float32Array {
   const [k] = name.split(":");
   // The Sahrakai says for itself how closed in it is.

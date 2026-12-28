@@ -10,6 +10,8 @@ import { RAZED } from "../shared/sunboundfleet.ts";
 import { BODY, PIT, RISE, midEye, wokenFor } from "../shared/sunboundspire.ts";
 import { DOWN, RAIN, RAY, SALVO, TEETH, besideRay, lands, lastRun, onSand, rayAt, razedAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
 import { clamp, forward } from "../shared/sunbound.ts";
+import { flight } from "../shared/sunboundflight.ts";
+import { landAt } from "../shared/sunboundshore.ts";
 import { embedded, freeSpot, goneFrom, walled } from "../shared/sunboundworld.ts";
 import { around, settle, shaken, whereIs } from "./sunboundbattle.ts";
 import { hurt } from "./sunboundfight.ts";
@@ -97,7 +99,8 @@ function handful(g: Sun, at: At, n: number, wide: number): number[] {
   const p: number[] = [];
   for (let i = 0; i < n; i++) {
     const a = random(g) * 6.283, r = i ? wide * (0.35 + 0.65 * random(g)) : 0, x = at.x + Math.sin(a) * r, z = at.z + Math.cos(a) * r;
-    if (far(g, x, z) > CLEAR) p.push(x, z);
+    // Nothing is aimed through a roof: what is over a place has to be open sky.
+    if (far(g, x, z) > CLEAR && !flight([P(g).x + x, P(g).gy + 60, P(g).z + z + 8], [P(g).x + x, P(g).gy + Math.max(0, landAt(x, z)) + 0.6, P(g).z + z], 0, goneFrom(g), 1).on) p.push(x, z);
   }
   return p;
 }
@@ -155,7 +158,8 @@ function work(g: Sun, w: Wrath, s: Strike, dt: number) {
     if (t >= s.warn && once(-1)) heard(g, "rayfire", s.p[0], 4, s.p[1]), event(g, "quake", null, 0.35);
     if (now) {
       const step = Math.floor(now.u * 9);
-      if (once(step)) strew(g, 0, now.x, now.z, RAY.kill, 0.75, 5), strew(g, 1, now.x, now.z, RAY.kill, 0.6, 3), crack(g, now.x, now.z, RAY.half + 1);
+      const eye = midEye(Math.atan2(now.x - PIT.x, now.z - PIT.z)), met = once(step) ? flight([P(g).x + eye[0], P(g).gy + eye[1], P(g).z + eye[2]], [P(g).x + now.x, P(g).gy + Math.max(0, landAt(now.x, now.z)) + 0.8, P(g).z + now.z], 0, goneFrom(g), 1) : null;
+      if (met && (met.u > 0.985 || met.on === "sand")) strew(g, 0, now.x, now.z, RAY.kill, 0.75, 5), strew(g, 1, now.x, now.z, RAY.kill, 0.6, 3), crack(g, now.x, now.z, RAY.half + 1);
       for (const q of standing(g)) {
         const x = q.x - P(g).x, z = q.z - P(g).z;
         if (done.has(100 + q.seat) || Math.hypot(x - now.x, z - now.z) > RAY.half + 0.4) continue;

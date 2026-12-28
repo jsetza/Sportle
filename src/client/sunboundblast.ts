@@ -11,7 +11,8 @@ import { ry } from "./sunboundpose.ts";
 import type { Kit } from "./sunboundfront.ts";
 
 const TAU = Math.PI * 2;
-export const LIMIT = { chunks: 150, holes: 44, melts: 90, bangs: 16 } as const;
+export const LIMIT = { chunks: 150, holes: 44, melts: 90, bangs: 16, pocks: 110 } as const;
+type Pock = { p: V3; q: Q4; s: number; t: number; hot: number };
 type Chunk = { p: V3; v: V3; axis: V3; turn: number; spin: number; k: number; s: number; age: number; rest: number; hot: number };
 type Hole = { x: number; y: number; z: number; q: Q4; s: number; t: number; k: number };
 type Melt = { x: number; y: number; z: number; q: Q4; s: number; t: number };
@@ -23,13 +24,22 @@ export class Blasts {
   readonly chunks: Chunk[] = [];
   private holes: Hole[] = [];
   private melts: Melt[] = [];
+  private pocks: Pock[] = [];
   readonly bangs: Bang[] = [];
   /** How bright all of it is just now for everything round about, 0..1, and where it comes from. */
   flash = 0;
   private n = 0;
   /** The ground under a spot. */
   floor: (x: number, z: number) => number = () => 0;
-  clear() { this.chunks.length = this.holes.length = this.melts.length = this.bangs.length = 0; this.flash = 0; }
+  /** The first wall a line meets, and which way it faces. */
+  walls: ((p: V3, dir: V3, far: number) => { d: number; n: V3 } | null) | null = null;
+  /** A mark on a surface that faces `n`. */
+  pock(p: V3, n: V3, s: number, t: number, hot = false) {
+    const l = Math.hypot(n[0], n[2]), up: Q4 = l < 0.01 ? (n[1] < 0 ? [1, 0, 0, 0] : [0, 0, 0, 1]) : qaxis([n[2] / l, 0, -n[0] / l], Math.acos(clamp(n[1], -1, 1)));
+    this.pocks.push({ p: [p[0] + n[0] * 0.006, p[1] + n[1] * 0.006, p[2] + n[2] * 0.006], q: qmul(up, ry(seeded(this.n++, 8) * TAU)), s, t, hot: hot ? 1 : 0.35 });
+    if (this.pocks.length > LIMIT.pocks) this.pocks.shift();
+  }
+  clear() { this.pocks.length = this.chunks.length = this.holes.length = this.melts.length = this.bangs.length = 0; this.flash = 0; }
 
   /** Which way is up out of the ground there, turned about it by `a`. */
   private lie(x: number, z: number, a: number): Q4 {
@@ -45,6 +55,14 @@ export class Blasts {
     if (this.bangs.length > LIMIT.bangs) this.bangs.shift();
     this.flash = Math.max(this.flash, clamp((s * 9) / (far + 12), 0, 0.55));
     if (ground) this.hole(k, p[0], p[2], s * 0.95);
+    // Walls near it are burnt and lose pieces.
+    if (this.walls && far < 200) for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + s, dir: V3 = [Math.sin(a), 0.12 * (i % 3), Math.cos(a)], from: V3 = [p[0], p[1] + 0.9, p[2]], w = this.walls(from, dir, s * 2.6);
+      if (!w || w.d < 0.05) continue;
+      const at: V3 = [from[0] + dir[0] * w.d, from[1] + dir[1] * w.d, from[2] + dir[2] * w.d];
+      this.pock(at, w.n, s * (0.9 - (0.22 * w.d) / s), k.t, true);
+      this.shed([at[0] + w.n[0] * 0.4, at[1], at[2] + w.n[2] * 0.4], s * 0.5, k.low ? 1 : 4, "earth", 0.6);
+    }
     if (!seen && far > 60) return;
     const T = o.tint ?? [7, 3.6, 1.3], big = Math.min(3, 0.75 + s * 0.17);
     // The instant: one white ball and a wider orange one.
@@ -139,6 +157,8 @@ export class Blasts {
       k.host("chunk:" + c.k, [o[0], o[1] - sink, o[2]], qaxis(c.axis, c.turn), c.s, 0.15 + 2.2 * c.hot * Math.exp(-c.age * 0.7));
     }
     for (const h of this.holes) { const o = k.rel(h.x, h.y + 0.03, h.z), age = k.t - h.t; if (Math.hypot(...o) < 420 && k.vis(o, h.s * 2)) k.host("blasthole:" + h.k, o, h.q, h.s * smooth(-0.02, 0.08, age), 0.03 + 2.4 * Math.exp(-age * 0.42)); }
+    if (this.pocks.length && this.pocks[this.pocks.length - 1].t > k.t + 1) this.pocks = this.pocks.filter((h) => h.t <= k.t);
+    for (const h of this.pocks) { const o = k.rel(...h.p); if (Math.hypot(...o) < 60 + h.s * 90 && k.vis(o, h.s)) k.host("pock", o, h.q, h.s, 0.02 + h.hot * Math.exp(-(k.t - h.t) * 0.9)); }
     for (const h of this.melts) {
       const o = k.rel(h.x, h.y + 0.04, h.z), age = k.t - h.t, heat = Math.exp(-age * 0.3);
       if (Math.hypot(...o) > 420 || !k.vis(o, h.s * 2)) continue;
@@ -148,4 +168,4 @@ export class Blasts {
   }
 }
 /** Every model any of this shows. */
-export const BLAST_WANT = ["chunk:0", "chunk:1", "chunk:2", "chunk:3", "chunk:4", "chunk:5", "blasthole:0", "blasthole:1", "blasthole:2", "melt", "burnthull", "beachwall:whole", "beachwall:broken"];
+export const BLAST_WANT = ["chunk:0", "chunk:1", "chunk:2", "chunk:3", "chunk:4", "chunk:5", "blasthole:0", "blasthole:1", "blasthole:2", "melt", "pock", "burnthull", "beachwall:whole", "beachwall:broken"];
