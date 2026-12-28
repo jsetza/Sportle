@@ -6,7 +6,8 @@
  * everything else is played a moment behind so it moves evenly. Looking around is applied here
  * at once and settled with the server's totals, so the mouse never waits for the network.
  */
-import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qangle, qinv, qmul, qnorm, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3, stride, type PoseKind } from "../shared/sunbound.ts";
+import { SHORE } from "../shared/sunboundshore.ts";
+import { MOST_TURN, NEUTRAL, PITCH, RADII, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qangle, qinv, qmul, qnorm, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3, stride, type PoseKind } from "../shared/sunbound.ts";
 import { Director, HIP, Stance, angle, armOf, iaiBody, poseInHand, type Angle, type Shot, type View, aim } from "./sunboundcine.ts";
 import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
 import { Tracks } from "./sunboundsand.ts";
@@ -16,7 +17,7 @@ import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock, lean } from "./snapclock.ts";
 import { Motes, type Mote } from "./sunboundmotes.ts";
-import { Governor, PRESETS, pixels, relieve, type Gfx, type Preset } from "./sunboundquality.ts";
+import { Flex, Governor, PRESETS, pixels, relieve, type Gfx, type Preset } from "./sunboundquality.ts";
 import { SunGfx, type Item, type Look, type Mesh, type Frame } from "./sunboundgfx.ts";
 import { Steps } from "./sunboundstep.ts";
 import { makeModel } from "./sunboundmake.ts";
@@ -24,6 +25,8 @@ import { FieldView } from "./sunboundfieldview.ts";
 import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
 import { ArchiveView, FALL_WANT } from "./sunboundarchive.ts";
+import { BURSTS, sortLights, strongest } from "./sunboundlights.ts";
+import { HAVOC_WANT, Havoc } from "./sunboundhavoc.ts";
 import { ORRIS_WANT, OrrisView, awayShot } from "./sunboundorris.ts";
 import { atWar } from "./sunboundfront.ts";
 import { CLIP_WIDE, clips } from "./sunboundrankmesh.ts";
@@ -99,7 +102,7 @@ const rnd = (i: number, s = 0) => {
 const kneeling = (s: number): Partial<Body> => ({ crouch: 0.42 * smooth(0, 0.5, s), lean: 0.4, nod: -0.55, stance: 0.7, hand: { p: [0.3, 0.72, -0.4], q: rx(Math.PI - 0.12) }, cape: [0.05, 0.1] });
 /** `shake` and `flash` run from 0 (none) to 1; `widen` lets the view open up in a crowd; `calm` keeps the camera steadier. */
 /** What stands in the desert whatever the mission, seen from almost anywhere in it. */
-const LAND = ["gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
+const LAND = [...HAVOC_WANT, "gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
 export type SceneOptions = { /** Film-like camera moves, 0..1; easing of the look; bumps taken out on the creature and the sled. */ cine: number; smooth: number; steadyWorm: number; steadySled: number; fov: number; calm: boolean; shake: number; flash: number; widen: boolean; /** Where the camera stands, and how often it takes a shot of its own (0 never, 1 great moments, 2 often). */ view: View; often: number; /** Cloaks that swing, or simply hang. */ cloth: boolean; /** How much the world smears when the head turns. */ blur: number; /** How much the body's own movement shows. */ move: Comfort; /** Sand in the air and marks left in it, 0.25 to 1. */ sand: number; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
 type Actor = { ease?: [number, number] | null; bones?: Float32Array; from?: V3; skip?: boolean; phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number]; /** Reach of the great blow on its way (minus: all round). */ heavy: number; cloth?: Cloth; stance?: Stance };
 
@@ -110,10 +113,18 @@ export class SunScene {
   canvas: HTMLCanvasElement;
   r: Renderer;
   gfx: SunGfx;
-  clock = new SnapClock<SunView>(24, 120);
+  clock = new SnapClock<SunView>(30, 135, 0.9985);
   opt: SceneOptions = { cine: 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, fov: 60, calm: false, shake: 1, flash: 1, widen: true, view: "first", often: 1, cloth: true, blur: 0, warn: 2, palette: "usual", move: { ...COMFORT }, sand: 1 };
   /** Look totals from the mouse and keys on this page (radians, right and up). */
   look: [number, number] = [0, 0];
+  /** The hand turned the view. Never further up or down than there is to see: what is over would come off again as a jump. */
+  turn(x: number, y: number) {
+    this.look[0] += x;
+    this.look[1] += clamp(this.pitch + this.owed + y, PITCH[0], PITCH[1]) - (this.pitch + this.owed);
+    this.owed = clamp(this.pitch + this.owed + y, PITCH[0], PITCH[1]) - this.pitch;
+  }
+  /** Turned since the last frame, not in `pitch` yet. */
+  private owed = 0;
   view: SunView | null = null;
   eye: V3 = [0, 0, 0];
   yaw = 0;
@@ -258,9 +269,9 @@ export class SunScene {
     if (this.works === undefined)
       try {
         const w = (this.works = new Worker("/sunboundworks.js", { type: "module" }));
-        w.onmessage = (e: MessageEvent<{ name: string; data: Float32Array | null; r: number }>) => {
-          const { name, data, r } = e.data;
-          if (!this.meshes.has(name)) this.meshes.set(name, this.gfx.mesh(data ?? makeModel(name), data ? r : undefined));
+        w.onmessage = (e: MessageEvent<{ name: string; data: Float32Array | null; r: number; parts?: Float32Array | null }>) => {
+          const { name, data, r, parts } = e.data;
+          if (!this.meshes.has(name)) this.meshes.set(name, this.gfx.mesh(data ?? makeModel(name), data ? r : undefined, parts));
           for (const f of this.orders.get(name) ?? []) f();
           this.orders.delete(name);
         };
@@ -435,6 +446,9 @@ export class SunScene {
   /** The look the player chose; Auto Optimize may take a little off it. */
   look0: { preset: Preset; over: Partial<Gfx>; auto: boolean; autoScale: boolean; limit: number } = { preset: "high", over: {}, auto: true, autoScale: true, limit: 0 };
   readonly governor = new Governor();
+  readonly flex = new Flex();
+  /** The size the world is drawn at: the canvas's own, or a share of it. */
+  drawnAt: [number, number] = [8, 8];
   /** Few particles and plain effects: set by the look in force. */
   private lean = false;
   /** How much sand is thrown up: the look's share of what the player asked for. */
@@ -448,18 +462,20 @@ export class SunScene {
     if (o.preset !== undefined && (o.preset !== was.preset || JSON.stringify(o.over ?? {}) !== JSON.stringify(was.over))) g.reset();
     if (g.auto !== this.look0.auto) g.reset();
     g.auto = this.look0.auto;
+    g.quick = this.look0.autoScale;
     this.applyLook();
   }
   /** The chosen look, less what has been given up to keep the pace. */
   applyLook() {
     const l = this.look0;
-    this.gfx.apply(relieve({ ...PRESETS[l.preset], ...l.over }, this.governor.level, l.autoScale));
+    this.gfx.apply(relieve({ ...PRESETS[l.preset], ...l.over }, this.governor.level, false));
     this.lean = this.gfx.q.sand < 0.55;
     this.step = this.governor.level;
   }
   /** By one word, as the shared quality setting has it: "auto" is High that eases itself. */
   setQuality(q: "auto" | Preset) {
     this.governor.reset();
+    this.flex.reset();
     this.setLook({ preset: q === "auto" ? "high" : q, over: {}, auto: q === "auto" });
   }
   // ——— particles ———
@@ -576,6 +592,8 @@ export class SunScene {
       // Guns and gear: all of it is in armed().
     } else if (e.k === "impact") {
       const big = e.t === "crash" ? 5 : e.t === "bolt" ? 2 : 1;
+      if (e.t === "blast") this.havoc.boom([e.x, e.y + 0.1, e.z], 1.9, { ground: true });
+      else if (e.t === "crash") this.havoc.boom([e.x, e.y + 0.4, e.z], 4.5, { of: "ship", ground: true, soot: 1 });
       if (e.t === "blast")
         // The ground stands up, and comes down again.
         for (let i = 0; i < 26; i++) {
@@ -730,6 +748,7 @@ export class SunScene {
           this.glow(...from, id === "helion" ? 0.9 : noon ? 0.34 : 0.15, WHITE, 0.07);
           if (v.tod > 0.74) this.flare = { p: from, w: noon ? 6 : 3.4 };
         }
+        if (on && id !== "helion") this.havoc.shot(v, this.mine ? this.eye : [(who as FriendView).x, (who as FriendView).y + TUNING.eye, (who as FriendView).z], at, noon ? 0.55 : id === "glass" ? 0.16 : 0.22, on);
         if (on === "sand") {
           this.dust(...at, noon ? 12 : 5, noon ? 0.55 : 0.3, noon ? 3 : 2, 0.5, 0.9);
           // The sand it struck is glass now, and still hot.
@@ -814,6 +833,7 @@ export class SunScene {
       case "impact":
         if (e.t === "jar") {
           // A day's worth of light, let go at once.
+          this.havoc.boom(at, 1.6, { ground: true, soot: 0.6 });
           this.blaze(...at, 2.9, [9, 4.6, 1.5], 0.3);
           this.blaze(...at, 1.2, [15, 12, 8], 0.18);
           this.sparks(...at, 90, 12, AMBER, 0.9);
@@ -1052,9 +1072,9 @@ export class SunScene {
     this.gfx.frame = f;
     this.windNow = f.wind;
     const light: Lighting = { sunDir: f.look.sunA, sunColor: [0, 0, 0], skyAmb: [0, 0, 0], groundAmb: [0, 0, 0], spots: [], sky: [0, 0, 0], fogNear: 1, fogFar: 2, exposure: f.look.exposure * this.tone.exposure, bloom: 0.055 } as unknown as Lighting;
-    const draw: ViewDraw = { rect: [0, 0, this.w, this.h], vp: f.vp, eye: [0, 0, 0], dynamic: NONE, fx: NONE } as unknown as ViewDraw;
+    const draw: ViewDraw = { rect: [0, 0, ...this.drawnAt], vp: f.vp, eye: [0, 0, 0], dynamic: NONE, fx: NONE } as unknown as ViewDraw;
     this.gfx.timer.begin();
-    this.r.frame(this.w, this.h, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.55, focus: [0.5, 0.5] }, this.t);
+    this.r.frame(...this.drawnAt, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.55, focus: [0.5, 0.5] }, this.t);
     this.gfx.timer.end();
   }
   /** The next moment of a replay: its two snapshots, with what happened between them happening again. */
@@ -1107,7 +1127,7 @@ export class SunScene {
   /** Milliseconds of the page's own work in the last picture (all of it: set by the page). */
   work = 0;
   private size(gap: number) {
-    if (!document.hidden && !this.still && this.governor.frame(gap, this.work, this.gfx.timer.ms)) this.applyLook();
+    if (!document.hidden && !this.still && this.governor.frame(gap, this.work, this.gfx.timer.ms, this.flex.share)) this.applyLook();
     this.thrown = this.opt.sand * this.gfx.q.sand;
     const [w, h] = pixels(this.gfx.q, this.canvas.clientWidth || 1, this.canvas.clientHeight || 1, devicePixelRatio || 1);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -1116,6 +1136,10 @@ export class SunScene {
     }
     this.w = w;
     this.h = h;
+    const quick = this.look0.auto && this.look0.autoScale && !document.hidden,
+      s = quick && !this.still ? this.flex.frame(gap, this.gfx.timer.last, this.governor.want()) : quick ? this.flex.share : 1;
+    this.drawnAt = s === 1 ? [w, h] : [Math.round((w * s) / 8) * 8, Math.round((h * s) / 8) * 8];
+    this.gfx.hooks.out = [w, h];
   }
   private camera(eye: V3, view: Q4, fov: number) {
     const c = this.lens(view, fov);
@@ -1263,11 +1287,11 @@ export class SunScene {
   feet: { mv: [number, number]; sprint: boolean; guard: boolean; lag: number } = { mv: [0, 0], sprint: false, guard: false, lag: 0 };
   private steps = new Steps();
   /** Walking by this page's keys, ahead of the server's answer. */
-  private stepped(v: SunView, dt: number, same: boolean, still: boolean) {
+  private stepped(v: SunView, dt: number, same: boolean, still: boolean, base: readonly [number, number]): readonly [number, number] {
     const f = this.feet,
       c = this.clock.snaps,
       n = c.length;
-    if (!same || still || n < 4) return this.steps.clear(), this.steps.out;
+    if (!same || still || n < 4) return this.steps.clear(), base;
     const w = Math.hypot(...f.mv),
       k = w > 1 ? 1 / w : 1,
       a = forward(this.yaw),
@@ -1275,22 +1299,34 @@ export class SunScene {
       mx = (a[0] * f.mv[1] + r[0] * f.mv[0]) * k,
       mz = (a[2] * f.mv[1] + r[2] * f.mv[0]) * k,
       p = c[n - 1].s,
-      q = c[n - 4],
-      plain = !v.dodge && !v.choice && !v.cinema && !v.pose && v.mission !== "moon" && p.y - height(p.x, p.z) > -0.3;
-    let top = (f.sprint && w > 0.3 && !f.guard && v.sta > 1 ? TUNING.sprint : TUNING.walk) * (f.guard ? 0.55 : v.sw ? 0.7 : 1);
+      plain = !v.dodge && !v.choice && !v.cinema && !v.pose && v.mission !== "moon" && !v.foes.some((o) => o.s === "strike" && Math.hypot(o.x - p.x, o.z - p.z) < 1.1) && p.y - height(p.x, p.z) > -0.3;
+    const gun = isGun(v.kit.arm) ? v.kit.arm : null;
+    let top = (f.sprint && w > 0.3 && !f.guard && v.sta > 1 && !v.kit.drink ? TUNING.sprint : TUNING.walk) * (f.guard && !gun ? 0.55 : v.sw ? 0.7 : 1);
+    if (gun) top *= 1 - (1 - GUN[gun].walk) * v.kit.aim;
+    if (v.kit.drink) top *= 0.55;
     if (w > 0.1) {
       const rise = height(p.x + mx * 0.8, p.z + mz * 0.8) - height(p.x, p.z);
       if (p.y - height(p.x, p.z) < 0.15) top *= clamp(1 - rise * (rise > 0 ? 0.62 : 0.4), 0.45, 1.22);
     }
-    // An answer takes the line both ways, then a step of the world and the picture it waits for.
-    return this.steps.step(performance.now(), dt, [mx * top, mz * top], f.lag + 10, Math.hypot(p.x - q.s.x, p.z - q.s.z) / Math.max(0.01, (c[n - 1].st - q.st) / 1000), plain);
+    // The moment the newest picture answers for: its own time by the server's clock, less the way there and back.
+    const lag = this.steps.even(f.lag, dt) + 8, gone = goneFrom(v);
+    return this.steps.step(performance.now(), dt * (v.pace ?? 1), [mx * top, mz * top], { x: p.x, z: p.z, t: c[n - 1].st + (this.clock.offset ?? 0) - lag }, base, plain, (from, to) => {
+      const q = { ...to };
+      // People are in the way here as they are there.
+      for (const o of p.foes) {
+        if (o.s === "dead" || o.s === "under" || o.s === "strike") continue;
+        const ox = q.x - o.x, oz = q.z - o.z, d = Math.hypot(ox, oz), m = RADII[o.k] + TUNING.radius + 0.25;
+        if (d < m && Math.abs(o.y - p.y) < 2) (q.x = o.x + (ox / (d || 1)) * m), (q.z = o.z + (oz / (d || 1)) * m);
+      }
+      return walkOn(from, q, p.y, TUNING.radius, gone);
+    });
   }
   /**
    * Your own feet answer sooner than the rest of the world can be shown: others are drawn a little
    * late so they move evenly, you are drawn where the newest pictures say you are by now. What it
    * adds is eased, so a wrong guess glides back instead of jumping.
    */
-  private ahead(v: SunView, dt: number, same: boolean): V3 {
+  private ahead(v: SunView, dt: number, same: boolean, shown: V3): V3 {
     const o: V3 = [0, 0, 0],
       c = this.clock,
       n = c.snaps.length;
@@ -1320,13 +1356,12 @@ export class SunScene {
     }
     const e = same ? 1 - Math.exp(-dt / 0.045) : 1;
     for (let i = 0; i < 3; i++) this.lead[i] += (o[i] - this.lead[i]) * e;
-    const s = this.stepped(v, dt, same, !!(this.reel || this.still || (v.reveal && !v.reveal.over) || v.phase !== "play" || v.paused || v.ride || v.sled || v.down));
-    if (!s[0] && !s[1]) return this.lead;
-    const [x, , z] = this.lead,
-      at = this.clock.latest!;
-    // Up and down with the sand under the steps, unless something else is stood on.
-    const up = at.y - height(at.x, at.z) < 0.12 ? height(at.x + s[0], at.z + s[1]) - height(at.x, at.z) : 0;
-    return [x + s[0], this.lead[1] + up, z + s[1]];
+    const [x, , z] = this.lead, bx = shown[0] + x, bz = shown[2] + z,
+      s = this.stepped(v, dt, same, !!(this.reel || this.still || (v.reveal && !v.reveal.over) || v.phase !== "play" || v.paused || v.ride || v.sled || v.down), [bx, bz]);
+    if (s[0] === bx && s[1] === bz) return this.lead;
+    // Up and down with the ground under the steps, unless in the air.
+    const y = shown[1] + this.lead[1], from = ground(bx, bz, y + 0.4), up = Math.abs(y - from) < 0.12 ? clamp(ground(s[0], s[1], y + 0.4) - from, -0.5, 0.5) : 0;
+    return [s[0] - shown[0], this.lead[1] + up, s[1] - shown[2]];
   }
   private calmY = 0;
   private calmAt: [number, number] = [0, 0];
@@ -1343,19 +1378,19 @@ export class SunScene {
   private playFrame(a: SunView, b: SunView, k: number, v: SunView, dt: number): Frame {
     const same = a.stage === b.stage && a.mission === b.mission && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 14;
     if (!same) k = 1;
-    const lead = this.ahead(v, dt, same), sx = lerp(a.x, b.x, k), sz = lerp(a.z, b.z, k),
+    const sx = lerp(a.x, b.x, k), sz = lerp(a.z, b.z, k), lead = this.ahead(v, dt, same, [sx, lerp(a.y, b.y, k), sz]),
       // Shown ahead of the server's answer, but never into what the server will stop you at.
       { x, z } = (lead[0] || lead[2]) && !v.ride && !v.sled ? walkOn({ x: sx, z: sz }, { x: sx + lead[0], z: sz + lead[2] }, lerp(a.y, b.y, k), TUNING.radius, goneFrom(v)) : { x: sx + lead[0], z: sz + lead[2] },
       steady = this.steady(v, x, lerp(a.y, b.y, k) + lead[1], z, dt),
       y = steady;
-    const slip = (i: 0 | 1) => clamp(this.look[i] - lerp(a.ack[i], b.ack[i], k), -1.5, 1.5);
+    const slip = (i: 0 | 1) => clamp(this.look[i] - lerp(a.ack[i], b.ack[i], k), -MOST_TURN, MOST_TURN);
     const free = v.phase === "play" && !v.paused;
     if (!free) this.look = [...v.ack];
     this.shownAt = lerp(a.time, b.time, k);
     this.hands.step(v, dt);
     const gun = isGun(this.hands.shown) ? this.hands.shown : null;
     let yaw = wrap(angleLerp(a.yaw, b.yaw, k) + (free ? slip(0) : 0)),
-      pitch = clamp(lerp(a.pitch, b.pitch, k) + (free ? slip(1) : 0), -1.3, 1.25);
+      pitch = clamp(lerp(a.pitch, b.pitch, k) + (free ? slip(1) : 0), PITCH[0], PITCH[1]);
     // Easing of the look is for those who ask for it; never while a gun is aimed.
     if (this.opt.smooth > 0 && same && free && !gun) {
       const e = 1 - Math.exp(-dt / (0.006 + 0.07 * this.opt.smooth));
@@ -1364,6 +1399,7 @@ export class SunScene {
     }
     this.yaw = yaw;
     this.pitch = pitch;
+    this.owed = 0;
     const riding = !!v.ride && (v.mission === "back" || v.mission === "banners") && !["call", "board"].includes(v.stage),
       sled = b.sled,
       falling = v.stage === "fall",
@@ -1550,16 +1586,21 @@ export class SunScene {
     if (falling) this.reentry(v, eye, view, dt);
     this.hurt *= Math.exp(-dt * 1.8);
     this.flash = [this.flash[0], this.flash[1], this.flash[2], this.flash[3] * Math.exp(-dt * 7)];
-    this.sharp += ((v.slow > 0 ? 1 : v.evade > 0 ? 0.7 : 0) - this.sharp) * (1 - Math.exp(-dt * (v.evade > 0 ? 18 : 8)));
+    this.sharp += ((v.slow > 0 ? 1 : v.evade > 0 ? 0.7 : v.advice?.first ? 0.4 : 0) - this.sharp) * (1 - Math.exp(-dt * (v.evade > 0 ? 18 : 8)));
+    this.havocLamps.length = 0;
+    const hosts = this.havoc.draw(v, { eye, fwd, t: this.t, dt, low: this.lean, busy: this.motes.n / this.motes.cap, mesh: (n) => this.mesh(n), puff: (p) => this.puff(p), lamp: (px, py, pz, w) => this.havocLamps.push(px, py, pz, w), burst: (px, py, pz, w) => this.havocLamps.push(px, py, pz, w + BURSTS) });
     const count = this.stepPuffs(dt, fwd), war = atWar(v.mission);
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     const done: Frame = {
-      ...gr, ...cam, ...sky, eye, look, items, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
-      grade: { ...gr.grade, sight: this.sharp, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: Math.max(clamp(lerp(a.fade, b.fade, k), 0, 1), this.orris.dark(), this.shown0 !== null && !v.reveal!.over && v.time < 1 ? 1 - smooth(0, 0.45, this.shown0) : 0), bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
+      ...gr, ...cam, ...sky, eye, look, items, hosts, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, ...this.lights(v, dt), wet: war && !this.orris.away && !indoors(v) ? this.orris.front.wetness : 0, shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
+      grade: { ...gr.grade, sight: this.sharp, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: Math.max(clamp(lerp(a.fade, b.fade, k), 0, 1), this.orris.dark(), this.shown0 !== null && !v.reveal!.over && v.time < 1 ? 1 - smooth(0, 0.45, this.shown0) : 0), bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, cool: war && !this.orris.away ? this.orris.front.night : 0, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
     };
     return war && !this.orris.away ? this.orris.front.turn(done, dt, (q) => this.lens(q, lens2), look2) : done;
   }
   private crowd = 0;
+  /** What shots and explosions leave behind them. */
+  readonly havoc = new Havoc();
+  private havocLamps: number[] = [];
   /** How much of a perfect dodge's moment is on the screen, and the side it went. */
   private near = 0;
   private lately = 0;
@@ -1772,7 +1813,13 @@ export class SunScene {
     }
     return k;
   }
-  private lampList(v: SunView, dt: number): Float32Array | undefined {
+  /** Small lamps and whatever is going off are kept apart: the second reach much further. */
+  private lights(v: SunView, dt: number): Pick<Frame, "lamps" | "bursts"> {
+    const own = v.mission.startsWith("r_") ? this.orris.lamps : this.places.lamps, a = sortLights(own), b = sortLights(this.havocLamps);
+    this.havocLamps = b.lamps;
+    return { lamps: this.lampList(v, dt, a.lamps), bursts: a.bursts.length + b.bursts.length ? new Float32Array(strongest([...a.bursts, ...b.bursts])) : undefined };
+  }
+  private lampList(v: SunView, dt: number, own: number[]): Float32Array | undefined {
     const out: number[] = [];
     if (this.flare) {
       out.push(...this.rel(...this.flare.p), this.flare.w);
@@ -1781,10 +1828,12 @@ export class SunScene {
     }
     const ray = this.field.now;
     if (ray && ray.on > 0.05) out.push(...this.rel(ray.x, ray.y + 2.6, ray.z), ray.on * (9 + Math.sin(this.t * 31)));
-    const own = v.mission.startsWith("r_") ? this.orris.lamps : this.places.lamps;
+    out.push(...this.havocLamps);
     if (own.length) {
+      // In the war it is the ones that light the most from here; anywhere else the nearest.
+      const war = v.mission.startsWith("r_"), far = (p: number) => { const d = Math.hypot(all[p * 4], all[p * 4 + 2]); return war ? (d * d + Math.abs(all[p * 4 + 1]) ** 2 + 6) / Math.max(0.01, Math.abs(all[p * 4 + 3])) : d; };
       const all = [...out, ...own],
-        near = Array.from({ length: all.length / 4 }, (_, i) => i).sort((p, q) => Math.hypot(all[p * 4], all[p * 4 + 2]) - Math.hypot(all[q * 4], all[q * 4 + 2]));
+        near = Array.from({ length: all.length / 4 }, (_, i) => i).sort((p, q) => far(p) - far(q));
       return new Float32Array(near.slice(0, 6).flatMap((i) => all.slice(i * 4, i * 4 + 4)));
     }
     if (v.tod < 0.74) return out.length ? new Float32Array(out) : undefined;
@@ -2195,10 +2244,10 @@ export class SunScene {
     const at = this.actor(b),
       far = Math.hypot(a.x - b.x, a.z - b.z) > 6;
     // Out of the ranks a moment ago: from where they were seen standing, not from where the roll has them.
-    if (at.ease === undefined) at.ease = b.man !== undefined && b.man >= 0 ? this.orris.front.ranks.manners.taken(b.man) : null;
+    if (at.ease === undefined) at.ease = b.man !== undefined && b.man >= 0 ? this.orris.front.ranks.taken(b.man, b.x - SHORE.x, b.z - SHORE.z) : null;
     if (at.ease && Math.hypot(...at.ease) < 0.01) at.ease = null;
     const eased = at.ease;
-    if (eased) (eased[0] *= Math.exp(-dt / 0.25)), (eased[1] *= Math.exp(-dt / 0.25));
+    if (eased) (eased[0] *= Math.exp(-dt / 0.4)), (eased[1] *= Math.exp(-dt / 0.4));
     const x = (far ? b.x : lerp(a.x, b.x, k)) + (eased?.[0] ?? 0),
       y = far ? b.y : lerp(a.y, b.y, k),
       z = (far ? b.z : lerp(a.z, b.z, k)) + (eased?.[1] ?? 0),

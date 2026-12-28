@@ -1,4 +1,5 @@
 /** SUNBOUND on the server: the game's state and the small helpers every part of it uses. */
+import type { Advice, Hints, Lesson } from "../shared/sunboundadvice.ts";
 import { NEUTRAL, REST, TUNING as C, clamp, forward, type DodgeKind, type FoeKind, type FoeState, type Q4, type Tune, type RideView, type SledView, type Slash, type SunEvent, type SwingStyle, type V3, type PoseKind } from "../shared/sunbound.ts";
 import { BOSS_BAR, campaignOf, emptySave, readSave, type CampaignId, type Save, type Slots } from "../shared/sunboundstory.ts";
 import { reading, talk } from "../shared/sunboundscript.ts";
@@ -10,6 +11,7 @@ import { SEATED } from "../shared/sunboundfleet.ts";
 import type { Operation } from "../shared/sunboundoperation.ts";
 import type { Army } from "./sunboundbattle.ts";
 import type { SpireState } from "./sunboundspire.ts";
+import type { Wrath } from "./sunboundwrath.ts";
 
 export type Attack = {
   name: string;
@@ -304,6 +306,14 @@ export type Foe = {
   route: [number, number][];
   leg: number;
   side: number;
+  /** Held up by a corner: for how long, until when they step round it, and to which side. */
+  jam?: number;
+  round?: number;
+  past?: number;
+  aside?: [number, number];
+  tries?: number;
+  /** Standing until then: the crowd in front leaves no room. */
+  wait?: number;
   v: number | null;
   vAt: number;
   phase: number;
@@ -438,6 +448,8 @@ export type Beam = {
   prey: number;
 };
 export type Mode = "walk" | "fall" | "ride" | "sled" | "still";
+/** What is being said to one player, and (the leader's) what is being taught and how far the world has slowed for it. */
+export type Coach = { tip: Advice | null; n: number; /** Taught once and missed. */ tries: number; teach: { seat: number; l: Lesson; t: number } | null; slow: number; rest: number };
 export type Sun = {
   /** Everyone playing, the leader first. Alone, it holds just the one. */
   party: Sun[];
@@ -510,6 +522,9 @@ export type Sun = {
   counter: number;
   /** Help with dodging: 0 none, 1 a little, 2 a lot. */
   assist: 0 | 1 | 2;
+  /** How much is said about the best move, and what is being said (sunboundadvice.ts). */
+  hints: Hints;
+  coach: Coach;
   stun: number;
   lock: number;
   stop: number;
@@ -528,6 +543,8 @@ export type Sun = {
   army: Army | null;
   /** Stormspire, while it stands. */
   spire: SpireState | null;
+  /** What it does to the landing before it comes across. */
+  wrath: Wrath | null;
   op: Operation | null;
   /** Marked ground about to go up. */
   blasts: { id: number; x: number; y: number; z: number; r: number; t: number; done: boolean }[];
@@ -580,7 +597,7 @@ export type Sun = {
   show: boolean;
   /** The same for Reenacted's, by name. */
   cues: string[];
-  reveal: (Reveal & { push: number; free: boolean; rush: boolean }) | null;
+  reveal: (Reveal & { push: number; free: boolean; rush: boolean; /** The world goes on while it is shown, and nobody can be hurt. */ live?: boolean }) | null;
   reveals: number;
   /** The stage whose opening has been shown: it doesn't come up out of the dark a second time. */
   opened: string;
@@ -616,8 +633,9 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, floor: true, fallFrom: 0,
     tune: { n: 0, by: "", sens: 1.15, smooth: 1, slash: 1, buzz: 1, again: 0 }, soon: "", ready: "",
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
+    hints: 1, coach: { tip: null, n: 0, tries: 0, teach: null, slow: 0, rest: 0 },
     guard: false, guardAt: -9, guardLine: null, pose: null, iai: 0, poseAsk: 0, auto: false, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
-    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, spire: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
+    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, spire: null, wrath: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: slots[first], slots, seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0, show: false, cues: [], reveal: null, reveals: 0, opened: "",
@@ -632,7 +650,7 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
  */
 const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
   "tune", "ready", "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
-  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "slots", "stepFoot", "buzz", "saves", "kit",
+  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "hints", "coach", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "slots", "stepFoot", "buzz", "saves", "kit",
 ]);
 export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {
   const g = newSun(save, 0, campaignOf(lead.save));

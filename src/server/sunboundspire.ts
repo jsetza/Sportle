@@ -503,6 +503,8 @@ function arena(g: Sun, resumed: boolean, x: number, z: number, yaw = 0) {
   ashore(g, resumed, x, z, yaw, 4);
   const m = recall(g), p = g.props;
   drop(g, ...LOOSE);
+  p.wake = -1;
+  g.wrath = null;
   Object.assign(p, { standard: 1, stdAt: -1, held: 3, runner: -1, yard: -1, battery: -1, shutter: 1, skim: 1, clamp0: 1, clamp1: 1, turned: 1, up: 1 });
   drop(g, "train", "stopped", "push", "mixed", "hold", "block", "empty", "won", "wonAt", "heldAt");
   barrageFrom(g, resumed);
@@ -550,7 +552,7 @@ export const SPIRE_SCENES: Record<string, Scene> = {
       p.sled = 0;
       if (!p.clasp0) bring(g, "crab", -(SLED.w / 2 + 0.35), SLED.z0, -1, true)!.h = Math.PI / 2;
       if (!p.clasp1) bring(g, "crab", SLED.w / 2 + 0.35, SLED.z0, 1, true)!.h = -Math.PI / 2;
-      if (!resumed) speak(g, [[0.5, "TAVI: That's a sun bomb. That's… they pulled that out of the harbour. It works?"], [4.4, "MARO, radio: It works. Please don't knock on it."], [7.6, "TAVI: Two of those things have it by the rails. When it clicks twice, step sideways."]]);
+      if (!resumed) speak(g, [[0.5, "TAVI: That's it. That's the sun bomb. …They pulled that out of the harbour. It works?"], [4.4, "MARO, radio: It works. Please don't knock on it."], [7.6, "TAVI: Two of those things have it by the rails. When it clicks twice, step sideways."]]);
     },
     step(g, dt) {
       const p = g.props, s = g.spire!;

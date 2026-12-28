@@ -5,11 +5,12 @@
  * Every picture follows the server's numbers and clock. No rules here.
  */
 import { add, clamp, lerp, mul as times, qmul, qrot, smooth, sub, type Q4, type V3 } from "../shared/sunbound.ts";
-import { AWNING, BASIN, BLUE, BUTTRESS, FALL, GANTRY, HIT_SHIPS, LUCKY, MACHINE, PARAPETS, RAKE, RETREAT, SHELLS, SLED, SPIRE, SUNK, SUNS, THROWN, VAULT, eyeAt, frontAt, isSpire, rakeAt, readSpire, risen, sledAt, sunsOf, type Machine, type SpireAttack } from "../shared/sunboundspire.ts";
+import { AWNING, BASIN, BIG, BLUE, BODY, BUTTRESS, FALL, GANTRY, HIT_SHIPS, LUCKY, MACHINE, PARAPETS, PIT, RAKE, RETREAT, SHELLS, SLED, SPIRE, SUNS, THROWN, VAULT, WALK, eyeAt, frontAt, isSpire, rakeAt, readSpire, risen, sledAt, strideAt, sunsOf, wokenFor, type Machine, type SpireAttack } from "../shared/sunboundspire.ts";
 import { seeded } from "../shared/sunboundfleet.ts";
 import { landAt } from "../shared/sunboundshore.ts";
 import { matrix, rx, ry, rz } from "./sunboundpose.ts";
-import { LENGTHS } from "./sunboundspiremesh.ts";
+import { HIPS, LENGTHS } from "./sunboundspiremesh.ts";
+import { WrathShow } from "./sunboundwrathview.ts";
 import { Barrage } from "./sunboundbarrage.ts";
 import type { Kit } from "./sunboundfront.ts";
 
@@ -25,102 +26,151 @@ export class SpireShow {
   private hits = new Map<number, { t: number; p: V3 }>();
   /** The war over its head. */
   readonly war = new Barrage();
-  private lids = [0.06, 0.06];
+  /** What it does to the landing, and every hole and thrown piece there is. */
+  readonly wrath = new WrathShow();
+  private lids = [0.06, 0.06, 0.06];
+  private planted = -1;
   private doors = 0;
   private feet = new Map<number, number>();
   private was = "";
   /** How bright the blast is on everything just now, 0..1, for the light in the sky. */
   flash = 0;
-  /** Long before it wakes: a dead tower over the harbour, seen from the flight in and from everywhere on the shore. */
-  static asleep = (k: Kit["v"]) => (k.mission === "r_shore" && !isSpire(k.stage)) || (k.mission === "r_drop" && (k.stage === "guns" || k.stage === "land" || k.stage === "exit"));
   /** Is there a tower to be drawn or its remains? */
   static here = (k: Kit["v"]) => k.mission === "r_shore" && isSpire(k.stage);
 
   draw(k: Kit) {
     const v = k.v, p = v.props, year = v.mission === "r_line";
-    if (v.mission === "r_drop" || (v.mission === "r_shore" && !isSpire(v.stage))) this.slits(k);
     this.flash = 0;
-    if (SpireShow.asleep(v)) (this.lids = [0.06, 0.06]), this.tower(k, 0, null, true);
+    if (!SpireShow.here(v) && !year) {
+      const t = wokenFor(p, v.stage, k.t);
+      if (t === null || !(v.mission === "r_shore" || v.mission === "r_drop")) this.lids = [0.06, 0.06, 0.06], (this.planted = -1);
+      else this.pit(k, t), this.tower(k, risen(t), null, null);
+    }
     const near = k.vis(k.rel(0, 6, -110), 60, 1500);
     if (near) this.pieces(k, year);
-    if (year) { this.ruins(k); return; }
+    if (year) { this.pit(k, 999); this.ruins(k); return; }
     if (!SpireShow.here(v)) { this.done.clear(); this.hits.clear(); this.feet.clear(); this.doors = 0; if (near) k.two("blastdoors", QI, k.rel(VAULT.x + VAULT.w / 2 - VAULT.t / 2, 4, VAULT.door.z), QI, k.rel(VAULT.x + VAULT.w / 2 - VAULT.t / 2, 4, VAULT.door.z)); return; }
     if (this.was !== v.stage) { this.was = v.stage; if (v.stage === "spirewake") this.done.clear(), this.hits.clear(); }
-    const boom = since(k, "boom"), rise = v.stage === "spirewake" ? (k.cue ? risen(k.r) : 1) : 1, s = v.spire;
+    const boom = since(k, "boom"), walk = v.stage === "spirewake" && k.cue ? k.r : null, s = v.spire;
+    this.pit(k, 999);
     if (near) this.arena(k, boom);
-    if (boom === null || boom < 9) this.tower(k, rise, boom);
+    this.tower(k, 1, boom, walk);
     if (boom !== null) this.fall(k, boom);
     if (boom === null || boom < FALL.front) for (const a of s?.a ?? []) (a.k === "rake" ? this.rake(k, a) : a.k === "suns" ? this.suns(k, a) : this.hook(k, a));
     if (near) for (const m of s?.m ?? []) this.machine(k, m);
     if (near) this.people(k, boom);
   }
 
-  /** Long before: two dark slits in the sea wall, and rain that runs the wrong way along their edges. */
-  private slits(k: Kit) {
-    const u = (k.t * 0.11) % 1;
-    if (!k.vis(k.rel(0, 6, -97), 14, 700)) return;
-    for (const x of [-7.6, 7.6]) {
-      k.line([x, 4.1, -96.2], [x, 5.4, -96.2], 0.09, 0.09, [0.012, 0.014, 0.016], [0.012, 0.014, 0.016]);
-      if (u < 0.09) for (let i = 0; i < 7; i++) { const y = 4 + ((u / 0.09 + i / 7) % 1) * 1.6, q = x + (i % 2 ? 0.13 : -0.13); k.line([q, y, -96.18], [q, y + 0.22, -96.18], 0.012, 0.02, [0.5, 0.6, 0.66], [0.9, 1.05, 1.15]); }
-    }
+  /** The ground it came out of: it breaks, stands on end, and stays like that. */
+  private pit(k: Kit, t: number) {
+    const o = k.rel(PIT.x, BASIN.floor - 6, PIT.z), up = smooth(0, 4.5, t);
+    if (up <= 0 || !k.vis(o, 120, 5200)) return;
+    k.put("spirepit", QI, [o[0], o[1] - 26 * (1 - up), o[2]], PIT.r * (0.8 + 0.2 * up), { far: true, shadow: false });
+    if (t > 11) { if (Math.random() < k.dt * 1.6) this.dust(k, 0.8, 5); return; }
+    // Everything that was on top of it: dirt in columns, a wall of dust, whole rooms of basalt thrown over the port.
+    const f = smooth(0, 1.4, t) * (1 - smooth(7.4, 11, t));
+    for (let i = 0; i < k.dt * (k.low ? 16 : 44) * f; i++) this.dust(k, 1 + Math.random(), 12);
+    for (let i = 0; i < k.dt * (k.low ? 8 : 22) * f; i++) { const a = Math.random() * TAU, w = 14 + 26 * Math.random(); k.puff({ x: PIT.x + Math.cos(a) * 60, y: 8, z: PIT.z + Math.sin(a) * 60, vx: Math.cos(a) * w, vy: 45 + 75 * Math.random(), vz: Math.sin(a) * w, life: 4.4 + Math.random() * 2, s0: 8, s1: 34, r: 0.2, g: 0.115, b: 0.07, a: 0.9, drag: 0.3, fall: 14 }); }
+    // The fire it stands in down there, on the underside of everything it throws up.
+    for (let i = 0; i < k.dt * (k.low ? 10 : 26) * f; i++) { const a = Math.random() * TAU, q = 30 + 34 * Math.random(); k.puff({ x: PIT.x + Math.cos(a) * q, y: 4, z: PIT.z + Math.sin(a) * q, vx: Math.cos(a) * 9, vy: 34 + 46 * Math.random(), vz: Math.sin(a) * 9, life: 1.8 + Math.random(), s0: 16, s1: 40, r: 1, g: 1, b: 1, a: -0.9, drag: 0.7, seed: 1 + Math.random() }); }
+    for (let i = 0; i < k.dt * (k.low ? 60 : 190) * f; i++) { const a = Math.random() * TAU; k.puff({ x: PIT.x + Math.cos(a) * 50, y: 6, z: PIT.z + Math.sin(a) * 50, vx: Math.cos(a) * 26 * Math.random(), vy: 40 + 70 * Math.random(), vz: Math.sin(a) * 26 * Math.random(), life: 2 + 2 * Math.random(), s0: 0.5, s1: 0.2, r: 10, g: 4, b: 1.1, a: -1, drag: 0.4, stretch: 0.05, fall: 14 }); }
+    k.burst(PIT.x, 30, PIT.z + 70, 420 * f);
+    this.wrath.blasts.flash = Math.max(this.wrath.blasts.flash, 0.16 * f * (0.7 + 0.3 * Math.sin(k.t * 23) * Math.sin(k.t * 7.3)));
+    const n = Math.floor(t * 4);
+    if (t < 8 && this.once("P" + n)) this.wrath.blasts.shed([PIT.x + (seeded(n, 1) - 0.5) * 90, 12, PIT.z + 50 * seeded(n, 2)], 300, k.low ? 2 : 6, "earth", 0.3);
   }
+  private dust(k: Kit, up: number, n: number) { const a = Math.random() * TAU, q = PIT.r * (0.75 + 0.5 * Math.random()); k.puff({ x: PIT.x + Math.cos(a) * q, y: 6 + 10 * Math.random(), z: PIT.z + Math.sin(a) * q, vx: Math.cos(a) * n, vy: 5 * up + 9 * Math.random(), vz: Math.sin(a) * n, life: 5 + 4 * Math.random(), s0: 14, s1: 46, r: 0.19 * up, g: 0.145 * up, b: 0.115, a: 0.5, drag: 0.5 }); }
+  private once(id: string) { if (this.done.has(id)) return false; this.done.add(id); return true; }
 
   // ——— the tower ———
-  private tower(k: Kit, rise: number, boom: number | null, asleep = false) {
-    const s = k.v.spire, t = boom ?? -1, base = lerp(-SUNK, 0, rise), shake = rise < 1 && !asleep ? Math.sin(k.t * 31) * 0.2 * (1 - rise) : 0;
-    if (t >= 6.6) return;
-    // It lifts, buckles inward at the foot, and folds toward the sea side, the top last.
-    const lift = boom === null ? 0 : 2.6 * smooth(FALL.line, 0.5, t) * (1 - smooth(0.5, 0.85, t)), buckle = smooth(0.45, 1.6, t), lean = smooth(1.2, FALL.folds + 0.6, t) ** 1.7;
-    const drop = [0, 8 * smooth(0.7, 2, t), 0, 0], turn = [0, 0.56 * lean, 0.74 * lean, 0.6 * lean], m = new Float32Array(64), pose: { q: Q4; p: V3 }[] = [];
-    let q: Q4 = QI, at: V3 = [SPIRE.x + shake, F + base + lift - 74 * smooth(3.7, 6, t) ** 1.4, SPIRE.z];
+  /**
+   * The four lengths of it and its legs. `rise`: how far out of the ground; `boom`: seconds since the
+   * bomb; `walk`: seconds into its walk to the basin. It is drawn from the model's own metres, `BIG` times over.
+   */
+  private tower(k: Kit, rise: number, boom: number | null, walk: number | null) {
+    const v = k.v, s = v.spire, t = boom ?? -1, atPit = !SpireShow.here(v), go = walk !== null ? strideAt(walk) : null, low = rise < 1 ? (1 - rise) * (BODY.high + 16) * BIG : 0, shake = low ? Math.min(1, low / 60) * 1.5 : 0;
+    // It goes over inland, about its two far feet: slowly at first. The upper lengths hang back, and break when they arrive.
+    const over = clamp((t - 0.75) / (FALL.over - 0.75), 0, 1), tip = 1.625 * over ** 2.7, lag = 0.13 * Math.sin(Math.PI * Math.min(1, over * 1.02)), gone = 0;
+    const m = new Float32Array(128), pose: { q: Q4; p: V3 }[] = [], lean = go ? qmul(rx(go.pitch), rz(go.roll)) : low ? qmul(rx(0.006 * shake * Math.sin(k.t * 17)), rz(0.006 * shake * Math.sin(k.t * 21))) : QI;
+    let at: V3 = go ? [go.x, F + go.y, go.z] : [(atPit ? PIT.x : SPIRE.x) + shake * 0.5 * Math.sin(k.t * 37), F - low, atPit ? PIT.z : SPIRE.z], q: Q4 = lean;
+    if (t > 0) { const far: V3 = [0, 0, BODY.legs[2][1] * BIG], pin = add(at, far); q = rx(-tip); at = add(pin, qrot(q, times(far, -1))); at[1] += 5 * smooth(FALL.line, 0.5, t) * (1 - smooth(0.5, 0.95, t)); }
+    const base = at, turn = q;
     for (let i = 0; i < 4; i++) {
-      // Each length turns about where it meets the one below it, so the whole thing folds like a wrist.
-      const piv = i ? LENGTHS[i - 1] : 0, pin = add(at, qrot(q, [0, piv, 0]));
-      q = i ? qmul(q, qmul(rx(-turn[i]), rz((i % 2 ? 0.12 : -0.16) * lean))) : qmul(QI, rz(0.02 * buckle));
-      at = add(pin, qrot(q, [0, -piv - drop[i], 0]));
+      const piv = (i ? LENGTHS[i - 1] : 0) * BIG, pin = add(at, qrot(q, [0, piv, 0]));
+      if (i) q = qmul(q, qmul(rx(lag * [0, 0.5, 1, 1.3][i] - 0.02 * i * smooth(0.96, 1, over)), rz((i % 2 ? 0.035 : -0.05) * smooth(0.9, 1, over))));
+      at = add(pin, qrot(q, [0, -piv, 0]));
+      if (i) at = add(at, qrot(q, [0, 7 * i * smooth(0.93, 1, over), 0]));
       pose.push({ q, p: at });
-      matrix(m, i, q, k.rel(...at), i ? 1 : 1 - 0.12 * buckle);
+      matrix(m, i, q, k.rel(...at), BIG);
     }
-    const seen = k.vis(k.rel(SPIRE.x, 80 + base, SPIRE.z), 110, 9000), gone = smooth(5.2, 7.6, t);
-    if (seen) k.raw({ mesh: k.c.mesh("stormspire"), bones: m, glow: asleep ? 0 : smooth(0.35, 0.8, rise), far: true, gone, shadow: t < 4 && !asleep });
-    // Dark and shut, they are lost against it from any way off.
-    if (asleep && Math.hypot(...k.rel(SPIRE.x, 20, SPIRE.z)) > 130) return;
-    if (rise > 0.5 && t < 3) this.war.weapons(k, pose, rise);
+    // Its legs: hung from the skirt, each foot where it was last put down.
+    BODY.legs.forEach(([x, z], i) => {
+      const hip = HIPS[i], h = add(base, qrot(turn, times(hip, BIG))), rest = times(sub([x, 0, z], hip), BIG);
+      let lq = turn;
+      if (go) { const to = sub(add([go.x, F, go.z], add([x * BIG, 0, z * BIG], go.feet[i])), h), a = times(rest, 1 / Math.hypot(...rest)), b = times(to, 1 / Math.hypot(...to)), c: V3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], w = 1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2], l = Math.hypot(...c, w); lq = [c[0] / l, c[1] / l, c[2] / l, w / l]; }
+      matrix(m, 4 + i, lq, k.rel(...add(h, qrot(lq, times(hip, -BIG)))), BIG);
+    });
+    if (go) this.tread(k, go);
+    const on = (bone: number, p: V3): V3 => add(pose[bone].p, qrot(pose[bone].q, times(p, BIG))), mid = on(1, [0, 40, 0]);
+    k.raw({ mesh: k.c.mesh("stormspire"), bones: m, glow: (t < 0 ? 1 : lerp(1.6, 0.12, smooth(1, 9, t))) * (0.9 + 0.1 * Math.sin(k.t * 2.1)), far: true, gone, shadow: t < 0 || t > FALL.over });
+    if (t > FALL.over + 0.4) return;
+    if (t < 3 && !atPit) this.war.weapons(k, pose, 1);
+    // The small one it has let down over the basin.
+    const down = atPit ? 0 : walk !== null ? smooth(WALK.over - 0.4, WALK.over + 1.4, walk) : 1, live = s?.a ?? [], hook = live.some((a) => a.k === "hook" && k.t < a.at + a.warn + 0.3), rake = live.some((a) => a.k === "rake" && k.t < a.at + a.warn + a.run), pin = boom !== null ? 1 : 0, hub = down > 0 && t < 1.2;
+    if (hub) k.put("spirehub", QI, k.rel(SPIRE.x, F + 42 * (1 - down) + 30 * smooth(0.2, 1.2, t), SPIRE.z), 1, { far: true, glow: 1, shadow: false });
     // The eyes: each looks where the server says it looks, and narrows before it does anything.
-    const live = s?.a ?? [], hook = live.some((a) => a.k === "hook" && k.t < a.at + a.warn + 0.3), rake = live.some((a) => a.k === "rake" && k.t < a.at + a.warn + a.run), pin = boom !== null ? 1 : 0;
-    for (const [i, w, a, on] of [[0, "upper", s?.hi ?? 0.4, hook], [1, "lower", s?.lo ?? -0.3, rake]] as const) {
-      this.lids[i] += ((rise < 0.6 ? 0.06 : on ? 0.34 : 0.86) - this.lids[i]) * (1 - Math.exp(-k.dt * 6));
-      const part = pose[i ? 1 : 3], heading = a + (k.cue ? 0.6 * Math.sin(k.r * (i ? 0.9 : 1.4) + i * 2) : 0), local = sub(eyeAt(w, heading), [SPIRE.x, F, SPIRE.z]), o = add(part.p, qrot(part.q, local)), open = pin ? 0.06 : this.lids[i], far = Math.hypot(...k.rel(...o));
-      if (t > 4) continue;
-      const pitch = i ? 0.32 : -0.1, turned = qmul(part.q, qmul(ry(heading), rx(pitch))), e = new Float32Array(64), glow = (pin ? 3 : 1) * (0.9 + 0.1 * Math.sin(k.t * 17 + i)) * (asleep ? 0 : rise > 0.6 ? 1 : 0.1);
-      const big = i ? 1.15 : 0.95;
-      for (let b = 0; b < 4; b++) matrix(e, b, b === 1 ? qmul(turned, rx(0.34 * (open - 1))) : b === 2 ? qmul(turned, rx(-0.34 * (open - 1))) : turned, k.rel(...add(o, qrot(turned, [0, b === 1 ? (open - 1) * 1.5 * big : b === 2 ? (1 - open) * 1.5 * big : 0, 0]))), b === 3 ? big * (pin ? 0.2 : lerp(0.15, 1, smooth(0.08, 0.34, open))) : big);
-      k.raw({ mesh: k.c.mesh("spireeye"), bones: e, glow, far: true, shadow: false });
-      if (asleep) continue;
+    const me = sub([v.x, 0, v.z], k.at), watch = Math.atan2(me[0] - base[0], me[2] - base[2]), W2 = this.wrath;
+    for (const i of [0, 1, 2] as const) {
+      if (i === 1 && (!hub || down < 1)) continue;
+      const open0 = rise < (i === 2 ? 0.86 : 0.95) ? 0.06 : (i === 0 ? hook : i === 1 ? rake : W2.hot > 0.5) ? 0.34 : 0.86;
+      this.lids[i] += (open0 - this.lids[i]) * (1 - Math.exp(-k.dt * 5));
+      const a = i === 0 ? (atPit ? 0.5 * Math.sin(k.t * 0.23) : (s?.hi ?? 0.4)) : i === 1 ? (s?.lo ?? -0.3) : atPit ? W2.look : watch + 0.1 * Math.sin(k.t * 0.7), heading = a + (go ? 0.4 * Math.sin(k.r * 1.4 + i * 2) : 0), e = i === 0 ? BODY.upper : BODY.mid;
+      const part = i === 1 ? { q: QI, p: [0, 0, 0] as V3 } : pose[i ? 1 : 3], o = i === 1 ? eyeAt("lower", heading) : on(i ? 1 : 3, [Math.sin(heading) * e.r, e.y, Math.cos(heading) * e.r]), open = pin ? 0.06 : this.lids[i], far = Math.hypot(...k.rel(...o));
+      if (t > 5) continue;
+      const pitch = i === 1 ? 0.32 : i ? 0.5 : -0.1, turned = qmul(part.q, qmul(ry(heading), rx(pitch))), em = new Float32Array(64), glow = (pin ? 3 : 1) * (0.9 + 0.1 * Math.sin(k.t * 17 + i)) * (open > 0.1 ? 1 : 0.1), big = i === 1 ? 1.15 : (i ? 1.45 : 0.95) * BIG;
+      for (let b = 0; b < 4; b++) matrix(em, b, b === 1 ? qmul(turned, rx(0.34 * (open - 1))) : b === 2 ? qmul(turned, rx(-0.34 * (open - 1))) : turned, k.rel(...add(o, qrot(turned, [0, b === 1 ? (open - 1) * 1.5 * big : b === 2 ? (1 - open) * 1.5 * big : 0, 0]))), b === 3 ? big * (pin ? 0.2 : lerp(0.15, 1, smooth(0.08, 0.34, open))) : big);
+      k.raw({ mesh: k.c.mesh("spireeye"), bones: em, glow, far: true, shadow: false });
+      if (open < 0.1 && !pin) continue;
       // Seen from the far side of a harbour it is still a light.
-      const dir = qrot(turned, [0, 0, 1]), to = times(k.rel(...o), -1 / Math.max(1, far)), face = Math.max(0, dir[0] * to[0] + dir[1] * to[1] + dir[2] * to[2]), g = (0.5 + face ** 3 * 2.4) * (pin ? 0.35 : 1) * (rise > 0.6 ? 1 : 0);
-      const g0 = add(o, times(dir, 1.5 * big)), size = Math.max(1.6, far * 0.016) * (0.6 + 0.4 * open);
-      k.puff({ x: g0[0], y: g0[1], z: g0[2], life: Math.max(0.02, k.dt * 1.5), s0: size, s1: size, r: 3.4 * g, g: 2.5 * g, b: 1.3 * g, a: -0.7, drag: 0 });
-      if (i) k.lamp(g0[0], g0[1], g0[2], 30 * g);
-      // A shaft of it through the rain.
-      if (!pin) { const l = add(g0, times(dir, i ? 46 : 90)); k.line(g0, l, 0.9 * open * big, i ? 5 : 9, k3([0.2, 0.15, 0.08], 0.9 * g), [0, 0, 0]); }
+      const dir = qrot(turned, [0, 0, 1]), to = times(k.rel(...o), -1 / Math.max(1, far)), face = Math.max(0, dir[0] * to[0] + dir[1] * to[1] + dir[2] * to[2]), g = (0.5 + face ** 3 * 2.4) * (pin ? 0.35 : 1);
+      const g0 = add(o, times(dir, 1.5 * big)), size = Math.max(1.4 * big, far * 0.02) * (0.6 + 0.4 * open);
+      k.puff({ x: g0[0], y: g0[1], z: g0[2], life: Math.max(0.02, k.dt * 1.5), s0: size, s1: size, r: 3.4 * g, g: 2.3 * g, b: 1.1 * g, a: -0.7, drag: 0 });
+      if (i === 1) k.lamp(g0[0], g0[1], g0[2], 30 * g);
+      if (pin) continue;
+      // A shaft of it through the rain; the great one finds people on the ground with it.
+      const l = add(g0, times(dir, i === 1 ? 46 : 240));
+      if (i === 2) { const f = 0.055 * smooth(0, 1, open); k.line(g0, l, 7 * open, 34, [1.1 * f, 0.72 * f, 0.34 * f], [0, 0, 0]); }
+      else k.line(g0, l, 0.9 * open * big, i ? 5 : 44, k3([0.2, 0.15, 0.08], 0.9 * g), [0, 0, 0]);
     }
     // Three vents toward the shore. They peel back before anything comes out of them.
-    const suns = live.find((a) => a.k === "suns" && k.t < a.at + a.warn), peel = suns ? smooth(0, 0.7, k.t - suns.at) : 0;
+    const sun = live.find((a) => a.k === "suns" && k.t < a.at + a.warn), storm = (v.wrath ?? []).find((a) => a.k === "rain" && k.t >= a.at && k.t < a.at + a.warn + a.run), peel = sun ? smooth(0, 0.7, k.t - sun.at) : 0, wide = storm ? smooth(0, 0.6, k.t - storm.at) : 0;
+    const vent = (o: V3, q0: Q4, size: number, peel: number) => { const e = new Float32Array(64), r = k.rel(...o); matrix(e, 0, q0, r, size); for (let j = 0; j < 3; j++) { const spin = rz((j / 3) * TAU); matrix(e, j + 1, qmul(qmul(q0, spin), qmul(rx(-1.25 * peel), qmul(rz((-j / 3) * TAU), QI))), r, size); } k.raw({ mesh: k.c.mesh("spirevent"), bones: e, glow: 0.05 + peel, far: true, shadow: false }); };
     if (t < 3) for (let i = 0; i < 3; i++) {
-      const a = (i - 1) * 0.72, o = add(pose[2].p, qrot(pose[2].q, [Math.sin(a) * 8.2, SPIRE.vents, Math.cos(a) * 7.6])), q0 = qmul(pose[2].q, qmul(ry(a), rx(-0.5))), e = new Float32Array(64), r = k.rel(...o);
-      matrix(e, 0, q0, r);
-      for (let j = 0; j < 3; j++) { const spin = rz((j / 3) * TAU); matrix(e, j + 1, qmul(qmul(q0, spin), qmul(rx(-1.25 * peel), qmul(rz((-j / 3) * TAU), QI))), r); }
-      k.raw({ mesh: k.c.mesh("spirevent"), bones: e, glow: 0.05 + peel, far: true, shadow: false });
+      const a = (i - 1) * 0.72;
+      vent(on(2, [Math.sin(a) * 8.2, BODY.vents, Math.cos(a) * 7.6]), qmul(pose[2].q, qmul(ry(a), rx(-0.5))), BIG, wide);
+      if (hub && down === 1) vent([SPIRE.x + Math.sin(a) * 8.2, F + BODY.vents, SPIRE.z + Math.cos(a) * 8.2], qmul(ry(a), rx(0.5)), 1, peel);
     }
-    // The sea round its foot, while it comes up and after.
-    if (rise < 1 && !asleep) {
-      this.boil(k, 26, 60 * (1 - rise) + 8);
-      if (Math.random() < k.dt * 9) k.ring(SPIRE.x + (Math.random() - 0.5) * 20, SPIRE.z + 10);
-    }
-    // Water running off it for as long as it stands.
-    if (!k.low && t < 0.5) for (let i = 0; i < 5; i++) { const a = seeded(i, 5) * TAU, y = lerp(14, 60, (1 - ((k.t * 0.35 + seeded(i, 6)) % 1))) + base; if (y > 5) k.line([SPIRE.x + Math.sin(a) * 11.4, y, SPIRE.z + Math.cos(a) * 10], [SPIRE.x + Math.sin(a) * 11.4, y + 5, SPIRE.z + Math.cos(a) * 10], 0.05, 0.02, [0.12, 0.15, 0.17], [0, 0, 0]); }
+    if (t > 1) return;
+    // Dirt and water run off it while it comes up; afterwards smoke, from low down, and steam round its feet.
+    if (low > 1) for (let i = 0; i < k.dt * (k.low ? 20 : 60); i++) { const a = Math.random() * TAU, y = 20 + Math.random() * Math.max(10, rise * 300), w = 46 - y * 0.05; k.puff({ x: base[0] + Math.cos(a) * w, y, z: base[2] + Math.sin(a) * w * 0.86, vx: Math.cos(a) * 5, vy: 10 * (1 - rise), vz: Math.sin(a) * 5, life: 2.4 + Math.random(), s0: 1.6, s1: 7, r: 0.09, g: 0.085, b: 0.08, a: 0.6, drag: 0.3, fall: 16 }); }
+    if (k.vis(k.rel(...mid), 200) && Math.random() < k.dt * (k.low ? 1.2 : 3)) { const a = Math.random() * TAU, y = [0.46, 0.7, 1][Math.floor(Math.random() * 3)] * BODY.vents * BIG; k.puff({ x: base[0] + Math.cos(a) * 44, y, z: base[2] + Math.sin(a) * 38, vx: 5, vy: 5, vz: 2, life: 8 + Math.random() * 4, s0: 9, s1: 40, r: 0.05, g: 0.05, b: 0.055, a: 0.42, drag: 0.06 }); }
+    // Furnaces: what is under it stands in their light.
+    if (!atPit) k.burst(SPIRE.x, 46, SPIRE.z + 12, 150 * (0.9 + 0.1 * Math.sin(k.t * 5)));
   }
+  /** Each time a pair of feet is put down. */
+  private tread(k: Kit, go: ReturnType<typeof strideAt>) {
+    if (this.planted < 0 || this.planted > go.planted) this.planted = go.planted;
+    if (go.planted === this.planted) return;
+    const pair = go.planted % 2 ? [0, 3] : [1, 2];
+    this.planted = go.planted;
+    for (const i of pair) {
+      const x = go.x + BODY.legs[i][0] * BIG + go.feet[i][0], z = go.z + BODY.legs[i][1] * BIG + go.feet[i][2], y = Math.max(0, landAt(x, z));
+      for (let n = 0; n < (k.low ? 14 : 40); n++) { const a = Math.random() * TAU, w = 14 + 16 * Math.random(); k.puff({ x: x + Math.cos(a) * 9, y: y + 1, z: z + Math.sin(a) * 9, vx: Math.cos(a) * w, vy: 2 + 6 * Math.random(), vz: Math.sin(a) * w, life: 2.6 + 1.6 * Math.random(), s0: 3, s1: 14, r: 0.15, g: 0.145, b: 0.14, a: 0.5, drag: 1.3, fall: 1 }); }
+      this.wrath.blasts.shed([x, y + 2, z], 12, k.low ? 4 : 14, "earth", 0.6);
+    }
+  }
+  /** What is still standing of its feet, and the great lengths of it lying inland, for as long as there is anybody to look. */
+  private stubs(k: Kit) { for (const [x, z] of SPIRE.legs) k.put("spirestub", ry(x * 0.02), k.rel(x, F - 0.5, z), 1, { far: true }); }
   private boil(k: Kit, r: number, n: number) {
     for (let i = 0; i < k.dt * n; i++) { const a = Math.random() * TAU, q = r * (0.35 + 0.65 * Math.random()); k.puff({ x: SPIRE.x + Math.sin(a) * q, y: W + 0.2, z: SPIRE.z + Math.cos(a) * q, vx: Math.sin(a) * 5, vy: 5 + Math.random() * 9, vz: Math.cos(a) * 5, life: 1.8, s0: 1.4, s1: 6, r: 0.5, g: 0.57, b: 0.6, a: 0.4, drag: 0.8, fall: 6 }); }
   }
@@ -168,9 +218,9 @@ export class SpireShow {
     const t = k.t - a.at, u = clamp(t / a.warn, 0, 1), all = sunsOf(a), id = "suns" + a.id;
     if (t < 0) return;
     all.forEach(([x, z], i) => {
-      const v = (i - 1) * 0.72, from: V3 = [SPIRE.x + Math.sin(v) * 9, F + SPIRE.vents + 1, SPIRE.z + Math.cos(v) * 8], up = i ? 120 : 92, y = i ? this.top(x, z) : up;
+      const v = (i - 1) * 0.72, from: V3 = [SPIRE.x + Math.sin(v) * 9, F + BODY.vents - 1, SPIRE.z + Math.cos(v) * 9], y = i ? this.top(x, z) : 92;
       // Up out of the vent, over, and down where the ring is.
-      const w = clamp((t - 0.55) / (a.warn - 0.55), 0, 1), at = (q: number): V3 => { const h = i ? 4 * 58 * q * (1 - q) : 0; return [lerp(from[0], x, q), lerp(from[1], y, q) + h, lerp(from[2], z, q)]; };
+      const w = clamp((t - 0.55) / (a.warn - 0.55), 0, 1), at = (q: number): V3 => { return [lerp(from[0], x, q), lerp(from[1], y, i ? q * q : q), lerp(from[2], z, q)]; };
       if (t > 0.55 && w < 1) {
         const p = at(w), b = at(Math.max(0, w - 0.05)), far = Math.hypot(...k.rel(...p));
         k.line(b, p, 0.12, 0.7, [0.5, 0.2, 0.05], [7, 4, 1.7]);
@@ -189,16 +239,16 @@ export class SpireShow {
       if (t >= a.warn && !this.done.has(id + i)) {
         this.done.add(id + i);
         if (t > a.warn + 0.8) return;
-        k.blow([x, y + (i ? 0.6 : 0), z], i ? 1.1 : 4.5);
+        if (i) this.wrath.blasts.go(k, [x, y + 0.2, z], 1.7, { ground: true, soot: 0.5 }); else k.blow([x, y, z], 4.5);
         if (i) { k.ring(x, z); for (let j = 0; j < (k.low ? 10 : 30); j++) { const g = (j / 30) * TAU; k.puff({ x: x + Math.cos(g), y: y + 0.1, z: z + Math.sin(g), vx: Math.cos(g) * 9, vy: 4 + Math.random() * 6, vz: Math.sin(g) * 9, life: 0.9, s0: 0.3, s1: 1.4, r: 0.55, g: 0.58, b: 0.56, a: 0.5, drag: 1.2, fall: 9 }); } }
       }
-      if (i && t > a.warn && t < a.warn + 0.35) k.lamp(x, y + 1.6, z, 30 * (1 - (t - a.warn) / 0.35));
+      if (i && t > a.warn && t < a.warn + 0.35) k.burst(x, y + 1.6, z, 30 * (1 - (t - a.warn) / 0.35));
     });
   }
   /** Where an interceptor fighting it is: wide rings round the head of it, never two the same. */
   static around(n: number, t: number): { p: V3; h: number; roll: number } {
-    const s = n % 2 ? 1 : -1, w = 0.3 + 0.05 * (n % 3), a = n * 1.31 + s * t * w, r = 74 + 24 * Math.sin(t * 0.23 + n);
-    return { p: [SPIRE.x + Math.sin(a) * r, 92 + 24 * Math.sin(t * 0.31 + n * 2), SPIRE.z + Math.cos(a) * r * 0.8], h: a + s * (Math.PI / 2 + 0.1), roll: -s * 0.75 };
+    const s = n % 2 ? 1 : -1, w = 0.3 + 0.05 * (n % 3), a = n * 1.31 + s * t * w, r = 122 + 26 * Math.sin(t * 0.23 + n);
+    return { p: [SPIRE.x + Math.sin(a) * r, 176 + 70 * Math.sin(t * 0.31 + n * 2), SPIRE.z + Math.cos(a) * r * 0.9], h: a + s * (Math.PI / 2 + 0.1), roll: -s * 0.75 };
   }
   /** The upper eye picks two, ticks, and lets go. One rolls through the gap; the other is hit if this is one that hits. */
   private hook(k: Kit, a: SpireAttack) {
@@ -222,7 +272,7 @@ export class SpireShow {
   sky(k: Kit, n: number): { p: V3; q: Q4; burn: number } | null | undefined {
     const i = HIT_SHIPS.indexOf(n as 52), lucky = LUCKY.indexOf(n as 54);
     if ((i < 0 && lucky < 0) || !SpireShow.here(k.v)) return undefined;
-    const boom = since(k, "boom"), hit = this.hits.get(n), rise = k.v.stage === "spirewake" && k.cue ? smooth(2, 5, k.r) : 1;
+    const boom = since(k, "boom"), hit = this.hits.get(n), rise = k.v.stage === "spirewake" && k.cue ? smooth(1, 4, k.r) : 1;
     if (boom !== null && boom > 0.9) return undefined;
     if (i >= 0 && i < (k.v.props.ships ?? readSpire(0).ships) && !hit) return null;
     if (hit) {
@@ -249,19 +299,25 @@ export class SpireShow {
       for (let i = 0; i < k.dt * (k.low ? 60 : 170); i++) { const a = Math.random() * TAU, x = SPIRE.x + Math.sin(a) * r, z = SPIRE.z + Math.cos(a) * r; k.puff({ x, y: W + 0.4, z, vx: Math.sin(a) * 26, vy: 5 + Math.random() * 5, vz: Math.cos(a) * 26, life: 0.9, s0: 0.8, s1: 4, r: 0.6, g: 0.6, b: 0.56, a: 0.36, drag: 1.4, fall: 5 }); }
     }
     this.flash = t < FALL.line ? 0 : smooth(FALL.line, 0.34, t) * Math.exp(-Math.max(0, t - 0.4) * 1.05);
-    if (this.flash > 0.02) k.lamp(SPIRE.x, F + 9, SPIRE.z + 12, 420 * this.flash);
+    if (this.flash > 0.02) k.burst(SPIRE.x, F + 9, SPIRE.z + 12, 420 * this.flash);
     const once = (id: string, at: number, fn: () => void) => { if (t >= at && !this.done.has(id)) (this.done.add(id), t < at + 0.8 && fn()); };
     once("b0", 0.24, () => { k.blow([0, F + 4, SPIRE.z], 5, 0.3); k.blow([-7, F + 9, SPIRE.z + 5], 3.4, 0.2); k.blow([7, F + 12, SPIRE.z + 3], 3.4, 0.2); });
-    once("b1", 1.1, () => { k.blow([3, F + 40, SPIRE.z], 2.6, 0.15); });
-    once("b2", 1.9, () => { k.blow([-2, F + 60, SPIRE.z - 8], 3, 0.15); });
+    // Up through it, and each of its feet in turn.
+    once("b1", 0.6, () => { for (const [x, z] of SPIRE.legs) this.wrath.blasts.go(k, [x, F + 9, z], 8, { ground: true, of: "ship", soot: 0.8 }); });
+    once("b2", 1.3, () => { k.blow([10, F + 110, SPIRE.z + 20], 14, 0.4); });
+    once("b3", 2.4, () => { k.blow([-14, F + 210, SPIRE.z - 30], 16, 0.5); });
+    once("b4", 4.2, () => { k.blow([6, F + 300, SPIRE.z - 190], 20, 0.5); });
+    // The whole length of it arrives inland, from its foot to its head, and what it falls on goes up on both sides.
+    if (t > FALL.over - 0.5 && t < FALL.over + 0.7) for (let i = 0; i < k.dt * (k.low ? 70 : 200); i++) { const l = 60 + 780 * Math.random(), e = Math.random() < 0.5 ? -1 : 1, w = 18 + 30 * Math.random(); k.puff({ x: e * (52 - l * 0.045), y: 4, z: SPIRE.z - 47 - l, vx: e * w, vy: 14 + 30 * Math.random(), vz: 5 * (Math.random() - 0.5), life: 4 + 4 * Math.random(), s0: 14, s1: 62, r: 0.14, g: 0.132, b: 0.125, a: 0.55, drag: 0.7, fall: 4 }); }
+    for (let i = 0; i < 6; i++) once("l" + i, FALL.over - 0.45 + i * 0.13, () => { k.blow([(seeded(i, 3) - 0.5) * 50, 20, SPIRE.z - 110 - i * 130], 17 - i, 0.8); this.wrath.blasts.shed([0, 20, SPIRE.z - 110 - i * 130], 40, 6, "ship", 0.8); });
     if (t > 0.3 && t < 5) this.boil(k, 24, 46);
     // One last streak, up into the cloud, at nobody.
-    if (t > 2.4 && t < 2.9) { const u = (t - 2.4) / 0.5; k.line([6, 110 - 30 * u, -150], [90, 260, -60], 0.4, 1.6, k3(ORANGE, 1 - u), k3(ORANGE, 0.5 * (1 - u))); }
+    if (t > 2.4 && t < 3.1) { const u = (t - 2.4) / 0.7; k.line([6, 190 - 20 * u, -200], [260, 700, 160], 2, 8, k3(ORANGE, 1 - u), k3(ORANGE, 0.5 * (1 - u))); }
     // Three great pieces of it, each at its own time.
     SHELLS.forEach((s, i) => {
       const u = clamp((t - s.t + 1.5) / 1.5, 0, 1), down = u * u;
       if (t < s.t - 1.5) return;
-      const from: V3 = [s.x * 0.3, 74 + i * 22, SPIRE.z - 10], p: V3 = [lerp(from[0], s.x, u), lerp(from[1], F - 0.4, down), lerp(from[2], s.z, u)], q = qmul(ry(-s.yaw), qmul(rz((1 - u) * (1.4 + i * 0.7)), rx((1 - u) * (i ? -1.6 : 1.3))));
+      const from: V3 = [s.x * 0.6, 66 + i * 10, SPIRE.z - 4], p: V3 = [lerp(from[0], s.x, u), lerp(from[1], F - 0.4, down), lerp(from[2], s.z, u)], q = qmul(ry(-s.yaw), qmul(rz((1 - u) * (1.4 + i * 0.7)), rx((1 - u) * (i ? -1.6 : 1.3))));
       k.put("spireshell", q, k.rel(...p), i === 2 ? 1.25 : 1, { far: true });
       once("s" + i, s.t, () => { k.blow([s.x, F + 1, s.z], 1.6, 0.2); for (let j = 0; j < (k.low ? 20 : 56); j++) { const a = Math.random() * TAU; k.puff({ x: s.x + Math.cos(a) * 7, y: W, z: s.z + Math.sin(a) * 4, vx: Math.cos(a) * 9, vy: 9 + Math.random() * 14, vz: Math.sin(a) * 9, life: 2.2, s0: 1, s1: 6, r: 0.55, g: 0.6, b: 0.62, a: 0.5, drag: 0.7, fall: 9 }); } k.ring(s.x, s.z + 8); });
     });
@@ -275,7 +331,8 @@ export class SpireShow {
       k.put("roofsheet", u <= 0 ? rx(0.02 * Math.sin(k.t * 40 + i) * smooth(-0.4, 0, u)) : qmul(ry(a), qmul(rx(on * (4 + (i % 3))), rz(on * (1 + (i % 2) * 2)))), k.rel(x + Math.sin(a) * far, yy, z + Math.cos(a) * far));
     });
     once("in", FALL.front + 0.5, () => { for (let i = 0; i < 46; i++) k.puff({ x: VAULT.x + (Math.random() - 0.5) * VAULT.slit.w, y: 4 + lerp(VAULT.slit.y0, VAULT.slit.y1, Math.random()), z: VAULT.z - VAULT.d / 2 + 0.8, vx: (Math.random() - 0.5) * 2, vy: Math.random(), vz: 5 + Math.random() * 7, life: 0.9, s0: 0.1, s1: 0.8, r: 0.4, g: 0.4, b: 0.38, a: 0.3, drag: 2.2 }); });
-    if (t > FALL.folds - 0.4) k.put("spirestump", QI, k.rel(SPIRE.x, lerp(F - 5, F, smooth(FALL.folds - 0.4, FALL.folds, t)), SPIRE.z), 1, { far: true });
+    if (t > 0.5) this.stubs(k);
+    if (t > 1.4) k.put("spirestump", QI, k.rel(SPIRE.x, lerp(F - 8, F, smooth(1.4, 3, t)), SPIRE.z), 1, { far: true });
     if (t > 4.5 && t < 40) {
       // What is left of the light: broken pieces of gold on the water, and rings.
       if (Math.random() < k.dt * 2) k.ring((Math.random() - 0.5) * 34, SPIRE.z + 6 + Math.random() * 18);
@@ -283,7 +340,9 @@ export class SpireShow {
     }
   }
   private ruins(k: Kit) {
-    if (!k.vis(k.rel(0, 4, SPIRE.z), 40, 900)) return;
+    this.tower(k, 1, 999, null);
+    if (!k.vis(k.rel(0, 4, SPIRE.z), 70, 1400)) return;
+    this.stubs(k);
     k.put("spirestump", QI, k.rel(SPIRE.x, F, SPIRE.z), 1, { far: true });
     SHELLS.forEach((s, i) => k.put("spireshell", ry(-s.yaw), k.rel(s.x, F - 0.4, s.z), i === 2 ? 1.25 : 1, { far: true }));
   }
@@ -413,4 +472,4 @@ export class SpireShow {
 /** Loose sheets on the roofs round about. */
 const SHEETS: readonly V3[] = [[13, 9.75, -89.6], [-19, 9.6, -89.4], [18.6, 9.75, -86], [-13.4, 9.6, -84], [15, 9.75, -80], [21, 9.75, -78], [-18, 9.6, -78.6], [6, 7.75, -76], [10.4, 7.75, -75]];
 /** Every model any of this shows. */
-export const SPIRE_WANT = ["stormspire", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "roofsheet", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded", "person:folk", "person:folk2"];
+export const SPIRE_WANT = ["stormspire", "spirehub", "spirepit", "spirestub", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "roofsheet", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded", "person:folk", "person:folk2"];

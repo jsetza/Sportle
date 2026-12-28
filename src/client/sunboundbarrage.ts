@@ -8,7 +8,7 @@
 import { add, clamp, lerp, mul as times, qmul, qrot, smooth, type Q4, type V3 } from "../shared/sunbound.ts";
 import { ALIGHT, ANSWER, KEEPS, LANCE, LINE, RIM, STREETS, cutAt, halfAt, keepAge, lanceAge, lanceNow, stationOf } from "../shared/sunboundbarrage.ts";
 import { BERTHS, seeded } from "../shared/sunboundfleet.ts";
-import { BASIN, SPIRE, eyeAt, isSpire } from "../shared/sunboundspire.ts";
+import { BASIN, BIG, BODY, SPIRE, eyeAt, isSpire } from "../shared/sunboundspire.ts";
 import { CROWN, landAt } from "../shared/sunboundshore.ts";
 import { KEEP } from "./sunboundbarragemesh.ts";
 import { matrix, rx, ry, rz } from "./sunboundpose.ts";
@@ -75,7 +75,7 @@ export class Barrage {
       if (i % 2) k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 0.8 + 2, vy: e * w * 0.6 + s * 0.5, vz: Math.sin(a) * w * 0.8, life: 3 + Math.random() * 2, s0: s * 1.1, s1: s * 3.2, r: 0.05, g: 0.047, b: 0.05, a: 0.5, drag: 1.1 });
       k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 3.4, vy: (e + 0.25) * w * 3.6, vz: Math.sin(a) * w * 3.4, life: 1 + Math.random() * 1.4, s0: s * 0.06, s1: s * 0.02, r: 9, g: 4, b: 1.4, a: -1, drag: 0.5, stretch: 0.06, fall: 12 });
     }
-    k.lamp(p[0], p[1], p[2], s * 9);
+    k.burst(p[0], p[1], p[2], s * 9);
     this.flash = Math.min(0.16, Math.max(this.flash, glare * 0.5));
   }
   /** Rolling fire: `n` lobes of it, thrown out at `push` times their own size a second. */
@@ -126,13 +126,13 @@ export class Barrage {
       const mine = v.all ? KEEPS.map((_, q) => q).filter((q) => KEEPS[q].for === now!.i) : [], j = v.all ? mine[i % mine.length] : seeded(v.n, 30 + i) < 0.35 || !up.length ? -1 : up[Math.floor(seeded(v.n, 31 + i) * up.length)], keep = KEEPS[j];
       const shells = v.all ? 9 : 6, long = v.all ? 1.75 : 1.9;
       // Which of her sides is toward it.
-      const to0: V3 = keep ? [keep.x, landAt(keep.x, keep.z) + keep.h * 0.8, keep.z] : [SPIRE.x, 96, SPIRE.z], r = qrot(pose.q, [1, 0, 0]), side = r[0] * (to0[0] - pose.p[0]) + r[2] * (to0[2] - pose.p[2]) > 0 ? 1 : -1;
+      const to0: V3 = keep ? [keep.x, landAt(keep.x, keep.z) + keep.h * 0.8, keep.z] : [SPIRE.x, 230, SPIRE.z], r = qrot(pose.q, [1, 0, 0]), side = r[0] * (to0[0] - pose.p[0]) + r[2] * (to0[2] - pose.p[2]) > 0 ? 1 : -1;
       for (let h = 0; h < shells; h++) {
         const u = (v.u - h * (v.all ? 0.09 : 0.14)) / long;
         if (u < 0 || u > 1 + k.dt / long) continue;
-        const from = add(pose.p, qrot(pose.q, [side * 35, 19, 46 - h * (v.all ? 10 : 17)])), w = keep ? keep.h * 0.16 : 9, to: V3 = [to0[0] + (seeded(h, v.n + i) - 0.5) * 2 * w, to0[1] + (seeded(h, v.n + i + 40) - 0.6) * (keep ? keep.h * 0.5 : 60), to0[2] + (keep ? w : 7)];
+        const from = add(pose.p, qrot(pose.q, [side * 35, 19, 46 - h * (v.all ? 10 : 17)])), w = keep ? keep.h * 0.16 : 20, to: V3 = [to0[0] + (seeded(h, v.n + i) - 0.5) * 2 * w, to0[1] + (seeded(h, v.n + i + 40) - 0.6) * (keep ? keep.h * 0.5 : 190), to0[2] + (keep ? w : pose.p[2] > SPIRE.z ? 36 : -36)];
         if (u < 0.06 && this.once(`m${i}.${v.n}.${h}`)) k.puff({ x: from[0], y: from[1], z: from[2], life: 0.22, s0: 7, s1: 15, r: 7, g: 4.4, b: 2, a: -0.9, drag: 0 });
-        if (u >= 1) { if (this.once(`h${i}.${v.n}.${h}`)) this.pop(k, to, keep ? 6 + 3 * seeded(h, i) : 3.4, keep ? 0.7 : 0.15, keep ? FIRE : [6, 5, 3.6]); continue; }
+        if (u >= 1) { if (this.once(`h${i}.${v.n}.${h}`)) this.pop(k, to, keep ? 6 + 3 * seeded(h, i) : 9, keep ? 0.7 : 0.4, keep ? FIRE : [6, 5, 3.6]); continue; }
         const at = arc(from, to, u, 26), back = arc(from, to, Math.max(0, u - 0.09), 26), far = Math.hypot(...k.rel(...at)), wide = Math.max(0.5, far * 0.0032);
         k.line(back, at, wide * 0.2, wide, k3(OURS, 0.05), OURS);
       }
@@ -155,7 +155,7 @@ export class Barrage {
       k.puff({ x: eye[0], y: eye[1], z: eye[2], life: Math.max(0.02, k.dt * 1.5), s0: g, s1: g, r: 7 * u, g: 4.4 * u, b: 2 * u, a: -0.9, drag: 0 });
       // Who it is for: a thread, long before it is anything more.
       k.line(eye, s.p, 0.12, 0.3 + 0.4 * u, k3(FIRE, 0.14 + 0.3 * u), k3(FIRE, 0.1 + 0.35 * u * (0.6 + 0.4 * Math.sin(k.t * 30))));
-      k.lamp(eye[0], eye[1], eye[2], 60 * u * u);
+      k.burst(eye[0], eye[1], eye[2], 60 * u * u);
       return;
     }
     const z = cutAt(t);
@@ -167,8 +167,8 @@ export class Barrage {
       const out = add(s.p, qrot(s.q, [side * -40, 23, z])), past = add(out, times(add(out, times(hit, -1)), 1.6));
       k.line(out, past, 2, 0.4, k3(FIRE, 0.9), [0, 0, 0]);
       k.puff({ x: hit[0], y: hit[1], z: hit[2], life: 0.1, s0: 13 * j, s1: 15, r: 7, g: 4.2, b: 1.9, a: -0.8, drag: 0 });
-      k.lamp(hit[0], hit[1], hit[2], 190);
-      k.lamp(eye[0], eye[1], eye[2], 90);
+      k.burst(hit[0], hit[1], hit[2], 190);
+      k.burst(eye[0], eye[1], eye[2], 90);
       this.flash = Math.max(this.flash, 0.05);
       const step = Math.floor((t - LANCE.charge) / 0.17);
       if (this.once(id + "s" + step)) this.great(k, hit, 6 + 3 * seeded(step, i), 0.08);
@@ -198,7 +198,7 @@ export class Barrage {
           // Everything she trails: fire at the break, and the black of it all the way up to where she was.
           for (let n = 0; n < k.dt * (k.low ? 14 : 30) || Math.random() < 0.02; n++) { const x = (Math.random() - 0.5) * 50, q = add(h.p, qrot(h.q, [x, 8 + Math.random() * 20, (half ? 1 : -1) * Math.random() * 20])); k.puff({ x: q[0], y: q[1], z: q[2], vx: 2, vy: 5, vz: 1, life: 1.3 + Math.random() * 0.9, s0: 7, s1: 14, r: 1, g: 1, b: 1, a: -1, drag: 0.4, seed: 1 + Math.random() }); }
           for (let n = 0; n < k.dt * (k.low ? 4 : 9) || Math.random() < 0.01; n++) k.puff({ x: cut[0] + (Math.random() - 0.5) * 40, y: cut[1] + 6, z: cut[2] + (Math.random() - 0.5) * 14, vx: 3, vy: 6, vz: 1.4, life: 5 + Math.random() * 3, s0: 10, s1: 26, r: 0.05, g: 0.046, b: 0.05, a: 0.55, drag: 0.1 });
-          k.lamp(cut[0], cut[1], cut[2], 80);
+          k.burst(cut[0], cut[1], cut[2], 80);
         } else {
           const y = i === 3 ? 0.5 : Math.max(0, landAt(h.at[0], h.at[2]));
           if (this.once(id + "d" + half) && h.down < 0.8) {
@@ -209,7 +209,7 @@ export class Barrage {
           }
           if (h.down < 1.4 && this.once(id + "e" + half + Math.floor(h.down * 3))) this.pop(k, [h.at[0] + (Math.random() - 0.5) * 60, y + 10, h.at[2] + (Math.random() - 0.5) * 40], 10);
           this.burn(k, [cut[0], Math.max(y + 5, cut[1] - sunk), cut[2]], i === 3 ? 15 : 19, 1.1);
-          if (h.down < 0.3) k.lamp(h.at[0], y + 10, h.at[2], 260 * (1 - h.down / 0.3));
+          if (h.down < 0.3) k.burst(h.at[0], y + 10, h.at[2], 260 * (1 - h.down / 0.3));
         }
       }
       // Whoever could get out of her: small lights, going down by themselves.
@@ -227,7 +227,7 @@ export class Barrage {
   private answer(k: Kit) {
     if (k.v.stage === "spirewake" && k.cue && k.r < 4) return;
     const p = k.v.props, T = k.t, left = LINE.map((_, i) => i).filter((i) => !(i < 4 && lanceAge(p, i, T) !== null));
-    const out = (a: number, y: number, r: number): V3 => [SPIRE.x + Math.sin(a) * r, F + y, SPIRE.z + Math.cos(a) * r * 0.9];
+    const out = (a: number, y: number, r: number): V3 => [SPIRE.x + Math.sin(a) * r * BIG, F + y * BIG, SPIRE.z + Math.cos(a) * r * BIG * 0.9];
     // Flak: a stitch of tracer, and a black flower at the end of it.
     FLAK.forEach((g, i) => {
       const every = 1.15 + 0.4 * i * 0.3, a = T / every + i * 0.37, n = Math.floor(a), u = a - n, s = LINE[left[Math.floor(seeded(n, 81 + i) * left.length)] ?? 4], from = out(g.a, g.y + 1, 8.5);
@@ -242,7 +242,7 @@ export class Barrage {
     {
       const every = 4.3, a = T / every + 0.4, n = Math.floor(a), u = ((a - n) * every) / 2.7, i = left[Math.floor(seeded(n, 91) * left.length)];
       if (i !== undefined && u <= 1 + k.dt) {
-        const s = stationOf(i, T), v = (seeded(n, 92) < 0.5 ? -1 : 1) * 0.72, from = out(v, SPIRE.vents, 8), hits = seeded(n, 93) < 0.55, to = add(s.p, qrot(s.q, [hits ? (seeded(n, 94) - 0.5) * 50 : 90, hits ? 30 : 50, (seeded(n, 95) - 0.5) * 110]));
+        const s = stationOf(i, T), v = (seeded(n, 92) < 0.5 ? -1 : 1) * 0.72, from = out(v, BODY.vents, 8), hits = seeded(n, 93) < 0.55, to = add(s.p, qrot(s.q, [hits ? (seeded(n, 94) - 0.5) * 50 : 90, hits ? 30 : 50, (seeded(n, 95) - 0.5) * 110]));
         if (u < 1) {
           const at = arc(from, to, u, 70), back = arc(from, to, Math.max(0, u - 0.07), 70), g = Math.max(4, Math.hypot(...k.rel(...at)) * 0.018);
           k.line(back, at, 0.4, 3, k3(FIRE, 0.05), k3(FIRE, 1.1));
@@ -271,13 +271,13 @@ export class Barrage {
   /** What it has open for all this, on the body of the tower itself. `pose` is the tower's four lengths. */
   weapons(k: Kit, pose: readonly { q: Q4; p: V3 }[], rise: number) {
     const now = lanceNow(k.v.props, k.t), open = now && now.t < LANCE.crack ? smooth(0.1, LANCE.charge, now.t) * (1 - smooth(LANCE.charge + LANCE.sweep, LANCE.crack, now.t)) : 0, wake = smooth(0.55, 1, rise);
-    const on = (bone: number, p: V3): V3 => add(pose[bone].p, qrot(pose[bone].q, p)), hi = k.v.spire?.hi ?? 0, eye = SPIRE.upper;
+    const on = (bone: number, p: V3): V3 => add(pose[bone].p, qrot(pose[bone].q, times(p, BIG))), hi = k.v.spire?.hi ?? 0, eye = BODY.upper;
     const m = new Float32Array(48), base = qmul(pose[3].q, ry(hi)), o = on(3, [Math.sin(hi) * eye.r, eye.y, Math.cos(hi) * eye.r]);
-    for (let i = 0; i < 3; i++) { const spin = rz((i / 3) * TAU + 0.5), q = qmul(qmul(base, spin), rx(-lerp(1.25, 0.32, open))), at = add(o, qrot(qmul(base, spin), [0, 3, -0.6])); k.raw({ mesh: k.c.mesh("spirehorn"), bones: single(q, k.rel(...at), 0.4 + 0.75 * wake), glow: 0.15 + 1.5 * open, far: true, shadow: false }); }
+    for (let i = 0; i < 3; i++) { const spin = rz((i / 3) * TAU + 0.5), q = qmul(qmul(base, spin), rx(-lerp(1.25, 0.32, open))), at = add(o, qrot(qmul(base, spin), [0, 3 * BIG, -0.6 * BIG])); k.raw({ mesh: k.c.mesh("spirehorn"), bones: single(q, k.rel(...at), (0.4 + 0.75 * wake) * BIG), glow: 0.15 + 1.5 * open, far: true, shadow: false }); }
     // The rockets' lids lift before each flight.
     const every = 7.2, a = k.t / every, t = (a - Math.floor(a)) * every, lid = Math.max(1 - smooth(1.2, 2, t), smooth(every - 1, every - 0.2, t)) * wake;
-    for (const h of RACKS.a) { const q = qmul(pose[2].q, ry(h)), p = k.rel(...on(2, [Math.sin(h) * 8.4 * wake, RACKS.y, Math.cos(h) * 7.6 * wake])); matrix(m, 0, q, p); matrix(m, 1, qmul(q, rx(-1.2 * lid)), add(p, qrot(q, [0, 2.4 * lid, -0.4 * lid]))); matrix(m, 2, qmul(q, rx(1.2 * lid)), add(p, qrot(q, [0, -2.4 * lid, -0.4 * lid]))); k.raw({ mesh: k.c.mesh("spirerack"), bones: new Float32Array(m), glow: 0.2 + lid, far: true, shadow: false }); }
-    for (const [i, g] of FLAK.entries()) { const q = qmul(pose[2].q, qmul(ry(g.a + 0.4 * Math.sin(k.t * 0.8 + i)), rx(-0.5 - 0.2 * Math.sin(k.t * 0.6 + i * 2)))); k.raw({ mesh: k.c.mesh("spireflak"), bones: single(q, k.rel(...on(2, [Math.sin(g.a) * (g.y > 90 ? 5.8 : 7.6), g.y, Math.cos(g.a) * (g.y > 90 ? 5 : 6.6)])), 1.3 * wake + 0.01), far: true, shadow: false }); }
+    for (const h of RACKS.a) { const q = qmul(pose[2].q, ry(h)), p = k.rel(...on(2, [Math.sin(h) * 8.4 * wake, RACKS.y, Math.cos(h) * 7.6 * wake])); matrix(m, 0, q, p, BIG); matrix(m, 1, qmul(q, rx(-1.2 * lid)), add(p, qrot(q, times([0, 2.4 * lid, -0.4 * lid], BIG))), BIG); matrix(m, 2, qmul(q, rx(1.2 * lid)), add(p, qrot(q, times([0, -2.4 * lid, -0.4 * lid], BIG))), BIG); k.raw({ mesh: k.c.mesh("spirerack"), bones: new Float32Array(m), glow: 0.2 + lid, far: true, shadow: false }); }
+    for (const [i, g] of FLAK.entries()) { const q = qmul(pose[2].q, qmul(ry(g.a + 0.4 * Math.sin(k.t * 0.8 + i)), rx(-0.5 - 0.2 * Math.sin(k.t * 0.6 + i * 2)))); k.raw({ mesh: k.c.mesh("spireflak"), bones: single(q, k.rel(...on(2, [Math.sin(g.a) * (g.y > 90 ? 5.8 : 7.6), g.y, Math.cos(g.a) * (g.y > 90 ? 5 : 6.6)])), (1.3 * wake + 0.01) * BIG), far: true, shadow: false }); }
   }
 
   // ——— the city ———

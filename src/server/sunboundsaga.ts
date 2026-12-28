@@ -251,7 +251,18 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
     if (far < left * pace * 0.75) return walk(to.x, to.z);
     const spots = RIBS.map((r) => lee(p, r)).map((q) => ({ ...q, d: Math.hypot(q.x - g.x, q.z - g.z), e: Math.hypot(q.x - to.x, q.z - to.z) }));
     // As far on as this calm allows; out in the open with too little of it, whatever is closest.
-    const n = spots.filter((q) => q.d > 2 && q.e < far - 2 && q.d < left * pace * 0.85).sort((a, b) => a.e - b.e)[0];
+    // The whole way is thought of, not only what is nearer: from the furthest rib the way on begins by going back.
+    const hop = (GUST.calm - 0.4) * 5 * 0.85, on = spots.map((q) => (q.e < hop * 0.88 ? q.e : Infinity));
+    for (let again = true; again; ) {
+      again = false;
+      spots.forEach((a, i) => spots.forEach((b, j) => {
+        const l = Math.hypot(a.x - b.x, a.z - b.z);
+        // Each stop costs a blow to wait through.
+        if (l < hop && on[j] + l + 12 < on[i] - 1e-6) (on[i] = on[j] + l + 12), (again = true);
+      }));
+    }
+    const here = Math.min(Infinity, ...on.filter((_, i) => spots[i].d <= 3)),
+      n = spots.map((q, i) => ({ ...q, on: on[i] })).filter((q) => q.d > 2 && q.d < left * pace * 0.85 && (Number.isFinite(q.on) ? q.on < here - 2 || !safe : q.e < far - 2)).sort((a, b) => a.on + a.d - b.on - b.d || a.e - b.e)[0];
     if (!safe) {
       const q = n ?? spots.sort((a, b) => a.d - b.d)[0];
       return walk(q.x, q.z);

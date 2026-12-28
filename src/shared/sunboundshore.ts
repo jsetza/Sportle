@@ -94,7 +94,7 @@ export function landAt(x: number, z: number): number {
   if (x > 40) {
     const edge = x < 130 ? lerp(28, cliffZ(x), smooth(100, 130, x)) : cliffZ(x),
       back = 1 - smooth(-78, -112, z) * (1 - smooth(-200, -420, z)) * (1 - smooth(90, 150, x)),
-      up = smooth(42, 43.4, x) * smooth(edge + 1.4, edge, z) * (x < 90 ? smooth(-62, -60, z) : back);
+      up = smooth(42, 43.4, x) * smooth(edge + 1.4, edge, z) * lerp(smooth(-62, -60, z), back, smooth(90, 94, x));
     // Broken ground, where a line of people can go up.
     const slope = smooth(CLIMB.x0 - 14, CLIMB.x0, x) * (1 - smooth(CLIMB.x1, CLIMB.x1 + 14, x)),
       ramp = smooth(78, -28, z);
@@ -124,6 +124,9 @@ export const SEVEN_BOXES: PBox[] = [
   none(0, 155.2, 5.4, 0.4, 3, D), none(-1.9, 137.2, 1.4, 0.4, 3, D), none(1.9, 137.2, 1.4, 0.4, 3, D),
   none(-2.05, 147.4, 0.9, 12.6, 0.5, D), none(2.05, 144.2, 0.9, 5.6, 0.5, D), none(2.05, 152.9, 0.9, 3.4, 0.5, D),
   none(-1.4, SEVEN.cradle.z, 0.2, 3.4, 2, 1.2), none(1.4, SEVEN.cradle.z, 0.2, 3.4, 2, 1.2), none(0, 132.7, 2.8, 0.2, 2, 1.2), none(0, 136.1, 2.8, 0.3, 1.2, 1),
+  // Her keel and her belly, for anyone wading underneath, and the tail behind the bay.
+  none(0, 148.6, 6, 23, 3.8, -1.8), none(0, 134.4, 2.7, 5, 2.9, -1.8), none(0, 158.4, 6, 6, 7.6, -1.8),
+  ...[-1, 1].map((s) => none(s * 2.9, 136.9, 1.6, 1.8, 3.8, -1.8)), ...[[-4.9, 137], [4.9, 137], [-4.9, 155.1], [4.9, 155.7]].map(([x, z]) => none(x, z, 1.7, 1.7, 3.6, -1.8)),
   // Her feet, for anyone going round her outside.
   none(-6.4, 137, 1.8, 2.6, 3), none(6.4, 137, 1.8, 2.6, 3), none(-6.4, 154.6, 1.8, 2.6, 3), none(6.4, 156.6, 1.8, 2.6, 3),
 ];
@@ -157,7 +160,7 @@ export const SEAWALL: readonly (Piece & { tower: boolean })[] = (() => {
   return out;
 })();
 /** The low town inland: blocks people live and work in. */
-export const TOWN = list(90, 801, (r) => { const x = lerp(-780, 800, r()), z = lerp(-60, -300, r()), w = 7 + r() * 12, h = 5 + r() * 14, d = w * (0.6 + r() * 0.7), tone = 0.45 + r() * 0.4; return Math.abs(x) < 118 || Math.abs(z - HIGH.z) < HIGH.w / 2 + d / 2 + 1 ? null : { x, y: landAt(x, z) - 4, z, w, h: h + 4, d, yaw: 0, tone }; });
+export const TOWN = list(90, 801, (r) => { const x = lerp(-780, 800, r()), z = lerp(-60, -300, r()), w = 7 + r() * 12, h = 5 + r() * 14, d = w * (0.6 + r() * 0.7), tone = 0.45 + r() * 0.4; return Math.abs(x) < 118 || /* where the tower comes up */ Math.hypot(x - 96, z + 238) < 78 || Math.abs(z - HIGH.z) < HIGH.w / 2 + d / 2 + 1 ? null : { x, y: landAt(x, z) - 4, z, w, h: h + 4, d, yaw: 0, tone }; });
 /** Three crossed irons, to stop a hull: `y` is the ground under them. */
 export const TRAPS = list(26, 802, (r) => { const x = lerp(-96, 96, r()), z = lerp(74, 122, r()), yaw = r() * 3; return Math.abs(x) < 9 || Math.abs(Math.abs(x) - 17) < 4.6 || (Math.abs(x) < 26 && Math.abs(z - 100) < 9) ? null : { x, y: landAt(x, z), z, w: 1.5, h: 1.5, d: 1.5, yaw, tone: 1 }; });
 export const CRATES = list(22, 803, (r) => ({ x: lerp(-99, -40, r()), y: PORT.low, z: r() < 0.5 ? lerp(-32, -24, r()) : lerp(29, 34, r()), w: 1 + r(), h: 1 + r(), d: 1 + r(), yaw: r(), tone: 1 }));
@@ -194,7 +197,7 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
     // The customs wall, west and east of its opening, and the corners it turns.
     wallLine(-103, -G, PORT.customs.z, 7.4, -1, 2.4), wallLine(G, 44, PORT.customs.z, 7.4, -1, 2.4), none(-G - 1.6, 55, 2.4, 5.6, 9.4, -1), none(G + 1.6, 55, 2.4, 5.6, 9.4, -1),
     // The plateau's foot, all round but for the gate in the slab.
-    none(43.6, 5, 2.6, 48, 20.4, -1), none(43.6, -45, 2.6, 34, 20.4, -1), none(70, 29.2, 54, 2.9, 20, -1), none(70, -62, 54, 2.9, 20, -1),
+    none(43.6, 5, 2.6, 48, 20.4, -1), none(43.6, -45, 2.6, 34, 20.4, -1), none(43.6, -19.5, 2.6, 1, 19.85, -1), none(43.6, -27, 2.6, 2, 19.85, -1), none(70, 29.2, 54, 2.9, 20, -1), none(70, -62, 54, 2.9, 20, -1),
     // The yard: its walls, the way in from the market, and the shutter at the far end.
     none(-103, 1, 2.7, 72, 9, -1), none(-36, 25, 2.7, 26, 9, -1), none(-36, -16, 2.7, 38, 9, -1), none(-86, -35, 32, 2.7, 9, -1), none(-50, -35, 28, 2.7, 9, -1), none(-86, 36.4, 34, 2.7, 9, -1), none(-50, 36.4, 28, 2.7, 9, -1),
     none(-86.6, PORT.shutter.z, 31, 1.4, 6, 0), none(-49.4, PORT.shutter.z, 25, 1.4, 6, 0), none(PORT.shutter.x, PORT.shutter.z, 9, 0.8, 5, 0, "shutter"),
@@ -204,6 +207,8 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
     none(17, -84, 9, 14, 6, 3), none(-31, -66, 14, 2, 6, 2), none(31, -66, 1, 2, 6, 2), ...SPIRE_BOXES,
     // The slab: a gallery cut through one upright stone, its gate, and the rail of the battery.
     ...[-27.6, -18.4].flatMap((z) => [none(50, z, 8, 3.6, 13, PORT.plateau - 4), none(50, z, 14.6, 1.8, 13, PORT.plateau - 4)]), none(80, 26.6, 74, 0.6, 1.2, PORT.plateau), none(66, -13.6, 2.6, 2.2, 1.2, PORT.plateau),
+    // Under the fallen walkway.
+    none(PORT.right.x, 82, 3.4, 13.2, 2.9, -1), none(PORT.right.x, 94, 3.4, 5, 1.7, -1),
     // The two ramps' rails.
     none(33.6, 0, 0.5, 40.6, 21, -1), none(33.6, -46, 0.5, 40, 21, -1), none(33.6, -23, 0.5, 7, 21, -1),
     ...cliffs, ...SCENERY,

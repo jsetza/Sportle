@@ -60,12 +60,12 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "r_drop.storm": ["Keep Seven in the descent lane", "Hold them there", "Steady. Wait for the next pull", "Level. Hold her there"],
   "r_drop.guns": ["Silence the two harbour guns", "Wait for the drum to turn", "Hold on"],
   "r_drop.land": ["Lock your harness", "Brace", "Release on green", "Wait for the green light"],
-  "r_drop.exit": ["Cut straight across the catch", "Cut straight down through the catch", "Drive them off the ramp", "Reach the basalt arch"],
+  "r_drop.exit": ["Cut straight across the catch", "Cut straight down through the catch", "Drive them off the ramp", "Get up the beach to the basalt arch"],
 
-  "r_shore.beach": ["Advance with Tavi to the customs wall", "Get behind something"],
+  "r_shore.beach": ["Get off the beach: reach the customs wall", "Get behind something"],
   "r_shore.wall": ["Break the shield line", "Cut down the iron standard", "Hold the customs wall", "Drive them out of the circle", "The wall is yours"],
   "r_shore.port": ["Take the fleet yard", "Release the red clamp", "Walk beside the skimmer", "Drive out the yard's guard", "Take the cliff battery", "Defeat the battery captain", "Take the command spindle", "Keep the two white marks together", "Hold them there", "Two of three. Catch your breath", "All three are yours"],
-  "r_shore.return": ["Hold the rail terminus", "Drive them out of the circle", "Defeat the remaining Guard", "Run aboard Seven", "Go to the rail terminus"],
+  "r_shore.return": ["Hold the rail for the bomb", "Drive them out of the circle", "Defeat the remaining Guard", "Run aboard Seven", "Go to the rail terminus"],
   "r_shore.spirewake": ["Reach the blue arch", "Get out of the marked strip"],
   "r_shore.spirebase": ["Break the two clamps", "Sidestep when it clicks", "Strike its lit underside"],
   "r_shore.spirepush": ["Take the handle", "Push the bomb under the tower", "Strike the crab off the sled", "Get out of the marked strip", "Get out of the rings", "Let go and dodge out of it"],
@@ -250,9 +250,11 @@ export const REVEALS: Readonly<Record<string, RevealDef>> = {
  * Reenacted's own, each by its name and each seen or not seen for itself: a mission may have
  * several, and one may come in the middle of a stage, when its scene asks for it.
  */
-export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean; lines?: readonly CueLine[] }>> = {
+export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean; /** The world goes on while it is shown: what it shows is really happening. */ live?: boolean; lines?: readonly CueLine[] }>> = {
+  // The first soldiers are on the sand, and the ground behind the port begins to open.
+  "r_shore.rise": { mission: "r_drop", stage: "exit", time: 13, mid: true, live: true, lines: [[0.6, "TAVI: The ground. The ground's moving!"], [3.8, "MARO, radio: That is not a harbour light."], [7, "TAVI: It's looking at the ships."], [11.2, "COMMAND: All companies. That tower is the objective. Bring it down.", true]] },
   // The port is safe: along the wall, up the cliff, and out over everything they have taken, to the city climbing away from it.
-  "r_shore.spire": { mission: "r_shore", stage: "spirewake", time: 7, lines: [[0.9, "TAVI: Maro. Get off the ground.", true], [4, "MARO, radio: I've got one on my wing. Ren, that thing's looking at the ground too.", true]] },
+  "r_shore.spire": { mission: "r_shore", stage: "spirewake", time: 8.4, lines: [[0.7, "TAVI: It's walking. Ren, it's walking!", true], [3.9, "MARO, radio: It's standing right over you. Do not look up.", true]] },
   "r_shore.victory": { mission: "r_shore", stage: "spirefall", time: 6, mid: true, lines: [[0.4, "MARO, radio: They're taking the whole city up."], [2.8, "TAVI: How high can you get us?"], [4.6, "MARO, radio: Get on.", true]] },
   // The sixth city has answered. Up past Seven to what is left of the hundred.
   "r_crown.victory": { mission: "r_crown", stage: "claim", time: 8, mid: true },

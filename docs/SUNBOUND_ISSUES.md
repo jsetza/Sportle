@@ -33,3 +33,35 @@ Reported against `797175a` before Stormspire. Each was reproduced in the code th
 
 ## 4. Frame pacing
 See `docs/SUNBOUND_PERFORMANCE.md`, "Stormspire".
+
+## 5. The view flicks and jumps
+- **Reproduce:** `node scripts/dev/sunbound-feel.mjs 8`: a scripted mouse and keyboard over a line that stalls for tenths of a second.
+- **Cause:** the predicted body was corrected against pictures without knowing which moment each one answered for, so a stall on the line and the burst after it both showed as jumps. A look past the furthest up or down was kept and came off again as a jump. When the graphics card ran short, quality was only given up after seconds.
+- **Fix:** each picture is compared with where the page had the body at that same moment, and the difference is let in over a fifth of a second; the look is held to its limits as it is made; the world is drawn a little smaller within a few frames when the card runs short, and grows back.
+
+## 6. Shaken, held or thrown by the ground
+- **Reproduce:** `node scripts/dev/sunbound-shakes.ts all 600` walks every place by key input and reports where somebody shakes, stands fast, or moves further in one step than legs can.
+- **Causes:** four. A crack beside the harbour stairs narrower than a body: the ground under it was sand twenty metres below, whose slope pushed. Two walls meeting: the second pushed back into the first, every step. The foot of a steep dune: set foot on it, slid off, set foot on it. Knee-high rubble at exactly the height a foot clears.
+- **Fix:** `under` carries a body over a gap it could not fit down; `walkOn` keeps the last good place when walls disagree; steep sand is walked along, not onto; a step already half over something is finished.
+- **Before the fix the harbour could not be finished** by a scripted player who took one particular way in.
+- **Regression tests:** `tests/sunbound-shakes.test.ts`, `tests/sunbound-havoc.test.ts`, `tests/sunbound-walls.test.ts`.
+
+## 7. Shots and rays go through things
+- **Cause:** only people were asked about. Nothing marked what was struck.
+- **Fix:** shots, thrown gear, shells and Stormspire's ray end at the first solid (`src/server/sunboundflight.ts`), and `src/client/sunboundhavoc.ts` leaves a pit, glass, a hole, a scorched wall and pieces.
+- **Regression test:** `tests/sunbound-havoc.test.ts`, `tests/sunbound-wrath.test.ts`.
+
+## 8. Drawn things with nothing behind them, everywhere else
+- **Reproduce:** `ALL=1 DETAIL=1 node scripts/dev/sunbound-solid.mjs [mission]` compares what the page really drew, at every stage of every mission, with where a body may stand.
+- **Fix:** landed ships take their solids from their own shape; the rest is measured into `src/shared/sunboundfilled.ts`.
+- **Left on purpose:** things that move (hammers, a transport's open ramp, the sled) and cloth.
+
+## 9. Opponents slide, spin, and stand where you cannot fight them
+- **Cause:** the crowd's soldiers were drawn at a place worked out from the clock, not walked to; and most of them could not be hurt.
+- **Fix:** `sunboundbodies.ts` walks them there in boots. Any Crown soldier can be cut or shot. Only a few fight a player at once (more with more players), and the companies and the ships kill the rest, with losses on both sides.
+
+## 10. "Wait behind the rib", for ever
+- **Reproduce:** Into the Black Storm, on Warrior: cut the furthest mast last and follow the guide. In the live version of 2026-12-27 as well.
+- **Cause:** the next rib was looked for only among those nearer to the goal; from the furthest mast none was within one calm.
+- **Fix:** the whole way is planned from rib to rib, so it may begin by going back.
+- **Regression test:** `tests/sunbound-shakes.test.ts`, which also covers opponents that stood for ever at the corner of a deck or a crate.

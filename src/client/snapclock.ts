@@ -39,9 +39,12 @@ export class SnapClock<S> {
   delay = 30;
   keep: number;
   maxDelay: number;
-  constructor(keep = 8, maxDelay = 90) {
+  /** How much of the worst lateness is still remembered after each snapshot: nearer 1 for a line that stalls every few seconds. */
+  fade: number;
+  constructor(keep = 8, maxDelay = 90, fade = 0.985) {
     this.keep = keep;
     this.maxDelay = maxDelay;
+    this.fade = fade;
   }
   /** Add a snapshot. Without a server time (previews, tests) it is timed by its arrival. */
   push(s: S, serverTime?: number) {
@@ -59,7 +62,7 @@ export class SnapClock<S> {
       // Recent worst lateness, fading over a few seconds: an average undersized the buffer when
       // a few packets in ten came 60–90 ms late (as through the tunnel), so playback kept
       // running out of snapshots, freezing, then jumping.
-      this.jitter = Math.max(this.jitter * 0.985, o - this.offset);
+      this.jitter = Math.max(this.jitter * this.fade, o - this.offset);
       const prev = this.snaps[this.snaps.length - 1];
       if (prev && st <= prev.st) {
         // A restarted server starts its clock again; anything else older is a late duplicate

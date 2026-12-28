@@ -7,8 +7,10 @@
  * View space is GL's: x right, y up, -z forward. The blade is modelled along +y with its edge
  * toward -z, so a "blade quaternion" is the blade's rotation in view space.
  */
+import type { Advice, Move } from "./sunboundadvice.ts";
 import type { Guide, Reveal } from "./sunboundguide.ts";
 import type { SpireView } from "./sunboundspire.ts";
+import type { Strike } from "./sunboundwrath.ts";
 import type { ArmId, GearId, GunId, KitView, MirageView, PoolView, StoneView } from "./sunboundarms.ts";
 export const TITLE = "SUNBOUND";
 export const SUBTITLE = "The Shattered Dominion";
@@ -220,6 +222,10 @@ export function bladeFrom(axis: V3, edge: V3): Q4 {
   const z = mul(e, -1);
   return qbasis(cross(y, z), y, z);
 }
+/** How wide each kind of body is (m, half): what keeps two apart, on the server and in the page's own steps. */
+export const RADII: Readonly<Record<FoeKind, number>> = { infantry: 0.34, duelist: 0.32, sentinel: 0.46, stalker: 0.42, guardian: 0.62, executioner: 0.44, warden: 0.42, mirror: 0.4, marksman: 0.33, nahl: 0.33, castellan: 0.33, marshal: 0.48, governor: 0.38, furnace: 0.7, reflection: 0.33, champion: 0.38, ilsabet: 0.33, sovereign: 0.42, valech: 0.36, ally: 0.33, dummy: 0.36, partner: 0.33 };
+/** How far up and down anybody can look, on the page and on the server alike; and the most one message, or one stall of the line, may turn them (radians). */
+export const PITCH = [-1.25, 1.2] as const, MOST_TURN = 14;
 /** View → world rotation for a camera looking along yaw and pitch (up is positive). */
 export const viewRotation = (yaw: number, pitch: number): Q4 => qmul(qaxis([0, 1, 0], -yaw), qaxis([1, 0, 0], pitch));
 export const forward = (yaw: number): V3 => [Math.sin(yaw), 0, -Math.cos(yaw)];
@@ -573,6 +579,8 @@ export type SunView = {
   /** The dodge under way: which, how far through, and the way it goes. Then the seconds until the next is ready. */
   dodge: { k: DodgeKind; f: number; x: number; z: number; clean: boolean } | null;
   wait: number;
+  /** How fast the world is going (1 when not said): slowed while a first danger is explained, or by a blow. */
+  pace?: number;
   /** Seconds left of the moment after a perfect dodge, and of the counter it opened. */
   evade: number;
   counter: number;
@@ -585,6 +593,8 @@ export type SunView = {
   /** The next step and where it is, and the look at the place that is playing (sunboundguide.ts). */
   guide: Guide | null;
   reveal: Reveal | null;
+  /** The one thing most worth doing now (sunboundadvice.ts). */
+  advice?: Advice;
   /** Fraction of the view closed by black (fades), and letterbox bars. */
   fade: number;
   bars: number;
@@ -638,6 +648,8 @@ export type SunView = {
   army: Record<string, string> | null;
   /** The tower behind the terminus: where its eyes look, what it is throwing, and its machines. */
   spire: SpireView | null;
+  /** What Stormspire and the ships are throwing at the beach just now, in the world's own time. */
+  wrath?: Strike[];
 };
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };
@@ -672,6 +684,8 @@ export type SunPhone = {
   /** All but at the place they were sent to. */
   near: boolean;
   buzz: { id: number; k: string; t?: string } | null;
+  /** The best move: its button is lit. */
+  tip?: Move;
   lock: boolean;
   drawn: boolean;
   cinema: boolean;

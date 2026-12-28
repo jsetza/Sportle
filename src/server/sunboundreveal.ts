@@ -29,7 +29,7 @@ export function offerCue(g: Sun, id: string) {
   const c = CUES[id];
   if (!c || g.reveal || !g.cues.includes(id)) return false;
   g.cues = g.cues.filter((q) => q !== id);
-  g.reveal = { id, n: ++g.reveals, t: 0, of: c.time, over: !!c.over, push: 0, free: false, rush: false };
+  g.reveal = { id, n: ++g.reveals, t: 0, of: c.time, over: !!c.over, push: 0, free: false, rush: false, ...(c.live ? { live: true } : {}) };
   return true;
 }
 /** What was to be said over a picture nobody watched to the end, if it matters. */
@@ -44,7 +44,7 @@ function unsaid(g: Sun, id: string, from: number) {
 /** How dark the picture is: not at all once its opening has been shown. */
 export const dimmed = (g: Sun) => (g.reveal || (g.opened === g.mission + "." + g.stage && g.st < 4) ? 0 : g.fade);
 /** The world stands still for it. */
-export const held = (g: Sun) => !!g.reveal && !g.reveal.over;
+export const held = (g: Sun) => !!g.reveal && !g.reveal.over && !g.reveal.live;
 /** One tick of its own clock. True while the world must wait. */
 export function stepReveal(g: Sun): boolean {
   const r = g.reveal;
@@ -59,7 +59,7 @@ export function stepReveal(g: Sun): boolean {
   r.t += C.dt;
   // The world's clock is stopped, so whatever is said stays up until the next thing is.
   for (const [at, s] of CUES[r.id]?.lines ?? []) if (at > was && at <= r.t) say(g, s);
-  if (r.t < r.of) return true;
+  if (r.t < r.of) return !r.live;
   endReveal(g);
   // This tick was still the reveal's: the first one of the game is the next.
   return true;

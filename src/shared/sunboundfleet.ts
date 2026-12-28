@@ -33,6 +33,8 @@ export const LENGTH: Record<Role, number> = { transport: 40, interceptor: 15, si
 export const EXTRA = [78, 84] as const;
 /** Siege ships Stormspire brings down, in order (sunboundbarrage.ts). */
 export const FELLED = [73, 79, 76, 88] as const;
+/** And before that, while the harbour is fought over: transports it burns where they stand on the sand, and interceptors it swats out of the air, in order (sunboundwrath.ts). */
+export const RAZED = [8, 43, 6, 47, 9, 45, 5, 2] as const;
 
 // ——— the operation's clock ———
 /** Where each stage of the flight starts and where its clock waits until the thing it asks for is done (s). */
@@ -48,9 +50,9 @@ export const FORTY = { hit: 80, clear: 85, last: 88.6 } as const;
 
 type Props = Readonly<Record<string, number>>;
 /** What the record of a run remembers of the ships. */
-export type Ledger = { /** 0 not decided, 1 flying, 2 grounded. */ twelve: 0 | 1 | 2; forty: boolean; extra: number; /** Seconds since the first harbour gun stopped, which is what the third flight circles for; -1 while both turn. */ free: number; /** How many Stormspire has brought down. */ felled: number };
+export type Ledger = { /** 0 not decided, 1 flying, 2 grounded. */ twelve: 0 | 1 | 2; forty: boolean; extra: number; /** Seconds since the first harbour gun stopped, which is what the third flight circles for; -1 while both turn. */ free: number; /** How many of `RAZED` are gone. */ razed?: number; /** How many Stormspire has brought down. */ felled: number };
 /** From a mission's own numbers. `fly` past the end means the flight is over. */
-export const ledgerOf = (p: Props, fly = 999, time = 0): Ledger => ({ twelve: (p.twelve ?? 0) as Ledger["twelve"], forty: fly >= FORTY.hit, extra: clamp(p.passes ?? 0, 0, EXTRA.length), free: fly > DOWN ? 999 : p.freed ? Math.max(0, time - p.freed) : -1, felled: fly > DOWN ? clamp(p.felled ?? 0, 0, FELLED.length) : 0 });
+export const ledgerOf = (p: Props, fly = 999, time = 0): Ledger => ({ twelve: (p.twelve ?? 0) as Ledger["twelve"], forty: fly >= FORTY.hit, extra: clamp(p.passes ?? 0, 0, EXTRA.length), razed: clamp(p.razed ?? 0, 0, RAZED.length), free: fly > DOWN ? 999 : p.freed ? Math.max(0, time - p.freed) : -1, felled: fly > DOWN ? clamp(p.felled ?? 0, 0, FELLED.length) : 0 });
 /** How long the third flight takes from its circle to the shore (s). */
 export const FREED = 15;
 /** One state each, and only one. After the landing: transports are on the shore, the siege line has gone up again. */
@@ -60,6 +62,8 @@ export function hullState(n: number, l: Ledger, fly: number): HullState {
   if (e >= 0 && e < l.extra) return "lost";
   const f = FELLED.indexOf(n as (typeof FELLED)[number]);
   if (f >= 0 && f < l.felled) return "lost";
+  const z = RAZED.indexOf(n as (typeof RAZED)[number]);
+  if (z >= 0 && z < (l.razed ?? 0)) return "lost";
   if (n === NAMED.twelve && l.twelve === 2) return "grounded";
   const role = roleOf(n);
   if (role === "transport") return n === NAMED.twelve ? "flying" : (waits(n) ? l.free >= FREED : fly >= landTime(n)) ? "landed" : "flying";
@@ -403,3 +407,33 @@ export const HINGE = {
   /** The two leaves under the Heron. */
   shell: { x: 1.9, y: -0.35 },
 } as const;
+
+/**
+ * What of a landed transport stops a body, a shot and the eye: the bay from the keel up, the nose, the
+ * tail, and four feet. Written once from the hull's own shape (sunboundfleetmesh.ts): [x, z, width, length, bottom, top].
+ */
+const FERRY: readonly (readonly [number, number, number, number, number, number])[] = [
+  [0, 0.4, 6.3, 21.4, -2, 6.2], [0, -11.8, 4.4, 3.4, -2, 4.6], [0, 14, 6, 6, -2, 6],
+  ...[-1, 1].flatMap((s) => [-8, 10.6].flatMap((z) => [[s * 6.4, z, 2.2, 3.1, -2, 0.75], [s * 4.7, z + 0.3, 1.9, 1.8, -2, 1.9]] as const)),
+];
+/** The solids of all that came down but Seven, whose own are in the shore's table, from the middle of the shore. */
+export const HULL_SOLIDS: readonly { n: number; x: number; z: number; w: number; d: number; yaw: number; y0: number; y1: number }[] = BERTHS.flatMap((_, n) => {
+  if (!n || n === 7) return [];
+  const l: Ledger = { twelve: 2, forty: false, extra: 0, free: 999, felled: 0 }, s = shipAt(n, 999, 0, l, { p: [0, 0, 0], q: [0, 0, 0, 1] });
+  if (!s || (s.state !== "landed" && s.state !== "grounded")) return [];
+  const e = qrot(s.q, [1, 0, 0]), yaw = Math.atan2(e[2], e[0]), c = Math.cos(yaw), k = Math.sin(yaw);
+  return FERRY.map(([x, z, w, d, y0, y1]) => ({ n, x: s.p[0] + x * c - z * k, z: s.p[2] + x * k + z * c, w, d, yaw, y0: s.p[1] + y0, y1: s.p[1] + y1 }));
+});
+/** Whether a transport is standing on the shore, by what the mission remembers. */
+export const standsThere = (n: number, mission: string, p: Props) => {
+  if (mission !== "r_shore" && !(mission === "r_drop" && (p.fly ?? 0) >= DOWN)) return false;
+  const s = hullState(n, ledgerOf(p), 999);
+  return s === "landed" || s === "grounded";
+};
+/** Whether what is standing there is only what the tower left of one. */
+export const wreckedThere = (n: number, mission: string, p: Props) => {
+  const z = RAZED.indexOf(n as (typeof RAZED)[number]);
+  return z >= 0 && roleOf(n) === "transport" && z < (p.razed ?? 0) && (mission === "r_shore" || (mission === "r_drop" && (p.fly ?? 0) >= DOWN));
+};
+/** Metres of a burnt hull that are still standing, over its keel. */
+export const WRECK_HIGH = 3.1;

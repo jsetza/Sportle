@@ -20,11 +20,13 @@ import { beside, cast, dismiss, draft, layDown, stepRanks } from "./sunboundrank
 import { offerCue } from "./sunboundreveal.ts";
 import { event, foeAlive, quiet, say, showCard, standing, together, type Foe, type Sun } from "./sunboundstate.ts";
 import { machineCuts } from "./sunboundspire.ts";
+import { awakeSince, stepWrath, thin, wake } from "./sunboundwrath.ts";
+import { RISE } from "../shared/sunboundspire.ts";
 import type { Mark } from "./sunboundguns.ts";
 
 const drop = (g: Sun, ...keys: string[]) => { for (const k of keys) delete g.props[k]; };
 /** Everybody in the party, and what came of the ships so far, as the ledger wants it. */
-const known = (g: Sun) => { g.props.twelve = g.op?.t ?? 0; g.props.passes = g.op?.x ?? 0; g.props.felled = g.op?.f ?? 0; if (g.op?.c) g.props.scrape = -1; };
+const known = (g: Sun) => { g.props.twelve = g.op?.t ?? 0; g.props.passes = g.op?.x ?? 0; g.props.felled = g.op?.f ?? 0; g.props.razed = g.op?.z ?? 0; if (g.op?.c) g.props.scrape = -1; };
 /** The army as it stands at this door, the first time anybody asks. */
 const field = (g: Sun) => { g.army ??= restore(g.op?.s ?? 7, g.mission + "." + g.stage, g.op?.r); };
 /** Something to press while sitting down: there is nothing else in reach. */
@@ -350,14 +352,24 @@ const AIR: Record<string, Scene> = {
         return;
       }
       const t = g.st - p.hatchAt;
-      once(g, "line", t > 1.1, () => { draft(g, 1, [1, 2, 3], [[12.6, 146.4, "infantry"], [14.4, 149.4, "infantry"], ...(together(g) ? [[13.4, 152, "infantry"] as const] : [])]); speak(g, [[0.4, "TAVI: Down! …Up. Go, go."]]); });
-      if (!p.birdAt && (g.events.some((e) => (e.k === "guard" || e.k === "parry" || e.k === "clash") && e.at > g.time - 0.2) || t > 22 || (p.line && !cast(g).length))) {
+      // The first of them are running up the sand when the ground behind the port opens.
+      once(g, "rise", t > 1.5, () => { wake(g); offerCue(g, "r_shore.rise"); });
+      stepWrath(g, dt, { every: 5, ships: 2, ours: 7 });
+      if (g.reveal) return;
+      once(g, "told", !!p.rise && g.time > p.wake + RISE.up, () => showCard(g, ["STORMSPIRE", "BRING IT DOWN", "The port has the only bomb that will do it"], 4.5));
+      once(g, "line", p.rise > 0 && g.st > p.rise + 1.2, () => { draft(g, 1, [1, 2, 3], [[12.6, 146.4, "infantry"], [14.4, 149.4, "infantry"], ...(together(g) ? [[13.4, 152, "infantry"] as const] : [])]); speak(g, [[0.4, "TAVI: Down! …Up. Go, go."]]); });
+      if (!p.birdAt && (g.events.some((e) => (e.k === "guard" || e.k === "parry" || e.k === "clash") && e.at > g.time - 0.2) || t > 22 || (p.line && g.st > p.line + 1 && !cast(g).length))) {
         p.birdAt = r3(g.st);
         speak(g, [[0.2, "SOLDIER WITH THE BIRD: I'm going. I'm going."]]);
       }
       follow(g, tavi, [[10, 149], [6, 128], [0, 106], [0, 96]]);
       stepRanks(g, 3);
-      if (t > 3 && standing(g).some((q) => q.z - P(g).z < 101)) next(g);
+      thin(g);
+      if (p.line && t > 3 && standing(g).some((q) => q.z - P(g).z < 101)) {
+        // It has begun: whoever goes on from here finds it standing.
+        if (g.op) g.op.z = Math.max(1, g.op.z ?? 0);
+        next(g);
+      }
     },
   },
 };
@@ -443,25 +455,33 @@ function holding(g: Sun, at: Spot, r: number, need: number, dt: number) {
 const taken = (g: Sun, n: number, where: string) => { g.props.held = n; g.props.heldAt = r3(g.st); showCard(g, ["BREAKWATER", where, n + " / 3"], 2.4); event(g, "banner", null, 1, "up"); };
 const give = (g: Sun, o: Order) => { dismiss(g); order(g.army!, o); };
 
+/** Nobody here has seen it come up yet: a stage reached some other way than on foot. */
+const p0 = (g: Sun) => g.props.wake === undefined;
 const SHORELINE: Record<string, Scene> = {
   "r_shore.beach": {
     enter(g, resumed) {
       ashore(g, resumed, 0, 103, 0);
       drop(g, "volley", "bellAt");
+      // Straight here, without the landing: then it comes up now.
+      if (!resumed && !g.op?.z) wake(g), offerCue(g, "r_shore.rise");
+      else awakeSince(g);
       beside(g, KNOWN.tavi, "tavi", -2.4, 101);
       beside(g, KNOWN.bird, "bird", 2.8, 102);
     },
     step(g, dt) {
       const p = g.props;
       stepArmy(g.army!, dt);
+      stepWrath(g, dt, { every: 4.6, ships: 4, ours: 5.5 });
+      if (g.reveal) return;
       stepRanks(g);
+      thin(g);
       aim(g, PORT.standard);
       const tavi = beside(g, KNOWN.tavi, "tavi", 0, 100);
       beside(g, KNOWN.bird, "bird", 2, 101);
       p.wide ??= r3(g.st);
       once(g, "flag", g.st > 0.6, () => {
         heard(g, "seawave", -60, 6, 90);
-        speak(g, [[0.4, "TAVI: See that white flag folding in on itself?"], [2.8, "Three?"], [4, "TAVI: That's where we go."], [9.5, "TAVI: From here to that wall, stay with me."], [14, "SOLDIER WITH THE BIRD: I thought we'd be taller than them."], [22, "VALECH, on our channel: Let them see who holds the shore."]]);
+        speak(g, [[0.4, "TAVI: The bomb's in the port. We take the port, we take that thing down."], [4.6, "TAVI: See the white flag folding in on itself? That's where we go."], [9.5, "TAVI: From here to that wall, stay with me."], [14, "SOLDIER WITH THE BIRD: I thought we'd be taller than them."], [22, "VALECH, on our channel: Let them see who holds the shore."]]);
       });
       // When Three buckles before anybody gets there, the way goes round the other side.
       const three = g.army!.cos[2];
@@ -476,6 +496,7 @@ const SHORELINE: Record<string, Scene> = {
       ashore(g, resumed, 0, 74, 0);
       drop(g, "volley", "bellAt", "standard", "stdAt", "hold", "empty", "block", "shield", "held", "heldAt", "wave1", "wave2", "right");
       dismiss(g, 1);
+      if (resumed || p0(g)) awakeSince(g);
       order(g.army!, "wall");
       beside(g, KNOWN.tavi, "tavi", -3, 75);
       beside(g, KNOWN.bird, "bird", 4, 76);
@@ -484,7 +505,9 @@ const SHORELINE: Record<string, Scene> = {
     step(g, dt) {
       const p = g.props, t = g.st;
       stepArmy(g.army!, dt);
+      stepWrath(g, dt, { every: 5.4, ships: 5, ours: 6 });
       stepRanks(g, 2);
+      thin(g);
       aim(g, PORT.standard);
       beside(g, KNOWN.tavi, "tavi", -3, 70);
       beside(g, KNOWN.bird, "bird", 3, 72);
@@ -513,14 +536,18 @@ const SHORELINE: Record<string, Scene> = {
       ashore(g, resumed, 0, 60, 0);
       drop(g, "volley", "bellAt", "standard", "hold", "empty", "block", "heldAt", "skim", "clamp0", "clamp1", "captain", "spin", "spinBy", "pull", "mark", "wave", "waveAt", "miss", "tryAt", "help");
       Object.assign(g.props, { standard: 1, stdAt: -1, held: 1, runner: -1 });
+      if (resumed || p0(g)) awakeSince(g);
       beside(g, KNOWN.tavi, "tavi", 2, 58);
       if (g.op) for (const c of g.op.p) (g.props[c === "y" ? "yard" : "battery"] = -1), order(g.army!, c === "y" ? "yard" : "battery");
       if (g.op) g.props.held = 1 + g.op.p.length;
-      speak(g, [[0.6, "TAVI: Two left. The yard's below us, the battery's up those stairs. You pick. I'll be where you are."], [7.2, "SOLDIER WITH THE BIRD: And the tower?"], [9.2, "TAVI: Harbour light. It's been dead since before the war."]]);
+      speak(g, [[0.6, "TAVI: Two left. The yard's below us, the battery's up those stairs. You pick. I'll be where you are."], [7.2, "SOLDIER WITH THE BIRD: And the tower?"], [9.2, "TAVI: They feed it from both. Cut both, and the rail's ours. The bomb rides in on the rail."]]);
     },
     step(g, dt) {
       const p = g.props, t = g.st, me = P(g), a = g.army!;
       stepArmy(a, dt);
+      // Each of the two it is fed from slows it.
+      stepWrath(g, dt, { every: 6.4 + (p.yard ? 1.8 : 0) + (p.battery ? 1.8 : 0), ships: 7, ours: 6.5 });
+      thin(g);
       const at = (q: Sun) => ({ x: q.x - me.x, z: q.z - me.z }), up = standing(g),
         inYard = up.some((q) => at(q).x < -36 && at(q).z < 37), onTop = up.some((q) => q.y > me.gy + PORT.plateau - 3);
       stepRanks(g, 4);
@@ -614,6 +641,7 @@ const SHORELINE: Record<string, Scene> = {
     enter(g, resumed) {
       ashore(g, resumed, 0, -58, 0, PORT.mid);
       drop(g, "volley", "hold", "empty", "block", "train", "stopped", "push", "mixed", "won", "wonAt", "heldAt", "aboardAt");
+      if (resumed || p0(g)) awakeSince(g);
       if (g.op) delete g.op.k, delete g.op.f;
       drop(g, "felled", "lance0", "lance1", "lance2", "lance3");
       Object.assign(g.props, { standard: 1, stdAt: -1, held: 3, runner: -1, yard: -1, battery: -1, shutter: 1, skim: 1, clamp0: 1, clamp1: 1, turned: 1 });
@@ -622,13 +650,15 @@ const SHORELINE: Record<string, Scene> = {
       if (!resumed) give(g, "rail");
       beside(g, KNOWN.tavi, "tavi", 2, -60);
       beside(g, KNOWN.bird, "bird", -3, -60);
-      speak(g, [[0.8, "TAVI: The rail. They'll want it back. Thirty seconds, Ren, till ours are dug in."]]);
+      speak(g, [[0.8, "TAVI: The rail. The bomb goes in under it on that. Thirty seconds, Ren, till ours are dug in."]]);
     },
     step(g, dt) {
       const p = g.props, t = g.st;
       stepArmy(g.army!, dt);
+      stepWrath(g, dt, { every: 6.5, ships: 8, ours: 6 });
       {
         stepRanks(g, 2);
+        thin(g);
         aim(g, PORT.rail);
         beside(g, KNOWN.tavi, "tavi", 2, -66);
         beside(g, KNOWN.bird, "bird", -3, -66);

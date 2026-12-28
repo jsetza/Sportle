@@ -5,7 +5,7 @@ import { createServer, connect, type AddressInfo } from "node:net";
 import { createServer as http } from "node:http";
 import { Pack, Unpack, diff, patched, same } from "../src/shared/sunbounddelta.ts";
 import { framesIn, frameOf, listenWire, LONGEST } from "../src/server/wire.ts";
-import { Governor, LEVELS_OF_RELIEF, PRESETS, cleanOver, pixels, relieve, type Preset } from "../src/client/sunboundquality.ts";
+import { Flex, Governor, LEVELS_OF_RELIEF, PRESETS, cleanOver, pixels, relieve, type Preset } from "../src/client/sunboundquality.ts";
 import { Motes } from "../src/client/sunboundmotes.ts";
 import { newSun } from "../src/server/sunboundstate.ts";
 import { stepSun, sunAct, sunView } from "../src/server/sunbound.ts";
@@ -247,36 +247,41 @@ test("whole missions sent as differences, with pictures skipped at random, come 
   assert.ok(sent > 600);
 });
 
-test("your own steps show at once, agree with the server's, and never go through a wall", () => {
-  const dt = 1 / 120,
-    lag = 100;
-  /** The server's own body: the same rule, `lag` later, and a wall it can't pass. */
-  const run = (wall: number, stop: number) => {
-    const s = new Steps(),
-      sv = { x: 0, v: 0 },
-      seen: number[] = [];
-    let last = 0;
-    for (let i = 0; i < 480; i++) {
-      const t = i * dt * 1000;
-      const want = t < stop ? TUNING.walk : 0,
-        late = t >= lag && t < stop + lag ? TUNING.walk : 0;
-      sv.v += Math.max(-TUNING.accel * dt, Math.min(TUNING.accel * dt, late - sv.v));
-      const was = sv.x;
-      sv.x = Math.min(wall, sv.x + sv.v * dt);
-      last += ((sv.x - was) / dt - last) * 0.3;
-      seen.push(sv.x + s.step(t, dt, [want, 0], lag, last, true)[0]);
-    }
-    return { seen, sv };
-  };
-  const free = run(1e9, 2500);
-  assert.ok(free.seen[8] > 0.02, "under a tenth of a second after the key: " + free.seen[8]);
-  for (let i = 1; i < free.seen.length; i++) assert.ok(free.seen[i] >= free.seen[i - 1] - 0.004, "never backwards, step " + i);
-  const v = free.seen.slice(100, 260).map((x, i, a) => (i ? (x - a[i - 1]) / dt : TUNING.walk));
-  assert.ok(v.every((n) => Math.abs(n - TUNING.walk) < 0.05), "one even speed");
-  assert.ok(Math.abs(free.seen.at(-1)! - free.sv.x) < 0.01, "at rest it is the server's own place");
-  const held = run(3, 3500);
-  assert.ok(Math.max(...held.seen) < 3.45, "a wall is overstepped by less than the delay's walk: " + Math.max(...held.seen));
-  assert.ok(Math.abs(held.seen[380] - 3) < 0.05, "and then held to: " + held.seen[380]);
+/** A body on the server and the page's own picture of it, over a line that stalls for a tenth of a second every two. */
+function walked(o: { wall?: number; stop: number; shove?: number; stalls?: boolean }) {
+  const dt = 1 / 120, up = 40, down = 40, s = new Steps(), wall = o.wall ?? 1e9, keys: { at: number; want: number }[] = [], told: { at: number; x: number; t: number }[] = [], seen: number[] = [];
+  const late = (t: number) => (o.stalls && t % 2000 < 105 ? 105 - (t % 2000) : 0) + 6 * Math.abs(Math.sin(t));
+  let x = 0, v = 0, want = 0, here = { at: -1, x: 0, t: 0 }, sent = 0;
+  for (let i = 0; i < 600; i++) {
+    const t = i * dt * 1000, ask = t > 200 && t < o.stop ? TUNING.walk : 0;
+    // The keys go up, the server walks, the picture comes down: each no sooner than what went before it.
+    sent = Math.max(sent, t + up + late(t));
+    keys.push({ at: sent, want: ask });
+    while (keys.length && keys[0].at <= t) want = keys.shift()!.want;
+    v += Math.max(-TUNING.accel * dt, Math.min(TUNING.accel * dt, want - v));
+    x = Math.min(wall, x + v * dt) + (o.shove && i === 300 ? o.shove : 0);
+    told.push({ at: Math.max(told.at(-1)?.at ?? 0, t + down + late(t)), x, t });
+    while (told.length && told[0].at <= t) here = told.shift()!;
+    seen.push(s.step(t, dt, [ask, 0], { x: here.x, z: 0, t: here.t - up }, [here.x, 0], true, (_a, b) => ({ x: Math.min(wall, b.x), z: b.z }))[0]);
+  }
+  return { seen, x, pace: seen.map((n, i) => (i ? (n - seen[i - 1]) / dt : 0)) };
+}
+test("your own steps show at once, keep one pace over a line that stalls, and end where the server has you", () => {
+  for (const stalls of [false, true]) {
+    const r = walked({ stop: 3800, stalls });
+    assert.ok(r.seen[36] > 0.1, "a tenth of a second after the key: " + r.seen[36]);
+    const steady = r.pace.slice(60, 440);
+    assert.ok(steady.every((n) => Math.abs(n - TUNING.walk) < (stalls ? 0.75 : 0.2)), "one even pace: " + Math.min(...steady) + " … " + Math.max(...steady));
+    assert.ok(Math.abs(r.seen.at(-1)! - r.x) < 0.03, "at rest it is the server's own place");
+  }
+});
+test("your own steps never go through a wall, and a shove is a glide", () => {
+  const r = walked({ stop: 4800, wall: 3, stalls: true });
+  assert.ok(Math.max(...r.seen) <= 3, "not a hand's breadth into it");
+  assert.ok(Math.abs(r.seen[560] - 3) < 0.05);
+  const s = walked({ stop: 0, shove: 1.2 });
+  assert.ok(Math.max(...s.pace) < 9.5, "a push of over a metre is seen as a movement: " + Math.max(...s.pace));
+  assert.ok(Math.abs(s.seen.at(-1)! - 1.2) < 0.02);
 });
 
 test("what is shown keeps an even beat while the clock under it steps", () => {
@@ -290,4 +295,31 @@ test("what is shown keeps an even beat while the clock under it steps", () => {
   assert.ok(gaps.every((g) => Math.abs(g - 16.667) < 0.45), "within three in a hundred");
   assert.ok(Math.abs(at - (1000 + 399 * 16.667 + 3)) < 1, "and gets there");
   assert.equal(lean(0, 90000, 16), 90000, "a new clock is taken at once");
+});
+test("the picture's size gives way within a few frames, comes back when there is room, and does not hunt", () => {
+  const f = new Flex();
+  // What the card needs: `full` ms at the full size, less for a smaller one.
+  let changes = 0, was = 1, t = 0;
+  const run = (seconds: number, full: (t: number) => number, timed = true) => {
+    for (let i = 0; i < seconds * 60; i++, t++) {
+      const ms = full(t) * Flex.less(f.share), s = f.frame(ms > 16 ? 33.4 : 16.7, timed ? ms + (t % 3) * 1e-6 : null, 1000 / 60);
+      if (s !== was) changes++, (was = s);
+    }
+  };
+  run(10, () => 11);
+  assert.equal(f.share, 1, "nothing is wrong");
+  run(0.4, () => 22);
+  assert.ok(f.share < 0.9, "less than half a second into a storm of explosions it has begun: " + f.share);
+  run(1, () => 22);
+  assert.ok(22 * Flex.less(f.share) < 16.4, "and soon it fits");
+  run(12, () => 11);
+  assert.equal(f.share, 1, "calm again: the whole picture");
+  changes = 0;
+  run(60, () => 16.6);
+  assert.ok(changes <= 8, "a load on the edge does not make it go to and fro: " + changes);
+  // Safari and Firefox do not tell what the card needed.
+  const g = f;
+  g.reset(), (was = 1);
+  run(3, () => 24, false);
+  assert.ok(g.share < 0.85, "from late frames alone: " + g.share);
 });

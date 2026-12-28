@@ -6,7 +6,8 @@
  */
 import { CAPTURED, FIT, KNOWN, LOST, WOUNDED, idOf, whoIs } from "../shared/sunboundarmy.ts";
 import { CROWN, SHORE } from "../shared/sunboundshore.ts";
-import { yawTo, type FoeKind } from "../shared/sunbound.ts";
+import { sweepBlade, yawTo, type FoeKind, type V3 } from "../shared/sunbound.ts";
+import { freeSpot, goneFrom } from "../shared/sunboundworld.ts";
 import { around, companyOf, settle, shaken, whereIs } from "./sunboundbattle.ts";
 import { P } from "./sunboundsaga.ts";
 import { event, foeAlive, midOf, nearest, random, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
@@ -16,7 +17,57 @@ export const NEAR = { foe: 10.5, ally: 9, off: 23, allies: 5 } as const;
 /** How many of the Guard one player has round them at once; when three have gone down nobody new comes for a while (s). */
 const ROUND = { story: 2, warrior: 3, master: 4 } as const, BREATH = 9;
 /** Within a sword's length (m) of a player they are always somebody, up to this many over the usual count. */
-export const TOUCH = { near: 2.7, over: 3 } as const;
+export const TOUCH = { near: 2.7, over: 1 } as const;
+/**
+ * Everybody else in the Crown's ranks is still a body: a blade that goes through one of them, or a
+ * shot that finds one, puts them down. They only never stand in line for you. A soldier's size (m).
+ */
+const TORSO = { r: 0.42, h: 1.75 } as const;
+/** One of the ranks is cut down by a player. */
+function down(g: Sun, id: number, at: V3) {
+  const a = g.army!, q = g.props;
+  settle(a, id, random(g) < 0.5 ? LOST : WOUNDED);
+  shaken(a, 1, whoIs(id).company);
+  q.felled = (q.felled ?? 0) + 1;
+  event(g, "down", at, 1, "infantry");
+}
+/** Whoever of the ranks the blade goes through between two moments. `hit`: those it has had already, by the number on the roll below nought. */
+export function cutRanks(g: Sun, before: [V3, V3], after: [V3, V3], hit: Set<number | string>, reach: number): V3 | null {
+  const a = g.army;
+  if (!a || g.mode !== "walk") return null;
+  const m = map(g, g);
+  for (const id of around(a, 1, m.x, m.z, reach)) {
+    if (id === KNOWN.valech || hit.has(-1 - id) || hit.size > 3) continue;
+    const w = whereIs(a, id);
+    if (Math.abs(w.y - g.y) > 1.6) continue;
+    // They were drawn on their way to that spot, not on it: the width allows for the difference.
+    const c = sweepBlade(before[0], before[1], after[0], after[1], [w.x, w.y + 0.3, w.z], [w.x, w.y + TORSO.h - 0.2, w.z], TORSO.r + 0.34);
+    if (!c) continue;
+    hit.add(-1 - id);
+    event(g, "hit", c.at, 0.9, "");
+    down(g, id, c.at);
+    return c.at;
+  }
+  return null;
+}
+/** Those of the ranks a line from `from` goes through, nearest first. */
+export function rankShots(g: Sun, from: V3, dir: V3, range: number): { d: number; at: V3; head: boolean; hit: () => void }[] {
+  const a = g.army, out: { d: number; at: V3; head: boolean; hit: () => void }[] = [];
+  if (!a || g.mode !== "walk") return out;
+  const o = map(g, { x: from[0], z: from[2] }), flat = Math.hypot(dir[0], dir[2]) || 1, u = dir[0] / flat, w = dir[2] / flat;
+  for (const c of a.cos) {
+    if (!c.side || !c.n || c.st > 5) continue;
+    const dx = c.x - o.x, dz = c.z - o.z, along = dx * u + dz * w;
+    if (along < -18 || along > range + 18 || Math.abs(dx * w - dz * u) > 20) continue;
+    for (let id = idOf(1, c.no, 0, 0), e = id + 25; id < e; id++) {
+      if (a.fate[id] !== FIT || a.held.has(id) || id === KNOWN.valech) continue;
+      const p = whereIs(a, id), k = Math.max(0, (p.x - from[0]) * u + (p.z - from[2]) * w) / flat, at: V3 = [from[0] + dir[0] * k, from[1] + dir[1] * k, from[2] + dir[2] * k];
+      if (k > range || Math.hypot(at[0] - p.x, at[2] - p.z) > TORSO.r + 0.12 || at[1] < p.y || at[1] > p.y + TORSO.h + 0.08) continue;
+      out.push({ d: k, at, head: at[1] > p.y + 1.5, hit: () => down(g, id, at) });
+    }
+  }
+  return out.sort((p, q) => p.d - q.d);
+}
 /** What a soldier of the Guard fights like. One in nine carries the long door; a company's first is its best blade. */
 export const kindOf = (id: number): FoeKind => (id < 1000 ? "ally" : id % 25 === 0 ? "duelist" : id % 9 === 4 ? "warden" : "infantry");
 /** World to the shore's own map. High Orris hangs over the same country. */
@@ -25,7 +76,9 @@ const map = (g: Sun, p: { x: number; z: number }) => ({ x: p.x - SHORE.x, z: p.z
 export function step(g: Sun, id: number, o: Partial<Foe> = {}): Foe {
   const w = whereIs(g.army!, id), side = whoIs(id).side, near = nearest(g, w.x, w.z);
   g.army!.held.set(id, 1);
-  return spawn(g, kindOf(id), o.x ?? w.x, o.z ?? w.z, { h: side ? yawTo(w.x, w.z, near.x, near.z) : w.h, y: w.y + 0.5, seen: !!side, notice: 1, s: side ? "chase" : "idle", tag: "rank", man: id, next: g.time + 0.6 + random(g) * 1.2, ...o });
+  // Their place in the company may be in a doorway or half in a wall: they come out of it beside it.
+  const [fx, fz] = freeSpot(w.x, w.z, w.y, 0.42, goneFrom(g)) ?? [w.x, w.z];
+  return spawn(g, kindOf(id), o.x ?? fx, o.z ?? fz, { h: side ? yawTo(w.x, w.z, near.x, near.z) : w.h, y: w.y + 0.5, seen: !!side, notice: 1, s: side ? "chase" : "idle", tag: "rank", man: id, next: g.time + 0.6 + random(g) * 1.2, ...o });
 }
 /** People of these companies for a fight the story asks for: whoever is left, each from the roll, put where they are wanted. */
 export function draft(g: Sun, side: 0 | 1, from: readonly number[], cast: readonly (readonly [number, number, FoeKind?, Partial<Foe>?])[]): Foe[] {

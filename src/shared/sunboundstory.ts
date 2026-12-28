@@ -1,4 +1,5 @@
 /** SUNBOUND: missions, stages, spoken lines and saves. Words and order only; no simulation. */
+import { readLessons } from "./sunboundadvice.ts";
 import { BLADES, CHOICES, MORE_CHOICES, isSkill, marksEarned, ownsBlade, type ChoiceId, type SkillId } from "./sunboundwar.ts";
 import { readOperation, type Operation } from "./sunboundoperation.ts";
 /** Two ways through the same war. A save without a name is the first one's. */
@@ -380,15 +381,15 @@ export const OPENING: MissionDef[] = [
     id: "r_shore",
     act: "PROLOGUE · THE HUNDRED-SHIP WAR",
     name: "The Black Shore",
-    line: "Two thousand people on one beach. Take the port they are standing in.",
-    kind: "A charge, three districts, a train",
+    line: "It came up out of the ground behind the port. Bring it down.",
+    kind: "A charge, a port, and Stormspire",
     place: ["ORRIS", "BREAKWATER PORT", "16 DAYS AFTER THE FALL OF THE ORDER"],
     after: "r_drop",
     stages: [
-      { id: "beach", goal: "Advance with Tavi to the customs wall", cp: true },
+      { id: "beach", goal: "Get off the beach: reach the customs wall", cp: true },
       { id: "wall", goal: "Break the shield line", cp: true },
       { id: "port", goal: "Take the fleet yard and the cliff battery", cp: true },
-      { id: "return", goal: "Hold the rail terminus", cp: true },
+      { id: "return", goal: "Hold the rail for the bomb", cp: true },
       { id: "spirewake", goal: "Reach the blue arch", cp: true },
       { id: "spirebase", goal: "Break the two clamps", cp: true },
       { id: "spirepush", goal: "Push the bomb under the tower", cp: true },
@@ -504,6 +505,8 @@ export type Save = {
   blade?: string;
   /** First Lessons finished. */
   taught?: boolean;
+  /** Which dangers the world has already slowed for (sunboundadvice.ts). */
+  tips?: number;
   /** Test aid the player can switch on: every mission open. */
   all?: boolean;
 };
@@ -568,6 +571,7 @@ export function readSave(raw: unknown): Save {
   }
   if (typeof s.blade === "string" && s.blade !== BLADES[0].id && ownsBlade(out, s.blade)) out.blade = s.blade;
   if (s.taught === true) out.taught = true;
+  if (readLessons(s.tips)) out.tips = readLessons(s.tips);
   if (s.all === true) out.all = true;
   return out;
 }

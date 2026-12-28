@@ -8,6 +8,10 @@ import { ALL_MIRRORS, FIELD, GREAT, TOWER, WAGON, WAGONS } from "./sunboundfield
 import { AT, DIVE, PLACES, type Place } from "./sunboundplaces.ts";
 import { SHORE, shoreGround } from "./sunboundshore.ts";
 import { SPIRE_HERE } from "./sunboundspire.ts";
+import { FILLED } from "./sunboundfilled.ts";
+import { landAt } from "./sunboundshore.ts";
+import { HULL_SOLIDS, WRECK_HIGH, standsThere, wreckedThere } from "./sunboundfleet.ts";
+import { TEETH, TOOTH, toothGone } from "./sunboundwrath.ts";
 
 const hash = (x: number, z: number, s: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
@@ -269,6 +273,10 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   "@forty": (m, s, p) => m === "r_line" && s === "after" && p.end === 3,
   ...SPIRE_HERE,
 };
+for (const o of FILLED) if (o[6]) HERE["@in:" + o[6]] = (m) => m === o[6];
+for (const n of new Set(HULL_SOLIDS.map((h) => h.n))) (HERE["@hull" + n] = (m, _s, p) => standsThere(n, m, p)), (HERE["@burnt" + n] = (m, _s, p) => wreckedThere(n, m, p));
+const landing = (m: string) => m === "r_shore" || m === "r_drop";
+TEETH.forEach((_, i) => { HERE["@tooth" + i] = (m, _s, p) => landing(m) && !toothGone(p, i); HERE["@rest" + i] = (m, _s, p) => landing(m) && toothGone(p, i); });
 export type Gone = (id: string) => boolean;
 export const goneFrom = (g: { mission: string; stage: string; props: Readonly<Record<string, number>> }): Gone => (id) => (id[0] === "@" ? !(HERE[id]?.(g.mission, g.stage, g.props) ?? true) : !!g.props[id]);
 /** A thing's own measurements, turned with it, as solids in the world: [x, z, width, depth, height]. */
@@ -420,6 +428,11 @@ for (const p of STANDS.values()) {
   for (const c of p.posts) POSTS.push({ x: p.x + c.x, z: p.z + c.z, r: c.r, y0: p.gy - 2, y1: p.gy + c.h });
   for (const f of p.floors) FLOORS.push({ x: p.x + f.x, z: p.z + f.z, w: f.w, d: f.d, yaw: 0, ya: p.gy + f.y, yb: p.gy + f.y2 });
 }
+for (const [x, z, w, d, y0, y1, only] of FILLED) BOXES.push({ x, z, w, d, yaw: 0, y0, y1, ...(only ? { id: "@in:" + only } : {}) });
+for (const h of HULL_SOLIDS) BOXES.push({ x: SHORE.x + h.x, z: SHORE.z + h.z, w: h.w, d: h.d, yaw: h.yaw, y0: h.y0, y1: h.y1, id: "@hull" + h.n });
+// Burnt out, the lower half of her still stands there.
+for (const h of HULL_SOLIDS) BOXES.push({ x: SHORE.x + h.x, z: SHORE.z + h.z, w: h.w, d: h.d, yaw: h.yaw, y0: h.y0, y1: Math.min(h.y1, h.y0 + 2 + WRECK_HIGH), id: "@burnt" + h.n });
+TEETH.forEach(([x, z, yaw], i) => { const y = landAt(x, z); for (const [id, w, d, h] of [["@tooth", TOOTH.w, TOOTH.d, TOOTH.h], ["@rest", TOOTH.w + 0.5, TOOTH.d + 0.7, TOOTH.rest]] as const) BOXES.push({ x: SHORE.x + x, z: SHORE.z + z, w, d, yaw, y0: y - 2, y1: y + h, id: id + i }); });
 /** What is close to a spot, so a step only has to be checked against its neighbours. */
 type Near = { boxes: Box[]; posts: Post[]; floors: Floor[] };
 const CELL = 24,
@@ -767,15 +780,16 @@ export function wayTo(x: number, y: number, z: number, tx: number, ty: number, t
   return to;
 }
 /** Push a standing body out of walls, posts and rocks. `gone` lists cleared obstacles. */
-export function collide(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean) {
+export function collide(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean, slack = 0) {
   // Twice: being pushed out of one thing can push you into its neighbour.
-  if (pushOut(p, y, r, gone)) pushOut(p, y, r, gone);
+  if (pushOut(p, y, r, gone, slack)) pushOut(p, y, r, gone, slack);
 }
-function pushOut(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean) {
+/** `slack`: how much of a head or a foot may be in the way without being stopped by it (m). */
+function pushOut(p: { x: number; z: number }, y: number, r: number, gone: (id: string) => boolean, slack = 0) {
   const by = near(p.x, p.z);
   let hit = false;
   for (const b of by.boxes) {
-    if (y + 1.6 < b.y0 || y + 0.45 > b.y1 || (b.id && gone(b.id))) continue;
+    if (y + 1.6 - slack < b.y0 || y + 0.45 + slack > b.y1 || (b.id && gone(b.id))) continue;
     const [lx, lz] = local(b, p.x, p.z),
       hw = b.w / 2 + r,
       hd = b.d / 2 + r;
@@ -791,7 +805,7 @@ function pushOut(p: { x: number; z: number }, y: number, r: number, gone: (id: s
     hit = true;
   }
   for (const c of by.posts) {
-    if (y + 1.6 < c.y0 || y + 0.45 > c.y1 || (c.id && gone(c.id))) continue;
+    if (y + 1.6 - slack < c.y0 || y + 0.45 + slack > c.y1 || (c.id && gone(c.id))) continue;
     const dx = p.x - c.x,
       dz = p.z - c.z,
       d = Math.hypot(dx, dz),
@@ -804,10 +818,20 @@ function pushOut(p: { x: number; z: number }, y: number, r: number, gone: (id: s
   return hit;
 }
 
+/** How far over a thing a foot has to be to have stepped on it (m). */
+export const HALF = 0.15;
 /** Whether a body standing here is inside something. */
-export function embedded(x: number, z: number, y: number, r: number, gone: Gone) {
+export function embedded(x: number, z: number, y: number, r: number, gone: Gone, slack = 0) {
   // Asked of each thing by itself: two that overlap can push a body back to where it was.
-  return pushOut({ x, z }, y, r - 0.02, gone);
+  return pushOut({ x, z }, y, r - 0.02, gone, slack);
+}
+/**
+ * What holds somebody up who is standing at `y`. A gap narrower than they are is not a way down: with
+ * no room for a body below the edge, the edge still carries them.
+ */
+export function under(x: number, z: number, y: number, r: number, gone: Gone): number {
+  const g = ground(x, z, y);
+  return g < y - 0.5 && embedded(x, z, y - 0.9, r, gone) ? y : g;
 }
 /** The nearest place a body fits, out from where it is, no further than a room's width; or null. */
 export function freeSpot(x: number, z: number, y: number, r: number, gone: Gone): [number, number] | null {
@@ -825,13 +849,19 @@ export function freeSpot(x: number, z: number, y: number, r: number, gone: Gone)
 export function walkOn(from: { x: number; z: number }, to: { x: number; z: number }, y: number, r: number, gone: Gone): { x: number; z: number } {
   const dx = to.x - from.x, dz = to.z - from.z, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (r * 0.6))), p = { x: from.x, z: from.z };
   if (near(p.x, p.z) === NONE && near(to.x, to.z) === NONE && n < 12) return { ...to };
+  // Half over something already, and only the ground dipped a little: the step is finished, not taken back.
+  const s = embedded(from.x, from.z, y, r, gone) && !embedded(from.x, from.z, y, r, gone, HALF) ? HALF : 0;
   for (let i = 0; i < n; i++) {
     const x = p.x, z = p.z;
     p.x += dx / n;
     p.z += dz / n;
-    collide(p, y, r, gone);
-    // Wedged where two things meet: stay where there was still room.
-    if (embedded(p.x, p.z, y, r, gone) && !embedded(x, z, y, r, gone)) (p.x = x), (p.z = z);
+    collide(p, y, r, gone, s);
+    // Wedged where two things meet: stay where there was still room. And a wall may stop somebody or
+    // turn them along it, never send them back the way they came: that is what shakes.
+    if ((embedded(p.x, p.z, y, r, gone, s) || (p.x - x) * dx + (p.z - z) * dz < 0) && !embedded(x, z, y, r, gone, s)) (p.x = x), (p.z = z);
+    // Uphill under something low: where they could not stand once they were there, they do not go.
+    const up = ground(p.x, p.z, y);
+    if (up > y + 0.01 && embedded(p.x, p.z, up, r, gone, HALF) && !embedded(x, z, Math.max(y, ground(x, z, y)), r, gone, s)) (p.x = x), (p.z = z);
   }
   return p;
 }

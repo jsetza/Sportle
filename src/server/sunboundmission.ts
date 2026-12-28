@@ -51,6 +51,7 @@ export function startMission(g: Sun, m: string, s?: string) {
   g.paused = g.lost = false;
   g.props = {};
   g.army = null;
+  g.wrath = null;
   g.op = assault(m) ? operationFor(g, m, !!s) : null;
   resume(g, s ? checkpointFor(m, s) : def.stages[0].id);
 }
@@ -62,7 +63,7 @@ function operationFor(g: Sun, m: string, back: boolean): Operation {
   if (back && at?.m === m && at.o) return { ...at.o };
   if (m !== "r_drop" && g.op && !(m === "r_shore" ? g.op.p : g.op.p.length < 2)) return g.op;
   const was = g.save.war;
-  if (m !== "r_drop" && was) return { ...was, p: m === "r_shore" ? "" : was.p, n: 0, o: 0, a: undefined, r: undefined };
+  if (m !== "r_drop" && was) return { ...was, p: m === "r_shore" ? "" : was.p, n: 0, o: 0, a: undefined, r: undefined, ...(m === "r_shore" ? { z: undefined, k: undefined, f: undefined } : {}) };
   return { ...newOperation(Math.floor(random(g) * 0xffffffff)), t: m === "r_drop" ? 0 : 1, p: m === "r_crown" ? "yb" : "", ...(m === "r_crown" ? { f: FELLED.length } : {}) };
 }
 /** Begin at a checkpoint: a clean slate, then the stage's own scene. */

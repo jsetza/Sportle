@@ -11,6 +11,8 @@ import { rx, ry, rz } from "./sunboundpose.ts";
 import { cityAt } from "./sunboundshoremesh.ts";
 import { ENGINES } from "./sunboundcitymesh.ts";
 import { isSpire } from "../shared/sunboundspire.ts";
+import { flight } from "../shared/sunboundflight.ts";
+import { goneFrom } from "../shared/sunboundworld.ts";
 import type { Kit } from "./sunboundfront.ts";
 
 const QI: Q4 = [0, 0, 0, 1], TAU = Math.PI * 2;
@@ -103,7 +105,7 @@ export function drawShore(k: Kit) {
       if (u < 1.4 && (!back || seeded(n, 7) < 0.6)) {
         const s = back ? -1 : 1, from: V3 = [PORT.battery.x + (n % 2 ? 1.5 : -1.5), PORT.plateau + 11, PORT.battery.z + 16 * s], to: V3 = back ? [-120 + 240 * seeded(n, 8), 40, -420] : [-300 + 600 * seeded(n, 8), 160, 900];
         shot(k, from, to, u / 1.4, 70);
-        if (u < 0.16) k.lamp(from[0], from[1], from[2], 22), k.puff({ x: from[0], y: from[1], z: from[2], vz: 12 * s, life: 0.3, s0: 2.4, s1: 6, r: 6, g: 3, b: 1.2, a: -0.8, drag: 1 });
+        if (u < 0.16) k.burst(from[0], from[1], from[2], 22), k.puff({ x: from[0], y: from[1], z: from[2], vz: 12 * s, life: 0.3, s0: 2.4, s1: 6, r: 6, g: 3, b: 1.2, a: -0.8, drag: 1 });
       }
     }
   }
@@ -129,8 +131,11 @@ export function drawShore(k: Kit) {
   if (v.army && won === null && v.mission === "r_shore" && !["r_crown"].includes(v.mission)) {
     for (let i = 0; i < (k.low ? 3 : 6); i++) {
       const w = 2.2 + 1.7 * seeded(i, 11), n = Math.floor(T / w + i * 0.3), u = T / w + i * 0.3 - n, ours = i % 2 === 0, x = -220 + 440 * seeded(n, 12 + i), a: V3 = ours ? [x * 1.4, 34, 420] : [x, 18, -20], b: V3 = ours ? [x + 30, 5, -30 - 60 * seeded(n, 14 + i)] : [x * 1.3, 0, 150 + 90 * seeded(n, 15 + i)];
-      shot(k, a, b, u, ours ? 46 : 60, ours ? [1.5, 2.6, 3.4] : [4, 2, 0.8]);
-      if (u > 0.985 && Math.random() < 0.6) { const big = 1.4; for (let j = 0; j < 6; j++) k.puff({ x: b[0], y: Math.max(0.3, landAt(b[0], b[2])) + 0.4, z: b[2], vx: (Math.random() - 0.5) * 7, vy: 4 + Math.random() * 7, vz: (Math.random() - 0.5) * 7, life: 1.4, s0: big, s1: big * 3, r: ours ? 0.25 : 0.5, g: ours ? 0.24 : 0.55, b: ours ? 0.24 : 0.57, a: 0.5, drag: 1, fall: 6 }); }
+      const high = ours ? 46 : 60, id = i * 100003 + n, end = landing(k, id, a, b, high), near = Math.hypot(end.p[0] - (v.x - k.at[0]), end.p[2] - (v.z - k.at[2])) < 16;
+      // Nothing that is only a picture comes down on a player.
+      if (near) continue;
+      if (u < end.u) shot(k, a, b, u, high, ours ? [1.5, 2.6, 3.4] : [4, 2, 0.8]);
+      else if (!end.done) { end.done = true; if (u < end.u + 0.2) k.havoc.go(k, end.p, 2.3, { ground: end.on !== "stone", of: "earth", soot: 0.7 }); }
     }
     for (const [x, z, s] of [[-24, 34, 2], [30, -4, 1.6], [-52, 48, 1.7], [88, 20, 2.4], [-150, 46, 2.6]] as const) smoke(k, x, landAt(x, z) + 6, z, s);
   }
@@ -140,6 +145,18 @@ export function drawShore(k: Kit) {
     const x = -820 + i * 50, z = 104 + 26 * seeded(i, 21);
     k.puff({ x, y: 4, z, life: k.dt * 1.5, s0: 3.4, s1: 3.4, r: 2.6, g: 1.7, b: 0.9, a: -0.4, drag: 0 });
   }
+}
+type End = { u: number; p: V3; on: string; done: boolean };
+const ends = new Map<number, End>();
+/** Where a shell really comes down: the first thing in its way. Worked out once for each. */
+function landing(k: Kit, id: number, a: V3, b: V3, high: number): End {
+  let e = ends.get(id);
+  if (!e) {
+    const f = flight([k.at[0] + a[0], k.at[1] + a[1], k.at[2] + a[2]], [k.at[0] + b[0], k.at[1] + Math.max(0, landAt(b[0], b[2])), k.at[2] + b[2]], high, goneFrom(k.v));
+    ends.set(id, (e = { u: f.u, p: [f.p[0] - k.at[0], f.p[1] - k.at[1], f.p[2] - k.at[2]], on: f.on, done: false }));
+    if (ends.size > 40) ends.delete(ends.keys().next().value!);
+  }
+  return e;
 }
 /** A line of fire on its way over, k of the way there, as high as its arc. */
 function shot(k: Kit, a: V3, b: V3, u: number, high: number, c: V3 = [5, 2.7, 1.1]) {
@@ -171,7 +188,7 @@ function drums(k: Kit) {
       return;
     }
     if (open > 0.15) {
-      k.lamp(d.x, d.y, d.z + 34, 60 * open);
+      k.burst(d.x, d.y, d.z + 34, 60 * open);
       k.puff({ x: d.x, y: d.y, z: d.z + 25, life: k.dt * 1.5, s0: 36 * open, s1: 36 * open, r: 3, g: 1.3, b: 0.4, a: -0.5, drag: 0 });
       // Slow falling arcs, out over the ships.
       for (let j = 0; j < 7; j++) { const u = (T * 0.55 + j / 7) % 1, n = Math.floor(T * 0.55 + j / 7); shot(k, [d.x, d.y, d.z + 22], [d.x * 0.2 + (seeded(n, 31 + j) - 0.5) * 700, 6, 900 + 500 * seeded(n, 41 + j)], u, 90, [5 * open, 2.4 * open, 0.8 * open]); }

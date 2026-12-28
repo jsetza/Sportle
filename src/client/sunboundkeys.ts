@@ -138,9 +138,6 @@ export const CLICK = {
   flick: 14,
   /** Kept down this long, the click gathers light, and letting go strikes with it (ms). */
   hold: 260,
-  /** A flick for a cut barely turns the head: how much is left of it, and for how long (ms). */
-  calm: 0.3,
-  calmFor: 130,
 };
 /** Where the mouse has just been. */
 export class Hand {

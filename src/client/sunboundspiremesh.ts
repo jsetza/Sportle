@@ -4,8 +4,8 @@
  * pieces it breaks into, and the three machines. All sizes come from src/shared/sunboundspire.ts,
  * the numbers the server stops people with.
  */
-import { clamp, lerp, type V3 } from "../shared/sunbound.ts";
-import { AWNING, BASIN, BLUE, BUTTRESS, GANTRY, PARAPETS, SLED, SPIRE, VAULT as V } from "../shared/sunboundspire.ts";
+import { clamp, lerp, qmul, type Q4, type V3 } from "../shared/sunbound.ts";
+import { AWNING, BASIN, BLUE, BODY, BUTTRESS, GANTRY, PARAPETS, SLED, SPIRE, VAULT as V } from "../shared/sunboundspire.ts";
 import { landAt } from "../shared/sunboundshore.ts";
 import { SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
 import { AMBER, BASALT, DARKWIN, PALEWALL, PIER, RUSTY, WHITE, YELLOW } from "./sunboundorriskit.ts";
@@ -23,23 +23,41 @@ const SHELL: Skin = { ...SKIN.black, c: [0.045, 0.05, 0.056], rough: 0.26, metal
 
 // ——— the tower ———
 /** How thick it is at a height over the basin. */
-const girth = (y: number) => lerp(11.2, 1.1, clamp((y - SPIRE.skirt) / (SPIRE.high - SPIRE.skirt), 0, 1) ** 0.72);
+const girth = (y: number) => lerp(11.2, 1.1, clamp((y - BODY.skirt) / (BODY.high - BODY.skirt), 0, 1) ** 0.72);
 const FLUTES = 11;
 /** One ring of it: deep upright channels, turning a little as they climb. */
 const ring = (y: number, k = 1): V3[] => Array.from({ length: FLUTES * 4 }, (_, i) => { const a = (i / (FLUTES * 4)) * TAU + y * 0.0035, q = [1, 1.02, 0.83, 0.83][i % 4], r = girth(y) * k * q; return [Math.cos(a) * r, y, Math.sin(a) * r * 0.86] as V3; });
-/** Where it comes apart. Bone 0 the foot, 1 to 3 the lengths over it, each turning about its lower edge. */
-export const LENGTHS = [SPIRE.skirt, 58, 108, SPIRE.high] as const;
+/** Where it comes apart, in the model's own metres. Bone 0 the skirt, 1 to 3 the lengths over it, each turning about its lower edge, 4 to 7 its legs. */
+export const LENGTHS = [BODY.skirt, 58, 108, BODY.high] as const;
+/** Where each leg is hung from. */
+export const HIPS = BODY.legs.map(([x, z]): V3 => [x - Math.sign(x) * 2.4, 14.5, z - Math.sign(z) * 2.4]);
+const HAZARD: Skin = { ...SKIN.ember, c: [1, 0.2, 0.06], glow: 4 }, FURNACE: Skin = { ...SKIN.ember, c: [1, 0.46, 0.13], glow: 5 };
 export const stormspire = () => build((b) => {
   const r = rand(134);
-  // The foot: four legs that stand in the water, and a skirt with nothing under it but the cradle.
-  for (const [x, z] of SPIRE.legs) {
-    const s = Math.sign(x), t = Math.sign(z - SPIRE.z), h = SPIRE.leg / 2, lz = z - SPIRE.z;
-    b.use(SHELL, 0).loft([[-0.4, 1.12, 0, 0], [3, 1, 0, 0], [8, 0.86, 0.6, 0.6], [14.5, 1, 2.4, 2.4]].map(([y, k, ox, oz]) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, w]) => [x + u * h * k - s * ox, y, lz + w * h * k - t * oz] as V3)), { flat: true });
-    b.use(RIB, 0).box([x, 2.4, lz], SPIRE.leg + 0.3, 0.5, SPIRE.leg + 0.3, 0.1).box([x, 0.4, lz], SPIRE.leg + 0.9, 0.9, SPIRE.leg + 0.9, 0.2);
-    b.use({ ...AMBER, glow: 2.4 }, 0).box([x, 5.4, lz + h * 0.98], 0.18, 2.6, 0.12, 0.02);
-  }
+  // Four legs, each as big as a street of houses: plates over a frame, a piston behind the knee, claws in the ground.
+  BODY.legs.forEach(([x, z], n) => {
+    const s = Math.sign(x), t = Math.sign(z), h = BODY.leg / 2, bone = 4 + n, at = (y: number, k: number, ox: number): V3[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, w]) => [x + u * h * k - s * ox, y, z + w * h * k - t * ox] as V3);
+    b.use(SHELL, bone).loft([at(-3, 0.9, 0), at(0.6, 1.12, 0), at(3, 1, 0), at(6.4, 0.84, 0.4), at(6.9, 1.02, 0.45), at(8.6, 1.02, 0.7), at(9.1, 0.82, 0.8), at(14.8, 0.96, 2.4)], { flat: true });
+    b.use(RIB, bone).box([x, 0.35, z], BODY.leg + 1, 0.7, BODY.leg + 1, 0.16).box([x, 3.4, z], BODY.leg + 0.3, 0.35, BODY.leg + 0.3, 0.08);
+    for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) b.loft([[0.9, 0, 0.5], [0.4, 1.1, 0.34], [-1.6, 1.7, 0.06]].map(([y, o, r0]) => [[-r0, -r0], [r0, -r0], [r0, r0], [-r0, r0]].map(([i, j]) => [x + u * (h + o * 0.7) + i, y, z + w * (h + o * 0.7) + j] as V3)), { flat: true });
+    // The piston, bright where it slides.
+    b.use(RIB, bone).tube([[x - s * 2.3, 3.2, z - t * 0.6], [x - s * 2.7, 9, z - t * 1.4]], 0.44, 8).use({ ...SKIN.iron, c: [0.42, 0.42, 0.42], rough: 0.25, metal: 0.8 }, bone).tube([[x - s * 2.7, 8.8, z - t * 1.4], [x - s * 3.4, 13.6, z - t * 2.4]], 0.25, 8);
+    b.use(RIB, bone);
+    for (let i = 0; i < 15; i++) { const y = 1.2 + r() * 11, f = i % 4, u = (r() - 0.5) * 2.4, o = h * lerp(1.0, 0.86, y / 14) + 0.05, ox = lerp(0, 2, y / 14.5); b.box(f < 2 ? [x + u - s * ox, y, z + (f ? o : -o) - t * ox] : [x + (f === 2 ? o : -o) - s * ox, y, z + u - t * ox], f < 2 ? 0.3 + r() * 0.7 : 0.16, 0.2 + r() * 0.9, f < 2 ? 0.16 : 0.3 + r() * 0.7, 0.02); }
+    // Light in the seams of the knee, and a lamp so that ships don't fly into it.
+    b.use({ ...FURNACE, glow: 3 }, bone).box([x - s * 0.55, 6.65, z - t * 0.55], BODY.leg * 0.9, 0.09, BODY.leg * 0.9, 0).box([x - s * 0.85, 8.85, z - t * 0.85], BODY.leg * 0.88, 0.09, BODY.leg * 0.88, 0);
+    b.use(HAZARD, bone).box([x + s * h * 1.02, 3.9, z + t * h * 1.02], 0.16, 0.3, 0.16, 0.03);
+  });
   b.use(SHELL, 0).loft([ring(12.6, 0.86), ring(12.9, 1.03), ring(15.6, 1.05), ring(17, 1)], { flat: true, caps: [true, false] });
-  b.use(INNER, 0).lathe([[11.3, 3.4], [12.7, 4.6]], 18, true);
+  // What whoever is under it sees: ribs that run in to the middle, furnaces between them, pipes and hooks and chains.
+  b.use(INNER, 0).lathe([[12.1, 4.9], [12.75, 5.4]], 22, true).lathe([[12.3, 8.2], [12.7, 8.4], [12.3, 8.6]], 28, true, false);
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * TAU, c = Math.cos(a), s = Math.sin(a) * 0.86, q = turnY(-Math.atan2(s, c));
+    b.use(i % 2 ? RIB : INNER, 0).box([c * 7.4, 12.35, s * 7.4], 4.6, 0.7, 0.34, 0.04, q);
+    if (i % 2) { b.use({ ...FURNACE, glow: 2.4 + r() * 4 }, 0).box([c * 6.7, 12.58, s * 6.7], 1.8, 0.08, 0.7, 0, q); continue; }
+    const k = 5.6 + r() * 3.4, l = 0.6 + r() * 2.4;
+    b.use(SKIN.iron, 0).tube([[c * k, 12.6, s * k], [c * k + 0.05, 12.6 - l, s * k]], 0.035, 5).box([c * k + 0.05, 12.5 - l, s * k], 0.2, 0.3, 0.1, 0.03, q);
+  }
   // The three lengths. Each is closed at both ends, so there is something to see when it opens.
   for (let n = 0; n < 3; n++) {
     const y0 = LENGTHS[n] + (n ? 0 : 3.4), y1 = LENGTHS[n + 1], steps = 5;
@@ -50,7 +68,24 @@ export const stormspire = () => build((b) => {
       b.use(RIB, n + 1).loft([ring(y, 1.0), ring(y + 0.3, 1.09), ring(y + 1.5, 1.09), ring(y + 1.9, 1.0)], { flat: true, caps: false });
       b.use({ ...AMBER, c: [0.9, 0.5, 0.2], glow: 1.3 }, n + 1);
       for (let i = 0; i < 5; i++) { const a = r() * TAU, q = girth(y) * 1.035; b.box([Math.cos(a) * q, y - 0.35, Math.sin(a) * q * 0.86], 0.5, 0.16, 0.5, 0.03); }
+      // Galleries with people-sized windows: they are what says how big it is.
+      b.use({ ...AMBER, c: [1, 0.66, 0.34], glow: 2.6 }, n + 1);
+      for (let i = 0; i < 16; i++) { const a = r() * TAU, q = girth(y) * 1.085; if (r() < 0.7) b.box([Math.cos(a) * q, y + 0.6 + r() * 0.6, Math.sin(a) * q * 0.86], 0.09, 0.05, 0.09, 0); }
     }
+  }
+  // Fire behind the shell: it shows in the deep channels, broken where the plates cross it, less of it the higher up.
+  for (let j = 0; j < FLUTES; j++) for (let y = 17; y < 150; ) {
+    const l = 1.4 + r() * 5.5, bone = y < LENGTHS[1] ? 1 : y < LENGTHS[2] ? 2 : 3, m = Math.min(y + l / 2, LENGTHS[bone] - 0.5), a = ((j * 4 + 2.5) / (FLUTES * 4)) * TAU + m * 0.0035, q = girth(m) * 0.835;
+    if (r() < 0.62 - y * 0.0026 && Math.abs(m - BODY.mid.y) > 4) b.use({ ...FURNACE, c: [1, 0.3 + r() * 0.14, 0.07], glow: 1.6 + r() * 3.4 }, bone).box([Math.cos(a) * q, m, Math.sin(a) * q * 0.86], 0.12, l, 0.16 + r() * 0.22, 0, turnY(-a));
+    y += l + 1.5 + r() * 7;
+  }
+  // Plates bolted on over older plates, tanks, ladders, the arms of cranes.
+  for (let i = 0; i < 150; i++) {
+    const y = lerp(17.5, 150, r() ** 1.5), bone = y < 58 ? 1 : y < 108 ? 2 : 3, a = r() * TAU, q = girth(y) * 0.97, turn = turnY(-a), w = 0.3 + r() * 1.3, h = 0.4 + r() * 2.6;
+    if (Math.abs(y - BODY.mid.y) < 4 || Math.abs(y - BODY.vents) < 4 || Math.abs(y - BODY.upper.y) < 3) continue;
+    b.use(i % 3 ? RIB : SHELL, bone).box([Math.cos(a) * q, y, Math.sin(a) * q * 0.86], 0.5 + r() * 0.5, h, w, 0.05, turn);
+    if (i % 9 === 0) b.use(HAZARD, bone).box([Math.cos(a) * (q + 0.55), y + h / 2, Math.sin(a) * (q + 0.55) * 0.86], 0.14, 0.14, 0.14, 0.02);
+    if (i % 25 === 0) { const c = Math.cos(a), d = Math.sin(a) * 0.86, l = 3 + r() * 3; b.use(SKIN.iron, bone).tube([[c * q, y + 1, d * q], [c * (q + l), y + 2.2, d * (q + l)]], 0.13, 5).tube([[c * (q + l), y + 2.2, d * (q + l)], [c * (q + l), y - 1.6 - r() * 3, d * (q + l)]], 0.03, 4); }
   }
   // Blades down its sides: from far away it is these that say what it is.
   for (const [a, y0, y1, w, bone] of [[0.5, 20, 52, 4.4, 1], [2.75, 22, 57, 3.6, 1], [4.1, 19, 48, 3.8, 1], [0.9, 63, 104, 3.2, 2], [3.6, 70, 106, 2.7, 2], [5.4, 66, 98, 2.4, 2], [1.9, 112, 150, 2, 3], [4.9, 118, 160, 1.7, 3]] as const) {
@@ -58,9 +93,9 @@ export const stormspire = () => build((b) => {
     b.use(RIB, bone).loft([[y0, 0.3], [lerp(y0, y1, 0.3), w], [y1, 0.2]].map(([y, o]) => [at(y, 0, -0.34), at(y, girth(y) * 0.2 + o, -0.08), at(y, girth(y) * 0.2 + o, 0.08), at(y, 0, 0.34)]), { flat: true });
   }
   // Collars the eyes ride on, and the ring the vents sit in.
-  b.use(RIB, 1).lathe([[SPIRE.lower.y - 3.2, 9.3], [SPIRE.lower.y - 2.2, 9.9], [SPIRE.lower.y + 2.2, 9.9], [SPIRE.lower.y + 3.2, 9.2]], 30, true, false);
-  b.use(RIB, 3).lathe([[SPIRE.upper.y - 2, 5], [SPIRE.upper.y - 1.3, 5.8], [SPIRE.upper.y + 1.3, 5.8], [SPIRE.upper.y + 2, 4.9]], 24, true, false);
-  b.use(RIB, 2).lathe([[SPIRE.vents - 3, 7.6], [SPIRE.vents - 2.2, 9.2], [SPIRE.vents + 2.2, 9], [SPIRE.vents + 3.2, 7.2]], 30, true, false);
+  b.use(RIB, 1).lathe([[BODY.mid.y - 3.2, 9.3], [BODY.mid.y - 2.2, 9.9], [BODY.mid.y + 2.2, 9.9], [BODY.mid.y + 3.2, 9.2]], 30, true, false);
+  b.use(RIB, 3).lathe([[BODY.upper.y - 2, 5], [BODY.upper.y - 1.3, 5.8], [BODY.upper.y + 1.3, 5.8], [BODY.upper.y + 2, 4.9]], 24, true, false);
+  b.use(RIB, 2).lathe([[BODY.vents - 3, 7.6], [BODY.vents - 2.2, 9.2], [BODY.vents + 2.2, 9], [BODY.vents + 3.2, 7.2]], 30, true, false);
   // The spine of the crown: thin rods where the weather goes in.
   b.use(SKIN.iron, 3);
   for (let i = 0; i < 4; i++) { const a = i * 1.7; b.tube([[Math.cos(a) * 1.6, 158, Math.sin(a) * 1.6], [Math.cos(a) * 2.4, 170, Math.sin(a) * 2.4], [Math.cos(a) * 1.2, 180 + i * 2, Math.sin(a) * 1.2]], 0.13, 5); }
@@ -95,7 +130,7 @@ export const spirestump = () => build((b) => {
   const r = rand(5);
   b.use(SHELL).loft([ring(12, 1), ring(14, 0.98), ring(17, 0.86)].map((g, i) => g.map(([x, y, z]) => [x, y - 12.6 + (i === 2 ? r() * -2.6 : 0) - (i ? 0.8 : 0), z] as V3)), { flat: true, caps: false });
   b.use(INNER).lathe([[0, 9.6], [1.5, 6], [0.8, 2], [2.4, 0.4]], 16, true);
-  for (const [x, z] of SPIRE.legs) { const h = 1.5 + r() * 1.6; b.use(SHELL).box([x, h / 2 - 0.2, z - SPIRE.z], SPIRE.leg, h, SPIRE.leg, 0.2, turnZ((r() - 0.5) * 0.3)); }
+  for (const [x, z] of BODY.legs) { const h = 1.5 + r() * 1.6; b.use(SHELL).box([x, h / 2 - 0.2, z], BODY.leg, h, BODY.leg, 0.2, turnZ((r() - 0.5) * 0.3)); }
   b.use(RIB);
   for (let i = 0; i < 9; i++) { const a = r() * TAU, q = 4 + r() * 6; b.box([Math.cos(a) * q, 0.8 + r(), Math.sin(a) * q], 1 + r() * 2.6, 0.5 + r(), 0.7 + r() * 2, 0.1, turnY(r() * 3)); }
 });
@@ -359,3 +394,33 @@ export const patchroof = () => build((b) => { const r = rand(77); b.use(SKIN.woo
 export const roofsheet = () => build((b) => { b.use(RUSTY).box([0, 0, 0], 1.7, 0.03, 2.5, 0.008); for (let i = -3; i <= 3; i++) b.box([i * 0.24, 0.025, 0], 0.05, 0.03, 2.5, 0.01); });
 /** The bolt out of the frame of the glass: as long as a finger. It goes a long way, for its size. */
 export const framebolt = () => build((b) => { b.use({ ...SKIN.steel, c: [0.62, 0.6, 0.56] }).lathe([[-0.034, 0.006], [0.02, 0.006]], 9); b.lathe([[0.02, 0.013], [0.031, 0.013], [0.033, 0.009]], 6, true); });
+
+// ——— what hangs out of its belly, what it came out of, and what it leaves ———
+/** Let down out of the middle of it once it stands over the basin: the drum the small eye and the small vents ride on. Its own middle on the basin's floor. */
+export const spirehub = () => build((b) => {
+  const r = rand(61);
+  b.use(SHELL).loft([[29, 2.2], [30.4, 6.4], [33, 8], [44, 6.8], [58, 6.4], [66, 8.4], [72, 9.6]].map(([y, w]) => Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * TAU, q = w * (i % 3 ? 1 : 0.92); return [Math.cos(a) * q, y, Math.sin(a) * q] as V3; })), { flat: true, caps: [true, false] });
+  b.use(RIB).lathe([[30.8, 8.4], [31.8, 9.3], [36.2, 9.3], [37.2, 8.2]], 30, true, false).lathe([[59, 7], [59.8, 8.4], [64.2, 8.4], [65.2, 7]], 30, true, false);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3; b.use(SKIN.iron).tube([[Math.cos(a) * 7.2, 38, Math.sin(a) * 7.2], [Math.cos(a) * 9, 52, Math.sin(a) * 9], [Math.cos(a) * 13, 71, Math.sin(a) * 13]], 0.42, 7); b.use({ ...FURNACE, glow: 3 }).box([Math.cos(a + 0.5) * 6.75, 50, Math.sin(a + 0.5) * 6.75], 0.7, 9, 0.7, 0.1); }
+  for (let i = 0; i < 26; i++) { const a = r() * TAU, y = 39 + r() * 18; b.use(i % 2 ? RIB : INNER).box([Math.cos(a) * 6.7, y, Math.sin(a) * 6.7], 1 + r() * 1.4, 0.8 + r() * 2.6, 1 + r(), 0.1, turnY(-a)); }
+});
+/** The ground it lifted to get out: great slabs of basalt on end round a hole. Radius 1. */
+const turnMul = (a: Q4, b: Q4): Q4 => qmul(a, b);
+export const spirepit = () => build((b) => {
+  const r = rand(907);
+  for (let i = 0; i < 54; i++) {
+    const a = (i / 54) * TAU + r() * 0.1, q = 0.93 + r() * 0.3, h = 0.1 + r() * 0.2, w = 0.07 + r() * 0.09;
+    b.use(i % 3 ? { ...STONE, c: [0.2, 0.21, 0.22] } : { ...BASALT, c: [0.09, 0.095, 0.1] }).box([Math.cos(a) * q, h * 0.25, Math.sin(a) * q], 0.05 + r() * 0.06, h, w, 0.008, turnMul(turnY(-a + (r() - 0.5) * 0.5), turnZ(-0.35 - r() * 0.7)));
+  }
+  for (let i = 0; i < 70; i++) { const a = r() * TAU, q = 1.1 + r() * 0.55, h = 0.01 + r() * 0.05; b.use({ ...BASALT, c: [0.12, 0.125, 0.13] }).box([Math.cos(a) * q, h * 0.2, Math.sin(a) * q], h * (1 + r()), h, h * (1 + r()), 0.003, turnY(r() * 3)); }
+});
+/** One of its feet, sheared off at the ankle and still standing in the mud. */
+export const spirestub = () => build((b) => {
+  const r = rand(71), h = SPIRE.leg / 2;
+  const at = (y: number, k: number, j = 0): V3[] => Array.from({ length: 16 }, (_, i) => { const u = i % 4, e = Math.floor(i / 4), q = lerp(-1, 1, u / 4), p = [[q, -1], [1, q], [-q, 1], [-1, -q]][e]; return [p[0] * h * k, y + r() * j, p[1] * h * k] as V3; });
+  b.use(SHELL).loft([at(-8, 1.1), at(3, 1.1), at(6, 1), at(9, 0.96, 4)], { flat: true, caps: false });
+  b.use(INNER).box([0, 5, 0], h * 1.84, 4, h * 1.84, 0.3);
+  b.use(RIB).box([0, 1.6, 0], SPIRE.leg + 4, 3, SPIRE.leg + 4, 0.7);
+  for (let i = 0; i < 22; i++) b.use(i % 3 ? INNER : SKIN.iron).box([(r() - 0.5) * h * 1.6, 8 + r() * 3, (r() - 0.5) * h * 1.6], 0.5 + r() * 1.4, 2 + r() * 5, 0.5 + r() * 1.2, 0.1, turnX((r() - 0.5) * 0.8));
+  for (let i = 0; i < 9; i++) b.use({ ...FURNACE, glow: 1.6 }).box([(r() - 0.5) * h * 1.4, 7.2, (r() - 0.5) * h * 1.4], 1 + r() * 2, 0.4, 1 + r() * 2, 0);
+});

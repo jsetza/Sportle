@@ -38,15 +38,15 @@ export const PRESETS: Record<Preset, Gfx> = {
   performance: { scale: 0.67, most: 1.1e6, surface: 1, shadow: 1, draw: 0.6, sand: 0.35, motes: 380, detail: 0, reflect: 0, aa: true, ao: false, bloom: 1, air: 0, cloth: 0, people: 0, vehicle: 0.4 },
   low: { scale: 0.75, most: 1.5e6, surface: 1, shadow: 2, draw: 0.75, sand: 0.5, motes: 650, detail: 1, reflect: 0, aa: true, ao: false, bloom: 1, air: 1, cloth: 1, people: 0, vehicle: 0.6 },
   medium: { scale: 0.85, most: 2.4e6, surface: 2, shadow: 2, draw: 0.9, sand: 0.8, motes: 1200, detail: 2, reflect: 1, aa: true, ao: false, bloom: 2, air: 1, cloth: 2, people: 1, vehicle: 0.8 },
-  high: { scale: 1, most: 3.9e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 1900, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
-  ultra: { scale: 1, most: 9e6, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 2350, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
+  high: { scale: 1, most: 3.9e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 2500, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
+  ultra: { scale: 1, most: 9e6, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 3600, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
 };
 export const isPreset = (v: unknown): v is Preset => typeof v === "string" && Object.hasOwn(PRESETS, v);
 /** A stored or chosen override, made safe: unknown keys and wrong types are dropped. */
 export function cleanOver(o: unknown): Partial<Gfx> {
   const out: Record<string, unknown> = {},
     a = (o && typeof o === "object" ? o : {}) as Record<string, unknown>;
-  const range: Partial<Record<keyof Gfx, [number, number]>> = { scale: [0.4, 1], surface: [0, 2], shadow: [0, 4], draw: [0.4, 1.6], sand: [0.2, 1.5], motes: [200, 2350], detail: [0, 3], reflect: [0, 2], bloom: [0, 2], air: [0, 2], cloth: [0, 2], people: [0, 2], vehicle: [0, 1.5] };
+  const range: Partial<Record<keyof Gfx, [number, number]>> = { scale: [0.4, 1], surface: [0, 2], shadow: [0, 4], draw: [0.4, 1.6], sand: [0.2, 1.5], motes: [200, 3600], detail: [0, 3], reflect: [0, 2], bloom: [0, 2], air: [0, 2], cloth: [0, 2], people: [0, 2], vehicle: [0, 1.5] };
   for (const [k, [lo, hi]] of Object.entries(range)) if (typeof a[k] === "number" && Number.isFinite(a[k]) && (a[k] as number) >= lo && (a[k] as number) <= hi) out[k] = a[k];
   for (const k of ["aa", "ao"]) if (typeof a[k] === "boolean") out[k] = a[k];
   return out as Partial<Gfx>;
@@ -72,6 +72,68 @@ export function pixels(g: Gfx, w: number, h: number, dpr: number): [number, numb
   const k = Math.min(g.scale * dpr, Math.sqrt(g.most / Math.max(1, w * h)));
   return [Math.max(8, Math.round((w * k) / 8) * 8), Math.max(8, Math.round((h * k) / 8) * 8)];
 }
+/** Shares of the picture's size it may be drawn at while the card is short of time. */
+export const SHARES = [1, 0.92, 0.84, 0.76, 0.69, 0.62, 0.56] as const;
+/**
+ * The quick half of Auto Optimize: within a few frames of the card running short, the world is drawn
+ * a little smaller and enlarged, and grows back when there is room. It costs nothing to change,
+ * and in a storm of explosions it is what keeps the beat. The slow half is the Governor.
+ */
+export class Flex {
+  private at = 0;
+  private costs: number[] = [];
+  private seen: number | null = null;
+  private late = 0;
+  private calm = 0;
+  private rest = 30;
+  private patience = 1.6;
+  private since = 1e9;
+  get share() {
+    return SHARES[this.at];
+  }
+  /** One frame: the time since the last, what the card needed for its newest measured one (ms, or null), and what it may need. */
+  frame(gap: number, gpu: number | null, want: number): number {
+    if (gap > 250) return this.share;
+    const dt = gap / 1000;
+    this.since += dt;
+    if (gpu !== null && gpu !== this.seen) this.costs.push((this.seen = gpu)), this.costs.length > 5 && this.costs.shift();
+    this.late = Math.max(0, this.late + (gap > want * 1.4 ? 1 : -0.16));
+    if (this.rest > 0) return this.rest--, this.share;
+    // The middle one of the newest five: one long answer means nothing.
+    const c = this.costs.length ? [...this.costs].sort((a, b) => a - b)[this.costs.length >> 1] : null,
+      over = c !== null && c > want * 0.98;
+    if ((over || this.late >= 2.4) && this.at < SHARES.length - 1) {
+      this.set(this.at + (c !== null && c > want * 1.25 ? 2 : 1));
+      // Only just enlarged: that was too soon, so be slower about it next time.
+      this.patience = this.since < 6 ? Math.min(30, this.patience * 2) : Math.max(1.6, this.patience * 0.8);
+      return this.share;
+    }
+    if (!this.at) return 1;
+    const next = c === null ? 0 : c * Flex.less(SHARES[this.at - 1]) / Flex.less(this.share);
+    this.calm = this.late < 0.5 && next < want * 0.88 ? this.calm + dt : 0;
+    if (this.calm > (c === null ? 5 : 1) * this.patience) this.set(this.at - 1), (this.since = 0);
+    return this.share;
+  }
+  private set(at: number) {
+    this.at = Math.max(0, Math.min(SHARES.length - 1, at));
+    this.costs = [];
+    this.late = this.calm = 0;
+    // The card's own times arrive some frames late.
+    this.rest = 14;
+  }
+  /** What a frame costs at a share of the size, against the whole: shadows and shapes cost the same at any size. */
+  static less(share: number) {
+    return 0.42 + 0.58 * share * share;
+  }
+  reset() {
+    this.at = this.late = this.calm = 0;
+    this.costs = [];
+    this.seen = null;
+    this.rest = 30;
+    this.patience = 1.6;
+    this.since = 1e9;
+  }
+}
 const RATES = [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240];
 /** Which refresh rate a display has, from the shortest usual gap between its frames. */
 export function rateOf(gap: number) {
@@ -88,6 +150,8 @@ export class Governor {
   /** 2: draw on every second refresh, because every one can't be held and an uneven mix stutters. */
   pace: 1 | 2 = 1;
   auto = true;
+  /** The picture's size is looked after by Flex: the steps that only change it are passed over. */
+  quick = false;
   /** Frames a second asked for, 0 for as many as the display shows. */
   limit = 0;
   rate = 60;
@@ -128,16 +192,18 @@ export class Governor {
    * One frame drawn: the time since the last (ms) and, where it can be measured, how long the
    * page and the graphics card worked on it. Returns true when the level or the pace changed.
    */
-  frame(gap: number, cpu: number, gpu: number | null): boolean {
+  frame(gap: number, cpu: number, gpu: number | null, share = 1): boolean {
     if (!this.auto || gap > 250) return false;
     const dt = gap / 1000,
       want = this.want();
     this.t += dt;
     const late = gap > want * 1.35,
-      work = gpu === null ? null : Math.max(cpu, gpu);
-    this.bad = Math.max(0, this.bad + (late ? 1 : -0.12));
+      // What it would come to at the full size: detail comes back only when that fits.
+      work = gpu === null ? null : Math.max(cpu, gpu / Flex.less(share));
+    // Drawn much smaller for seconds on end: then some detail is the better thing to give up.
+    this.bad = Math.max(0, this.bad + (late ? 1 : share < 0.72 ? 0.05 : -0.12));
     // Room to spare: known when the card's time is known, otherwise only that nothing is late.
-    this.good = late || (work !== null && work > want * 0.62) ? Math.max(0, this.good - dt * 3) : this.good + dt;
+    this.good = late || share < 0.99 || (work !== null && work > want * 0.62) ? Math.max(0, this.good - dt * 3) : this.good + dt;
     if (this.bad > 14) return this.ease();
     if (this.good > this.wait && (this.level > 0 || this.pace === 2)) return this.restore();
     return false;
@@ -155,14 +221,15 @@ export class Governor {
     }
     if (this.level >= LEVELS_OF_RELIEF) return false;
     this.level++;
+    if (this.quick && [3, 5, 7].includes(this.level)) this.level++;
     this.why = "eased to keep the pace";
     return true;
   }
   private restore() {
     this.good = 0;
     this.raised = this.t;
-    if (this.level > 0) this.level--;
-    else (this.pace = 1), (this.level = 3);
+    if (this.level > 0) this.level -= this.quick && [4, 6, 8].includes(this.level) ? 2 : 1;
+    else (this.pace = 1), (this.level = this.quick ? 4 : 3);
     this.why = "detail given back";
     return true;
   }

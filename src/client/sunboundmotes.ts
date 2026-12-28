@@ -7,6 +7,7 @@ const N = 18,
   /** Numbers a particle takes on the way to the card. */
   OUT = 12,
   SHELVES = 256;
+const d2 = (a: Float64Array, o: number, e: readonly [number, number, number]) => (a[o] - e[0]) ** 2 + (a[o + 1] - e[1]) ** 2 + (a[o + 2] - e[2]) ** 2;
 export class Motes {
   readonly most: number;
   /** How many may be alive now; the oldest make way. */
@@ -14,12 +15,16 @@ export class Motes {
   /** Ready to send: `count` × 12 numbers, farthest first. */
   readonly data: Float32Array;
   count = 0;
+  /** How much of the picture all of them together paint over (1: about once), and how much they may before the surplus thins out. */
+  area = 0;
+  budget = 5;
+  private share = 1;
   /** Alive (those are the first `n` rows). */
   n = 0;
   private a: Float64Array;
   private shelf: Uint8Array;
   private tally = new Uint32Array(SHELVES + 1);
-  constructor(most = 2400) {
+  constructor(most = 3700) {
     this.most = this.cap = most;
     this.a = new Float64Array(most * N);
     this.data = new Float32Array(most * OUT);
@@ -101,6 +106,10 @@ export class Motes {
       i++;
     }
     for (let s = 1; s <= SHELVES; s++) tally[s] += tally[s - 1];
+    // Eased, so that nothing is seen to go: quickly down, slowly back.
+    const want = Math.min(1, this.budget / Math.max(1e-6, this.area));
+    this.share += (want - this.share) * (1 - Math.exp(-dt * (want < this.share ? 9 : 2)));
+    this.area = 0;
     for (let i = 0; i < this.n; i++) {
       if (shelf[i] === 255) continue;
       const o = i * N,
@@ -109,14 +118,21 @@ export class Motes {
         al = a[o + 13],
         size = a[o + 8] + (a[o + 9] - a[o + 8]) * Math.sqrt(k),
         st = a[o + 16] ? (a[o + 16] / Math.max(0.004, size)) * 0.2 : 0;
+      // Big and near: what costs. The small ones, and all that is far off, always stay.
+      const near = (size * size) / Math.max(0.3, d2(a, o, eye));
+      let thin = 1;
+      if (near > 0.02) {
+        this.area += Math.min(1, near);
+        if (this.share < 0.995) thin = Math.min(1, Math.max(0, (this.share * 1.2 - ((a[o + 17] * 7.137) % 1)) * 5));
+      }
       d[q] = a[o] - eye[0];
       d[q + 1] = a[o + 1] - eye[1];
       d[q + 2] = a[o + 2] - eye[2];
-      d[q + 3] = size;
+      d[q + 3] = thin > 0 ? size : 0;
       d[q + 4] = a[o + 10];
       d[q + 5] = a[o + 11];
       d[q + 6] = a[o + 12];
-      d[q + 7] = al > 0 ? al * Math.min(1, k * 6) * (1 - k) ** 1.2 : al * (1 - k * k);
+      d[q + 7] = (al > 0 ? al * Math.min(1, k * 6) * (1 - k) ** 1.2 : al * (1 - k * k)) * thin;
       d[q + 8] = a[o + 3] * st;
       d[q + 9] = a[o + 4] * st;
       d[q + 10] = a[o + 5] * st;

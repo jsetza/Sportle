@@ -1628,3 +1628,23 @@ html:has(.sunbound) {
   animation: none;
   pointer-events: none;
 }
+/* The best move just now: a quiet ring round the button that does it. */
+#pButtons button.best,
+#pBlade button.best,
+#pSprint.best {
+  outline: 3px solid #ffd79acc;
+  outline-offset: -3px;
+  animation: pBest 0.9s ease-in-out infinite alternate;
+}
+@keyframes pBest {
+  from {
+    outline-color: #ffd79a66;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pButtons button.best,
+  #pBlade button.best,
+  #pSprint.best {
+    animation: none;
+  }
+}
