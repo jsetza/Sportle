@@ -43,7 +43,7 @@ try {
     const v = { x: 0, y: 0, z: 0, seat: 0, foes: [], props: {}, mission: "r_drop", stage: "contact", phase: "play" };
     for (const [k, t] of events) await play(k + ":" + t, (a) => a.event({ k, t, id: 1, x: 4, y: 1, z: -6, p: 1, w: 0 }, v, false));
     // Stormspire, by name, from beside the sled.
-    const TOWER = "chip breakup scrape intake ticks hooked raked airburst sunfall crabin kitein ramin plate crabdown kitedown ramdown click2 bite latch unlatch flutter spotted hinge hooves charge slam pawl rub grip settle jam seatbell twotaps towerturn doorshut dooropen trigger sunbomb pressure laststreak shell cheer railtap platetap".split(" ");
+    const TOWER = "chip breakup scrape intake ticks hooked raked airburst sunfall crabin kitein ramin plate crabdown kitedown ramdown click2 bite latch unlatch flutter spotted hinge hooves charge slam pawl rub grip settle jam seatbell twotaps towerturn doorshut dooropen trigger sunbomb pressure laststreak shell cheer railtap platetap lancecharge lancefire hullbreak wreckfall broadside keepfall".split(" ");
     const spire = { ...v, mission: "r_shore", stage: "spirepush", spire: { hi: 0, lo: 0, m: [], a: [{ id: 1, k: "rake", at: 0, warn: 1.6, run: 1.2, p: [-10, -112, 12, -110] }, { id: 2, k: "suns", at: 0, warn: 2.6, run: 0.5, p: [30, -90, 4, -110, -6, -116] }] } };
     for (const t of TOWER) await play("tower " + t, (a) => { a.ear = { x: 30000, y: 5, z: -14000 - 109, yaw: 0 }; a.event({ k: "cue", t, id: 1, x: 30003, y: 4, z: -14000 - 116, p: 1, w: 0 }, spire, false); });
     for (const t of ["rise", "passing", "roofoff", "cheer"]) await play("reveal " + t, (a) => a.orris(t, a.fx, a.fx, 1));

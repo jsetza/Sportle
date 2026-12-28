@@ -31,6 +31,8 @@ export const NAMED = { seven: 7, three: 3, twelve: 12, forty: 40, dark: 74, hero
 export const LENGTH: Record<Role, number> = { transport: 40, interceptor: 15, siege: 150, command: 92, courier: 27 };
 /** Siege ships that pay for it when the harbour guns are left turning for another pass, in order. */
 export const EXTRA = [78, 84] as const;
+/** Siege ships Stormspire brings down, in order (sunboundbarrage.ts). */
+export const FELLED = [73, 79, 76, 88] as const;
 
 // ——— the operation's clock ———
 /** Where each stage of the flight starts and where its clock waits until the thing it asks for is done (s). */
@@ -46,9 +48,9 @@ export const FORTY = { hit: 80, clear: 85, last: 88.6 } as const;
 
 type Props = Readonly<Record<string, number>>;
 /** What the record of a run remembers of the ships. */
-export type Ledger = { /** 0 not decided, 1 flying, 2 grounded. */ twelve: 0 | 1 | 2; forty: boolean; extra: number; /** Seconds since the first harbour gun stopped, which is what the third flight circles for; -1 while both turn. */ free: number };
+export type Ledger = { /** 0 not decided, 1 flying, 2 grounded. */ twelve: 0 | 1 | 2; forty: boolean; extra: number; /** Seconds since the first harbour gun stopped, which is what the third flight circles for; -1 while both turn. */ free: number; /** How many Stormspire has brought down. */ felled: number };
 /** From a mission's own numbers. `fly` past the end means the flight is over. */
-export const ledgerOf = (p: Props, fly = 999, time = 0): Ledger => ({ twelve: (p.twelve ?? 0) as Ledger["twelve"], forty: fly >= FORTY.hit, extra: clamp(p.passes ?? 0, 0, EXTRA.length), free: fly > DOWN ? 999 : p.freed ? Math.max(0, time - p.freed) : -1 });
+export const ledgerOf = (p: Props, fly = 999, time = 0): Ledger => ({ twelve: (p.twelve ?? 0) as Ledger["twelve"], forty: fly >= FORTY.hit, extra: clamp(p.passes ?? 0, 0, EXTRA.length), free: fly > DOWN ? 999 : p.freed ? Math.max(0, time - p.freed) : -1, felled: fly > DOWN ? clamp(p.felled ?? 0, 0, FELLED.length) : 0 });
 /** How long the third flight takes from its circle to the shore (s). */
 export const FREED = 15;
 /** One state each, and only one. After the landing: transports are on the shore, the siege line has gone up again. */
@@ -56,6 +58,8 @@ export function hullState(n: number, l: Ledger, fly: number): HullState {
   if (n === NAMED.forty && l.forty) return "lost";
   const e = EXTRA.indexOf(n as (typeof EXTRA)[number]);
   if (e >= 0 && e < l.extra) return "lost";
+  const f = FELLED.indexOf(n as (typeof FELLED)[number]);
+  if (f >= 0 && f < l.felled) return "lost";
   if (n === NAMED.twelve && l.twelve === 2) return "grounded";
   const role = roleOf(n);
   if (role === "transport") return n === NAMED.twelve ? "flying" : (waits(n) ? l.free >= FREED : fly >= landTime(n)) ? "landed" : "flying";

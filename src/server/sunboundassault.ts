@@ -24,7 +24,7 @@ import type { Mark } from "./sunboundguns.ts";
 
 const drop = (g: Sun, ...keys: string[]) => { for (const k of keys) delete g.props[k]; };
 /** Everybody in the party, and what came of the ships so far, as the ledger wants it. */
-const known = (g: Sun) => { g.props.twelve = g.op?.t ?? 0; g.props.passes = g.op?.x ?? 0; if (g.op?.c) g.props.scrape = -1; };
+const known = (g: Sun) => { g.props.twelve = g.op?.t ?? 0; g.props.passes = g.op?.x ?? 0; g.props.felled = g.op?.f ?? 0; if (g.op?.c) g.props.scrape = -1; };
 /** The army as it stands at this door, the first time anybody asks. */
 const field = (g: Sun) => { g.army ??= restore(g.op?.s ?? 7, g.mission + "." + g.stage, g.op?.r); };
 /** Something to press while sitting down: there is nothing else in reach. */
@@ -344,7 +344,7 @@ const AIR: Record<string, Scene> = {
           heard(g, "hatch", SEVEN.hatch.x, 2, SEVEN.hatch.z);
           event(g, "quake", null, 0.4);
           // The army has one more company in it from here on.
-          landed(a, { twelve: 1, forty: true, extra: 0, free: 999 }, 999);
+          landed(a, { twelve: 1, forty: true, extra: 0, free: 999, felled: 0 }, 999);
           disembark(g);
         } else if (close(g, SEVEN.hatch) < 3) g.prompt = { ...o, y: g.y + 1.3, t: c.line ? "Cut straight down through the catch" : "Cut straight across the catch", act: "slash" };
         return;
@@ -614,7 +614,8 @@ const SHORELINE: Record<string, Scene> = {
     enter(g, resumed) {
       ashore(g, resumed, 0, -58, 0, PORT.mid);
       drop(g, "volley", "hold", "empty", "block", "train", "stopped", "push", "mixed", "won", "wonAt", "heldAt", "aboardAt");
-      if (g.op) delete g.op.k;
+      if (g.op) delete g.op.k, delete g.op.f;
+      drop(g, "felled", "lance0", "lance1", "lance2", "lance3");
       Object.assign(g.props, { standard: 1, stdAt: -1, held: 3, runner: -1, yard: -1, battery: -1, shutter: 1, skim: 1, clamp0: 1, clamp1: 1, turned: 1 });
       if (g.op) g.op.p ||= "yb";
       if (g.op && g.op.p.length < 2) g.op.p = "yb";

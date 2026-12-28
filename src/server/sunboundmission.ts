@@ -20,6 +20,7 @@ import { ASSAULT } from "./sunboundassault.ts";
 import { SPIRE_SCENES } from "./sunboundspire.ts";
 import { written } from "./sunboundbattle.ts";
 import { newOperation, type Operation } from "../shared/sunboundoperation.ts";
+import { FELLED } from "../shared/sunboundfleet.ts";
 import { callbacks } from "./sunboundcallbacks.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
@@ -62,7 +63,7 @@ function operationFor(g: Sun, m: string, back: boolean): Operation {
   if (m !== "r_drop" && g.op && !(m === "r_shore" ? g.op.p : g.op.p.length < 2)) return g.op;
   const was = g.save.war;
   if (m !== "r_drop" && was) return { ...was, p: m === "r_shore" ? "" : was.p, n: 0, o: 0, a: undefined, r: undefined };
-  return { ...newOperation(Math.floor(random(g) * 0xffffffff)), t: m === "r_drop" ? 0 : 1, p: m === "r_crown" ? "yb" : "" };
+  return { ...newOperation(Math.floor(random(g) * 0xffffffff)), t: m === "r_drop" ? 0 : 1, p: m === "r_crown" ? "yb" : "", ...(m === "r_crown" ? { f: FELLED.length } : {}) };
 }
 /** Begin at a checkpoint: a clean slate, then the stage's own scene. */
 export function resume(g: Sun, s: string) {

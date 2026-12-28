@@ -23,7 +23,7 @@ export type FieldCtx = {
   /** Seconds since something was cut or broken: -1 whole, 99 long ago. */
   age: (id: string) => number;
   seen: (p: V3, r: number, max: number) => boolean;
-  puff: (p: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number; life: number; s0: number; s1: number; r: number; g: number; b: number; a: number; drag?: number; fall?: number; stretch?: number }) => void;
+  puff: (p: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number; life: number; s0: number; s1: number; r: number; g: number; b: number; a: number; drag?: number; fall?: number; stretch?: number; seed?: number }) => void;
   low: boolean;
 };
 type Patch = { id: string; x: number; z: number; rows: V3[][] };

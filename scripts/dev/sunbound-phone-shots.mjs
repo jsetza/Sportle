@@ -75,8 +75,9 @@ try {
   await sleep(400);
   await shot("first");
   // A question to answer, a machine to steer, and the drawer of what is seldom needed.
-  await act({ do: "test", mission: "banners", stage: "garrison" });
-  await sleep(2600);
+  await act({ do: "test", mission: "master", stage: "oath" });
+  await phone.waitForSelector("#pChoice:not([hidden])");
+  await sleep(200);
   await shot("choice");
   await act({ do: "test", mission: "horizon", stage: "run" });
   await sleep(500);
