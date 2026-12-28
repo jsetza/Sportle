@@ -25,6 +25,8 @@ import { CUES, GUIDE_MODES, REVEALS, amount, cuesOf, type GuideMode } from "../s
 import { Helion, caption, firstMode } from "./sunboundguide.ts";
 import { PRESETS, PRESET_NAME, cleanOver, isPreset, type Gfx, type Preset } from "./sunboundquality.ts";
 import { Studio } from "./sunboundstudio.ts";
+import { Coach } from "./sunboundcoach.ts";
+import { TAUGHT, lessonOf } from "../shared/sunboundadvice.ts";
 import { phonePage } from "./sunboundphone.ts";
 import { clock, spoils, warMap } from "./sunboundwarmap.ts";
 
@@ -61,7 +63,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; sfx: number; music: number; talk: number; amb: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
+type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; sfx: number; music: number; talk: number; amb: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; hints: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -139,7 +141,7 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, sfx: 0.9, music: 0.7, talk: 0.9, amb: 0.8, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
+  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, sfx: 0.9, music: 0.7, talk: 0.9, amb: 0.8, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, hints: 2, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
   const usual = { ...opt };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
@@ -171,7 +173,7 @@ function display() {
         tips.forget();
         store.set("sunbound-tips", "");
       }
-      if ((k === "mode" || k === "hand" || k === "level" || k === "assist" || k === "auto") && net.credential) sendOptions().catch(fail);
+      if ((k === "mode" || k === "hand" || k === "level" || k === "assist" || k === "hints" || k === "auto") && net.credential) sendOptions().catch(fail);
     };
   };
   const applyOptions = () => {
@@ -195,7 +197,7 @@ function display() {
     helion.mode = opt.guide as GuideMode;
     $("diag").hidden = !opt.diag;
   };
-  const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand, level: opt.level, assist: opt.assist, auto: opt.auto });
+  const sendOptions = () => net.api("sunbound/act", { do: "options", cinema: opt.mode === "cinema", hand: opt.hand, level: opt.level, assist: opt.assist, hints: opt.hints, auto: opt.auto });
   bind("optOften", "often"), bind("optBlur", "blur"), bind("optAutoFull", "autoFull"), bind("optBright", "bright"), bind("optGamma", "gamma"), bind("optImmersive", "immersive");
   bind("optGuide", "guide"), bind("optLooks", "looks"), bind("optCaps", "caps");
   bind("optCine", "cine"), bind("optSmooth", "smooth"), bind("optSteadyWorm", "steadyWorm"), bind("optSteadySled", "steadySled"), bind("optAuto", "auto");
@@ -203,7 +205,7 @@ function display() {
   bind("optLevel", "level"), bind("optView", "view"), bind("optShake", "shake"), bind("optFlash", "flash"), bind("optWiden", "widen");
   bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optTalk", "talk"), bind("optAmb", "amb"), bind("optDiag", "diag");
   bind("optAim", "aimSpeed"), bind("optRaw", "raw"), bind("optSprint", "sprintTap"), bind("optGuard", "guardTap"), bind("optDraw", "draw"), bind("optTips", "tips");
-  bind("optWarn", "warn"), bind("optTiming", "timing"), bind("optPalette", "palette"), bind("optAssist", "assist");
+  bind("optWarn", "warn"), bind("optTiming", "timing"), bind("optPalette", "palette"), bind("optAssist", "assist"), bind("optHints", "hints");
   bind("optBob", "bob"), bind("optBreath", "breath"), bind("optSway", "sway"), bind("optLanding", "landing"), bind("optRush", "rush"), bind("optTilt", "tilt");
   // What each signal means, drawn exactly as it is in a fight.
   const MEANS = ["Guard, parry or dodge", "Heavy: parry it as it falls", "No guard holds: dodge", "Not the usual way: a feint, a shot or a shock through the ground"];
@@ -1048,6 +1050,7 @@ function display() {
   const playing = () => !!v && v.phase === "play" && !v.paused && !screen;
   const keys = new Bindings(store.get("sunbound-keys"));
   const warnings = new Warnings();
+  const coach = new Coach();
   const kitHud = new KitHud(),
     tips = new Tips(store.get("sunbound-tips"));
   const controls = new Controls(
@@ -1575,7 +1578,10 @@ function display() {
     if (busyNow) tips.wait(dt * 1000), helion.wait(dt * 1000);
     else if (s) helion.step(s, t, dt * 1000);
     const hold = !!s?.reveal && !busyNow;
-    speak("tip", s && !busyNow && !hold && !s.choice && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
+    // The first of a danger has the world slowed for it, and the line to itself.
+    const lesson = s?.advice?.first && !busyNow ? lessonOf(s.advice) : null;
+    if (lesson) tips.wait(dt * 1000);
+    speak("tip", lesson ? TAUGHT[lesson][phone ? "phone" : "keys"] : s && !busyNow && !hold && !s.choice && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
     if (tips.save() !== tipMark) store.set("sunbound-tips", (tipMark = tips.save()));
     $("freeMouse").hidden = busyNow || !controls.freeSince || !!phone;
     // How the katana is linked: always in sight while a phone is paired.
@@ -1838,6 +1844,8 @@ function display() {
       if (plain && !BOSS_BAR[f.k] && f.k !== "dummy" && f.hp < 1) bar(x - r * 0.5, y - r * 1.5, r, f.hp, "#e9d3ab", 0.85, 2.5);
     }
     warnings.draw(pencil, s, (x, y, z) => scene.project(x, y, z), scene.yaw, opt, phone ? null : keys, t);
+    if (hold || s.choice) coach.clear();
+    else coach.draw(pencil, s, scene.yaw, phone ? null : keys, dt, t, opt.calm);
     for (const a of s.allies) {
       if (a.s === "dead") continue;
       const p = scene.project(a.x, a.y + (a.s === "broken" ? 1.5 : 2.15), a.z);

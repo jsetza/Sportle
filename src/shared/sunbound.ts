@@ -7,6 +7,7 @@
  * View space is GL's: x right, y up, -z forward. The blade is modelled along +y with its edge
  * toward -z, so a "blade quaternion" is the blade's rotation in view space.
  */
+import type { Advice, Move } from "./sunboundadvice.ts";
 import type { Guide, Reveal } from "./sunboundguide.ts";
 import type { SpireView } from "./sunboundspire.ts";
 import type { Strike } from "./sunboundwrath.ts";
@@ -592,6 +593,8 @@ export type SunView = {
   /** The next step and where it is, and the look at the place that is playing (sunboundguide.ts). */
   guide: Guide | null;
   reveal: Reveal | null;
+  /** The one thing most worth doing now (sunboundadvice.ts). */
+  advice?: Advice;
   /** Fraction of the view closed by black (fades), and letterbox bars. */
   fade: number;
   bars: number;
@@ -681,6 +684,8 @@ export type SunPhone = {
   /** All but at the place they were sent to. */
   near: boolean;
   buzz: { id: number; k: string; t?: string } | null;
+  /** The best move: its button is lit. */
+  tip?: Move;
   lock: boolean;
   drawn: boolean;
   cinema: boolean;

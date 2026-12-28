@@ -57,6 +57,8 @@ const SHOTS = {
   arc: ["training", "ring", 1.5, { at: [-884, 582], yaw: 0.6, pitch: -0.02 }, { keep: "throw" }], burst: ["training", "ring", 1.5, { at: [-897, 582], yaw: 0.72, pitch: -0.07 }, { arm: 2, guard: true, hold: true, late: 260 }],
   jars: ["training", "ring", 1.5, { at: [-894, 582], yaw: 0.5, pitch: -0.05 }, { arm: 2 }], jugs: ["horizon", "arrive", 9.6, { at: [WELL.x + 13, WELL.z - 4.4], yaw: 1.28, pitch: 0.02, props: { given: 0.1 } }, { arm: 3 }], eye: ["back", "guns", 6, null, { arm: 3, guard: true, aim: "eye", late: 60 }], hip: ["back", "guns", 6, null, { arm: 2, aim: "eye", hold: true, late: 60 }],
   nightgun: ["shadow", "watch", 2, { at: [2368, -604], yaw: -1.1, pitch: 0.02 }, { arm: 2, hold: true }],
+  // The best move just now: a shell about to land, a blow to guard, a wound to drink for.
+  bestrun: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, blasts: [[0.9, 0.2, 0.1]] }, { late: 420 }], bestdodge: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "executioner", atk: "silence", f: 0.45, d: 3.4 } }, { late: 420 }], bestguard: ["training", "ring", 1.4, { yaw: 0.2, pitch: 0.02, foe: { k: "infantry", atk: "sweep", f: 0.3, d: 2.4 } }, { late: 420 }], bestdrink: ["horizon", "arrive", 3, { hp: 30 }, { late: 400 }],
   // What shots leave in a wall, and what a jar going off does to the place it stood in.
   pocks: ["shadow", "watch", 2, { at: [2344, -604], yaw: -1.57, pitch: 0.02 }, { arm: 2, hold: true, late: 1100 }], pocksand: ["training", "ring", 1.5, { yaw: 0.2, pitch: -0.5 }, { arm: 2, hold: true, late: 1100 }],
   // The Field of Mirrors, in metres from its middle.

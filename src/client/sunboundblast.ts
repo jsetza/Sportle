@@ -60,7 +60,7 @@ export class Blasts {
       const a = (i / 6) * TAU + s, dir: V3 = [Math.sin(a), 0.12 * (i % 3), Math.cos(a)], from: V3 = [p[0], p[1] + 0.9, p[2]], w = this.walls(from, dir, s * 2.6);
       if (!w || w.d < 0.05) continue;
       const at: V3 = [from[0] + dir[0] * w.d, from[1] + dir[1] * w.d, from[2] + dir[2] * w.d];
-      this.pock(at, w.n, s * (0.9 - (0.22 * w.d) / s), k.t, true);
+      this.pock(at, w.n, s * (0.72 - (0.2 * w.d) / s), k.t, true);
       this.shed([at[0] + w.n[0] * 0.4, at[1], at[2] + w.n[2] * 0.4], s * 0.5, k.low ? 1 : 4, "earth", 0.6);
     }
     if (!seen && far > 60) return;
@@ -158,7 +158,7 @@ export class Blasts {
     }
     for (const h of this.holes) { const o = k.rel(h.x, h.y + 0.03, h.z), age = k.t - h.t; if (Math.hypot(...o) < 420 && k.vis(o, h.s * 2)) k.host("blasthole:" + h.k, o, h.q, h.s * smooth(-0.02, 0.08, age), 0.03 + 2.4 * Math.exp(-age * 0.42)); }
     if (this.pocks.length && this.pocks[this.pocks.length - 1].t > k.t + 1) this.pocks = this.pocks.filter((h) => h.t <= k.t);
-    for (const h of this.pocks) { const o = k.rel(...h.p); if (Math.hypot(...o) < 60 + h.s * 90 && k.vis(o, h.s)) k.host("pock", o, h.q, h.s, 0.02 + h.hot * Math.exp(-(k.t - h.t) * 0.9)); }
+    for (const h of this.pocks) { const o = k.rel(...h.p); if (Math.hypot(...o) < 60 + h.s * 90 && k.vis(o, h.s)) k.host("pock", o, h.q, h.s, 0.01 + h.hot * Math.exp(-(k.t - h.t) * 1.9)); }
     for (const h of this.melts) {
       const o = k.rel(h.x, h.y + 0.04, h.z), age = k.t - h.t, heat = Math.exp(-age * 0.3);
       if (Math.hypot(...o) > 420 || !k.vis(o, h.s * 2)) continue;

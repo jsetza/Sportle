@@ -708,7 +708,7 @@ export function phonePage() {
   };
 
   // ——— what the game says ———
-  let felt = -1;
+  let felt = -1, tipped: string | undefined;
   const button = (b: Button) => document.querySelector<HTMLElement>(`#pButtons [data-b="${b}"]`)!;
   const word = (e: HTMLElement, w: string, wait = false, away = false) => {
     if (e.textContent !== w) e.textContent = w;
@@ -737,6 +737,13 @@ export function phonePage() {
     word(button("reload"), "Refill", a.load >= 1, a.arm !== "glass");
     if (gun) word(fire, a.n ? "Fire " + a.n : a.arm === "noon" ? "Filling" : "Refilling");
     fire.classList.toggle("dry", gun && !a.n);
+    // The best move, as the button that does it.
+    const tip = a.tip, by: Record<string, HTMLElement> = { dodge: button("dodge"), run: $("pSprint"), back: $("pSprint"), drink: button("drink"), cut: $("pCut"), refill: button("reload") };
+    if (tip !== tipped) {
+      for (const e of Object.values(by)) e.classList.remove("best");
+      if (tip && by[tip]) by[tip].classList.add("best");
+      tipped = tip;
+    }
   }
   function link() {
     const lag = Math.ceil(line.ping);

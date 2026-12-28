@@ -49,7 +49,7 @@ function open(g: Sun, x: number, z: number, far: number) {
   return clamp(went / far, 0, 1) * (body ? 0.4 : 1);
 }
 /** Standing still: step out of the line of what is coming, to whichever side has room. */
-function away(g: Sun): [number, number] {
+export function away(g: Sun): [number, number] {
   const f = threatTo(g) ?? g.foes.filter((o) => foeAlive(o) && o.seen && o.s !== "under").sort((a, b) => gapTo(g, a) - gapTo(g, b))[0];
   const d = f ? gapTo(g, f) || 1 : 1;
   const bx = f ? (g.x - f.x) / d : -forward(g.yaw)[0],

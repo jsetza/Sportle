@@ -107,7 +107,8 @@ export class Warnings {
       }
       if (opt.timing && mine && f.tell !== 0 && left < 0.95) this.ring(p, x, y, r * 0.95, left, col, 0.75);
     }
-    if (must && opt.warn > 0 && !v.dodge) {
+    // The best move says it already, with the way to go (sunboundcoach.ts).
+    if (must && opt.warn > 0 && !v.dodge && v.advice?.k !== "dodge") {
       const x = p.w / 2,
         y = p.h * 0.7,
         soon = clamp(1.2 - must.in, 0, 1);

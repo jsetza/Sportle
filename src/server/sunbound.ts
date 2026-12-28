@@ -4,6 +4,7 @@
  * their display's keyboard and mouse). Input is checked here, the
  * world steps at 120 Hz, and the display and the phone each get their own snapshot.
  */
+import { adviceView, slowed, tempo } from "./sunboundadvice.ts";
 import { MOST_TURN, PITCH, TUNE, BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView, isPose, POSE_LIST } from "../shared/sunbound.ts";
 import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
 import { campaignOf, checkpointFor, emptySave, isCampaign, missionOf, readSave, routeOf, stageOf } from "../shared/sunboundstory.ts";
@@ -253,6 +254,7 @@ export function sunAct(g: Sun, a: Record<string, unknown>) {
     if (typeof a.cinema === "boolean") g.cinema = a.cinema;
     if (a.assist === 0 || a.assist === 1 || a.assist === 2) g.assist = a.assist;
     if (typeof a.auto === "boolean") g.auto = a.auto;
+    if (a.hints === 0 || a.hints === 1 || a.hints === 2) g.hints = a.hints;
     if (isLevel(a.level) && !g.seat) g.level = a.level;
     if (a.hand === "left" || a.hand === "right") g.hand = a.hand === "left" ? -1 : 1;
     if (typeof a.upright === "boolean") g.props.upright = a.upright ? 1 : 0;
@@ -354,12 +356,14 @@ function stepOnce(g: Sun, now: number) {
   missing(g, now);
   if (g.paused || g.phase === "menu" || g.phase === "done") return;
   if (stepReveal(g)) return;
-  let dt: number = C.dt;
+  // The first of each danger is met in slow time.
+  const whole = C.dt * tempo(g, C.dt);
+  let dt: number = whole;
   g.time += dt;
   g.st += dt;
   // Something is being shown that is really happening: everybody holds still for it, and the war doesn't.
   if (g.reveal?.live) {
-    if (g.phase === "play") stepMission(g, C.dt);
+    if (g.phase === "play") stepMission(g, whole);
     return;
   }
   if (g.phase === "dead") {
@@ -380,7 +384,7 @@ function stepOnce(g: Sun, now: number) {
     }
     apart(g, dt);
     stepFoes(g, dt * (g.party.some((p) => p.slow > 0) ? 0.32 : 1));
-    if (g.phase === "play") stepMission(g, C.dt);
+    if (g.phase === "play") stepMission(g, whole);
     recover(g);
     return;
   }
@@ -392,7 +396,7 @@ function stepOnce(g: Sun, now: number) {
   stepPlayer(g, dt * (g.slow > 0 ? 0.8 : 1), now);
   // Alone, the moment after a perfect dodge really does stretch. With friends it only looks that way.
   stepFoes(g, dt * (g.slow > 0 ? 0.32 : g.evade > 0 ? 0.34 : 1));
-  if (g.phase === "play") stepMission(g, C.dt);
+  if (g.phase === "play") stepMission(g, whole);
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100,
@@ -407,7 +411,8 @@ export function sunView(g: Sun, now = Date.now()): SunView {
   g.viewed = now;
   const phone = phoneState(g, now),
     many = together(g),
-    pace = (g.stop > 0 ? 0.06 : 1) * (g.slow > 0 ? 0.8 : 1);
+    pace = (g.stop > 0 ? 0.06 : 1) * (g.slow > 0 ? 0.8 : 1) * slowed(g),
+    tip = adviceView(g);
   // A friend's sled has its own next pair of lamps.
   const gate = g.seat && g.sled && g.goal ? courseOf(g.mission).gates[Math.min(g.sled.gate, g.sled.of - 1)] : null;
   const s = g.swing;
@@ -443,7 +448,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     blasts: g.blasts.filter((b) => b.t > 0 && !b.done).map((b) => ({ id: b.id, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.r), f: r3(Math.min(1, b.t / BLAST.wait)) })),
     mirages: g.mirages.map((m) => ({ id: m.id, x: r2(m.x), y: r2(m.y), z: r2(m.z), h: r2(m.h), f: r3(Math.max(0, 1 - m.t / MIRAGE.life)), seat: m.seat })),
     stones: g.stones.map((s) => ({ id: s.id, k: s.k, x: r2(s.p[0]), y: r2(s.p[1]), z: r2(s.p[2]) })),
-    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit, army: g.army?.view ?? null, spire: spireView(g), ...(g.wrath?.a.length ? { wrath: wrathView(g) } : {}),
+    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit, army: g.army?.view ?? null, spire: spireView(g), ...(g.wrath?.a.length ? { wrath: wrathView(g) } : {}), ...(tip ? { advice: tip } : {}),
   };
 }
 const pastOf = (g: Sun) => [...Object.keys(g.save.done), ...Object.entries(g.save.picks ?? {}).map(([k, v]) => k + "=" + v)].join();
@@ -457,11 +462,11 @@ function said(g: Sun) {
 /** Stages where a hand on something is steered by leaning, apart from riding and the sled. */
 const STEERS: ReadonlySet<string> = new Set(["r_shore.spirepush", "r_crown.climb", "r_crown.bridge"]);
 export function sunPhone(g: Sun): SunPhone {
-  const k = kitView(g);
+  const k = kitView(g), tip = adviceView(g);
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
     seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), wait: r2(Math.max(0, g.dodgeAt - g.time)), breath: g.sta >= DODGE.cost * 0.5, counter: g.counter > g.time, focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
     prompt: g.prompt?.t ?? "", ...(g.prompt?.act === "slash" ? { act: "slash" as const } : {}), ...(g.mode === "ride" || g.mode === "sled" || STEERS.has(g.mission + "." + g.stage) ? { steer: true as const } : {}), goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
-    arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0,
+    arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0, ...(tip ? { tip: tip.k } : {}),
   };
 }

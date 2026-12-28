@@ -1,4 +1,5 @@
 /** SUNBOUND: missions, stages, spoken lines and saves. Words and order only; no simulation. */
+import { readLessons } from "./sunboundadvice.ts";
 import { BLADES, CHOICES, MORE_CHOICES, isSkill, marksEarned, ownsBlade, type ChoiceId, type SkillId } from "./sunboundwar.ts";
 import { readOperation, type Operation } from "./sunboundoperation.ts";
 /** Two ways through the same war. A save without a name is the first one's. */
@@ -504,6 +505,8 @@ export type Save = {
   blade?: string;
   /** First Lessons finished. */
   taught?: boolean;
+  /** Which dangers the world has already slowed for (sunboundadvice.ts). */
+  tips?: number;
   /** Test aid the player can switch on: every mission open. */
   all?: boolean;
 };
@@ -568,6 +571,7 @@ export function readSave(raw: unknown): Save {
   }
   if (typeof s.blade === "string" && s.blade !== BLADES[0].id && ownsBlade(out, s.blade)) out.blade = s.blade;
   if (s.taught === true) out.taught = true;
+  if (readLessons(s.tips)) out.tips = readLessons(s.tips);
   if (s.all === true) out.all = true;
   return out;
 }

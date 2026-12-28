@@ -1585,7 +1585,7 @@ export class SunScene {
     if (falling) this.reentry(v, eye, view, dt);
     this.hurt *= Math.exp(-dt * 1.8);
     this.flash = [this.flash[0], this.flash[1], this.flash[2], this.flash[3] * Math.exp(-dt * 7)];
-    this.sharp += ((v.slow > 0 ? 1 : v.evade > 0 ? 0.7 : 0) - this.sharp) * (1 - Math.exp(-dt * (v.evade > 0 ? 18 : 8)));
+    this.sharp += ((v.slow > 0 ? 1 : v.evade > 0 ? 0.7 : v.advice?.first ? 0.4 : 0) - this.sharp) * (1 - Math.exp(-dt * (v.evade > 0 ? 18 : 8)));
     this.havocLamps.length = 0;
     const hosts = this.havoc.draw(v, { eye, fwd, t: this.t, dt, low: this.lean, busy: this.motes.n / this.motes.cap, mesh: (n) => this.mesh(n), puff: (p) => this.puff(p), lamp: (px, py, pz, w) => this.havocLamps.push(px, py, pz, w) });
     const count = this.stepPuffs(dt, fwd), war = atWar(v.mission);
