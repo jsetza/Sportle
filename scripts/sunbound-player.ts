@@ -227,10 +227,10 @@ export class Player {
     if (g.stage === "cells") {
       const c = TOLL_CELLS.filter((q) => !g.props[q.id])[0];
       const [x, z] = wayTo(g.x, g.y, g.z, c.x - 2.4, g.y, c.z);
-      if (x === c.x - 2.4 && Math.hypot(x - g.x, z - g.z) < 0.6) {
+      if (x === c.x - 2.4 && Math.hypot(x - g.x, z - g.z) < 0.3) {
         this.faceTo(c.x, c.z);
         if (Math.abs(wrap(g.yaw - Math.PI / 2)) < 0.3) this.chop(0, -1);
-      } else this.walkTo(x, z, 0.4);
+      } else this.walkTo(x, z, 0.2);
       return;
     }
     if (g.mission === "banners" && g.props.standard) {

@@ -45,8 +45,6 @@ try {
   await sleep(700);
   const run = (kind) => p.evaluate(async ([kind, secs]) => {
     const s = window.sun.scene, frames = [], keys = (d, c) => dispatchEvent(new KeyboardEvent(d, { code: c, key: c, bubbles: true }));
-    const mouse = (x, y) => s.canvas ? 0 : 0;
-    void mouse;
     const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const yaw0 = s.yaw - s.look[0];
     let t0 = performance.now(), last = t0, side = 0, own = s.look[0];

@@ -3,12 +3,12 @@
  * attack one or two at a time through a shared token. Every blow has a wind-up you can read.
  */
 import { TUNING as C, clamp, crosses, forward, lineGap, tellOf, wrap, yawTo } from "../shared/sunbound.ts";
-import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, pathTo, roundTo, standOf, walled, wayTo, goneFrom, stand, skirt } from "../shared/sunboundworld.ts";
+import { LAMP_REACH, TEMPLE, TOLL, TOLL_LAMPS, ground, height, pathTo, roundTo, standOf, walkOn, walled, wayTo, goneFrom, stand, skirt } from "../shared/sunboundworld.ts";
 import { POOL } from "../shared/sunboundarms.ts";
 import { alsoStruck, crowdBlow, crowdPhase, grown, haste, quarry, scaled, scatter, special, stepBlasts, stepBoss } from "./sunboundcrowd.ts";
 import { nearMiss, spread } from "./sunbounddodge.ts";
 import { breakFoe, fell, strikePlayer } from "./sunboundfight.ts";
-import { bare, hitLure, lureOf, mire, solid, stepGear } from "./sunboundguns.ts";
+import { bare, hitLure, jarred, lureOf, mire, solid, stepGear } from "./sunboundguns.ts";
 import { BOSSES, SPECS, event, foeAlive, gapTo, levelOf, midOf, random, say, shielded, skilled, standing, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
 const state = (f: Foe, s: Foe["s"], span = 0) => {
@@ -69,11 +69,14 @@ const HEAVY: ReadonlySet<string> = new Set(["sentinel", "guardian", "executioner
 const stride = (g: Sun, f: Foe) => (g.pools.length ? 1 - (HEAVY.has(f.k) ? 0.5 : 0.92) * mire(g, f.x, f.z) : 1);
 function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, face = true) {
   const d = Math.hypot(x - f.x, z - f.z);
-  if (d < 0.05) return d;
+  if (d < 0.05 || g.time < (f.wait ?? 0)) return d;
+  // Caught on a corner: a few steps to one side of it, then on.
+  if (g.time < (f.round ?? 0) && d > 1 && f.aside) (x = f.x + f.aside[0] * d), (z = f.z + f.aside[1] * d);
   speed *= stride(g, f) * scaled(g, f.k, "speed");
   const k = Math.min(1, (speed * dt) / d);
   const p = { x: f.x + (x - f.x) * k, z: f.z + (z - f.z) * k };
   // Keep apart from the others.
+  let deep = 0;
   for (const o of g.allies.length ? [...g.foes, ...g.allies] : g.foes) {
     if (o === f || !foeAlive(o)) continue;
     const dx = p.x - o.x,
@@ -81,11 +84,36 @@ function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, fac
       n = Math.hypot(dx, dz),
       m = SPECS[f.k].r + SPECS[o.k].r + 0.45;
     if (n < m && n > 0.001) {
+      deep = Math.max(deep, m - n);
       p.x += (dx / n) * (m - n) * 0.3;
       p.z += (dz / n) * (m - n) * 0.3;
     }
   }
-  solid(g, p, f.y, SPECS[f.k].r);
+  // A crowd that leaves no room to get on: they stand and wait, sooner than be nudged to and fro. Not those with somewhere to be.
+  if (f.tag === "rank" && !f.route.length && deep > 0 && deep < 0.3 && ((p.x - f.x) * (x - f.x) + (p.z - f.z) * (z - f.z)) / d < speed * dt * 0.3) {
+    f.wait = g.time + 0.35;
+    return d;
+  }
+  // In steps, as a player walks: two walls never hand anybody back and forth.
+  const o = walkOn(f, p, f.y, SPECS[f.k].r, goneFrom(g));
+  (p.x = o.x), (p.z = o.z);
+  // A wall stops them; it doesn't send them back (unless they were in it).
+  if (!deep && (p.x - f.x) * (x - f.x) + (p.z - f.z) * (z - f.z) < 0 && Math.hypot(p.x - f.x, p.z - f.z) < speed * dt * 2) (p.x = f.x), (p.z = f.z);
+  jarred(g, p, f.y, SPECS[f.k].r);
+  if (d > 1 && Math.hypot(p.x - f.x, p.z - f.z) < speed * dt * 0.25) f.jam = (f.jam ?? 0) + dt;
+  else f.jam = (f.jam ?? 0) < 0 ? f.jam : Math.max(0, (f.jam ?? 0) - dt * 0.5);
+  // The other side only when this one was no better, and with a wait between: nobody paces at a wall.
+  if (f.jam! > 0.45) {
+    f.jam = 0;
+    // Tried a moment ago and here again: the other side, and further.
+    f.tries = g.time < (f.round ?? 0) + 3 ? (f.tries ?? 1) + 1 : 1;
+    if (f.tries > 1) f.past = -(f.past ?? 1);
+    if (f.tries > 5) (f.tries = 0), (f.jam = -3);
+    f.round = g.time + (1.4 * f.tries) / Math.max(0.6, speed);
+    // Settled now, not every step: the way they were given may change its mind while they are at it.
+    const u = (x - f.x) / d, w = (z - f.z) / d, s = f.past ?? 1;
+    f.aside = [u * 0.2 - w * s, w * 0.2 + u * s];
+  }
   if (f.k === "executioner") {
     // The duel stays on the temple floor.
     const dx = p.x - TEMPLE.x,
@@ -102,7 +130,12 @@ function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, fac
       p.z = g.arena.z + (dz / l) * g.arena.r;
     }
   }
-  if (brink(g, f, p.x, p.z)) return d;
+  // At an edge: along it, whichever way gets on, sooner than standing there for good.
+  if (brink(g, f, p.x, p.z)) {
+    const s = speed * dt, ways = ([[f.x + clamp(x - f.x, -s, s), f.z], [f.x, f.z + clamp(z - f.z, -s, s)]] as const).filter(([u, w]) => Math.hypot(u - f.x, w - f.z) > 1e-4 && !brink(g, f, u, w)).sort((a, b) => Math.hypot(x - a[0], z - a[1]) - Math.hypot(x - b[0], z - b[1]));
+    if (!ways.length) return d;
+    (p.x = ways[0][0]), (p.z = ways[0][1]);
+  }
   f.x = p.x;
   f.z = p.z;
   if (face) turn(f, yawTo(f.x, f.z, x, z), 6, dt);
@@ -607,7 +640,8 @@ function stalk(g: Sun, f: Foe, T: { x: number; y: number; z: number }, d: number
     }
     return;
   }
-  if (d > 11) {
+  // Somebody at the edge of near enough does not change its mind every step.
+  if (d > (f.s === "circle" ? 13 : 11)) {
     if (f.s !== "chase") state(f, "chase");
     go(g, f, T.x, T.z, spec.run, dt);
     return;

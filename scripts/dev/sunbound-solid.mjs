@@ -88,6 +88,8 @@ try {
     await act({ ...(mission.startsWith("r_") ? { campaign: "reenacted" } : {}), mission, stage });
     const there = await p.waitForFunction(([m, s]) => window.sun.scene.view?.mission === m && window.sun.scene.view?.stage === s, [mission, stage], { timeout: 4000 }).then(() => true, () => false);
     if (!there) { console.log(mission + "." + stage + "  (moved on at once)"); continue; }
+    // The page draws the new place once its models are in; until then the camera is still where it was.
+    await p.waitForFunction(() => { const s = window.sun.scene, v = s.view, e = s.gfx.frame.eye; return Math.hypot(e[0] - v.x, e[2] - v.z) < 80; }, null, { timeout: 8000 }).catch(() => console.log(mission + "." + stage + "  (camera never came)"));
     await sleep(450);
     const shown = await p.evaluate((people) => {
       const s = window.sun.scene, f = s.gfx.frame, no = new RegExp(people), names = new Map([...s.meshes].map(([k, m]) => [m, k])), items = [], hosts = [];

@@ -7,6 +7,7 @@
 import { CAPTURED, FIT, KNOWN, LOST, WOUNDED, idOf, whoIs } from "../shared/sunboundarmy.ts";
 import { CROWN, SHORE } from "../shared/sunboundshore.ts";
 import { sweepBlade, yawTo, type FoeKind, type V3 } from "../shared/sunbound.ts";
+import { freeSpot, goneFrom } from "../shared/sunboundworld.ts";
 import { around, companyOf, settle, shaken, whereIs } from "./sunboundbattle.ts";
 import { P } from "./sunboundsaga.ts";
 import { event, foeAlive, midOf, nearest, random, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
@@ -75,7 +76,9 @@ const map = (g: Sun, p: { x: number; z: number }) => ({ x: p.x - SHORE.x, z: p.z
 export function step(g: Sun, id: number, o: Partial<Foe> = {}): Foe {
   const w = whereIs(g.army!, id), side = whoIs(id).side, near = nearest(g, w.x, w.z);
   g.army!.held.set(id, 1);
-  return spawn(g, kindOf(id), o.x ?? w.x, o.z ?? w.z, { h: side ? yawTo(w.x, w.z, near.x, near.z) : w.h, y: w.y + 0.5, seen: !!side, notice: 1, s: side ? "chase" : "idle", tag: "rank", man: id, next: g.time + 0.6 + random(g) * 1.2, ...o });
+  // Their place in the company may be in a doorway or half in a wall: they come out of it beside it.
+  const [fx, fz] = freeSpot(w.x, w.z, w.y, 0.42, goneFrom(g)) ?? [w.x, w.z];
+  return spawn(g, kindOf(id), o.x ?? fx, o.z ?? fz, { h: side ? yawTo(w.x, w.z, near.x, near.z) : w.h, y: w.y + 0.5, seen: !!side, notice: 1, s: side ? "chase" : "idle", tag: "rank", man: id, next: g.time + 0.6 + random(g) * 1.2, ...o });
 }
 /** People of these companies for a fight the story asks for: whoever is left, each from the roll, put where they are wanted. */
 export function draft(g: Sun, side: 0 | 1, from: readonly number[], cast: readonly (readonly [number, number, FoeKind?, Partial<Foe>?])[]): Foe[] {

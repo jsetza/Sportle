@@ -306,6 +306,14 @@ export type Foe = {
   route: [number, number][];
   leg: number;
   side: number;
+  /** Held up by a corner: for how long, until when they step round it, and to which side. */
+  jam?: number;
+  round?: number;
+  past?: number;
+  aside?: [number, number];
+  tries?: number;
+  /** Standing until then: the crowd in front leaves no room. */
+  wait?: number;
   v: number | null;
   vAt: number;
   phase: number;
