@@ -1,5 +1,5 @@
 /**
- * SUNBOUND: people speaking aloud. Every line that is written under the picture is also said, by a
+ * SUNBOUND: people speaking aloud who have no recording (sunboundtapes.ts). Their lines are read by a
  * voice the player's own computer already has: nothing is downloaded, nothing is recorded, and no
  * line leaves the machine. Each person keeps the same voice, as low, quick or tired as they are.
  * Without any voices installed there are still the words. No DOM but the speech interface.

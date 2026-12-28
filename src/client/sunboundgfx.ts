@@ -541,12 +541,14 @@ ${
   } else if(kind==14){ // wet flats: soft lumps, a tide's ripple, and water lying where it is lowest
     float lump = vn(q*0.35)*0.6+vn(q*1.13+5.0)*0.4, grit = vn(q*9.0), low = smoothstep(0.42,0.27,lump), steepy = smoothstep(0.95,0.7,N.y);
     float rip = 0.5+0.5*sin(q.y*8.0+vn(q*0.7)*7.0);
-    float px14 = fwidth(q.x)+fwidth(q.y), clod = vn(q*3.4)*0.6+vn(q*7.9+4.0)*0.4, stone14 = px14<0.10 ? smoothstep(0.70,0.78+px14*3.0,vn(q*11.0+7.0))*smoothstep(0.10,0.02,px14) : 0.0, sandy = px14<0.03 ? vn(q*47.0)*smoothstep(0.03,0.006,px14) : 0.0;
+    float px14 = fwidth(q.x)+fwidth(q.y), clod = vn(q*3.4)*0.6+vn(q*7.9+4.0)*0.4, sr = 0.0, stone14 = 0.0, sandy = px14<0.03 ? vn(q*47.0)*smoothstep(0.03,0.006,px14) : 0.0;
+    // Pebbles: one here and there, each a size of its own, half sunk.
+    if(px14<0.10){ vec2 sg = q*7.0, si = floor(sg); sr = h21(si+31.0); float r14 = 0.10+0.24*fract(sr*17.0), l14 = length((fract(sg)-0.5-(vec2(h21(si+2.0),h21(si+6.0))-0.5)*0.4)*vec2(1.0,1.0+0.6*fract(sr*7.0)))/r14; stone14 = step(0.74,sr)*sqrt(max(1.0-l14*l14,0.0))*smoothstep(0.10,0.02,px14); }
     // Prints: heel and toe, every way at once.
     vec2 pg = q*1.45, pi = floor(pg), pf = fract(pg)-0.5; float pa = h21(pi)*6.28, pr = 0.0; pf -= (vec2(h21(pi+3.0),h21(pi+9.0))-0.5)*0.4; pf = mat2(cos(pa),-sin(pa),sin(pa),cos(pa))*pf; pr = smoothstep(0.17,0.10,length(pf*vec2(1.7,0.75)))*step(0.42,h21(pi+17.0))*smoothstep(0.09,0.02,px14); low = max(low,pr*0.55*smoothstep(0.62,0.45,lump));
-    h = 0.16*max(lump,0.33)+(0.016*clod+0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y))+0.016*stone14+0.002*sandy)*(1.0-low)-0.022*pr+(steepy>0.0 ? 0.10*steepy*vn(q*2.1) : 0.0);
-    base *= (0.70+0.30*lump+0.26*clod*(1.0-low)+0.12*grit*(1.0-low)+0.10*sandy)*mix(1.0,0.50,low); base = mix(base,vec3(0.115,0.12,0.125)*(0.6+0.8*h21(floor(q*11.0))),stone14*(1.0-low)*0.8);
-    rough = mix(clamp(rough+0.16*(clod-0.5)+0.1*(grit-0.5)-0.1*stone14,0.12,1.0),min(rough,0.07),low); ao *= 1.0-0.25*pr;
+    h = 0.16*max(lump,0.33)+(0.016*clod+0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y))+0.014*stone14+0.002*sandy)*(1.0-low)-0.022*pr+(steepy>0.0 ? 0.10*steepy*vn(q*2.1) : 0.0);
+    base *= (0.70+0.30*lump+0.26*clod*(1.0-low)+0.12*grit*(1.0-low)+0.10*sandy)*mix(1.0,0.50,low); base = mix(base,vec3(0.115,0.12,0.125)*(0.5+0.9*fract(sr*53.0)),smoothstep(0.0,0.4,stone14)*(1.0-low)*0.8);
+    rough = mix(clamp(rough+0.16*(clod-0.5)+0.1*(grit-0.5)+0.2*stone14,0.12,1.0),min(rough,0.07),low); ao *= 1.0-0.25*pr;
   } else if(kind==0 && uGlow*emit<0.05 && rough>0.2){ // leather, paint, earth: a grain, creases, and dirt where hands and weather have been
     float pq = fwidth(q.x)+fwidth(q.y), g0 = pq<0.012 ? vn(q*150.0)*smoothstep(0.012,0.003,pq) : 0.0, g1 = pq<0.06 ? mix(0.5,vn(q*37.0+vn(q*9.0)*2.0),smoothstep(0.06,0.03,pq)) : 0.5, cr = pq<0.05 ? smoothstep(0.10,0.0,abs(vn(q*13.0+5.0)-0.5))*smoothstep(0.05,0.01,pq) : 0.0;
     h = (0.0007*g0+0.0012*g1-0.0012*cr)*smoothstep(0.03,0.008,pq)+0.004*vn(q*4.7)*smoothstep(0.2,0.05,pq); base *= (0.66+0.42*wear+0.22*g1+0.10*g0)*(1.0-0.32*cr); rough = clamp(rough+0.24*(g1-0.5)+0.1*cr,0.14,1.0);

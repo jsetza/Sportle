@@ -718,7 +718,7 @@ function head(b: Builder, s: Style) {
     b.use(skin(s.look?.skin ?? [0.45, 0.3, 0.21], 0.7, 0, s.look ? KIND.skin : KIND.plain), B).form([[-0.026, 0.03, 0.062, 0.03, 0, -0.008], [0.0, 0.047, 0.088, 0.05, 0, -0.004], [0.035, 0.062, 0.09, 0.072], [0.075, 0.073, 0.088, 0.088], [0.112, 0.074, 0.08, 0.096], [0.135, 0.076, 0.09, 0.098], [0.175, 0.074, 0.086, 0.094], [0.215, 0.054, 0.062, 0.068], [0.235, 0.012, 0.014]], 18, 14, { square: 0.92 });
     // Nose: a bridge, a tip and two sides to it.
     b.loft([[0.128, 0.006, 0.09], [0.1, 0.0085, 0.101], [0.08, 0.0125, 0.111], [0.072, 0.0155, 0.106], [0.066, 0.011, 0.094]].map(([y, w, z]) => [[-w, y, -0.078], [-w * 0.62, y, -z + 0.007], [0, y, -z], [w * 0.62, y, -z + 0.007], [w, y, -0.078]] as V3[]));
-    for (const e of [-1, 1]) b.ball([e * 0.046, 0.083, -0.064], [0.022, 0.018, 0.018], 8);
+    if (!coarse) for (const e of [-1, 1]) b.ball([e * 0.044, 0.086, -0.0605], [0.024, 0.017, 0.013], 10);
     if (!s.look) return;
     const hair = skin(s.look.hair, 0.8, 0, KIND.cloth);
     for (const e of [-1, 1]) {
@@ -807,6 +807,8 @@ function head(b: Builder, s: Style) {
       for (const e of [-1, 1]) b.tube(rows.map(([y, x, z, oz]) => [e * Math.sin(2.36) * x * 0.97, y, oz + Math.cos(2.36) * z * 0.97] as V3), 0.0085, 5);
     }
     b.use(tint(SKIN.linen, 0.4), B).shell([[-0.03, 0.07, 0.085], [0.06, 0.084, 0.102]], 105, 255, 0.006, 10);
+    // A wrap low on the brow, under the edge of the hood.
+    b.use(tint(s.cloth, 0.62), B).form([[0.146, 0.081, 0.1, 0.1], [0.156, 0.083, 0.103, 0.1], [0.2, 0.08, 0.098, 0.1], [0.236, 0.056, 0.068, 0.07]], 18, 6, { fold: 0.05, seed: 7, caps: [false, true] });
   } else face();
 }
 /** Weapons sit on the right hand's bone, along +y like the player's own sword. */

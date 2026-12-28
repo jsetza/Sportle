@@ -319,7 +319,7 @@ export class SunAudio {
     this.body.gain.cancelScheduledValues(now);
     this.body.gain.setTargetAtTime(t ? 0.015 : 1, now, 0.02);
   }
-  /** A line has begun: the radio opens before it, and what matters is not shouted over. Nobody's voice is recorded; there are only the words. */
+  /** A line has begun: the radio opens before it, and what matters is not shouted over. Whoever has a recording is heard (sunboundtapes.ts). */
   line(words: string, radio: boolean, aloud = 0) {
     const c = this.ctx;
     if (!c || c.state !== "running" || !words) return;

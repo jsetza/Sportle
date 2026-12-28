@@ -13,6 +13,7 @@ import { Unpack } from "../shared/sunbounddelta.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
 import { Voices } from "./sunboundvoice.ts";
+import { Tapes } from "./sunboundtapes.ts";
 import { Warnings, sign, tellColour } from "./sunboundwarn.ts";
 import { FONT, KitHud, Tips, cap, yielded, type Pen } from "./sunboundhud.ts";
 import { OperationHud, heldOver, reportRows } from "./sunboundophud.ts";
@@ -72,7 +73,8 @@ function display() {
   $("tv").hidden = false;
   canvas.hidden = hud.hidden = false;
   const audio = new SunAudio();
-  const voices = new Voices();
+  const voices = new Voices(), tapes = new Tapes();
+  void tapes.ready();
   let scene: SunScene;
   try {
     scene = new SunScene(canvas);
@@ -939,6 +941,12 @@ function display() {
   /** The last few things said, for the map page. */
   let spoken: string[] = [];
   let heardLine = "";
+  /** Said by whoever recorded it. The second campaign has its own people and nobody else speaks for them; elsewhere the computer's own voices read what isn't recorded. */
+  function aloud(s: SunView) {
+    const c = audio.ctx, took = c ? tapes.say(c, audio.speech, s.sub) : 0;
+    if (took) return voices.hush(), took;
+    return s.campaign === "reenacted" ? 0 : voices.say(s.sub, opt.talk);
+  }
   function got(s: SunView, at: number, again = false) {
     const was = v;
     v = s;
@@ -954,6 +962,8 @@ function display() {
     if (s.phase === "play" && (was?.mission !== s.mission || was.phase !== "play") && s.campaign === "reenacted") {
       const on = FLOWS[s.mission];
       void scene.load(s.mission).then(() => (on ? scene.load(on) : undefined));
+      // Their voices are fetched while the first of it is played, a little at a time.
+      if (opt.spoken) setTimeout(() => void tapes.ahead(() => v?.phase === "play"), 2500);
     }
     tuneState(s, was);
     if (s.phase !== "play") aside = false;
@@ -978,9 +988,9 @@ function display() {
       store.set(SEEN[s.campaign], [...seen].join());
     }
     if (was?.mission !== s.mission) spoken = [];
-    if (s.sub !== heardLine) (heardLine = s.sub), s.sub && s.phase === "play" && audio.line(s.sub, /^[^a-z:{]{3,}, [a-z ]*radio/.test(s.sub), opt.spoken && !document.hidden ? voices.say(s.sub, opt.talk) : 0);
-    voices.hold(s.paused);
-    if (was && (was.mission !== s.mission || (s.phase !== "play" && was.phase === "play"))) voices.hush();
+    if (s.sub !== heardLine) (heardLine = s.sub), s.sub && s.phase === "play" && audio.line(s.sub, /^[^a-z:{]{3,}, [a-z ]*radio/.test(s.sub), opt.spoken && !document.hidden ? aloud(s) : 0);
+    voices.hold(s.paused), tapes.hold(s.paused);
+    if (was && (was.mission !== s.mission || (s.phase !== "play" && was.phase === "play"))) voices.hush(), tapes.hush();
     if (s.sub && s.sub !== spoken.at(-1)) spoken = [...spoken.slice(-5), s.sub];
     // Which screen the state asks for, unless the player has something else open on top.
     const want = home();
