@@ -28,6 +28,7 @@ const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
 /** Those whose second name is a word, or is read as one. */
 const WORDS = new Set(["beachwall", "icblade", "brakevane", "heronleaf", "hull", "cabinlight", "hatchcatch", "wreckage", "slunghull", "rank", "dot", "standard", "valech"]);
 function made(name: string): Float32Array {
+  if (name.startsWith("mid:")) return BODIES.coarsely(() => made(name.slice(4)));
   const [k, v, w] = name.split(":");
   return k === "person" ? M.person(w === "bare" ? { ...M.STYLES[v as keyof typeof M.STYLES], weapon: "away" } : M.STYLES[v as keyof typeof M.STYLES]) : k === "arm" ? M.arm(v === "r" ? 1 : -1) : k === "rock" ? M.rock(Number(v)) : k === "slab" ? M.slab(Number(v)) : k === "katana" ? M.katana(v) : k === "place" ? M.placeMesh(v) : k === "name" ? M.nameStone(Number(v)) : k === "seal" ? M.sealDoor(Number(v)) : k === "supply" ? (v === "glass" ? M.glassSupply() : M.supply(v)) : k === "trooper" ? M.trooper(v, w === "bare") : v === undefined ? make[k]() : make[k](WORDS.has(k) ? v : Number(v));
 }

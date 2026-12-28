@@ -23,6 +23,8 @@ import { PLANET_FS, type Planet } from "./sunboundwarsky.ts";
 import { OPEN, Resolve, type Carry } from "./sunboundresolve.ts";
 import { BREATH_FS, BREATH_VS, CLOUD_FS, ORBIT_FS, POOL_FS, POOL_VS, mirrored, type Breath, type Clouds, type Orbit, type Pool } from "./sunboundskies.ts";
 
+/** Corners (three to a face). */
+const SMALL = 1500;
 export type Mesh = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; r: number; /** Its places, when it is wide and heavy: see sunboundparts.ts. */ parts?: Float32Array };
 export type Item = {
   mesh: Mesh;
@@ -36,6 +38,8 @@ export type Item = {
   /** 0 = whole, 1 = gone (falls apart into sand). */
   gone?: number;
   shadow?: boolean;
+  /** The same thing simpler, for its shadow and its reflection. */
+  low?: Mesh;
   view?: boolean;
   /** Seen only by the suns: the player's own shadow. */
   ghost?: boolean;
@@ -491,8 +495,8 @@ ${
     float row = floor(q.y/0.86), rr = h21(vec2(row,3.0)), wide = 1.5+1.5*rr; vec2 b = vec2((q.x+rr*7.0)/wide, q.y/0.86), id = floor(b), e = b-id; vec2 fw = fwidth(b)*1.2;
     // Some of them are two stones.
     float cut = h21(id+21.0); if(cut>0.62){ float s = 0.34+0.32*h21(id+5.0); if(e.x<s){ e.x /= s; id.x += 0.37; } else { e.x = (e.x-s)/(1.0-s); id.x += 0.71; } }
-    vec2 m = min(e,1.0-e)*vec2(wide*(cut>0.62?0.5:1.0),0.86); float px = max(fw.x*wide,fw.y*0.86), fineN = vn(q*7.3), chip = 0.05*smoothstep(0.55,0.95,vn(q*2.7+id*3.0));
-    float d = min(m.x,m.y)-0.007*fineN-chip*smoothstep(0.16,0.0,max(m.x,m.y)*0.5+min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), seam = smoothstep(-0.002,0.012+px,d), round = smoothstep(0.0,0.06+px,d), pit = smoothstep(0.62,0.9,vn(q*17.0)), grit = vn(q*41.0);
+    vec2 m = min(e,1.0-e)*vec2(wide*(cut>0.62?0.5:1.0),0.86); float px = max(fw.x*wide,fw.y*0.86), fineN = 0.5, chip = 0.0, pit = 0.0, grit = 0.5; if(px<0.10){ fineN = vn(q*7.3); chip = 0.05*smoothstep(0.55,0.95,vn(q*2.7+id*3.0)); } if(px<0.04){ float k = smoothstep(0.04,0.02,px); pit = smoothstep(0.62,0.9,vn(q*17.0))*k; grit = mix(0.5,vn(q*41.0),k); }
+    float d = min(m.x,m.y)-0.007*fineN-chip*smoothstep(0.16,0.0,max(m.x,m.y)*0.5+min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), seam = smoothstep(-0.002,0.012+px,d), round = smoothstep(0.0,0.06+px,d);
     float run = vn(vec2(q.x*2.3,q.y*0.16))*0.62+vn(vec2(q.x*7.7,q.y*0.34))*0.38, stain = smoothstep(0.50,0.78,run)*(0.55+0.45*vn(q*0.23+11.0)), crack = smoothstep(0.045,0.0,abs(vn(q*0.9+31.0)-0.5))*smoothstep(0.52,0.7,vn(q*0.17+2.0));
     h = (0.012*seam+0.016*round+dot(e-0.5,vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.045+0.011*wear+0.004*fineN+0.0016*grit-0.006*pit-0.012*crack)*(1.0-far);
     float tone = 0.74+0.42*h21(id); base = mix(base,base*vec3(1.10,1.0,0.87),h21(id+13.0)*0.7);
@@ -510,7 +514,7 @@ ${
     base = mix(base,mix(vec3(0.055,0.026,0.016),vec3(0.24,0.095,0.035),vn(q*11.0)),rust*0.8); rough = mix(rough,0.97,rust); metal *= 1.0-0.9*rust; ao *= mix(0.6,1.0,seam);
   } else if(kind==3){ // cloth
     float w = sin(q.x*420.0)*sin(q.y*420.0), thin = 1.0-smoothstep(0.0008,0.0028,max(fwidth(q.x),fwidth(q.y)));
-    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); float tug = vn(vec2(q.x*9.0-q.y*5.0,q.y*3.0+q.x*2.0)+7.0); h = 0.0005*w*thin+0.013*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.006*(1.0-abs(tug*2.0-1.0))+0.003*vn(q*19.0); base *= 0.80+0.34*(1.0-abs(tug*2.0-1.0))*0.6+0.10*vn(q*61.0); rough = 0.95; sheer = 1.0;
+    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); float tug = vn(vec2(q.x*9.0-q.y*5.0,q.y*3.0+q.x*2.0)+7.0); float px3 = fwidth(q.x)+fwidth(q.y); if(px3<0.06) h = 0.0005*w*thin+0.013*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.006*(1.0-abs(tug*2.0-1.0))+0.003*vn(q*19.0); base *= 0.80+0.34*(1.0-abs(tug*2.0-1.0))*0.6+0.10*(px3<0.012?mix(0.5,vn(q*61.0),smoothstep(0.012,0.006,px3)):0.5); rough = 0.95; sheer = 1.0;
   } else if(kind==4){ // shell: black glass plates with mineral seams
     vec2 b = vec2(vO.x*0.16, vO.z*0.085); float ridge = abs(vn(b*3.0)-0.5)*2.0; float fine = vn(vO.xz*vec2(1.3,0.5));
     base *= 0.55+0.8*fine*ridge; rough = clamp(0.32+0.4*fine,0.2,0.9);
@@ -523,7 +527,8 @@ ${
     h = (metal>0.6?0.0011:0.0003)*beat*smoothstep(0.010,0.003,fwidth(q.x)+fwidth(q.y))+0.0015*vn(q*8.0);
     base *= 0.78+0.32*wear+0.10*beat; rough = clamp(rough+0.30*(wear-0.5)+0.22*dust,0.09,1.0); metal *= 1.0-0.25*dust;
     if(uWet>0.0){
-      float px6 = fwidth(q.x)+fwidth(q.y), n1 = vn(q*31.0), n2 = vn(q*83.0), grime = smoothstep(0.34,0.92,vn(q*4.3+3.0)*0.52+vn(q*13.0+8.0)*0.30+vn(vec2(q.x*29.0,q.y*4.0))*0.20), chipd = smoothstep(0.80,0.83+px6*8.0,n1*0.62+n2*0.30+0.14*vn(q*3.1+40.0))*smoothstep(0.02,0.006,px6), scr6 = smoothstep(0.80,0.93,vn(vec2(q.x*160.0+q.y*50.0,q.y*9.0)))*smoothstep(0.008,0.002,px6);
+      float px6 = fwidth(q.x)+fwidth(q.y), chipd = 0.0, scr6 = 0.0, grime = smoothstep(0.34,0.92,vn(q*4.3+3.0)*0.52+vn(q*13.0+8.0)*0.30+vn(vec2(q.x*29.0,q.y*4.0))*0.20);
+      if(px6<0.02) chipd = smoothstep(0.80,0.83+px6*8.0,vn(q*31.0)*0.62+vn(q*83.0)*0.30+0.14*vn(q*3.1+40.0))*smoothstep(0.02,0.006,px6); if(px6<0.008) scr6 = smoothstep(0.80,0.93,vn(vec2(q.x*160.0+q.y*50.0,q.y*9.0)))*smoothstep(0.008,0.002,px6);
       base = mix(base,base*vec3(0.30,0.27,0.24)+vec3(0.010,0.008,0.006),grime*0.72); rough = mix(rough,0.78,grime*0.7);
       base = mix(base,vec3(0.10,0.095,0.09),chipd*0.9); metal = mix(metal,0.85,chipd); rough = mix(rough,0.42,chipd); base = mix(base,base*0.55,scr6*0.6); h -= 0.0009*chipd+0.0004*scr6;
     }
@@ -536,14 +541,14 @@ ${
   } else if(kind==14){ // wet flats: soft lumps, a tide's ripple, and water lying where it is lowest
     float lump = vn(q*0.35)*0.6+vn(q*1.13+5.0)*0.4, grit = vn(q*9.0), low = smoothstep(0.42,0.27,lump), steepy = smoothstep(0.95,0.7,N.y);
     float rip = 0.5+0.5*sin(q.y*8.0+vn(q*0.7)*7.0);
-    float px14 = fwidth(q.x)+fwidth(q.y), clod = vn(q*3.4)*0.6+vn(q*7.9+4.0)*0.4, stone14 = smoothstep(0.70,0.78+px14*3.0,vn(q*11.0+7.0))*smoothstep(0.10,0.02,px14), sandy = vn(q*47.0)*smoothstep(0.03,0.006,px14);
+    float px14 = fwidth(q.x)+fwidth(q.y), clod = vn(q*3.4)*0.6+vn(q*7.9+4.0)*0.4, stone14 = px14<0.10 ? smoothstep(0.70,0.78+px14*3.0,vn(q*11.0+7.0))*smoothstep(0.10,0.02,px14) : 0.0, sandy = px14<0.03 ? vn(q*47.0)*smoothstep(0.03,0.006,px14) : 0.0;
     // Prints: heel and toe, every way at once.
     vec2 pg = q*1.45, pi = floor(pg), pf = fract(pg)-0.5; float pa = h21(pi)*6.28, pr = 0.0; pf -= (vec2(h21(pi+3.0),h21(pi+9.0))-0.5)*0.4; pf = mat2(cos(pa),-sin(pa),sin(pa),cos(pa))*pf; pr = smoothstep(0.17,0.10,length(pf*vec2(1.7,0.75)))*step(0.42,h21(pi+17.0))*smoothstep(0.09,0.02,px14); low = max(low,pr*0.55*smoothstep(0.62,0.45,lump));
-    h = 0.16*max(lump,0.33)+(0.016*clod+0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y))+0.016*stone14+0.002*sandy)*(1.0-low)-0.022*pr+0.10*steepy*vn(q*2.1);
+    h = 0.16*max(lump,0.33)+(0.016*clod+0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y))+0.016*stone14+0.002*sandy)*(1.0-low)-0.022*pr+(steepy>0.0 ? 0.10*steepy*vn(q*2.1) : 0.0);
     base *= (0.70+0.30*lump+0.26*clod*(1.0-low)+0.12*grit*(1.0-low)+0.10*sandy)*mix(1.0,0.50,low); base = mix(base,vec3(0.115,0.12,0.125)*(0.6+0.8*h21(floor(q*11.0))),stone14*(1.0-low)*0.8);
     rough = mix(clamp(rough+0.16*(clod-0.5)+0.1*(grit-0.5)-0.1*stone14,0.12,1.0),min(rough,0.07),low); ao *= 1.0-0.25*pr;
   } else if(kind==0 && uGlow*emit<0.05 && rough>0.2){ // leather, paint, earth: a grain, creases, and dirt where hands and weather have been
-    float pq = fwidth(q.x)+fwidth(q.y), g0 = vn(q*150.0)*smoothstep(0.012,0.003,pq), g1 = vn(q*37.0+vn(q*9.0)*2.0), cr = smoothstep(0.10,0.0,abs(vn(q*13.0+5.0)-0.5))*smoothstep(0.05,0.01,pq);
+    float pq = fwidth(q.x)+fwidth(q.y), g0 = pq<0.012 ? vn(q*150.0)*smoothstep(0.012,0.003,pq) : 0.0, g1 = pq<0.06 ? mix(0.5,vn(q*37.0+vn(q*9.0)*2.0),smoothstep(0.06,0.03,pq)) : 0.5, cr = pq<0.05 ? smoothstep(0.10,0.0,abs(vn(q*13.0+5.0)-0.5))*smoothstep(0.05,0.01,pq) : 0.0;
     h = (0.0007*g0+0.0012*g1-0.0012*cr)*smoothstep(0.03,0.008,pq)+0.004*vn(q*4.7)*smoothstep(0.2,0.05,pq); base *= (0.66+0.42*wear+0.22*g1+0.10*g0)*(1.0-0.32*cr); rough = clamp(rough+0.24*(g1-0.5)+0.1*cr,0.14,1.0);
   } else if(kind==13){ // skin: small, and light gets a little way into it
     if(uWet>0.0) base = mix(vec3(dot(base,vec3(0.42,0.40,0.18))),base,0.62)*0.92;
@@ -947,8 +952,8 @@ export class SunGfx {
       last: this.lasts[0],
       shadow: () => this.shadows(),
       sky: (v, ctx) => {
+        // The sky itself comes after everything solid (`opaque`): only what is left of it is worked out.
         this.bake(ctx);
-        this.sky(ctx);
       },
       opaque: (v, ctx) => this.opaque(v, ctx),
       transparent: (_v, ctx) => this.transparent(ctx),
@@ -1282,7 +1287,7 @@ export class SunGfx {
     const gl = this.gl,
       f = this.frame;
     if (pool.y > -0.005) return;
-    const k = this.q.shadow > 3 ? 0.7 : [0.3, 0.42, 0.5][this.q.reflect],
+    const k = this.q.shadow > 3 ? 0.7 : [0.3, 0.38, 0.42][this.q.reflect],
       w = Math.max(64, Math.round(gl.drawingBufferWidth * k)),
       h = Math.max(36, Math.round(gl.drawingBufferHeight * k));
     if (!this.mirror || this.mirror.w !== w || this.mirror.h !== h) {
@@ -1324,7 +1329,7 @@ export class SunGfx {
     gl.depthRange(0.04, 1);
     if (f.clouds) this.clouds(f.clouds, ctx, f.invVP, null);
     gl.frontFace(gl.CW);
-    this.solids(this.p.solid, this.p.worm, vp, "all", ctx);
+    this.solids(this.p.solid, this.p.worm, vp, "all", ctx, true);
     this.many(vp, "all", ctx, true);
     gl.frontFace(gl.CCW);
     gl.depthRange(0, 1);
@@ -1522,13 +1527,14 @@ export class SunGfx {
     }
     gl.bindVertexArray(this.r.vao!);
   }
+  /** Things of a few hundred faces cover little: drawing them twice costs more than it saves. */
   private many(vp: number[], pass: "all" | "near" | "far" | "depth", ctx: FrameCtx | null, mirror = false) {
     const list = this.frame.hosts;
     if (!list?.length) return;
     const gl = this.gl, r = this.r, p = ctx ? this.p.host : this.p.hostDepth;
     let begun = false;
     for (const h of list) {
-      if (!h.n || (!ctx && pass !== "depth" && !h.shadow) || (pass === "far" && !h.far) || (mirror && h.still === false)) continue;
+      if (!h.n || (!ctx && pass !== "depth" && !h.shadow) || (pass === "far" && !h.far) || (mirror && h.still === false) || (pass === "depth" && h.mesh.count < SMALL)) continue;
       if (!begun) {
         begun = true;
         gl.useProgram(p);
@@ -1548,7 +1554,7 @@ export class SunGfx {
         gl.uniform1i(r.u(p, "uClips"), CLIP_UNIT);
         gl.activeTexture(gl.TEXTURE0);
       }
-      const c = this.crowds.get(h.mesh)!, cast = !ctx && pass !== "depth" && this.q.shadow < 4 ? c.cast : undefined, count = (cast?.of ?? h.mesh).count;
+      const c = this.crowds.get(h.mesh)!, cast = (mirror || (!ctx && pass !== "depth")) && this.q.shadow < 4 ? c.cast : undefined, count = (cast?.of ?? h.mesh).count;
       gl.bindVertexArray(cast?.vao ?? c.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, count, h.n);
       this.count.calls++;
@@ -1575,7 +1581,7 @@ export class SunGfx {
     if (this.multi) this.multi.multiDrawArraysWEBGL(gl.TRIANGLES, F, 0, C, 0, n);
     else for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, F[i], C[i]);
   }
-  private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands" | "depth", ctx: FrameCtx | null) {
+  private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands" | "depth", ctx: FrameCtx | null, mirror = false) {
     const gl = this.gl,
       r = this.r;
     let bound: WebGLProgram | null = null;
@@ -1609,14 +1615,15 @@ export class SunGfx {
         gl.uniform4fv(r.u(p, "uFlash"), it.flash ?? [0, 0, 0, 0]);
         this.drawn++;
       }
-      gl.bindVertexArray(it.mesh.vao);
-      if (it.mesh.parts && pass !== "hands") this.inParts(it, planes);
-      else gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count), (this.count.tris += it.mesh.count / 3);
+      const mesh = it.low && this.q.shadow < 4 && (mirror || (!ctx && pass !== "depth")) ? it.low : it.mesh;
+      gl.bindVertexArray(mesh.vao);
+      if (mesh.parts && pass !== "hands") this.inParts(it, planes);
+      else gl.drawArrays(gl.TRIANGLES, 0, mesh.count), (this.count.tris += mesh.count / 3);
       this.count.calls++;
     }
     gl.bindVertexArray(r.vao!);
   }
-  private sky(ctx: FrameCtx) {
+  private sky(ctx: FrameCtx, behind = false) {
     const gl = this.gl,
       o = this.frame.orbit,
       w = this.frame.planet,
@@ -1631,12 +1638,16 @@ export class SunGfx {
     this.air(p, ctx);
     gl.uniformMatrix4fv(this.r.u(p, "uInv"), false, this.frame.invVP);
     gl.uniform1f(this.r.u(p, "uEyeY"), this.frame.eye[1]);
-    gl.disable(gl.DEPTH_TEST);
+    // As far off as anything can be: whatever has been drawn already is in front of it.
+    if (behind) gl.depthRange(1, 1), gl.depthFunc(gl.LEQUAL);
+    else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     this.drawQuad();
     gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
+    if (behind) gl.depthRange(0, 1), gl.depthFunc(this.func);
+    else gl.enable(gl.DEPTH_TEST);
   }
+  private func = 0;
   private opaque(_v: ViewDraw, ctx: FrameCtx) {
     const gl = this.gl,
       r = this.r,
@@ -1668,6 +1679,8 @@ export class SunGfx {
       gl.uniform4f(r.u(p, "uSoil"), ...f.soil);
       this.terrain(p, f.vp, 0, this.levels.length);
     }
+    this.func ||= gl.getParameter(gl.DEPTH_FUNC) as number;
+    this.sky(ctx, true);
     gl.depthRange(0, 1);
   }
   private depth: { fb: WebGLFramebuffer; tex: WebGLTexture; half: WebGLTexture; halfFB: WebGLFramebuffer; w: number; h: number } | null = null;

@@ -34,7 +34,7 @@ export class Hosts {
     d[i + 8] = row; d[i + 9] = light; d[i + 10] = tone; d[i + 11] = 0;
   }
   /** Those there are any of. A model that has only just been built takes the place of its stand-in. */
-  list(): Host[] { const out: Host[] = []; for (const [n, h] of this.all) if (h.n) (h.mesh = this.mesh(n)), (h.cast = n.startsWith("trooper:") ? this.mesh(n.includes("guard") ? "rank:guard" : "rank:free") : undefined), out.push(h); return out; }
+  list(): Host[] { const out: Host[] = []; for (const [n, h] of this.all) if (h.n) (h.mesh = this.mesh(n)), (h.cast = /^(mid:)?trooper:/.test(n) ? this.mesh(n.includes("guard") ? "rank:guard" : "rank:free") : undefined), out.push(h); return out; }
 }
 
 /** The ground, remembered on a grid as it is asked for: two thousand people ask every frame. */
@@ -57,7 +57,12 @@ type Smooth = Block & { seen: boolean; bearer: number };
 type Down = { id: number; x: number; y: number; z: number; h: number; t: number; fate: number; fly: Flung | null };
 const LOOKS = [["trooper:free", "trooper:free2", "trooper:bareheaded"], ["trooper:guard", "trooper:guard2"]] as const;
 /** How many whole people at once, and where plain ones take over from outlines (m), by how much a machine can do. */
-const LIMITS = [[10, 26, 80], [16, 28, 120], [24, 31, 170]] as const;
+const LIMITS = [[8, 18, 80], [14, 21, 120], [18, 22, 170]] as const;
+/** Beyond this (m) a whole soldier is made of fewer faces, and nobody can tell. */
+export const NEARBY = 8.5;
+/** The same for somebody in the ranks, whom nobody is looking in the eye. */
+const CLOSEBY = 5.5;
+const whom = (side: number, n: number, d: number) => (d < CLOSEBY ? "" : "mid:") + LOOKS[side][n % LOOKS[side].length];
 type Near = { id: number; d: number; x: number; y: number; z: number; h: number; st: number; beat: number; /** Nearest first, in front of the glass before behind it. */ rate: number; own: Own | null };
 export type Ranked = { x: number; y: number; z: number; h: number; side: number; st: number; d: number };
 
@@ -280,7 +285,7 @@ export class RanksView {
       if (reel > 0.12 && p.st !== YIELD) (clip = "stagger"), (k = clamp(1 - reel / 1.5, 0, 0.98));
       const row = frameAt(side, clip, k), q = -p.h / 2, size = 0.95 + 0.11 * seeded(p.id, 21), tone = 0.78 + 0.42 * seeded(p.id, 22), wx = SHORE.x + p.x - eye[0], wy = p.y - eye[1], wz = SHORE.z + p.z - eye[2];
       const put = (name: string, shadow: boolean) => h.add(name, wx, wy, wz, size, 0, Math.sin(q), 0, Math.cos(q), row, 1, tone, { shadow, still: false });
-      if (p.d < whole && p.rate < cut) put(LOOKS[side][Math.floor(seeded(p.id, 23) * LOOKS[side].length)], true), n.whole++;
+      if (p.d < whole && p.rate < cut) put(whom(side, Math.floor(seeded(p.id, 23) * LOOKS[side].length), p.d), true), n.whole++;
       else if (p.d < plain) put(side ? "rank:guard" : "rank:free", true), n.plain++;
       else put(side ? "dot:guard" : "dot:free", false), n.outline++;
       if (p.d < 46) { count++; if (p.st === FIGHT) busy++; if (this.around.length < 24) this.around.push({ x: p.x, y: p.y, z: p.z, h: p.h, side, st: p.st, d: p.d }); }
@@ -302,7 +307,7 @@ export class RanksView {
         wx = SHORE.x + x - eye[0], wz = SHORE.z + z - eye[2], y = d.y - eye[1] - (d.fate === LOST ? 0.35 * smooth(26, 34, d.t) : 0), dist = Math.hypot(wx, y, wz);
       if (dist > plain * 1.5 || !seen(wx, y, wz, 3)) continue;
       const q = -d.h / 2, a = d.fly, row = frameAt(side, d.fate === CAPTURED ? "kneel" : d.id % 2 ? "fall" : "back", a ? (a.down ? 1 : 0.55 + 0.1 * Math.sin(d.t * 9)) : d.t / 0.9), pose = a ? pitched(a, [0, Math.sin(q), 0, Math.cos(q)]) : null, w = pose?.q ?? [0, Math.sin(q), 0, Math.cos(q)], o = pose?.o ?? [0, 0, 0];
-      h.add(dist < whole * 1.6 ? LOOKS[side][d.id % LOOKS[side].length] : side ? "rank:guard" : "rank:free", wx + o[0], y + (a?.up ?? 0) + o[1], wz + o[2], 1, w[0], w[1], w[2], w[3], row, 1, 0.9, { shadow: true, still: false });
+      h.add(dist < whole * 0.6 ? whom(side, d.id, dist) : side ? "rank:guard" : "rank:free", wx + o[0], y + (a?.up ?? 0) + o[1], wz + o[2], 1, w[0], w[1], w[2], w[3], row, 1, 0.9, { shadow: true, still: false });
       if (back > 0 && dist < whole * 1.5) { const r = q + Math.PI / 2 * 0; h.add(side ? "rank:guard" : "rank:free", wx - Math.sin(d.h) * 1.3, y, wz + Math.cos(d.h) * 1.3, 1, 0, Math.sin(r), 0, Math.cos(r), frameAt(side, "drag", d.t * 0.8), 1, 0.9, { shadow: true, still: false }); }
     }
   }

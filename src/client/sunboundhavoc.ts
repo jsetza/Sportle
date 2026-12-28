@@ -5,7 +5,7 @@
  */
 import { add, clamp, mul as times, norm, sub, type SunView, type V3 } from "../shared/sunbound.ts";
 import { facing } from "../shared/sunboundflight.ts";
-import { castWorld, goneFrom, ground } from "../shared/sunboundworld.ts";
+import { goneFrom, ground, stoneOn } from "../shared/sunboundworld.ts";
 import { BLAST_WANT, Blasts, type Kind } from "./sunboundblast.ts";
 import type { Kit } from "./sunboundfront.ts";
 import type { Host, Mesh } from "./sunboundgfx.ts";
@@ -34,7 +34,7 @@ export class Havoc {
     if (this.was !== v.mission) (this.was = v.mission), this.blasts.clear(), (this.due.length = 0);
     const gone = goneFrom(v);
     this.blasts.floor = (x, z) => ground(x, z, v.y + 2.5);
-    this.blasts.walls = (p, dir, far) => { const q = castWorld(p, dir, far, gone); return q.on === "stone" ? { d: q.d, n: facing(p, dir, q.d, gone) } : null; };
+    this.blasts.walls = (p, dir, far) => { const d = stoneOn(p, dir, far, gone); return d === null ? null : { d, n: facing(p, dir, d, gone) }; };
     h.begin();
     const k = {
       v, t: c.t, dt: c.dt, low: c.low, c: { busy: c.busy },

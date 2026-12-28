@@ -29,6 +29,7 @@ import { BURSTS, sortLights, strongest } from "./sunboundlights.ts";
 import { HAVOC_WANT, Havoc } from "./sunboundhavoc.ts";
 import { ORRIS_WANT, OrrisView, awayShot } from "./sunboundorris.ts";
 import { atWar } from "./sunboundfront.ts";
+import { NEARBY } from "./sunboundranksview.ts";
 import { CLIP_WIDE, clips } from "./sunboundrankmesh.ts";
 import { KNOWN } from "../shared/sunboundarmy.ts";
 import { lastPicture, lifeNeeds, picture } from "./sunboundlives.ts";
@@ -250,7 +251,9 @@ export class SunScene {
       ...ORRIS_WANT,
       menu: ["person:ren", "sahrakai", "warship"],
     };
-    return [...new Set([...(mission === "ashes" ? FALL_WANT : []), "katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? []), ...lifeNeeds(mission), ...(mission === "title" ? [] : LAND)])];
+    const all = [...(mission === "ashes" ? FALL_WANT : []), "katana", "arm:r", "arm:l", "person:ren", ...(want[mission] ?? []), ...lifeNeeds(mission), ...(mission === "title" ? [] : LAND)];
+    // Everybody twice: as they are up close, and as they are from further off.
+    return [...new Set(all.flatMap((n) => (/^(person|trooper):/.test(n) ? [n, "mid:" + n] : [n])))];
   }
   /** The second campaign's own missions: what moves in them, and their cameras. */
   readonly orris = new OrrisView();
@@ -1224,12 +1227,19 @@ export class SunScene {
         }
     }
   }
+  /** Somebody's model at so many metres: every button up close, the same person in fewer faces from further off, and for shadows and reflections. */
+  private figure(name: string, d: number): { mesh: Mesh; low?: Mesh } {
+    if (!/^(person|trooper):/.test(name)) return { mesh: this.mesh(name) };
+    const low = this.mesh("mid:" + name);
+    return { mesh: d > NEARBY * (/executioner|marshal|furnace|sovereign/.test(name) ? 2 : 1) ? low : this.mesh(name), low };
+  }
   private person(items: Item[], style: string, x: number, y: number, z: number, h: number, o: Partial<Body> = {}, extra: Partial<Item> = {}, arm: ArmId = "blade") {
     const wind = Math.sin(this.t * 0.9 + x) * 0.05 + Math.sin(this.t * 2.3 + z) * 0.025;
     const b: Body = { ...restBody(), p: this.rel(x, y, z), h, time: this.t + x, cape: [0.12 + wind, 0.2 + wind * 1.8], ...o };
     const bones = poseBody(b);
     if (!this.menu && !this.view?.ride && !this.view?.sled && Math.abs(y - ground(x, z, y + 0.5)) < 0.3) this.stood.push(x, y, z, 0.62);
-    items.push({ mesh: this.mesh((FIGHTS.test(style) ? "trooper:" : "person:") + style + (isGun(arm) ? ":bare" : "")), bones, sand: 0.12, ...extra });
+    // Close enough to count their buttons, or the same person made of fewer faces: also for shadows and reflections.
+    items.push({ ...this.figure((FIGHTS.test(style) ? "trooper:" : "person:") + style + (isGun(arm) ? ":bare" : ""), this.menu ? 0 : Math.hypot(b.p[0], b.p[1], b.p[2])), bones, sand: 0.12, ...extra });
     if (this.tool && this.tool < 3 && style.endsWith(":bare") && !isGun(arm)) items.push({ mesh: this.mesh(this.tool === 1 ? "hookcutter" : "baton"), bones: bones.slice(BONE.weapon * 16, BONE.weapon * 16 + 16), ...extra });
     // The twin gun stands on its own mounting: nobody holds it.
     if (isGun(arm) && arm !== "helion") items.push({ mesh: this.mesh(arm === "glass" ? "sandglass" : "longnoon"), bones: gunOn(arm, bones.subarray(BONE.weapon * 16, BONE.weapon * 16 + 16)), ...extra, glow: extra.glow ?? 1 });
@@ -2417,7 +2427,7 @@ export class SunScene {
         body.p[1] += 0.13 * down - gone * 0.3;
       }
     }
-    items.push({ mesh: this.mesh(war ? soldier(b, v) : "person:" + (b.k === "furnace" && (b.s === "dead" || (v.props.quenched ?? 0) > this.shownAt) ? "furnace2" : quit ? (b.s === "dead" && b.a > 0.25 ? "inspector:bare" : "inspector") : styleOf(b))), bones: this.bonesOf(at, body, near), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
+    items.push({ ...this.figure(war ? soldier(b, v) : "person:" + (b.k === "furnace" && (b.s === "dead" || (v.props.quenched ?? 0) > this.shownAt) ? "furnace2" : quit ? (b.s === "dead" && b.a > 0.25 ? "inspector:bare" : "inspector") : styleOf(b)), near), bones: this.bonesOf(at, body, near), sand: 0.15 + gone * 0.8, flash, gone, glow: (b.k === "executioner" && b.phase === 2 ? 2.4 : b.phase === 3 ? 2.2 : 1) * (b.v !== null ? 1.8 : 1) });
     if (b.k === "marksman" && b.s === "wind") {
       // Its line of aim, thin at first, then bright: step off it, or meet it.
       const from = add([x, y + 1.42, z], scale3(forward(h), 0.95)),

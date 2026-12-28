@@ -47,6 +47,10 @@ export const rand = (seed: number) => {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 };
 
+let coarse = false;
+/** Build with half the threads across and half along, and square edges: the same person from ten metres off. */
+export function coarsely<T>(fn: () => T): T { coarse = true; try { return fn(); } finally { coarse = false; } }
+const thin = <T>(l: T[], keep: number, ring = false) => (l.length < keep ? l : l.filter((_, i) => i % 2 === 0 || (!ring && i === l.length - 1)));
 export class Builder {
   out: number[] = [];
   skin: Skin = SKIN.iron;
@@ -101,6 +105,7 @@ export class Builder {
   }
   /** Skin a stack of rings. `flat` gives hard facets; otherwise normals are smooth. */
   loft(rings: V3[][], o: { flat?: boolean; open?: boolean; caps?: boolean | [boolean, boolean] } = {}) {
+    if (coarse) (rings = thin(rings, 4)), (rings = rings.map((r) => thin(r, 6, !o.open)));
     const n = rings[0].length,
       m = o.open ? n - 1 : n,
       mid = rings.map((r) => mul(r.reduce(add), 1 / n));
@@ -165,7 +170,7 @@ export class Builder {
       const X = w / 2,
         Y = h / 2,
         Z = d / 2,
-        e = Math.min(bevel, X, Y, Z);
+        e = coarse ? 0 : Math.min(bevel, X, Y, Z);
       // Nothing taken off its edges: twelve triangles instead of forty-four, for what is small or far.
       if (e <= 0) return void this.loft([[[-X, -Y, Z], [X, -Y, Z], [X, -Y, -Z], [-X, -Y, -Z]], [[-X, Y, Z], [X, Y, Z], [X, Y, -Z], [-X, Y, -Z]]], { flat: true, caps: true });
       const ring = (y: number, k: number): V3[] => {
@@ -209,6 +214,7 @@ export class Builder {
   }
   /** Curved armour: part of an elliptical shell with real thickness. Angles from +z, degrees. */
   shell(list: [number, number, number, number?, number?][], a0: number, a1: number, thick = 0.018, seg = 8) {
+    if (coarse) (seg = Math.max(3, Math.round(seg / 2))), (list = thin(list, 4));
     const arc = (y: number, rx: number, rz: number, ox: number, oz: number): V3[] =>
       Array.from({ length: seg + 1 }, (_, i) => {
         const a = (lerp(a0, a1, i / seg) * Math.PI) / 180;
@@ -235,6 +241,8 @@ export class Builder {
         }
     };
     face(outer, 1);
+    // From further off nobody sees the inside of a plate, or how thick it is.
+    if (coarse) return this;
     face(inner, -1);
     const last = rings.length - 1;
     for (let i = 0; i < seg; i++) for (const j of [0, last]) this.quad(rings[j][i], rings[j][i + 1], rings[j][2 * seg - i], rings[j][2 * seg + 1 - i], [0, j ? 1 : -1, 0]);

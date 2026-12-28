@@ -53,7 +53,7 @@ export class Blasts {
   go(k: Kit, p: V3, s: number, o: Kind = {}) {
     const far = Math.hypot(...k.rel(...p)), soot = o.soot ?? 0.8, ground = o.ground ?? false, of = o.of ?? (ground ? "earth" : "none"), busy = k.c.busy ?? 0, few = (k.low ? 0.45 : 1) * (busy > 0.6 ? 0.55 : 1) * (far > 220 ? 0.5 : 1),
       // From inside one there would be nothing but white: the nearer the eye, the thinner its light and its smoke.
-      near = clamp(far / (9 * s), 0.14, 1) ** 1.4, seen = k.vis(k.rel(...p), s * 6, 3200);
+      near = clamp(far / (9 * s), 0.14, 1) ** 1.4, thick = few * (0.55 + 0.45 * near), seen = k.vis(k.rel(...p), s * 6, 3200);
     this.bangs.push({ x: p[0], y: p[1], z: p[2], s, t: k.t });
     if (this.bangs.length > LIMIT.bangs) this.bangs.shift();
     this.flash = Math.max(this.flash, clamp((s * 9) / (far + 12), 0, 0.55));
@@ -75,13 +75,13 @@ export class Blasts {
     k.puff({ x: p[0], y: p[1] + s * 0.2, z: p[2], life: 0.08, s0: s * 0.9, s1: s * 1.5, r: 12, g: 8, b: 4.6, a: -0.8 * near, drag: 0 });
     k.puff({ x: p[0], y: p[1] + s * 0.3, z: p[2], life: 0.28, s0: s * 1.4, s1: s * 3, r: T[0], g: T[1] * 0.82, b: T[2] * 0.7, a: -0.26 * near, drag: 0 });
     // Fire with a body, thrown upward more than out: lobes that roll, cool and go black.
-    for (let i = 0; i < 12 * few; i++) {
+    for (let i = 0; i < 11 * thick; i++) {
       const a = Math.random() * TAU, e = Math.random(), w = s * (1.2 + 2.6 * Math.random());
       k.puff({ x: p[0] + Math.cos(a) * s * 0.3, y: p[1] + s * 0.3 * e, z: p[2] + Math.sin(a) * s * 0.3, vx: Math.cos(a) * w * (1 - 0.6 * e), vy: s * (0.6 + 2.6 * e), vz: Math.sin(a) * w * (1 - 0.6 * e), life: (0.6 + 0.8 * Math.random()) * big, s0: s * 0.55, s1: s * (1 + 0.7 * Math.random()), r: 1, g: 1, b: 1, a: -near, drag: 2.1, seed: 1 + Math.random() });
     }
     // Smoke still lit from inside, and soot: a stalk of it that leans with the wind.
     for (let i = 0; i < 5 * few; i++) { const a = Math.random() * TAU, e = Math.random(); k.puff({ x: p[0] + Math.cos(a) * s * 0.5, y: p[1] + s * e, z: p[2] + Math.sin(a) * s * 0.5, vx: Math.cos(a) * s, vy: s * (0.8 + e), vz: Math.sin(a) * s, life: (0.7 + 0.7 * Math.random()) * big, s0: s * 0.7, s1: s * 1.9, r: 0.42, g: 0.15, b: 0.05, a: 0.5 * near, drag: 1.7 }); }
-    for (let i = 0; i < 13 * few * soot; i++) {
+    for (let i = 0; i < 11 * thick * soot; i++) {
       const a = Math.random() * TAU, e = Math.random(), w = s * (0.5 + 1.2 * Math.random());
       k.puff({ x: p[0] + Math.cos(a) * s * 0.4, y: p[1] + s * e, z: p[2] + Math.sin(a) * s * 0.4, vx: Math.cos(a) * w + 1.4, vy: s * (0.5 + 1.5 * e) + 1, vz: Math.sin(a) * w + 0.5, life: (1.8 + 2.4 * Math.random()) * big, s0: s * 0.7, s1: s * (1.7 + 1.4 * Math.random()), r: 0.03, g: 0.027, b: 0.028, a: 0.82 * Math.sqrt(near), drag: 1.5 });
     }
@@ -95,15 +95,15 @@ export class Blasts {
       const a = Math.random() * TAU, w = s * (0.8 + 2.4 * Math.random());
       k.puff({ x: p[0] + Math.cos(a) * s * 0.5, y: p[1] + s * Math.random(), z: p[2] + Math.sin(a) * s * 0.5, vx: Math.cos(a) * w + 1.6, vy: s * (1.2 + 2.6 * Math.random()), vz: Math.sin(a) * w + 0.5, life: 2 + 2.8 * Math.random(), s0: 0.03 + 0.018 * Math.sqrt(s) + far * 0.0004, s1: 0.012, r: 9, g: 2.9 + 1.4 * Math.random(), b: 0.6, a: -1, drag: 0.9, stretch: 0.03, fall: 1.7 });
     }
-    if (ground && far < 420) {
+    if (ground && far < 160) {
       // The blow itself: a low wall of dust and spray that outruns everything else, and is gone.
-      const n = Math.round(22 * few), w = 15 + 6 * Math.sqrt(s);
-      for (let i = 0; i < n; i++) { const a = (i / n) * TAU + Math.random() * 0.2; k.puff({ x: p[0] + Math.cos(a) * s * 0.6, y: p[1] + 0.18, z: p[2] + Math.sin(a) * s * 0.6, vx: Math.cos(a) * w, vy: 0.5, vz: Math.sin(a) * w, life: 0.55 + 0.25 * Math.random(), s0: 0.18 * s, s1: 0.62 * s, r: 0.15, g: 0.145, b: 0.14, a: 0.34 * near, drag: 2.6 }); }
+      const n = Math.round(14 * thick), w = 15 + 6 * Math.sqrt(s);
+      for (let i = 0; i < n; i++) { const a = (i / n) * TAU + Math.random() * 0.2; k.puff({ x: p[0] + Math.cos(a) * s * 0.6, y: p[1] + 0.18, z: p[2] + Math.sin(a) * s * 0.6, vx: Math.cos(a) * w, vy: 0.5, vz: Math.sin(a) * w, life: 0.55 + 0.25 * Math.random(), s0: 0.24 * s, s1: 0.8 * s, r: 0.15, g: 0.145, b: 0.14, a: 0.34 * near, drag: 2.6 }); }
     }
     if (ground) {
       // What it stood on: earth straight up in jets, and dust out along the ground.
       for (let i = 0; i < 9 * few; i++) { const a = Math.random() * TAU, w = 0.12 + 0.3 * Math.random(); k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 9 * Math.sqrt(s), vy: (5 + 7 * Math.random()) * Math.sqrt(s), vz: Math.sin(a) * w * 9 * Math.sqrt(s), life: 1 + 0.7 * Math.random(), s0: 0.22 * s, s1: 0.85 * s, r: 0.06, g: 0.055, b: 0.05, a: 0.75, drag: 0.7, fall: 9 }); }
-      for (let i = 0; i < 16 * few; i++) { const a = (i / (16 * few)) * TAU + Math.random() * 0.4, w = s * (3.6 + 2 * Math.random()); k.puff({ x: p[0] + Math.cos(a) * s * 0.5, y: p[1] + 0.3, z: p[2] + Math.sin(a) * s * 0.5, vx: Math.cos(a) * w, vy: 0.7 + Math.random(), vz: Math.sin(a) * w, life: 1.3 + Math.random(), s0: s * 0.3, s1: s * 1.3, r: 0.15, g: 0.14, b: 0.13, a: 0.36, drag: 2.4 }); }
+      for (let i = 0; i < 12 * thick; i++) { const a = (i / (12 * thick)) * TAU + Math.random() * 0.4, w = s * (3.6 + 2 * Math.random()); k.puff({ x: p[0] + Math.cos(a) * s * 0.5, y: p[1] + 0.3, z: p[2] + Math.sin(a) * s * 0.5, vx: Math.cos(a) * w, vy: 0.7 + Math.random(), vz: Math.sin(a) * w, life: 1.3 + Math.random(), s0: s * 0.3, s1: s * 1.3, r: 0.15, g: 0.14, b: 0.13, a: 0.36, drag: 2.4 }); }
     }
     if (of !== "none" && far < 260) this.shed(p, s, Math.round(clamp(5 + s * 3.2, 6, 26) * few), of);
   }

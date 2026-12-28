@@ -54,6 +54,8 @@ async function display(w, h, scale, quality = process.env.LOOK || "high") {
   await p.evaluate((q) => window.sun.scene.setQuality(q), quality);
   // TRY='sun => …' runs in the page first: to leave one thing out and see what it cost.
   if (process.env.TRY) await p.evaluate((f) => void (0, eval)(f)(window.sun), process.env.TRY);
+  // OFF=reflection,many: whole passes left out, to see what each one costs.
+  if (process.env.OFF) await p.evaluate((l) => { for (const n of l.split(",")) window.sun.scene.gfx[n] = () => null; }, process.env.OFF);
   if (process.env.OVER) await p.evaluate((o) => { const g = window.sun.scene.gfx, own = g.apply.bind(g); g.apply = (q) => own({ ...q, ...o }); g.apply(g.q); }, JSON.parse(process.env.OVER));
   return p;
 }
@@ -233,10 +235,12 @@ try {
       // The walk, the turns and the cuts by the clock, the same ones every time.
       const steer = leg === "flight" || leg === "first" || leg === "fall" ? 0 : (async () => { for (let i = 0; i < 4; i++) { await p.keyboard.down("KeyW"); await sleep(1400); await p.keyboard.up("KeyW"); for (const k of ["KeyJ", "KeyL"]) await p.keyboard.press(k), await sleep(500); await p.keyboard.down("KeyS"); await sleep(1100); await p.keyboard.up("KeyS"); await sleep(1000); } })().catch(() => {});
       const h0 = await heap(), c0 = cpu(), t0 = performance.now();
+      if (process.env.PROFILE) await cdp.send("Profiler.enable"), await cdp.send("Profiler.setSamplingInterval", { interval: 250 }), await cdp.send("Profiler.start");
       const r = await p.evaluate(async (secs) => {
         const s = window.sun.scene, gl = s.gfx.gl, px = new Uint8Array(4), f = s.frame.bind(s), gap = [], work = [], whole = [], calls = [], slow = [], m = window.route;
         m.long.length = 0; m.most = m.voices;
         let last = 0;
+        const tris = [];
         await new Promise((done) => {
           const t0 = performance.now();
           s.frame = (now) => {
@@ -249,18 +253,26 @@ try {
             work.push(performance.now() - a);
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
             whole.push(performance.now() - a);
-            calls.push(m.calls - c);
+            calls.push(m.calls - c), tris.push(s.gfx.count?.tris ?? 0);
             if (a - t0 > secs * 1000) (s.frame = f), done();
           };
         });
-        return { slow, gap, work, whole, calls, long: [...m.long], most: m.most, size: s.w + "x" + s.h, q: s.look0?.preset ?? "", card: s.gfx.timer.ms, share: s.flex?.share ?? 1, eased: s.governor.level };
+        return { tris, slow, gap, work, whole, calls, long: [...m.long], most: m.most, size: s.w + "x" + s.h, q: s.look0?.preset ?? "", card: s.gfx.timer.ms, share: s.flex?.share ?? 1, eased: s.governor.level };
       }, secs);
       const took = (performance.now() - t0) / 1000, used = cpu() - c0;
+      // PROFILE=1: which of the page's own functions the time went to (ms in a second; the profiler itself costs some).
+      if (process.env.PROFILE) {
+        const { profile: f } = await cdp.send("Profiler.stop"), own = new Map(), by = new Map(f.nodes.map((n) => [n.id, n]));
+        f.samples.forEach((id, i) => { const c = by.get(id).callFrame, k = c.functionName + " " + c.url.split("/").at(-1) + ":" + (c.lineNumber + 1); own.set(k, (own.get(k) ?? 0) + f.timeDeltas[i] / 1000 / took); });
+        for (const [k, ms] of [...own].filter(([k]) => !/^\((idle|program)|readPixels/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 26)) console.log("    " + ms.toFixed(1).padStart(6) + "  " + k);
+      }
       clearInterval(heal), clearInterval(hands);
       await steer;
       const h1 = await heap();
-      console.log(`${leg.padEnd(7)} ${r.size} ${r.q}\n  between frames ${dist(r.gap)}   over 33 ms: ${r.gap.filter((x) => x > 33.4).length} of ${r.gap.length}   longest ${Math.max(...r.gap).toFixed(0)}\n  page's work    ${dist(r.work)}\n  whole          ${dist(r.whole)}\n  the card alone ${r.card?.toFixed(1) ?? "?"} ms, drawn at ${Math.round(r.share * 100)}% of the size, eased ${r.eased}\n  draw calls ${pick(r.calls, 0.5)} (most ${Math.max(...r.calls)})   voices at once ${r.most}   long tasks ${r.long.length}${r.long.length ? " (longest " + Math.max(...r.long).toFixed(0) + " ms)" : ""}   heap ${h0.toFixed(0)} → ${h1.toFixed(0)} MB   server CPU ${((used / took) * 100).toFixed(0)}%`);
+      console.log(`${leg.padEnd(7)} ${r.size} ${r.q}\n  between frames ${dist(r.gap)}   over 33 ms: ${r.gap.filter((x) => x > 33.4).length} of ${r.gap.length}   longest ${Math.max(...r.gap).toFixed(0)}\n  page's work    ${dist(r.work)}\n  whole          ${dist(r.whole)}\n  the card alone ${r.card?.toFixed(1) ?? "?"} ms, drawn at ${Math.round(r.share * 100)}% of the size, eased ${r.eased}\n  draw calls ${pick(r.calls, 0.5)} (most ${Math.max(...r.calls)}), ${(pick(r.tris, 0.5) / 1e6).toFixed(2)} million triangles (most ${(Math.max(...r.tris) / 1e6).toFixed(2)})   voices at once ${r.most}   long tasks ${r.long.length}${r.long.length ? " (longest " + Math.max(...r.long).toFixed(0) + " ms)" : ""}   heap ${h0.toFixed(0)} → ${h1.toFixed(0)} MB   server CPU ${((used / took) * 100).toFixed(0)}%`);
       for (const q of r.slow) console.log("  slow at " + q[0] + " s: " + q[1] + " ms, of which page " + q[2] + ", whole " + q[3] + "  " + q[4]);
+      // HEAVY=1: what of what there are many of weighs most just now, in thousands of triangles.
+      if (process.env.HEAVY) console.log("  heaviest " + (await p.evaluate(() => { const s = window.sun.scene, name = new Map([...s.meshes].map(([n, m]) => [m, n])), by = new Map(), g = s.gfx.frame; for (const h of g.hosts ?? []) if (h.n) by.set("*" + h.n + " " + name.get(h.mesh) + (h.shadow ? " (shadow)" : ""), (h.mesh.count / 3) * h.n); for (const i of g.items) { const k = name.get(i.mesh); by.set(k, (by.get(k) ?? 0) + i.mesh.count / 3); } return [...by].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([k, n]) => k + " " + Math.round(n / 1000)).join(", "); })));
       console.log("  dearest sounds " + JSON.stringify(await p.evaluate(() => window.loud.splice(0).sort((a, b) => b[0] - a[0]).slice(0, 4))));
       for (const k of keys) void post("leave", k, {}).catch(() => {});
     }
