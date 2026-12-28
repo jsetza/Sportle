@@ -171,6 +171,23 @@ A hundred ships overhead and two armies of a thousand on the ground. One Apple M
 
 **Not measured:** Ultra or Low times, constrained hardware or its 30 fps option, a phone, another computer or browser, and a real connection.
 
+## The invasion, after its owner played it (2026-12-28)
+
+"Before" is `3d89073`, the live version. Same seeded script for both, 10 seconds a leg, run in turn on one Apple M5 Mac, Chrome without a window, 2560×1440 on High. There are far more explosions, pieces and lights on screen after than before. "Whole" is one frame drawn to its end.
+
+| Whole frame, ms, median / 95th / 99th | Before | After |
+| --- | --- | --- |
+| Busiest ground fight | 15.6 / 16.5 / 17.1 | 15.8 / 16.9 / 17.4 |
+| Four players (three scripted) | 16.3 / 17.3 / 18.2 | 14.8 / 17.0 / 17.5 |
+| At the tower | 14.6 / 15.3 / 15.6 | 13.2 / 15.4 / 16.0 |
+| In flight | 12.0 / 13.8 / 14.4 | 11.4 / 12.8 / 13.2 |
+
+- **No frame over 33 ms** in any leg of any run, before or after. Longest gap with four players: 20–21 ms before, 19 after.
+- **The slowest frames were the problem, and two things made them.** Smoke lay over itself up to forty times in front of the eye; it now has a budget and the surplus thins out. The water's reflection and the large shadow map could fall on the same frames; they now alternate.
+- **The ground fight and four players still have little to spare at 1440p on High.** Auto draws the world slightly smaller within a few frames when the card falls behind, and brings it back.
+- **Aim and steps over a line that stalls** (`sunbound-feel.mjs`): jolts in 478 frames 29 → 0; fastest single step 19.8 → 3.9 m/s; the view at its worst 0.91 → 0.29 radians from the hand.
+- **Not measured:** a slower computer, a phone's own screen, a real network.
+
 ## Still to test by hand
 
 - Any phone: hand-to-screen delay filmed in slow motion, on Wi-Fi and cellular; vibration; Safari's use of the WebSocket line and the worker.

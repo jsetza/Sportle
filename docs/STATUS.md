@@ -12,6 +12,11 @@ On the branch `sunbound-invasion`, **not merged and not live**. The owner played
 - **The storm mission had a dead end:** from the furthest mast the guide said "wait" for ever. This was in the live version. It now plans the whole way.
 - **What to do right now:** a faint arrow, a word or two and the key. The first of each danger slows the world for a few seconds, once. Settings has the hints without the slowing, or neither.
 - **Look and sound:** explosions light the whole field, roll, smoke, throw sparks and heavy pieces; wet ground, teal night. Explosions and guns are noise and weight, low; the score is low strings and a heartbeat that follows the danger, no drums of war. Nothing plays past full scale.
+- **Smoothness**, against the live version: jolts while walking over a stalling line 29 → 0, no frame over 33 ms, and slightly quicker frames with four players though far more is on screen ([numbers](SUNBOUND_PERFORMANCE.md)). The ground fight has little to spare at 1440p on High.
+- **Tests:** `npm run check` clean, **863 of 863**. A scripted thumb finishes every mission on Warrior and on Story. All eight browser checks pass (synthetic phone).
+- **Known leftovers:** the great hammers, a transport's open ramp and hanging cloth can be walked through; the toll fort's gate towers can be clipped at the corner.
+- **Not done:** README.md and CLAUDE.md do not describe this yet.
+- **Next:** the owner plays it again, with a real phone, and listens.
 
 ## SUNBOUND: easier by phone, and the battle over Stormspire (2026-12-27)
 

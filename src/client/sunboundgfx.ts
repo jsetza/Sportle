@@ -1194,7 +1194,7 @@ export class SunGfx {
       // The second sun's are the fainter ones: they take the turns the middle map leaves free.
       const every = i === 2 ? 6 : i !== 0 && this.q.shadow < 4 ? 2 : 1,
         moved: V3 = [f.eye[0] - map.eye[0], f.eye[1] - map.eye[1], f.eye[2] - map.eye[2]];
-      if (++map.age < 8 && Math.hypot(...moved) < m.r * 0.06 && this.beat % every !== (i >= 2 && every > 1 ? 1 : 0)) {
+      if (++map.age < 8 && Math.hypot(...moved) < m.r * 0.06 && this.beat % every !== 0) {
         const v = map.at;
         map.vp = [...v];
         for (let k = 0; k < 3; k++) map.vp[12 + k] = v[12 + k] + v[k] * moved[0] + v[4 + k] * moved[1] + v[8 + k] * moved[2];
@@ -1241,7 +1241,8 @@ export class SunGfx {
       this.mirror = { fb, tex, depth, w, h, age: 1e9 };
     }
     const m = this.mirror;
-    if (++m.age < (this.q.shadow > 3 ? 0 : [3, 2, 2][this.q.reflect])) return;
+    // On the frames the middle shadow map leaves free: the two dearest never fall together.
+    if (++m.age < 8 && this.q.shadow < 4 && this.beat % [4, 2, 2][this.q.reflect] !== 1) return;
     m.age = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb);
     gl.viewport(0, 0, w, h);
