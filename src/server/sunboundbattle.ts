@@ -10,7 +10,7 @@
  */
 import { ADVANCE, ARMY, AWAY, BACK, CAPTURED, FIGHT, FIT, FRONT, FRONTS, HOLD, KNOWN, LOST, PARTS, PINNED, REGROUP, WITHDRAWN, WOUNDED, YIELD, along, bearerOf, countOf, customsAt, fitIn, footing, idOf, lengthOf, readRoll, standing, whoIs, writeBlock, writeRoll, type ArmyView, type Block, type Count, type Stand } from "../shared/sunboundarmy.ts";
 import { clamp } from "../shared/sunbound.ts";
-import { hullState, landTime, seeded, type Ledger } from "../shared/sunboundfleet.ts";
+import { BERTHS, hullState, landTime, seeded, type Ledger } from "../shared/sunboundfleet.ts";
 import { CROWN, SHORE } from "../shared/sunboundshore.ts";
 import { ground } from "../shared/sunboundworld.ts";
 import { SPIRE_STAGES } from "../shared/sunboundspire.ts";
@@ -23,6 +23,10 @@ export type Company = Block & {
   n: number; morale: number;
   /** The company it is fighting, how long it goes on doing what it is doing, and where it falls back to. */
   foe: number; rest: number; to: number;
+  /** How far off its place in the file it still is: it walks there, it is never simply there. */
+  dx: number; dz: number;
+  /** On its way off the field for good. */
+  gone?: boolean;
 };
 export type Army = {
   seed: number; rng: number; t: number; tick: number;
@@ -35,6 +39,8 @@ export type Army = {
   /** People who are real fighters just now: whose they are. The battle does not touch them. */
   held: Map<number, number>;
   view: ArmyView; dirty: boolean[];
+  /** Both lines stand and look at each other until the word is given; and until when each side runs instead of walking. */
+  wait: boolean; surge: [number, number];
 };
 /** Seconds between a company's decisions, and how often in a second somebody goes down in one that is fighting. */
 const EVERY = 15, DT = EVERY / 120, HAZARD = 0.026;
@@ -42,12 +48,16 @@ const roll = (a: Army) => ((a.rng = (Math.imul(a.rng, 1664525) + 1013904223) >>>
 const at = (a: Army, side: number, no: number) => a.cos[side * 40 + no - 1];
 export const companyOf = at;
 
+/** Farther than this from its place (m) a company is only walking. */
+const OFF = 5;
 /** Where a company stands for how far along it is. */
-function placed(c: Company) {
-  const p = along(c.front, c.s);
-  c.x = p.x + Math.cos(p.h) * c.u;
-  c.z = p.z + Math.sin(p.h) * c.u;
-  c.h = p.h + (c.side ? Math.PI : 0) + (c.st === BACK ? Math.PI : 0);
+export function placed(c: Company) {
+  const p = along(c.front, c.s), a = along(c.front, c.s - 10), b = along(c.front, c.s + 10);
+  // Round a bend a little at a time: whoever is far out on the wing would be swung across it at once.
+  p.h = Math.atan2(b.x - a.x, -(b.z - a.z));
+  c.x = p.x + Math.cos(p.h) * c.u + c.dx;
+  c.z = p.z + Math.sin(p.h) * c.u + c.dz;
+  c.h = Math.hypot(c.dx, c.dz) > OFF ? Math.atan2(-c.dx, c.dz) : p.h + (c.side ? Math.PI : 0) + (c.st === BACK ? Math.PI : 0);
 }
 /** Put a company in the file of a front, and give it its own piece of the width. */
 function file(c: Company, front: number, i: number) {
@@ -60,8 +70,8 @@ function file(c: Company, front: number, i: number) {
 export function muster(seed: number): Army {
   const cos: Company[] = [];
   for (const side of [0, 1] as const)
-    for (let no = 1; no <= ARMY.companies; no++) cos.push({ side, no, x: 0, z: 0, h: 0, front: 0, st: ADVANCE, lane: 0, s: 0, u: 0, n: 25, morale: 1, foe: -1, rest: 0, to: 0 });
-  const a: Army = { seed, rng: (seed ^ 0x5f3759df) >>> 0, t: 0, tick: 0, fate: new Uint8Array(ARMY.all), cos, cap: FRONTS.map((_, i) => lengthOf(i)), keep: FRONTS.map(() => 0), push: FRONTS.map(() => [0, 0]), held: new Map(), view: {}, dirty: Array(PARTS.roll).fill(true) };
+    for (let no = 1; no <= ARMY.companies; no++) cos.push({ side, no, x: 0, z: 0, h: 0, front: 0, st: ADVANCE, lane: 0, s: 0, u: 0, n: 25, morale: 1, foe: -1, rest: 0, to: 0, dx: 0, dz: 0 });
+  const a: Army = { seed, rng: (seed ^ 0x5f3759df) >>> 0, t: 0, tick: 0, fate: new Uint8Array(ARMY.all), cos, cap: FRONTS.map((_, i) => lengthOf(i)), keep: FRONTS.map(() => 0), push: FRONTS.map(() => [0, 0]), held: new Map(), wait: false, surge: [0, 0], view: {}, dirty: Array(PARTS.roll).fill(true) };
   FRONTS.forEach((f, i) => {
     const meet = f.meet * lengthOf(i);
     f.free.forEach((no, k) => { const c = at(a, 0, no); file(c, i, k); c.s = Math.max(0, meet - 2 - Math.floor(k / f.lanes) * 11); });
@@ -98,7 +108,7 @@ function against(a: Army, c: Company): Company | null {
   let best: Company | null = null, least = Infinity;
   for (let i = 0; i < 40; i++) {
     const f = a.cos[(c.side ? 0 : 40) + i];
-    if (f.front !== c.front || !active(f) || f.st === BACK || f.st === REGROUP) continue;
+    if (f.front !== c.front || !active(f) || f.st === BACK || f.st === REGROUP || Math.hypot(f.dx, f.dz) > OFF) continue;
     const d = Math.abs(f.s - c.s) + Math.abs(f.u - c.u) * 0.8;
     if (d < least) (least = d), (best = f);
   }
@@ -121,8 +131,17 @@ function think(a: Army, c: Company) {
   if (!active(c)) return void (c.n === 0 && c.st !== YIELD && (c.st = AWAY));
   const dir = c.side ? -1 : 1, end = lengthOf(c.front);
   c.rest -= DT;
+  const off = Math.hypot(c.dx, c.dz), runs = a.t < a.surge[c.side];
+  if (off > 0) {
+    const k = Math.max(0, 1 - ((runs ? 5.4 : 3.4) * DT) / off);
+    c.dx *= k;
+    c.dz *= k;
+    if (off > OFF) return (c.st = ADVANCE), (c.foe = -1), placed(c);
+  }
+  if (a.wait) return (c.st = HOLD), (c.foe = -1), placed(c);
   if (c.st === BACK) {
     c.s += clamp(c.to - c.s, -3.1 * DT, 3.1 * DT);
+    if (c.gone && Math.abs(c.s - c.to) < 0.2) return left(a, c);
     if (Math.abs(c.s - c.to) < 0.2) (c.st = REGROUP), (c.rest = 11 + roll(a) * 12);
     return placed(c);
   }
@@ -152,7 +171,7 @@ function think(a: Army, c: Company) {
     }
   } else {
     c.foe = -1;
-    const run = f && gap < 40 ? 3.3 : 2.2, room = Math.min(go, f ? gap - 2.2 : Infinity);
+    const run = runs ? 5.4 : f && gap < 40 ? 3.3 : 2.2, room = Math.min(go, f ? gap - 2.2 : Infinity);
     if (room > 0.15) {
       c.s += dir * Math.min(run * DT, room);
       c.st = ADVANCE;
@@ -164,7 +183,7 @@ function think(a: Army, c: Company) {
 /** A player has cut down one of theirs, in front of the rest. Three or four of those and they fall back out of it. */
 export function shaken(a: Army, side: 0 | 1, no: number) {
   const c = at(a, side, no);
-  if (!active(c) || c.st === BACK || c.st === REGROUP) return;
+  if (!active(c) || c.st === BACK || c.st === REGROUP || a.wait) return;
   c.morale = Math.max(0, c.morale - 0.24);
   if (c.morale > 0.3) return;
   c.st = BACK;
@@ -192,17 +211,25 @@ function publish(a: Army, all: boolean) {
 }
 
 // ——— orders: what a taken place changes ———
-const send = (a: Army, side: 0 | 1, nos: readonly number[], front: number, s: number) =>
+const send = (a: Army, side: 0 | 1, nos: readonly number[], front: number, s: number, walk = false) =>
   nos.forEach((no, i) => {
-    const c = at(a, side, no);
+    const c = at(a, side, no), x = c.x, z = c.z;
     if (c.st === AWAY || c.st === YIELD) return;
+    c.dx = c.dz = 0;
     file(c, front, i);
     c.s = clamp(s - (side ? -1 : 1) * Math.floor(i / FRONTS[front].lanes) * 11, 0, lengthOf(front));
     c.st = ADVANCE;
     c.foe = -1;
     c.morale = Math.max(c.morale, 0.7);
     placed(c);
+    if (walk) from(c, x, z);
   });
+/** It stands at x, z and has yet to walk to where it belongs. */
+function from(c: Company, x: number, z: number) {
+  c.dx += x - c.x;
+  c.dz += z - c.z;
+  placed(c);
+}
 /** Off this field, all of them still on their feet. */
 const aboard = (a: Army, side: 0 | 1, nos: readonly number[]) => nos.forEach((no) => { const c = at(a, side, no); if (c.st !== YIELD) (c.st = AWAY), (c.foe = -1); });
 /** A company that has had enough lays its shields down: whoever is still up is taken, and is counted as that. */
@@ -216,11 +243,18 @@ export function yieldAll(a: Army, side: 0 | 1, nos: readonly number[]) {
     c.foe = -1;
   }
 }
-/** What is left of a company gets away inland. */
-const leaves = (a: Army, nos: readonly number[]) => {
+/** Off it altogether, whoever is still in it. */
+function left(a: Army, c: Company) {
+  for (let i = idOf(c.side, c.no, 0, 0), e = i + 25; i < e; i++) if (!a.held.has(i)) settle(a, i, WITHDRAWN);
+  c.st = AWAY;
+  c.gone = false;
+}
+/** What is left of a company gets away inland; where that can be watched, on their feet. */
+const leaves = (a: Army, nos: readonly number[], walk = false) => {
   for (const no of nos) {
-    for (let i = idOf(1, no, 0, 0), e = i + 25; i < e; i++) if (!a.held.has(i)) settle(a, i, WITHDRAWN);
-    at(a, 1, no).st = AWAY;
+    const c = at(a, 1, no);
+    if (!walk || !active(c)) left(a, c);
+    else (c.st = BACK), (c.foe = -1), (c.gone = true), (c.to = lengthOf(c.front)), placed(c);
   }
 };
 /** Kept back for the city: Valech's own company and three more, taken up the rail before the port goes. */
@@ -228,8 +262,8 @@ export const RESERVE = [33, 34, 35, 36] as const;
 /** The companies that go up in Seven. */
 export const BOARDERS = [7, 3] as const;
 export type Order = "beach" | "wall" | "customs" | "yard" | "battery" | "rail" | "city" | "gate" | "plaza" | "surrender";
-/** Give an order. Each says what the field looks like once it has been obeyed, so a checkpoint can give them all again. */
-export function order(a: Army, o: Order) {
+/** Give an order. Each says what the field looks like once it has been obeyed, so a checkpoint can give them all again. `walk`: somebody is there to see it obeyed. */
+export function order(a: Army, o: Order, walk = false) {
   const C = FRONT.customs;
   if (o === "beach") {
     a.cap[C] = customsAt(72);
@@ -240,17 +274,19 @@ export function order(a: Army, o: Order) {
     a.keep[FRONT.rail] = 0.3 * lengthOf(FRONT.rail);
   }
   if (o === "wall") (a.cap[C] = customsAt(68)), (a.keep[C] = customsAt(80)), (a.push[C] = [0.12, 0]);
+  // Whoever of theirs is out in front of the wall goes back to it.
+  if (o === "wall") for (const c of a.cos) if (c.side && c.front === C && active(c) && c.s < a.keep[C] - 4) (c.st = BACK), (c.foe = -1), (c.to = a.keep[C] + 2);
   if (o === "customs") {
     // Through the opening, and apart: some to the yard, some to the stairs. What is left of the Guard goes back through the market.
     a.cap[C] = customsAt(4);
     a.keep[C] = customsAt(22);
     a.push[C] = [0, 0.05];
-    send(a, 1, [1, 2, 3, 4, 5, 6, 7, 8], C, customsAt(-2));
-    send(a, 1, [9, 10], FRONT.steps, 70);
-    send(a, 1, [11, 12], FRONT.yard, lengthOf(FRONT.yard));
-    send(a, 0, [1, 2, 3, 4, 7, 11], C, customsAt(40));
-    send(a, 0, [5, 6, 8], FRONT.yard, 112);
-    send(a, 0, [9, 10, 13], FRONT.steps, 20);
+    send(a, 1, [1, 2, 3, 4, 5, 6, 7, 8], C, customsAt(-2), walk);
+    send(a, 1, [9, 10], FRONT.steps, 70, walk);
+    send(a, 1, [11, 12], FRONT.yard, lengthOf(FRONT.yard), walk);
+    send(a, 0, [1, 2, 3, 4, 7, 11], C, customsAt(40), walk);
+    send(a, 0, [5, 6, 8], FRONT.yard, 112, walk);
+    send(a, 0, [9, 10, 13], FRONT.steps, 20, walk);
     a.cap[FRONT.yard] = 150;
     a.keep[FRONT.yard] = 126;
     a.cap[FRONT.steps] = 48;
@@ -259,7 +295,7 @@ export function order(a: Army, o: Order) {
   if (o === "yard") {
     a.cap[FRONT.yard] = lengthOf(FRONT.yard);
     yieldAll(a, 1, [13, 14, 15, 16]);
-    leaves(a, [17, 18, 19, 20, 11, 12]);
+    leaves(a, [17, 18, 19, 20, 11, 12], walk);
     a.push[FRONT.west][0] += 0.14;
   }
   if (o === "battery") {
@@ -277,7 +313,7 @@ export function order(a: Army, o: Order) {
     aboard(a, 1, RESERVE);
   }
   if (o === "city") {
-    leaves(a, [1, 2, 3, 4]);
+    leaves(a, [1, 2, 3, 4], walk);
     yieldAll(a, 1, [5, 6, 7, 8, 37, 38, 39, 40]);
     a.push[FRONT.west][0] += 0.2;
     aboard(a, 0, BOARDERS);
@@ -332,6 +368,42 @@ export const written = (a: Army) => writeRoll(a.fate);
 export const totals = (a: Army): [Count, Count] => [countOf(a.fate, 0), countOf(a.fate, 1)];
 export const bearer = (a: Army, side: 0 | 1, no: number) => bearerOf(a.fate, side, no);
 
+// ——— the landing: two lines, one word ———
+/** Where a company of ours waits for it, metres along its way: at the water's edge, those behind behind. */
+function starts(c: Company) {
+  const f = FRONTS[c.front], i = Math.max(0, f.free.indexOf(c.no)), row = Math.floor(i / f.lanes);
+  return Math.max(2, (c.front === FRONT.customs ? 33 : f.meet * lengthOf(c.front) - 26) - row * 10);
+}
+/** Everybody to their line, theirs to the wall, and nobody goes before the word. */
+export function gather(a: Army, there = false) {
+  a.wait = true;
+  for (const c of a.cos) {
+    // Seven's own are still in her.
+    if (!c.side && c.no === 7) { c.st = AWAY; continue; }
+    if (!active(c) || c.front > FRONT.rail) continue;
+    c.foe = -1;
+    if (!c.side && (there || c.st !== HOLD)) (c.s = Math.min(c.s, starts(c))), there && ((c.dx = 0), (c.dz = 0));
+    if (c.st !== ADVANCE) c.st = HOLD;
+    placed(c);
+  }
+  if (there) publish(a, true);
+}
+/** The word: everybody on that whole shore goes, both sides, in the same breath. */
+export function signal(a: Army) {
+  a.wait = false;
+  a.surge = [a.t + 20, a.t + 20];
+  a.keep[FRONT.customs] = customsAt(121);
+  a.cap[FRONT.customs] = customsAt(72);
+  for (const c of a.cos) if (active(c)) (c.morale = 1), c.st === HOLD && (c.st = ADVANCE);
+}
+/** One side comes on at a run, all of it that is on a front. */
+export function surge(a: Army, side: 0 | 1, front: number, seconds: number, to: number) {
+  a.surge[side] = a.t + seconds;
+  if (side) a.keep[front] = Math.min(a.keep[front], to);
+  else a.cap[front] = Math.max(a.cap[front], to);
+  for (const c of a.cos) if (c.side === side && c.front === front && active(c)) (c.morale = Math.max(c.morale, 0.75)), (c.st === HOLD || c.st === REGROUP) && (c.st = ADVANCE);
+}
+
 // ——— while they are still coming down ———
 /** Whose company is on the ground, `fly` into the flight: with its ship, from the capsules, or on foot from the wreck. Others aren't there yet. */
 export function landed(a: Army, l: Ledger, fly: number) {
@@ -340,9 +412,12 @@ export function landed(a: Army, l: Ledger, fly: number) {
     const st = hullState(c.no, l, fly), down = c.no === 40 ? fly > 160 : c.no === 12 ? st === "grounded" ? fly > 134 : fly > 150 : c.no === 7 ? false : c.no > 20 && c.no <= 30 ? st === "landed" : fly >= landTime(c.no) + 2;
     if (!down && c.st !== AWAY) c.st = AWAY;
     else if (down && c.st === AWAY && c.n) {
+      // Off her ramp and up to the line, on their feet.
       c.st = ADVANCE;
-      c.s = Math.min(c.s, FRONTS[c.front].meet * lengthOf(c.front) - 6);
+      c.dx = c.dz = 0;
+      c.s = Math.min(c.s, starts(c));
       placed(c);
+      from(c, BERTHS[c.no][0], BERTHS[c.no][1] - 12);
     }
   }
 }

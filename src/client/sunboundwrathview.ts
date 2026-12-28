@@ -9,7 +9,7 @@ import { add, clamp, lerp, mul as times, qmul, qrot, smooth, sub, type Q4, type 
 import { RAZED, seeded, shipAt, wreckedThere, type Ledger, type Pose } from "../shared/sunboundfleet.ts";
 import { SHORE, landAt } from "../shared/sunboundshore.ts";
 import { PIT, midEye, ventAt, wokenFor } from "../shared/sunboundspire.ts";
-import { RAIN, TEETH, battery, lands, lastRun, onSand, rayAt, razedAt, shellAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
+import { RAIN, RUN, TEETH, battery, bomberAt, lands, lastRun, onSand, rayAt, razedAt, shellAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
 import { castWorld, goneFrom, ground, type Gone } from "../shared/sunboundworld.ts";
 import { facing } from "../shared/sunboundflight.ts";
 import { rx, ry, rz } from "./sunboundpose.ts";
@@ -58,7 +58,7 @@ export class WrathShow {
       const want = Math.atan2(to[0] - PIT.x, to[2] - PIT.z), off = Math.atan2(Math.sin(want - this.look), Math.cos(want - this.look));
       this.look += off * (1 - Math.exp(-k.dt * (now ? 14 : ray || down ? 5 : 1.2)));
       this.hot += ((ray || down ? 1 : 0) - this.hot) * (1 - Math.exp(-k.dt * 5));
-      if (wokenFor(v.props, v.stage, k.t) !== null) for (const s of all) if (k.t >= s.at) (s.k === "ray" ? this.ray(k, s) : s.k === "rain" ? this.rain(k, s) : s.k === "salvo" ? this.salvo(k, s) : this.down(k, s));
+      if (wokenFor(v.props, v.stage, k.t) !== null) for (const s of all) if (k.t >= s.at) (s.k === "ray" ? this.ray(k, s) : s.k === "rain" ? this.rain(k, s) : s.k === "salvo" ? this.salvo(k, s) : s.k === "run" ? this.over(k, s) : this.down(k, s));
     } else this.hot = 0;
     this.blasts.step(k);
   }
@@ -151,6 +151,24 @@ export class WrathShow {
       const from = battery(s.id, i), way = (q: number) => shellAt(from, [x, y, z], q, 70);
       if (u < 1) { const p = way(u), wide = Math.max(0.12, Math.hypot(...k.rel(...p)) * 0.0022); k.line(way(Math.max(0, u - 0.05)), p, wide * 0.3, wide, k3(OURS, 0.04), OURS); }
       else if (this.once(`o${s.id}.${i}`)) this.blasts.go(k, [x, y + 0.1, z], 2.9, { ground: true, tint: [6, 4.2, 2.4] });
+    }
+  }
+  /** One of ours goes over them, low, and lets go of all she has. */
+  private over(k: Kit, s: Strike) {
+    const t = k.t - s.at, n = s.p.length / 2, me = bomberAt(s, t), o = k.rel(...me.p), last = lands(s, n - 1) + 2.4;
+    if (t < last && k.vis(o, 16, 2600)) {
+      k.host("hull:interceptor", o, qmul(ry(-me.yaw), qmul(rx(me.pitch), rz(-me.roll))), 1, 1.35);
+      const back: V3 = [me.p[0] - Math.sin(me.yaw) * 9, me.p[1], me.p[2] + Math.cos(me.yaw) * 9];
+      k.puff({ x: back[0], y: back[1], z: back[2], life: Math.max(0.02, k.dt * 1.5), s0: 2.6, s1: 2.6, r: 3, g: 4.4, b: 6, a: -0.8, drag: 0 });
+    }
+    for (let i = 0; i < n; i++) {
+      const at = lands(s, i), u = (t - at + RUN.fall) / RUN.fall, x = s.p[i * 2], z = s.p[i * 2 + 1];
+      if (u <= 0 || t > at + 0.6) continue;
+      const y = Math.max(0.05, this.blasts.floor(x, z));
+      if (u < 1) {
+        const a = bomberAt(s, at - RUN.fall).p, way = (q: number): V3 => [lerp(a[0], x, q * (1.5 - 0.5 * q)), lerp(a[1] - 2, y, q * q * 0.8 + q * 0.2), lerp(a[2], z, q * (1.5 - 0.5 * q))], p = way(u), wide = Math.max(0.24, Math.hypot(...k.rel(...p)) * 0.0024);
+        k.line(way(Math.max(0, u - 0.07)), p, wide * 0.4, wide, k3(FIRE, 0.05), k3(FIRE, 0.55));
+      } else if (this.once(`v${s.id}.${i}`)) this.blasts.go(k, [x, y + 0.1, z], i % 3 === 1 ? 4.6 : 3.4, { ground: true, soot: 0.9 }), this.blasts.shed([x, y + 0.4, z], 2.2, k.low ? 4 : 12, "earth", 1);
     }
   }
   /** One of ours is caught. (The ship herself is drawn with the rest of the fleet: see `sky`.) */
