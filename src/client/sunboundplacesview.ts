@@ -185,7 +185,7 @@ export class PlacesView {
     if (id === "obol") {
       const age = c.age("obolGate"),
         e = fall(age, 1.5);
-      two1("obolGate", rx(-1.53 * e), rel(0, 0.1 * e, 14), {});
+      two1("obolGate", rx(-1.53 * e), rel(0, -0.92 * e, 14), {});
       if (age > 1.2 && age < 2.2) for (let i = 0; i < 4; i++) smoke((Math.random() - 0.5) * 13, 0.4, 14 - Math.random() * 8, 60, 2.4, { r: 0.6, g: 0.42, b: 0.26, a: 0.5 });
       WINCHES.forEach((w) => {
         const cut = c.age(w.id);

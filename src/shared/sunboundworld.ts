@@ -8,6 +8,8 @@ import { ALL_MIRRORS, FIELD, GREAT, TOWER, WAGON, WAGONS } from "./sunboundfield
 import { AT, DIVE, PLACES, type Place } from "./sunboundplaces.ts";
 import { SHORE, shoreGround } from "./sunboundshore.ts";
 import { SPIRE_HERE } from "./sunboundspire.ts";
+import { FILLED } from "./sunboundfilled.ts";
+import { HULL_SOLIDS, standsThere } from "./sunboundfleet.ts";
 
 const hash = (x: number, z: number, s: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
@@ -269,6 +271,8 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   "@forty": (m, s, p) => m === "r_line" && s === "after" && p.end === 3,
   ...SPIRE_HERE,
 };
+for (const o of FILLED) if (o[6]) HERE["@in:" + o[6]] = (m) => m === o[6];
+for (const n of new Set(HULL_SOLIDS.map((h) => h.n))) HERE["@hull" + n] = (m, _s, p) => standsThere(n, m, p);
 export type Gone = (id: string) => boolean;
 export const goneFrom = (g: { mission: string; stage: string; props: Readonly<Record<string, number>> }): Gone => (id) => (id[0] === "@" ? !(HERE[id]?.(g.mission, g.stage, g.props) ?? true) : !!g.props[id]);
 /** A thing's own measurements, turned with it, as solids in the world: [x, z, width, depth, height]. */
@@ -420,6 +424,8 @@ for (const p of STANDS.values()) {
   for (const c of p.posts) POSTS.push({ x: p.x + c.x, z: p.z + c.z, r: c.r, y0: p.gy - 2, y1: p.gy + c.h });
   for (const f of p.floors) FLOORS.push({ x: p.x + f.x, z: p.z + f.z, w: f.w, d: f.d, yaw: 0, ya: p.gy + f.y, yb: p.gy + f.y2 });
 }
+for (const [x, z, w, d, y0, y1, only] of FILLED) BOXES.push({ x, z, w, d, yaw: 0, y0, y1, ...(only ? { id: "@in:" + only } : {}) });
+for (const h of HULL_SOLIDS) BOXES.push({ x: SHORE.x + h.x, z: SHORE.z + h.z, w: h.w, d: h.d, yaw: h.yaw, y0: h.y0, y1: h.y1, id: "@hull" + h.n });
 /** What is close to a spot, so a step only has to be checked against its neighbours. */
 type Near = { boxes: Box[]; posts: Post[]; floors: Floor[] };
 const CELL = 24,

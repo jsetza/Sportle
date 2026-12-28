@@ -403,3 +403,26 @@ export const HINGE = {
   /** The two leaves under the Heron. */
   shell: { x: 1.9, y: -0.35 },
 } as const;
+
+/**
+ * What of a landed transport stops a body, a shot and the eye: the bay from the keel up, the nose, the
+ * tail, and four feet. Written once from the hull's own shape (sunboundfleetmesh.ts): [x, z, width, length, bottom, top].
+ */
+const FERRY: readonly (readonly [number, number, number, number, number, number])[] = [
+  [0, 0.4, 6.3, 21.4, -2, 6.2], [0, -11.8, 4.4, 3.4, -2, 4.6], [0, 14, 6, 6, -2, 6],
+  ...[-1, 1].flatMap((s) => [-8, 10.6].flatMap((z) => [[s * 6.4, z, 2.2, 3.1, -2, 0.75], [s * 4.7, z + 0.3, 1.9, 1.8, -2, 1.9]] as const)),
+];
+/** The solids of all that came down but Seven, whose own are in the shore's table, from the middle of the shore. */
+export const HULL_SOLIDS: readonly { n: number; x: number; z: number; w: number; d: number; yaw: number; y0: number; y1: number }[] = BERTHS.flatMap((_, n) => {
+  if (!n || n === 7) return [];
+  const l: Ledger = { twelve: 2, forty: false, extra: 0, free: 999, felled: 0 }, s = shipAt(n, 999, 0, l, { p: [0, 0, 0], q: [0, 0, 0, 1] });
+  if (!s || (s.state !== "landed" && s.state !== "grounded")) return [];
+  const e = qrot(s.q, [1, 0, 0]), yaw = Math.atan2(e[2], e[0]), c = Math.cos(yaw), k = Math.sin(yaw);
+  return FERRY.map(([x, z, w, d, y0, y1]) => ({ n, x: s.p[0] + x * c - z * k, z: s.p[2] + x * k + z * c, w, d, yaw, y0: s.p[1] + y0, y1: s.p[1] + y1 }));
+});
+/** Whether a transport is standing on the shore, by what the mission remembers. */
+export const standsThere = (n: number, mission: string, p: Props) => {
+  if (mission !== "r_shore" && !(mission === "r_drop" && (p.fly ?? 0) >= DOWN)) return false;
+  const s = hullState(n, ledgerOf(p), 999);
+  return s === "landed" || s === "grounded";
+};
