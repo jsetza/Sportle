@@ -59,3 +59,9 @@ See `docs/SUNBOUND_PERFORMANCE.md`, "Stormspire".
 ## 9. Opponents slide, spin, and stand where you cannot fight them
 - **Cause:** the crowd's soldiers were drawn at a place worked out from the clock, not walked to; and most of them could not be hurt.
 - **Fix:** `sunboundbodies.ts` walks them there in boots. Any Crown soldier can be cut or shot. Only a few fight a player at once (more with more players), and the companies and the ships kill the rest, with losses on both sides.
+
+## 10. "Wait behind the rib", for ever
+- **Reproduce:** Into the Black Storm, on Warrior: cut the furthest mast last and follow the guide. In the live version of 2026-12-27 as well.
+- **Cause:** the next rib was looked for only among those nearer to the goal; from the furthest mast none was within one calm.
+- **Fix:** the whole way is planned from rib to rib, so it may begin by going back.
+- **Regression test:** `tests/sunbound-shakes.test.ts`, which also covers opponents that stood for ever at the corner of a deck or a crate.

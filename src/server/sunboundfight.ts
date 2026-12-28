@@ -645,8 +645,8 @@ function keysLine(g: Sun) {
 function footing(g: Sun, p: { x: number; z: number }, wish: number, dt: number) {
   const n = slopeAt(p.x, p.z),
     rise = Math.hypot(n[0], n[2]) / n[1];
-  // Only sand that is under their feet: past the edge of a floor it can be a long way down.
-  if (rise < 0.6 || g.y - height(p.x, p.z) > 0.35 || ground(p.x, p.z, g.y) - height(p.x, p.z) > 0.05) return;
+  // Only sand that is under their feet: past the edge of a floor it can be a long way down. Down a steep one they fall a little behind.
+  if (rise < 0.6 || g.y - height(p.x, p.z) > (rise > 1.6 ? 1 : 0.35) || ground(p.x, p.z, g.y) - height(p.x, p.z) > 0.05) return;
   const l = Math.hypot(n[0], n[2]),
     dx = n[0] / l,
     dz = n[2] / l,

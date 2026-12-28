@@ -1,8 +1,21 @@
-# Handoff status — 2026-12-27 (Claude session)
+# Handoff status — 2026-12-28 (Claude session)
+
+## SUNBOUND: the invasion, after its owner played it (2026-12-28)
+
+On the branch `sunbound-invasion`, **not merged and not live**. The owner played the Hundred-Ship War and named what was wrong: lag and flicks, walking and shooting through solid things, opponents moving oddly, no word on what to do, a tower that came too late and too small, plain explosions, and thin, electronic sound. **No person has played or listened to this version yet, and no real phone has been used.** Faults, causes and tests: [issue log](SUNBOUND_ISSUES.md), 5 to 9.
+
+- **Stormspire is the landing's real objective.** It breaks out of the ground as the companies land, 5.2 times its old size, and draws its ray through soldiers, walls, grounded ships and ships in the air, on both sides of the player, while the missions go on. It walks to the harbour and goes over inland.
+- **Few opponents at a time.** Only a handful fight one player, more with more players; the companies and the ships kill the rest, with losses on both sides and the edge on ours. Any Crown soldier in reach can be cut or shot.
+- **Soldiers move like people.** They walk to their places, step round corners and along edges instead of stopping dead, wait instead of jostling, and never start inside a wall.
+- **Solid is solid.** Shots, shells and the ray stop at the first solid thing and leave pits, glass, holes, scorched walls and flying pieces, in every mission. A check walks every stage of every mission against what is drawn; what is left is listed under "Left on purpose" in the issue log.
+- **No more shaking ground.** One crack beside the harbour stairs could stop the mission from being finished. A tool now walks every place looking for ground that shakes, traps or throws somebody: 0 places in 25 missions, over 26 hours of simulated walking.
+- **The storm mission had a dead end:** from the furthest mast the guide said "wait" for ever. This was in the live version. It now plans the whole way.
+- **What to do right now:** a faint arrow, a word or two and the key. The first of each danger slows the world for a few seconds, once. Settings has the hints without the slowing, or neither.
+- **Look and sound:** explosions light the whole field, roll, smoke, throw sparks and heavy pieces; wet ground, teal night. Explosions and guns are noise and weight, low; the score is low strings and a heartbeat that follows the danger, no drums of war. Nothing plays past full scale.
 
 ## SUNBOUND: easier by phone, and the battle over Stormspire (2026-12-27)
 
-On the branch `sunbound-phone-doomspire`, **not merged and not live**. Asked for by the owner: every stage of both campaigns easier with a phone, with new buttons where needed; and a tower that looks threatening, bombs the friendly ships, and is answered. **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
+**Merged to main and live since 2026-12-27** ([pull request 14](https://github.com/jsetza/Sportle/pull/14)). Asked for by the owner: every stage of both campaigns easier with a phone, with new buttons where needed; and a tower that looks threatening, bombs the friendly ships, and is answered. **No person has played it, nobody has heard its sounds, and no real phone was used.** Every phone in the tests is synthetic.
 
 - **By phone:** a **Cut** button that finds the open line, **Aim** that finds the nearest target, **Walk** that goes to the next step, **Show me**, answers by button, and a **More** drawer for what is seldom needed. The view turns to the nearest enemy, a nearly right cut counts, and the sled and the creature lean toward the way through. *Help from the game* on the phone's pause page turns that off. It never guards, dodges, cuts or fires for anybody.
 - **Every mission by thumb:** a scripted thumb using Walk finishes 25 of 25 missions on Story. With the stick alone on Warrior it finishes 24; in the Fleet's engine room it goes on shooting at a shielded warden, which is the script's own tactics.

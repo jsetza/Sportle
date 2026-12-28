@@ -94,7 +94,7 @@ export function landAt(x: number, z: number): number {
   if (x > 40) {
     const edge = x < 130 ? lerp(28, cliffZ(x), smooth(100, 130, x)) : cliffZ(x),
       back = 1 - smooth(-78, -112, z) * (1 - smooth(-200, -420, z)) * (1 - smooth(90, 150, x)),
-      up = smooth(42, 43.4, x) * smooth(edge + 1.4, edge, z) * (x < 90 ? smooth(-62, -60, z) : back);
+      up = smooth(42, 43.4, x) * smooth(edge + 1.4, edge, z) * lerp(smooth(-62, -60, z), back, smooth(90, 94, x));
     // Broken ground, where a line of people can go up.
     const slope = smooth(CLIMB.x0 - 14, CLIMB.x0, x) * (1 - smooth(CLIMB.x1, CLIMB.x1 + 14, x)),
       ramp = smooth(78, -28, z);
