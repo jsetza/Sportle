@@ -6,6 +6,7 @@
  * everything else is played a moment behind so it moves evenly. Looking around is applied here
  * at once and settled with the server's totals, so the mouse never waits for the network.
  */
+import { SHORE } from "../shared/sunboundshore.ts";
 import { MOST_TURN, NEUTRAL, PITCH, RADII, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qangle, qinv, qmul, qnorm, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3, stride, type PoseKind } from "../shared/sunbound.ts";
 import { Director, HIP, Stance, angle, armOf, iaiBody, poseInHand, type Angle, type Shot, type View, aim } from "./sunboundcine.ts";
 import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
@@ -2226,10 +2227,10 @@ export class SunScene {
     const at = this.actor(b),
       far = Math.hypot(a.x - b.x, a.z - b.z) > 6;
     // Out of the ranks a moment ago: from where they were seen standing, not from where the roll has them.
-    if (at.ease === undefined) at.ease = b.man !== undefined && b.man >= 0 ? this.orris.front.ranks.manners.taken(b.man) : null;
+    if (at.ease === undefined) at.ease = b.man !== undefined && b.man >= 0 ? this.orris.front.ranks.taken(b.man, b.x - SHORE.x, b.z - SHORE.z) : null;
     if (at.ease && Math.hypot(...at.ease) < 0.01) at.ease = null;
     const eased = at.ease;
-    if (eased) (eased[0] *= Math.exp(-dt / 0.25)), (eased[1] *= Math.exp(-dt / 0.25));
+    if (eased) (eased[0] *= Math.exp(-dt / 0.4)), (eased[1] *= Math.exp(-dt / 0.4));
     const x = (far ? b.x : lerp(a.x, b.x, k)) + (eased?.[0] ?? 0),
       y = far ? b.y : lerp(a.y, b.y, k),
       z = (far ? b.z : lerp(a.z, b.z, k)) + (eased?.[1] ?? 0),

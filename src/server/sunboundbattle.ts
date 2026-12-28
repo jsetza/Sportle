@@ -144,7 +144,7 @@ function think(a: Army, c: Company) {
     if (go > 0 || step * dir < 0) c.s = clamp(c.s + step, 0, end);
     if (gap < 1.6) c.s -= dir * 0.35 * DT;
     c.morale = clamp(c.morale + DT * (edge * 0.012 - 0.006), 0, 1);
-    if (roll(a) < HAZARD * DT * (0.35 + 0.65 * (f.n / 25)) * (c.n / 25 + 0.25) * (edge < 0 ? 1.25 : 0.85) * 1.7) if (fall(a, c) >= 0) c.morale -= 0.03;
+    if (roll(a) < HAZARD * DT * (0.35 + 0.65 * (f.n / 25)) * (c.n / 25 + 0.25) * (edge < 0 ? 1.25 : 0.85) * 1.7 * (c.side ? 1.65 : 0.95)) if (fall(a, c) >= 0) c.morale -= 0.03;
     if (c.morale < 0.22 || (c.n < 8 && roll(a) < 0.01)) {
       c.st = BACK;
       c.foe = -1;

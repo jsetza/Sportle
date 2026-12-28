@@ -16,6 +16,7 @@ import { READERS, breakFoe, fell, hurt, targetOf } from "./sunboundfight.ts";
 import { fieldMarks, lookHere } from "./sunboundlight.ts";
 import { flightMarks } from "./sunboundassault.ts";
 import { sagaCuts } from "./sunboundsaga.ts";
+import { rankShots } from "./sunboundranks.ts";
 import { letGo, machineMarks } from "./sunboundspire.ts";
 import { eased } from "./sunboundthumb.ts";
 import { balance, tough, warded } from "./sunboundcrowd.ts";
@@ -499,8 +500,8 @@ function shoot(g: Sun, id: GunId, phone: boolean) {
   const wall = id === "helion" ? { d: def.range, on: undefined } : castWorld(from, dir, def.range, goneFrom(g));
   const end = add(from, mul(dir, wall.d));
   // Everything on the way, nearest first.
-  type Got = { d: number; f?: Foe; m?: Mark; head: boolean; at: V3 };
-  const got: Got[] = [];
+  type Got = { d: number; f?: Foe; m?: Mark; one?: () => void; head: boolean; at: V3 };
+  const got: Got[] = rankShots(g, from, dir, wall.d).map((r) => ({ d: r.d, head: r.head, at: r.at, one: r.hit }));
   for (const f of g.foes) {
     if (!shootable(f)) continue;
     const b = bodyOf(f, whereWas(f, seen)),
@@ -528,6 +529,14 @@ function shoot(g: Sun, id: GunId, phone: boolean) {
       stop = q.at;
       left--;
       event(g, "struck", q.at, 0.6, "mark");
+      continue;
+    }
+    if (q.one) {
+      hit = true;
+      stop = q.at;
+      left--;
+      q.one();
+      event(g, "struck", q.at, 1, q.head ? "head" : "body");
       continue;
     }
     hit = true;

@@ -124,9 +124,10 @@ export function standing(id: number, b: Block, t: number, out: Stand = { x: 0, z
   } else if (b.st === HOLD) {
     back *= 0.6;
   }
-  const f = Math.sin(b.h), g = -Math.cos(b.h);
-  out.x = b.x + Math.cos(b.h) * u - f * back;
-  out.z = b.z + Math.sin(b.h) * u - g * back;
+  // Whoever falls back turns round where they are: the places stay as they were, or a whole company would change sides with itself.
+  const h = b.st === BACK ? b.h + Math.PI : b.h, f = Math.sin(h), g = -Math.cos(h);
+  out.x = b.x + Math.cos(h) * u - f * back;
+  out.z = b.z + Math.sin(h) * u - g * back;
   out.h = b.h + turn;
   out.pace = pace;
   out.beat = beat;

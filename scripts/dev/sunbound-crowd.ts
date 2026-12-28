@@ -24,7 +24,8 @@ export function crowd(side: 0 | 1, friend: boolean) {
   const c = a.cos[side * 40 + 4];
   const X = -45, Z = 96;
   a.fate.fill(0, side * 1000 + 100, side * 1000 + 125);
-  const hold = () => { Object.assign(c, { x: X, z: Z, h: side ? Math.PI : 0, front: 2, st: HOLD, s: 158 - Z, u: X, n: 25, foe: -1 }); a.cap[2] = a.keep[2] = 158 - Z; for (const o of a.cos) if (o !== c) (o.st = 7), (o.rest = 99); };
+  // Nothing burns them and nobody thins them out: this is about manners.
+  const hold = () => { g.wrath = null; delete g.props.wake; a.fate.fill(0, side * 1000 + 100, side * 1000 + 125); Object.assign(c, { x: X, z: Z, h: side ? Math.PI : 0, front: 2, st: HOLD, s: 158 - Z, u: X, n: 25, foe: -1 }); a.cap[2] = a.keep[2] = 158 - Z; for (const o of a.cos) if (o !== c) (o.st = 7), (o.rest = 99); };
   hold();
   g.foes = []; g.allies = [];
   g.x = SHORE.x + X; g.z = SHORE.z + Z + (side ? 15 : -15); g.y = ground(g.x, g.z, 9);

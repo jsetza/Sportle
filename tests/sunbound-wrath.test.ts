@@ -7,7 +7,10 @@ import { SHORE } from "../src/shared/sunboundshore.ts";
 import { SPIRE, WALK, risen, strideAt, wokenFor } from "../src/shared/sunboundspire.ts";
 import { RAY, TEETH, besideRay, lands, toothGone, type Strike } from "../src/shared/sunboundwrath.ts";
 import { RAZED, ledgerOf, shipAt, sevenAt, tally } from "../src/shared/sunboundfleet.ts";
-import { countOf } from "../src/shared/sunboundarmy.ts";
+import { BACK, FIGHT, countOf, standing } from "../src/shared/sunboundarmy.ts";
+import { Bodies } from "../src/client/sunboundbodies.ts";
+import { around, whereIs } from "../src/server/sunboundbattle.ts";
+import { cutRanks, rankShots } from "../src/server/sunboundranks.ts";
 import { embedded, goneFrom } from "../src/shared/sunboundworld.ts";
 import { crack } from "../src/server/sunboundwrath.ts";
 import { joinParty, newSun, stepSun, sunAct, sunView, type Sun } from "../src/server/sunbound.ts";
@@ -42,8 +45,8 @@ test("it walks: a foot that is down doesn't slide, and at the end it stands over
 });
 test("a hundred ships, however many of them it has taken, and the save remembers which", () => {
   for (let n = 0; n <= RAZED.length; n++) {
-    const l = { ...ledgerOf({ razed: n }, 999, 50), razed: n };
-    assert.equal(Object.values(tally(l)).reduce((a: number, b) => a + (b as number), 0), 100);
+    const l = { ...ledgerOf({ razed: n }, 999), razed: n };
+    assert.equal(Object.values(tally(l, 999)).reduce((a: number, b) => a + (b as number), 0), 100);
     for (let k = 1; k <= 100; k++) if (k !== 7) shipAt(k, 999, 50, l, sevenAt(999));
   }
   const g = shore("beach");
@@ -85,4 +88,44 @@ test("a low wall that is hit breaks, stays broken, and nobody is left inside wha
   crack(g, x, z, 3);
   assert.ok(toothGone(g.props, 4));
   assert.ok(!embedded(g.x, g.z, g.y, 0.3, goneFrom(g)));
+});
+test("anybody in the Crown's ranks can be cut down or shot, not only whoever has picked you out", () => {
+  const g = shore("wall", 7), a = g.army!;
+  run(g, 1);
+  const m = { x: g.x - SHORE.x, z: g.z - SHORE.z }, id = around(a, 1, m.x, m.z, 60)[3], w = whereIs(a, id);
+  // Eye to chest.
+  const from: [number, number, number] = [w.x, w.y + 1.3, w.z + 9], got = rankShots(g, from, [0, 0, -1], 20);
+  assert.ok(got.length && got[0].d <= 9.5, "a line through a body finds it");
+  const n = a.cos.reduce((s, c) => s + (c.side ? c.n : 0), 0);
+  got[0].hit();
+  assert.equal(a.cos.reduce((s, c) => s + (c.side ? c.n : 0), 0), n - 1);
+  const left = around(a, 1, m.x, m.z, 60)[5], q = whereIs(a, left), hit = new Set<number | string>();
+  g.x = q.x; g.z = q.z + 1.6; g.y = q.y;
+  const at = cutRanks(g, [[q.x - 1, q.y + 1.1, q.z + 1], [q.x - 1, q.y + 1.1, q.z - 0.6]], [[q.x + 1, q.y + 1.1, q.z + 1], [q.x + 1, q.y + 1.1, q.z - 0.6]], hit, 3.6);
+  assert.ok(at && hit.size === 1, "a blade through a body does too");
+});
+test("only a few of them fight a player at once, and a few more when there are more players", () => {
+  for (const friends of [0, 3]) {
+    const g = shore("wall", 11, friends);
+    let most = 0;
+    run(g, 45, () => { for (const p of g.party) p.hp = 100; most = Math.max(most, g.foes.filter((f) => f.tag === "rank" && f.s !== "dead").length); });
+    assert.ok(most >= 1 && most <= (friends ? 11 : 4), `${friends + 1} playing: ${most} at once`);
+  }
+});
+test("a company that turns round doesn't change sides with itself", () => {
+  const b = { x: 10, z: 20, h: 0.4, front: 0, st: FIGHT }, t = 12;
+  for (const id of [1000, 1012, 1024]) {
+    const p = standing(id, b, t), q = standing(id, { ...b, h: b.h + Math.PI, st: BACK }, t);
+    assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 4.5, "" + Math.hypot(p.x - q.x, p.z - q.z));
+  }
+});
+test("nobody in the crowd moves faster than they can run, or stands in somebody else", () => {
+  const w = new Bodies(), at = new Map<number, { x: number; z: number }>();
+  for (let i = 0; i < 600; i++) {
+    const st = i % 300 < 150 ? FIGHT : BACK, dt = 1 / 60;
+    w.begin();
+    for (const side of [0, 1000]) for (let k = 0; k < 25; k++) { const h = side ? Math.PI : 0, s = standing(side + k, { x: 0, z: side ? -1 : 1, h: st === BACK ? h + Math.PI : h, front: 0, st }, i * dt); w.want(side + k, s.x, s.z, s.h, st === FIGHT); }
+    w.step(dt);
+    for (const side of [0, 1000]) for (let k = 0; k < 25; k++) { const b = w.get(side + k)!, o = at.get(b.id); if (o) assert.ok(Math.hypot(b.x - o.x, b.z - o.z) / dt < 9, "speed"); at.set(b.id, { x: b.x, z: b.z }); }
+  }
 });

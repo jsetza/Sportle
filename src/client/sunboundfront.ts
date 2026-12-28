@@ -307,6 +307,17 @@ export class FrontView {
       this.spire.wrath.draw(kit);
       if (v.mission !== "r_drop" || this.fly > 100) this.spire.war.draw(kit);
     }
+    const hit = this.spire.wrath.blasts;
+    this.ranks.threw = (x, z) => hit.threw(x, z, kit.t);
+    this.ranks.landed = (x, y, z, hard) => { for (let i = 0; i < 5; i++) { const a = Math.random() * 6.28; kit.puff({ x, y: y + 0.1, z, vx: Math.cos(a) * hard * 0.3, vy: 0.5, vz: Math.sin(a) * hard * 0.3, life: 0.9, s0: 0.25, s1: 1.2, r: 0.17, g: 0.16, b: 0.15, a: 0.3, drag: 2 }); } };
+    // Whoever has picked somebody out: a small mark over them, so it is plain who the fight is with.
+    if (v.army && !this.c) for (const f of v.foes) if (f.man !== undefined && f.s !== "dead") {
+      const x = f.x - S[0], z = f.z - S[2], d = Math.hypot(f.x - v.x, f.z - v.z);
+      if (d > 26) continue;
+      const y = f.y - S[1] + 2.18 + 0.05 * Math.sin(kit.t * 5 + f.id), w = 0.11 + d * 0.006, sx = -Math.cos(v.yaw) * w, sz = -Math.sin(v.yaw) * w, hot = f.s === "wind" || f.s === "strike" ? 2.4 : 1, c: V3 = [3.4 * hot, 1.15 * hot, 0.3];
+      kit.line([x - sx, y + w, z - sz], [x, y, z], 0.018 + d * 0.0016, 0.018 + d * 0.0016, c, c);
+      kit.line([x, y, z], [x + sx, y + w, z + sz], 0.018 + d * 0.0016, 0.018 + d * 0.0016, c, c);
+    }
     if (v.army && !up) this.ranks.draw(crowd, v, out, fwd, dt, ctx.low ? 0 : ctx.level ?? 1, (x, y, z, r) => vis([x, y, z], r, 2600));
     else this.ranks.draw(crowd, { ...v, army: null } as SunView, out, fwd, dt, 0, () => false);
     const wet = !up && v.mission !== "r_line" && !(v.mission === "r_crown" && (v.props.took || v.stage === "record" || v.stage === "passage")) && (this.fly > 55);

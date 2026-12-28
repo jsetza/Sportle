@@ -109,9 +109,9 @@ test("a quarter of an hour of battle, with nobody watching: everybody is still a
     whole(a);
   }
   const [f, c] = totals(a);
-  // It costs both sides a great many people, and neither is wiped out.
+  // It costs both sides a great many people, the Crown more of them, and neither is wiped out.
   assert.ok(f.fit > 450 && f.fit < 850, "free " + JSON.stringify(f));
-  assert.ok(c.fit > 400 && c.fit < 850, "crown " + JSON.stringify(c));
+  assert.ok(c.fit > 220 && c.fit < f.fit, "crown " + JSON.stringify(c));
   assert.ok(f.lost > 20 && f.wounded > 40 && c.lost > 20);
   assert.ok(a.cos.filter((k, i) => Math.hypot(k.x - before[i][0], k.z - before[i][1]) > 8).length > 40);
   for (const id of [KNOWN.tavi, KNOWN.bird, KNOWN.valech]) assert.equal(a.fate[id], FIT);

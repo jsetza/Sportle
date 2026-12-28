@@ -16,6 +16,7 @@ import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
 import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
 import { assaultCuts } from "./sunboundassault.ts";
+import { cutRanks } from "./sunboundranks.ts";
 import { eased, stepThumb, walkWish, walking } from "./sunboundthumb.ts";
 import { MOON } from "../shared/sunboundplaces.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
@@ -349,6 +350,8 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
     strikeFoe(g, f, s, c.at, c.t);
     if (s.stopped) return;
   }
+  // The rest of the Crown's line is as solid as whoever has picked you out.
+  if (g.army && cutRanks(g, before, after, s.hit, 3.6)) g.stop = Math.max(g.stop, 0.045);
   for (const o of cuttable(g)) {
     if (g.props[o.id] || s.hit.has(o.id) || Math.hypot(o.x - g.x, o.z - g.z) > 4) continue;
     const oz = clamp(g.z, o.z - o.half, o.z + o.half);
