@@ -35,6 +35,10 @@ const gunsOut = (g: Sun) => mounted(g) || (g.mode === "walk" || g.mode === "ride
 /** Push a standing body out of walls, posts and jars. */
 export function solid(g: Sun, p: { x: number; z: number }, y: number, r: number) {
   collide(p, y, r, goneFrom(g));
+  jarred(g, p, y, r);
+}
+/** Only the jars: for whoever has already been walked round everything else. */
+export function jarred(g: Sun, p: { x: number; z: number }, y: number, r: number) {
   for (const j of jarsIn(g.mission, g.props)) {
     const dx = p.x - j.x,
       dz = p.z - j.z,

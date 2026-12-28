@@ -7,9 +7,9 @@ import {
   slerp, smooth, swingStyle, sweepBlade, swingReach, viewRotation, wrap, yawTo, type Q4, type Slash, type V3, stride } from "../shared/sunbound.ts";
 import { guarding } from "../shared/sunboundblade.ts";
 import { FIELD, TIES } from "../shared/sunboundfield.ts";
-import { OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, clearWay, embedded, freeSpot, goneFrom, ground, height, jarsIn, stand, standOf, slopeAt, walkOn } from "../shared/sunboundworld.ts";
+import { HALF, OBSTACLES, SLABS, TOLL, TOLL_CELLS, TOLL_LAMPS, clearWay, embedded, freeSpot, goneFrom, ground, height, jarsIn, stand, standOf, slopeAt, under, walkOn } from "../shared/sunboundworld.ts";
 import { GUN, isGun } from "../shared/sunboundarms.ts";
-import { burst, mire, sighted, solid, stepKit, toBlade } from "./sunboundguns.ts";
+import { burst, mire, jarred, sighted, stepKit, toBlade } from "./sunboundguns.ts";
 import { IAI, askPose, calm, drawn, kneels, stepIai, stepPose } from "./sunboundaura.ts";
 import { balance, grudge, scaled, tough, warded } from "./sunboundcrowd.ts";
 import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
@@ -645,11 +645,21 @@ function keysLine(g: Sun) {
 function footing(g: Sun, p: { x: number; z: number }, wish: number, dt: number) {
   const n = slopeAt(p.x, p.z),
     rise = Math.hypot(n[0], n[2]) / n[1];
-  if (rise < 0.6 || ground(p.x, p.z, g.y) - height(p.x, p.z) > 0.05) return;
+  // Only sand that is under their feet: past the edge of a floor it can be a long way down.
+  if (rise < 0.6 || g.y - height(p.x, p.z) > 0.35 || ground(p.x, p.z, g.y) - height(p.x, p.z) > 0.05) return;
   const l = Math.hypot(n[0], n[2]),
     dx = n[0] / l,
     dz = n[2] / l,
     wall = rise > 1.6;
+  // Too steep to set foot on, from ground that isn't: along the bottom of it, or not at all. Sliding down is for whoever is on it.
+  const at = slopeAt(g.x, g.z);
+  if (wall && Math.hypot(at[0], at[2]) / at[1] <= 1.6) {
+    const up = -((p.x - g.x) * dx + (p.z - g.z) * dz);
+    if (up > 0) (p.x += dx * up), (p.z += dz * up);
+    const s = slopeAt(p.x, p.z);
+    if (Math.hypot(s[0], s[2]) / s[1] > 1.6) (p.x = g.x), (p.z = g.z);
+    return;
+  }
   if (wall) {
     const up = -((p.x - g.x) * dx + (p.z - g.z) * dz);
     if (up > 0) {
@@ -822,26 +832,31 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
     const gone = goneFrom(g), way = walkOn(g, p, g.y, C.radius, gone);
     p.x = way.x;
     p.z = way.z;
-    solid(g, p, g.y, C.radius);
+    jarred(g, p, g.y, C.radius);
     if (g.floor) {
-      footing(g, p, wish, dt);
+      const q = { ...p };
+      footing(g, q, wish, dt);
       // Sand that carries somebody along does not carry them into a wall.
-      solid(g, p, g.y, C.radius);
+      if (q.x !== p.x || q.z !== p.z) { const o = walkOn(p, q, g.y, C.radius, gone); (p.x = o.x), (p.z = o.z); }
     }
     // Something came down or closed where they stood: out to the nearest place there is room.
-    if (embedded(p.x, p.z, g.y, C.radius, gone)) {
+    if (embedded(p.x, p.z, g.y, C.radius, gone, HALF)) {
       const out = embedded(g.x, g.z, g.y, C.radius, gone) ? freeSpot(p.x, p.z, g.y, C.radius, gone) : [g.x, g.z];
       if (out) [p.x, p.z] = out;
     }
+    // Out of the way of something, as fast as anybody could be; nobody is ever somewhere else at once.
+    const far = Math.hypot(p.x - g.x, p.z - g.z), most = Math.max(Math.hypot(g.vx, g.vz) * dt * 1.6, 0) + 0.08;
+    if (g.floor && far > most) (p.x = g.x + ((p.x - g.x) * most) / far), (p.z = g.z + ((p.z - g.z) * most) / far);
     g.x = p.x;
     g.z = p.z;
-    const gr = ground(g.x, g.z, g.y);
+    const gr = g.floor ? under(g.x, g.z, g.y, C.radius, gone) : ground(g.x, g.z, g.y);
     if (g.floor) {
       if (gr < g.y - 0.5) {
         g.floor = false;
         g.fallFrom = g.y;
       } else {
-        g.y = stand(g.x, g.z, g.y, 0, dt * 18);
+        // Over a crack: on its edge.
+        if (gr !== g.y) g.y = stand(g.x, g.z, g.y, 0, dt * 18);
         g.vy = 0;
       }
     } else {

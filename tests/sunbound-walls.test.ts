@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SHORE, PORT } from "../src/shared/sunboundshore.ts";
 import { TUNING } from "../src/shared/sunbound.ts";
-import { BOXES, collide, embedded, freeSpot, goneFrom, ground, height, walkOn, walled, castWorld, standAt } from "../src/shared/sunboundworld.ts";
+import { HALF, BOXES, collide, embedded, freeSpot, goneFrom, ground, height, walkOn, walled, castWorld, standAt } from "../src/shared/sunboundworld.ts";
 import { audit } from "../scripts/dev/sunbound-ghosts.ts";
 const R = TUNING.radius, open = goneFrom({ mission: "r_shore", stage: "port", props: { hatch: 1 } });
 for (const [id, most] of [["shore", 80], ["crown", 16]] as const)
@@ -30,8 +30,8 @@ test("no speed and no long frame takes a body through a wall, from any side", ()
     for (let i = 0; i < Math.ceil(2.4 / step); i++) {
       p = walkOn(p, { x: p.x + dx * step, z: p.z + dz * step }, y, R, open);
       y = ground(p.x, p.z, y);
-      // Up the ramp that is over it, or on top of it.
-      if (y + 0.45 > b.y1 || y + 1.6 < b.y0) break;
+      // Up the ramp that is over it, on top of it, or with a foot already over something knee high.
+      if (y + 0.45 + HALF > b.y1 || y + 1.6 < b.y0) break;
       const c = Math.cos(b.yaw), s = Math.sin(b.yaw), u = (p.x - b.x) * c + (p.z - b.z) * s, w = -(p.x - b.x) * s + (p.z - b.z) * c;
       assert.ok(Math.abs(u) > b.w / 2 + R - 0.03 || Math.abs(w) > b.d / 2 + R - 0.03, `inside ${JSON.stringify(b)} at step ${step.toFixed(2)}: ${u.toFixed(2)}, ${w.toFixed(2)}, up ${y.toFixed(2)}, going ${dx.toFixed(2)}, ${dz.toFixed(2)}`);
     }

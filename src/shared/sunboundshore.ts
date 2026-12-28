@@ -197,7 +197,7 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
     // The customs wall, west and east of its opening, and the corners it turns.
     wallLine(-103, -G, PORT.customs.z, 7.4, -1, 2.4), wallLine(G, 44, PORT.customs.z, 7.4, -1, 2.4), none(-G - 1.6, 55, 2.4, 5.6, 9.4, -1), none(G + 1.6, 55, 2.4, 5.6, 9.4, -1),
     // The plateau's foot, all round but for the gate in the slab.
-    none(43.6, 5, 2.6, 48, 20.4, -1), none(43.6, -45, 2.6, 34, 20.4, -1), none(70, 29.2, 54, 2.9, 20, -1), none(70, -62, 54, 2.9, 20, -1),
+    none(43.6, 5, 2.6, 48, 20.4, -1), none(43.6, -45, 2.6, 34, 20.4, -1), none(43.6, -19.5, 2.6, 1, 19.85, -1), none(43.6, -27, 2.6, 2, 19.85, -1), none(70, 29.2, 54, 2.9, 20, -1), none(70, -62, 54, 2.9, 20, -1),
     // The yard: its walls, the way in from the market, and the shutter at the far end.
     none(-103, 1, 2.7, 72, 9, -1), none(-36, 25, 2.7, 26, 9, -1), none(-36, -16, 2.7, 38, 9, -1), none(-86, -35, 32, 2.7, 9, -1), none(-50, -35, 28, 2.7, 9, -1), none(-86, 36.4, 34, 2.7, 9, -1), none(-50, 36.4, 28, 2.7, 9, -1),
     none(-86.6, PORT.shutter.z, 31, 1.4, 6, 0), none(-49.4, PORT.shutter.z, 25, 1.4, 6, 0), none(PORT.shutter.x, PORT.shutter.z, 9, 0.8, 5, 0, "shutter"),

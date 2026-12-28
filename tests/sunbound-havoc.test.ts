@@ -4,7 +4,7 @@ import { BURSTS, sortLights, strongest } from "../src/client/sunboundlights.ts";
 import { Motes } from "../src/client/sunboundmotes.ts";
 import { pock } from "../src/client/sunboundblastmesh.ts";
 import { facing, flight } from "../src/shared/sunboundflight.ts";
-import { goneFrom, standOf } from "../src/shared/sunboundworld.ts";
+import { goneFrom, ground, standOf, under } from "../src/shared/sunboundworld.ts";
 import { SHORE } from "../src/shared/sunboundshore.ts";
 
 test("lamps and explosions travel together and come apart again", () => {
@@ -39,4 +39,11 @@ test("the smallest mark is a flat one, and a full block of motes never grows", (
   for (let i = 0; i < 400; i++) q.add({ x: 0, y: 0, z: -3 });
   assert.equal(q.n, 50);
   assert.ok(SHORE);
+});
+test("nobody falls into a gap narrower than they are, and a real edge is still an edge", () => {
+  const p = standOf("r_shore")!, none = goneFrom({ mission: "r_shore", stage: "port", props: {} } as never);
+  // Between the top of the harbour stairs and the rock beside them there are fourteen centimetres of nothing.
+  assert.equal(under(p.x + 42.3, p.z - 19.5, p.gy + 18.8, 0.36, none), p.gy + 18.8);
+  // In the open there is only the ground, however high somebody is over it.
+  for (const [x, z] of [[0, 150], [10, 130], [-20, 120]]) assert.equal(under(p.x + x, p.z + z, p.gy + 9, 0.36, none), ground(p.x + x, p.z + z, p.gy + 9));
 });
