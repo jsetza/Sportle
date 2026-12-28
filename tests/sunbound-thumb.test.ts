@@ -15,7 +15,8 @@ function held(mission: string, stage?: string, done: string[] = []) {
   const btn = BUTTONS.map(() => 0);
   const send = (o: Record<string, unknown> = {}) => sunInput(g, "phone", { seq: ++seq, t: now, mv: [0, 0], look: [0, 0], btn: [...btn], ready: true, ease: true, ...o }, now);
   const run = (s: number, o: Record<string, unknown> = {}) => { for (let i = 0; i < s * 120; i++) { now += 1000 / 120; if (i % 3 === 0) send(o); stepSun(g, now); } };
-  return { g, run, press: (b: (typeof BUTTONS)[number]) => btn[BUTTONS.indexOf(b)]++, cut: (o: object = {}) => send({ slash: { id: ++slash, dx: 1, dy: 0, p: 0.62, k: "slash", auto: true, ...o } }) };
+  const mouse = (seq: number, x: number) => sunInput(g, "tv", { seq, t: now, mv: [0, 0], look: [x, 0], btn: BUTTONS.map(() => 0), ready: true }, now);
+  return { g, run, mouse, press: (b: (typeof BUTTONS)[number]) => btn[BUTTONS.indexOf(b)]++, cut: (o: object = {}) => send({ slash: { id: ++slash, dx: 1, dy: 0, p: 0.62, k: "slash", auto: true, ...o } }) };
 }
 const foe = (g: Sun, x: number, z: number, more: object = {}) => {
   g.foes = [];
@@ -91,3 +92,25 @@ for (const [id, go] of [["ashes", false], ["shadow", true], ["tide", true], ["fl
     p.go = go;
     assert.ok(p.run(1200, () => p.follow(), () => { if (g.phase === "dead" && g.st > 1.3) sunAct(g, { do: "retry" }); return g.phase === "done" || g.mission !== id; }), `${g.stage} at ${g.x.toFixed(0)} ${g.z.toFixed(0)}`);
   });
+test("with a mouse turning the view, no phone help and no lock ever pulls it back", () => {
+  const { g, run, mouse: say } = held("training");
+  run(0.3);
+  foe(g, 3, -3);
+  let seq = 0, x = 0;
+  const mouse = (dx: number) => { x += dx; assert.ok(say(++seq, x), "taken in"); };
+  mouse(0);
+  run(0.03);
+  for (let i = 0; i < 40; i++) { mouse(-0.08); run(0.025); }
+  const yaw = g.yaw;
+  run(3);
+  assert.equal(g.yaw, yaw, "turned away with the mouse, it stays turned away");
+  run(0.5, { guard: true });
+  assert.equal(g.yaw, yaw, "and Guard on the phone doesn't fetch it back either");
+  const f = foe(g, 0, -6);
+  g.yaw = 0;
+  g.lock = f.id;
+  for (let i = 0; i < 4; i++) { mouse(0.04); run(0.025); }
+  assert.equal(g.lock, f.id, "a small movement keeps the lock");
+  for (let i = 0; i < 14; i++) { mouse(0.08); run(0.025); }
+  assert.equal(g.lock, 0, "turning well away lets go of it");
+});

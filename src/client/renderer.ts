@@ -111,6 +111,8 @@ export interface RenderHooks {
    * (`frame` is then given the drawn size). Targets of every size used are kept, so changing it costs nothing.
    */
   out?: [number, number];
+  /** Gathers this frame with those before it into a picture of another size, which bloom is then laid over; null to go on with the frame alone. */
+  resolve?(from: Target): { tex: WebGLTexture; w: number; h: number; ldr: Target } | null;
   /** Takes the place of the last pass (edge smoothing), with the same inputs. */
   last?: WebGLProgram;
 }
@@ -408,7 +410,7 @@ void main(){
   o = vec4(texture(uSrc, f).rgb, 1.0);
 }`;
 
-type Target = {
+export type Target = {
   fb: WebGLFramebuffer;
   tex: WebGLTexture;
   depth?: WebGLRenderbuffer;
@@ -1138,13 +1140,14 @@ export class Renderer {
     g.disable(g.BLEND);
     // ——— composite: tone map, vignette, RGB split, speed lines ———
     const out = this.hooks?.out ?? [w, h];
-    g.bindFramebuffer(g.FRAMEBUFFER, s.aa === false ? null : this.ldrT!.fb);
+    const full = this.hooks?.resolve?.(this.hdrT!) ?? null;
+    g.bindFramebuffer(g.FRAMEBUFFER, s.aa === false ? null : (full?.ldr ?? this.ldrT!).fb);
     if (s.aa === false) g.viewport(0, 0, out[0], out[1]);
-    else g.viewport(0, 0, w, h);
+    else g.viewport(0, 0, full?.w ?? w, full?.h ?? h);
     const c = this.hooks?.composite ?? this.composite!;
     g.useProgram(c);
     g.activeTexture(g.TEXTURE0);
-    g.bindTexture(g.TEXTURE_2D, this.hdrT!.tex);
+    g.bindTexture(g.TEXTURE_2D, full?.tex ?? this.hdrT!.tex);
     g.uniform1i(this.u(c, "uScene"), 0);
     g.activeTexture(g.TEXTURE1);
     g.bindTexture(g.TEXTURE_2D, this.bloomT[0]?.tex ?? this.hdrT!.tex);
@@ -1168,9 +1171,9 @@ export class Renderer {
     const last = this.hooks?.last ?? this.fxaa!;
     g.useProgram(last);
     g.activeTexture(g.TEXTURE0);
-    g.bindTexture(g.TEXTURE_2D, this.ldrT!.tex);
+    g.bindTexture(g.TEXTURE_2D, (full?.ldr ?? this.ldrT!).tex);
     g.uniform1i(this.u(last, "uSrc"), 0);
-    g.uniform2f(this.u(last, "uTexel"), 1 / w, 1 / h);
+    g.uniform2f(this.u(last, "uTexel"), 1 / (full?.w ?? w), 1 / (full?.h ?? h));
     this.quadDraw();
     g.enable(g.DEPTH_TEST);
   }

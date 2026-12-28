@@ -12,7 +12,7 @@
  */
 import { HEIGHT_GLSL, height } from "../shared/sunboundworld.ts";
 import { PART } from "./sunboundparts.ts";
-import { FXAA_FS, QUAD_VS, type FrameCtx, type RenderHooks, type Renderer, type ViewDraw } from "./renderer.ts";
+import { FXAA_FS, QUAD_VS, type FrameCtx, type RenderHooks, type Renderer, type Target, type ViewDraw } from "./renderer.ts";
 import type { V3 } from "../shared/sunbound.ts";
 import { GpuTimer } from "./sunboundperf.ts";
 import { PRESETS, type Gfx } from "./sunboundquality.ts";
@@ -20,6 +20,7 @@ import { PRESETS, type Gfx } from "./sunboundquality.ts";
 export const SOLID_STRIDE = 14;
 /** `r`: how far its vertices reach from their own bone. */
 import { PLANET_FS, type Planet } from "./sunboundwarsky.ts";
+import { OPEN, Resolve, type Carry } from "./sunboundresolve.ts";
 import { BREATH_FS, BREATH_VS, CLOUD_FS, ORBIT_FS, POOL_FS, POOL_VS, mirrored, type Breath, type Clouds, type Orbit, type Pool } from "./sunboundskies.ts";
 
 export type Mesh = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; r: number; /** Its places, when it is wide and heavy: see sunboundparts.ts. */ parts?: Float32Array };
@@ -90,6 +91,8 @@ export type Frame = {
   shafts?: number;
   /** Height of open water above the eye, if there is any. */
   sea?: number;
+  /** What is carried along with the eye: a cabin, a sled. */
+  carry?: Carry | null;
   /** Reenacted's own: sheets of cloud, water that reflects, and the planet from outside. */
   clouds?: Clouds;
   pool?: Pool;
@@ -706,8 +709,10 @@ void main(){
 }`;
 const FINAL_FS = `
 in vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomOn, uBloomStrength, uExposure, uVignette, uTime; uniform vec2 uAspect;
-uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm, uCool; uniform vec2 uMove, uTone; uniform vec4 uFlashC, uBlade;
+uniform float uPacked, uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm, uCool; uniform vec2 uMove, uTone; uniform vec4 uFlashC, uBlade;
 out vec4 o;
+${OPEN}
+vec3 seen(vec2 p){ vec3 c = texture(uScene,p).rgb; return uPacked>0.5 ? opened(c) : c; }
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
@@ -720,11 +725,11 @@ void main(){
   uv += band*vec2(sin(uv.y*190.0+uTime*5.1)+sin(uv.x*70.0-uTime*3.0), sin(uv.x*95.0+uTime*6.3)*0.8+sin(uv.y*240.0-uTime*8.0))*0.00075;
   vec2 d = uv-0.5; vec3 c;
   float split = uSight*0.004+uHurt*0.003;
-  if(split>0.0) c = vec3(texture(uScene,uv+d*split).r,texture(uScene,uv).g,texture(uScene,uv-d*split).b); else c = texture(uScene,uv).rgb;
+  if(split>0.0) c = vec3(seen(uv+d*split).r,seen(uv).g,seen(uv-d*split).b); else c = seen(uv);
   // The world smears when the head turns; the sword in the hand does not.
   if(dot(uMove,uMove)>1e-7){
     vec3 s = c; float n = 1.0, off = smoothstep(0.02,0.07,length(ba-be*clamp(dot(ba,be)/max(1e-5,dot(be,be)),0.0,1.0)));
-    for(int i=1;i<=4;i++){ vec2 q = uMove*float(i)*0.125*off; s += texture(uScene,clamp(uv+q,0.001,0.999)).rgb+texture(uScene,clamp(uv-q,0.001,0.999)).rgb; n += 2.0; }
+    for(int i=1;i<=4;i++){ vec2 q = uMove*float(i)*0.125*off; s += seen(clamp(uv+q,0.001,0.999))+seen(clamp(uv-q,0.001,0.999)); n += 2.0; }
     c = s/n;
   }
   if(uBloomOn>0.5) c += texture(uBloom,uv).rgb*uBloomStrength;
@@ -749,7 +754,8 @@ void main(){
   float bar = uBars*0.115; c *= step(bar,vUv.y)*step(vUv.y,1.0-bar);
   c = pow(max(c*uTone.x,0.0),vec3(1.0/(2.2*uTone.y)));
   c += (h(vUv*vec2(1913.0,1177.0)+fract(uTime)*17.0)-0.5)*uGrain*step(bar,vUv.y)*step(vUv.y,1.0-bar);
-  o = vec4(c, dot(c,vec3(0.299,0.587,0.114)));
+  // What the edge smoothing goes by. Where many frames were gathered there is nothing left to smooth.
+  o = vec4(c, mix(0.5,dot(c,vec3(0.299,0.587,0.114)),uPacked>0.5 ? smoothstep(0.02,0.25,texture(uScene,uv).a) : 1.0));
 }`;
 
 /** Edge smoothing, then a little crispness back: the picture is often drawn smaller than the screen. */
@@ -761,6 +767,14 @@ void main(){
   // Less where the edge is hard already, so nothing gets a bright outline.
   vec3 k = sqrt(clamp(min(lo,1.0-hi)/max(hi,1e-3),0.0,1.0));
   o.rgb = clamp(o.rgb+(o.rgb*4.0-a-b-c-d)*k*0.17,lo*0.9,min(vec3(1.0),hi*1.06));
+}`;
+
+/** For a picture gathered from many frames: its edges are smooth already, so only the crispness. Capped by its own neighbours, so nothing rings. */
+const CRISP_FS = FXAA_FS.replace("void main(){", "void smoothed(){") + `
+void main(){
+  smoothed(); vec3 m = o.rgb, a = texture(uSrc,vUv+vec2(uTexel.x,0.0)).rgb, b = texture(uSrc,vUv-vec2(uTexel.x,0.0)).rgb, c = texture(uSrc,vUv+vec2(0.0,uTexel.y)).rgb, d = texture(uSrc,vUv-vec2(0.0,uTexel.y)).rgb;
+  vec3 lo = min(m,min(min(a,b),min(c,d))), hi = max(m,max(max(a,b),max(c,d))), k = sqrt(clamp(min(lo,1.0-hi)/max(hi,1e-3),0.0,1.0))*-0.155;
+  o = vec4(clamp((m+(a+b+c+d)*k)/(1.0+4.0*k),0.0,1.0),1.0);
 }`;
 
 type Level = { tex: WebGLTexture; ox: number; oz: number; cell: number; /** Lowest and highest ground in each tile. */ lo: Float32Array; hi: Float32Array };
@@ -842,6 +856,8 @@ export class SunGfx {
   drawn = 0;
   readonly timer: GpuTimer;
   prepass = true;
+  readonly resolve: Resolve;
+  private lasts: WebGLProgram[];
   constructor(r: Renderer) {
     if (!r.webgl2 || !r.hdr) throw Error("SUNBOUND needs WebGL 2 with float textures. Try a current Chrome, Edge, Safari or Firefox.");
     this.r = r;
@@ -894,12 +910,14 @@ export class SunGfx {
     // A 1×1 depth texture stands in for shadow maps that are off: every sampler stays valid.
     this.dummy = gl.createTexture()!;
     this.depthTexture(this.dummy, 1);
+    this.lasts = [r.program(QUAD_VS, CRISP_FS), r.program(QUAD_VS, LAST_FS)];
+    this.resolve = new Resolve(r, () => this.drawQuad());
     this.hooks = {
       noReflection: true,
       settings: { shadow: 16, reflect: false, bloomLevels: 3, bloomStep: 4, post: true, scale: 1, soft: 1, aa: true },
       shadowBox: { r: 1, back: 1, far: 3, snap: false },
       composite: r.program(QUAD_VS, FINAL_FS),
-      last: r.program(QUAD_VS, LAST_FS),
+      last: this.lasts[0],
       shadow: () => this.shadows(),
       sky: (v, ctx) => {
         this.bake(ctx);
@@ -907,8 +925,10 @@ export class SunGfx {
       },
       opaque: (v, ctx) => this.opaque(v, ctx),
       transparent: (_v, ctx) => this.transparent(ctx),
+      resolve: (from) => this.gather(from),
       compositeUniforms: (p) => {
         const g = this.frame.grade;
+        gl.uniform1f(r.u(p, "uPacked"), this.q.aa ? 1 : 0);
         gl.uniform1f(r.u(p, "uSight"), g.sight);
         gl.uniform1f(r.u(p, "uHurt"), g.hurt);
         gl.uniform1f(r.u(p, "uFade"), g.fade);
@@ -927,6 +947,19 @@ export class SunGfx {
     };
     r.hooks = this.hooks;
   }
+  /** The frame just drawn, gathered with those before it into one of the canvas's own size. */
+  private gather(from: Target) {
+    this.hooks.last = this.lasts[this.q.aa ? 0 : 1];
+    if (!this.q.aa) return null;
+    if (this.depth?.w !== from.w || this.depth.h !== from.h || !this.copied) this.copyDepth();
+    this.copied = false;
+    const gl = this.gl;
+    gl.bindVertexArray(this.r.vao!);
+    const out = this.resolve.run(from, this.depth!.tex, this.hooks.out ?? [from.w, from.h]);
+    gl.bindVertexArray(this.r.vao!);
+    return out;
+  }
+  private copied = false;
   /** The player's own screen: brightness and gamma, 1 as the pictures were made. */
   bright = 1;
   gamma = 1;
@@ -1216,7 +1249,7 @@ export class SunGfx {
     gl.viewport(0, 0, this.r.shadow!.size, this.r.shadow!.size);
     gl.useProgram(this.r.depthProg!);
   }
-  private mirror: { fb: WebGLFramebuffer; tex: WebGLTexture; depth: WebGLRenderbuffer; w: number; h: number; age: number } | null = null;
+  private mirror: { fb: WebGLFramebuffer; tex: WebGLTexture; depth: WebGLRenderbuffer; w: number; h: number; age: number; vp: number[]; eye: V3 } | null = null;
   /** The world upside down, for water to show. Small and now and then where the card is slow: a picture kept, not a live one. */
   private reflection(pool: Pool) {
     const gl = this.gl,
@@ -1238,12 +1271,17 @@ export class SunGfx {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      this.mirror = { fb, tex, depth, w, h, age: 1e9 };
+      this.mirror = { fb, tex, depth, w, h, age: 1e9, vp: [...f.vp], eye: [...f.eye] };
     }
     const m = this.mirror;
-    // On the frames the middle shadow map leaves free: the two dearest never fall together.
-    if (++m.age < 8 && this.q.shadow < 4 && this.beat % [4, 2, 2][this.q.reflect] !== 1) return;
+    // On the frames the shadow maps leave free: the two dearest never fall together. But a head that
+    // turns quickly sees round the edge of an old one, so then it is drawn every time.
+    let turned = 0;
+    for (let i = 0; i < 12; i++) turned = Math.max(turned, Math.abs(f.vp[i] - m.vp[i]));
+    if (++m.age < 8 && turned < 0.07 && this.q.shadow < 4 && this.beat % [4, 2, 2][this.q.reflect] !== 1) return;
     m.age = 0;
+    m.vp = [...f.vp];
+    m.eye = [...f.eye];
     gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb);
     gl.viewport(0, 0, w, h);
     gl.colorMask(true, true, true, true);
@@ -1314,6 +1352,9 @@ export class SunGfx {
     gl.uniform1i(r.u(p, "uRings"), n);
     if (n) gl.uniform3fv(r.u(p, "uRing[0]"), o.rings);
     gl.uniform1f(r.u(p, "uHave"), this.mirror ? 1 : 0);
+    const w = this.mirror;
+    gl.uniformMatrix4fv(r.u(p, "uWas"), false, w?.vp ?? f.vp);
+    gl.uniform3f(r.u(p, "uWent"), f.eye[0] - (w?.eye[0] ?? f.eye[0]), f.eye[1] - (w?.eye[1] ?? f.eye[1]), f.eye[2] - (w?.eye[2] ?? f.eye[2]));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.mirror?.tex ?? this.noise);
     gl.uniform1i(r.u(p, "uMirror"), 0);
@@ -1606,11 +1647,9 @@ export class SunGfx {
   /** One for each size the picture is drawn at, so changing it makes nothing anew. */
   private depths = new Map<number, NonNullable<SunGfx["depth"]>>();
   /** The picture's depth, copied where a shader can read it, then the darkening and the dust it implies. */
-  private occlude(ao: boolean, shaft: number) {
+  private copyDepth() {
     const gl = this.gl,
-      r = this.r,
-      T = r.hdrT;
-    if (!T) return;
+      T = this.r.hdrT!;
     if (this.depths.size > 11) {
       for (const d of this.depths.values()) {
         for (const t of [d.tex, d.half]) gl.deleteTexture(t);
@@ -1641,6 +1680,18 @@ export class SunGfx {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, D.fb);
     gl.blitFramebuffer(0, 0, T.w, T.h, 0, 0, T.w, T.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
+    this.copied = true;
+  }
+  private occlude(ao: boolean, shaft: number) {
+    const gl = this.gl,
+      r = this.r,
+      T = r.hdrT;
+    if (!T) return;
+    this.copyDepth();
+    const D = this.depth!,
+      w = Math.ceil(T.w / 2),
+      h = Math.ceil(T.h / 2);
     gl.bindFramebuffer(gl.FRAMEBUFFER, D.halfFB);
     gl.viewport(0, 0, w, h);
     const sun = this.maps[1],

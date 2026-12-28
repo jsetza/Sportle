@@ -17,7 +17,7 @@ import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock, lean } from "./snapclock.ts";
 import { Motes, type Mote } from "./sunboundmotes.ts";
-import { Flex, Governor, PRESETS, pixels, relieve, type Gfx, type Preset } from "./sunboundquality.ts";
+import { Flex, Governor, PRESETS, canvasPixels, pixels, relieve, type Gfx, type Preset } from "./sunboundquality.ts";
 import { SunGfx, type Item, type Look, type Mesh, type Frame } from "./sunboundgfx.ts";
 import { Steps } from "./sunboundstep.ts";
 import { makeModel } from "./sunboundmake.ts";
@@ -449,6 +449,8 @@ export class SunScene {
   readonly flex = new Flex();
   /** The size the world is drawn at: the canvas's own, or a share of it. */
   drawnAt: [number, number] = [8, 8];
+  /** The size the world would be drawn at with nothing given up. */
+  whole: [number, number] = [8, 8];
   /** Few particles and plain effects: set by the look in force. */
   private lean = false;
   /** How much sand is thrown up: the look's share of what the player asked for. */
@@ -515,7 +517,9 @@ export class SunScene {
   }
   private jolt(k: number, from?: V3) {
     if (!this.mine) return;
-    this.shakeAmt = Math.min(1.6, this.shakeAmt + k * this.opt.shake * (this.opt.calm ? 0.25 : 1));
+    // Many at once are one shaking, not a sum: only what is stronger than what is going on adds much.
+    const more = k * this.opt.shake * (this.opt.calm ? 0.25 : 1);
+    this.shakeAmt = Math.min(1.1, Math.max(this.shakeAmt, more) + 0.25 * Math.min(this.shakeAmt, more));
     if (from) this.kick = add(this.kick, scale3(from, k * this.opt.shake * (this.opt.calm ? 0.2 : 1)));
   }
   private happen(e: SunEvent, v: SunView, early = false) {
@@ -1073,6 +1077,11 @@ export class SunScene {
     this.windNow = f.wind;
     const light: Lighting = { sunDir: f.look.sunA, sunColor: [0, 0, 0], skyAmb: [0, 0, 0], groundAmb: [0, 0, 0], spots: [], sky: [0, 0, 0], fogNear: 1, fogFar: 2, exposure: f.look.exposure * this.tone.exposure, bloom: 0.055 } as unknown as Lighting;
     const draw: ViewDraw = { rect: [0, 0, ...this.drawnAt], vp: f.vp, eye: [0, 0, 0], dynamic: NONE, fx: NONE } as unknown as ViewDraw;
+    if (this.gfx.q.aa) {
+      // Drawn part of a pixel aside, somewhere else each time: together the frames hold more than any one of them.
+      const k = this.gfx.resolve.aim(f.vp, f.handVP, f.invVP, f.eye, ...this.drawnAt, f.carry ?? (v?.sled ? { r: 2.6, q: [0, 0, 0, 1] } : null));
+      f.vp = k.vp, f.handVP = k.hand, f.invVP = k.inv;
+    }
     this.gfx.timer.begin();
     this.r.frame(...this.drawnAt, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.55, focus: [0.5, 0.5] }, this.t);
     this.gfx.timer.end();
@@ -1129,16 +1138,19 @@ export class SunScene {
   private size(gap: number) {
     if (!document.hidden && !this.still && this.governor.frame(gap, this.work, this.gfx.timer.ms, this.flex.share)) this.applyLook();
     this.thrown = this.opt.sand * this.gfx.q.sand;
-    const [w, h] = pixels(this.gfx.q, this.canvas.clientWidth || 1, this.canvas.clientHeight || 1, devicePixelRatio || 1);
+    const box = [this.gfx.q, this.canvas.clientWidth || 1, this.canvas.clientHeight || 1, devicePixelRatio || 1] as const,
+      [w, h] = canvasPixels(...box),
+      world = pixels(...box);
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
     }
     this.w = w;
     this.h = h;
+    this.whole = world;
     const quick = this.look0.auto && this.look0.autoScale && !document.hidden,
       s = quick && !this.still ? this.flex.frame(gap, this.gfx.timer.last, this.governor.want()) : quick ? this.flex.share : 1;
-    this.drawnAt = s === 1 ? [w, h] : [Math.round((w * s) / 8) * 8, Math.round((h * s) / 8) * 8];
+    this.drawnAt = s === 1 ? world : [Math.round((world[0] * s) / 8) * 8, Math.round((world[1] * s) / 8) * 8];
     this.gfx.hooks.out = [w, h];
   }
   private camera(eye: V3, view: Q4, fov: number) {
@@ -1363,6 +1375,8 @@ export class SunScene {
     const y = shown[1] + this.lead[1], from = ground(bx, bz, y + 0.4), up = Math.abs(y - from) < 0.12 ? clamp(ground(s[0], s[1], y + 0.4) - from, -0.5, 0.5) : 0;
     return [s[0] - shown[0], this.lead[1] + up, s[1] - shown[2]];
   }
+  private wasOut: { eye: V3; q: Q4; fov: number } | null = null;
+  private home: { eye: V3; q: Q4; fov: number; t: number } | null = null;
   private calmY = 0;
   private calmAt: [number, number] = [0, 0];
   /** On the creature or the sled, bumps shorter than a breath are taken out of the view, as far as the settings ask. */
@@ -1428,7 +1442,7 @@ export class SunScene {
     this.kick = scale3(this.kick, Math.exp(-dt * 9));
     let sh = this.shakeAmt;
     if (falling) sh += (0.12 + 0.5 * smooth(12, 30, v.st)) * calm;
-    const S = (s: number) => Math.sin(this.t * 31 + s * 7) * 0.6 + Math.sin(this.t * 53 + s * 13) * 0.4;
+    const S = (s: number) => Math.sin(this.t * 21 + s * 7) * 0.65 + Math.sin(this.t * 34 + s * 13) * 0.35;
     const right = rightOf(yaw);
     this.viewer = [x, y + (riding ? 1.42 : TUNING.eye), z];
     const eye: V3 = [x + right[0] * bobX + S(1) * sh * 0.045, y + this.eyeH + bobY + S(2) * sh * 0.055, z + right[2] * bobX + S(3) * sh * 0.045];
@@ -1463,7 +1477,7 @@ export class SunScene {
     const lens = v.stage === "swallow" ? 1 - 0.34 * smooth(17.5, 21, v.st) * (1 - smooth(31, 34, v.st)) : 1;
     const fov = Math.min(105, this.opt.fov * (this.fovK + this.crowd + this.gait.fov + (dg ? dg.fov * film : 0) - 0.07 * this.near * film) * (falling ? 1.08 : 1) * lens * (gun ? lerp(1, GUN[gun].zoom, smooth(0, 1, this.hands.aim)) : 1));
     this.fovNow = fov;
-    const view = qmul(viewRotation(yaw + (ct ? ct.yaw * lean : 0), pitch + this.gait.pitch + S(4) * sh * 0.02 + this.kick[1] + this.hands.climb * this.opt.shake * calm + (dg ? dg.pitch * film : 0) + (did ? did.pitch * film : 0) + (ct ? ct.pitch * lean : 0)), rz(this.roll + this.gait.roll + (did ? did.roll * film : 0) + S(5) * sh * 0.012 - (dg ? dg.roll * calm : 0) - (ct ? ct.roll * lean : 0) + this.near * this.lately * 0.035 * calm));
+    const view = qmul(viewRotation(yaw + (ct ? ct.yaw * lean : 0), pitch + this.gait.pitch + S(4) * sh * 0.009 + this.kick[1] + this.hands.climb * this.opt.shake * calm + (dg ? dg.pitch * film : 0) + (did ? did.pitch * film : 0) + (ct ? ct.pitch * lean : 0)), rz(this.roll + this.gait.roll + (did ? did.roll * film : 0) + S(5) * sh * 0.008 - (dg ? dg.roll * calm : 0) - (ct ? ct.roll * lean : 0) + this.near * this.lately * 0.035 * calm));
     // Outside the body, if that is how they like it: never through scenery.
     const third = this.opt.view !== "first" && !this.over && !this.reel && !falling && (!sled || v.stage === "run" || v.stage === "dive") && lying >= 1 && v.phase === "play" && v.stage !== "swallow" && v.stage !== "blade";
     this.behind += ((third ? 1 : 0) - this.behind) * (1 - Math.exp(-dt * 7));
@@ -1485,6 +1499,7 @@ export class SunScene {
     const got = this.shot(v, { x, y, z, yaw }, dt);
     let look2 = view,
       lens2 = fov;
+    const outside = !!got && got.w > 0.5;
     if (got) {
       const { shot, w } = got,
         q = qmul(viewRotation(shot.yaw, shot.pitch), rz(shot.roll));
@@ -1495,11 +1510,26 @@ export class SunScene {
       look2 = slerp(view, q, w);
       lens2 = lerp(fov, shot.fov, w);
     }
+    // Out of a picture and back into their own eyes the camera travels: it is never simply somewhere else.
+    if (this.wasOut && !outside && !this.reel && same) this.home = { eye: sub(this.wasOut.eye, body), q: this.wasOut.q, fov: this.wasOut.fov, t: 0 };
+    this.wasOut = outside && !this.over && !this.reel ? { eye: [...eye], q: look2, fov: lens2 } : null;
+    if (outside || !same || this.reel || this.over) this.home = null;
+    if (this.home) {
+      const h = this.home, far = Math.hypot(...h.eye);
+      h.t += dt / clamp(0.35 + far / 160, 0.4, 0.85);
+      if (h.t >= 1) this.home = null;
+      else {
+        const u = 1 - smooth(0, 1, h.t);
+        for (let i = 0; i < 3; i++) eye[i] += h.eye[i] * u;
+        look2 = slerp(look2, h.q, u);
+        lens2 = lerp(lens2, h.fov, u);
+      }
+    }
     // Wherever it is, never in the sand: over the highest of what is under and just around it, as drawn.
     let sand = -1e9;
     for (const [u, w] of [[0, 0], [CLEAR, 0], [-CLEAR, 0], [0, CLEAR], [0, -CLEAR]]) sand = Math.max(sand, height(eye[0] + u, eye[2] + w) + this.heaped(eye[0] + u, eye[2] + w));
     if (!falling && v.stage !== "swallow") eye[1] = Math.max(eye[1], sand + CLEAR);
-    const shown = (this.behind > 0.35 && this.boom > 0.3) || (!!got && got.w > 0.12);
+    const shown = (this.behind > 0.35 && this.boom > 0.3) || (!!got && got.w > 0.12) || (!!this.home && this.home.t < 0.8);
     this.base3 = shown ? sub(body, eye) : null;
     this.viewQ = look2;
     const cam = this.camera(eye, look2, lens2);

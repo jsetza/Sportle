@@ -16,17 +16,21 @@ import { sagaWish } from "./sunboundsaga.ts";
 import { byPhone, eyeOf, foeAlive, gapTo, midOf, type Foe, type Sun } from "./sunboundstate.ts";
 
 /** Radians a cut of the hand may be off a line and still count as along it; the same for a guard to get past; how near an enemy has to be to be faced; how fast the view turns; how much of the steering is done for it. */
-export const THUMB = { snap: 0.72, past: 1.05, near: 8.5, turn: 2.7, aim: 4.4, wait: 0.75, cone: 0.95, steady: 0.5 } as const;
+export const THUMB = { snap: 0.72, past: 1.05, near: 8.5, turn: 2.7, aim: 4.4, wait: 0.75, cone: 0.95, steady: 0.5, mouse: 20, still: 0.42 } as const;
 /** Playing on a phone that wants help. */
 export const eased = (g: Sun, now?: number) => g.phone.ease && byPhone(g, now);
 /** On its way to the next step by itself: asked for, and no thumb on the stick. */
 export const walking = (g: Sun, now?: number) => g.phone.go && Math.hypot(...g.phone.mv) < 0.05 && byPhone(g, now);
 
-type Eye = { /** Who the view is on, and since when. */ on: number; /** The look pad was used, or the view was sent somewhere: until when. */ hands: number; to: V3 | null; until: number; /** Aim took this lock, so letting go of Aim gives it back. */ took: boolean; side: number; /** The Cut button was pressed at this one: until when it is turned to. */ cut: number; cutBy: number; /** Walking, and getting nowhere: for how long, and which way it tries next. */ stuck: number; way: number; x: number; z: number; aside: number };
+type Eye = { /** On its way round to somebody. */ coming?: boolean; /** Who the view is on, and since when. */ on: number; /** The look pad was used, or the view was sent somewhere: until when. */ hands: number; to: V3 | null; until: number; /** Aim took this lock, so letting go of Aim gives it back. */ took: boolean; side: number; /** The Cut button was pressed at this one: until when it is turned to. */ cut: number; cutBy: number; /** Walking, and getting nowhere: for how long, and which way it tries next. */ stuck: number; way: number; x: number; z: number; aside: number };
 const eyes = new WeakMap<Sun, Eye>();
 const eye = (g: Sun) => { let e = eyes.get(g); if (!e) eyes.set(g, (e = { on: 0, hands: -9, to: null, until: -9, took: false, side: 1, cut: 0, cutBy: -9, stuck: 0, way: 1, x: 0, z: 0, aside: -9 })); return e; };
 /** A thumb on the look pad: the view is theirs, now and for a moment after. */
 export const looked = (g: Sun) => { const e = eye(g); e.hands = g.time; e.to = null; };
+/** A mouse turned it: whoever has one looks where they like, and nothing turns the view for them until it has lain still for a long while. */
+export const steered = (g: Sun) => { const e = eye(g); e.hands = Math.max(e.hands, g.time + THUMB.mouse); e.to = null; e.cutBy = -9; };
+/** Is somebody turning the view themselves just now? */
+export const ownEyes = (g: Sun) => g.time - eye(g).hands < THUMB.wait;
 /** "Show me": the view turns to a place, once. */
 export const lookTo = (g: Sun, at: V3) => { const e = eye(g); e.to = at; e.until = g.time + 1.1; e.hands = -9; };
 
@@ -160,6 +164,8 @@ export function stepThumb(g: Sun, dt: number, now: number) {
     return;
   }
   if (e.took) (g.lock = 0), (e.took = false);
+  // With a mouse in the other hand the view is nobody else's.
+  if (e.hands > g.time) return;
   // Guard and Cut are buttons that mean somebody: the one whose blow lands next, or the one it was pressed at.
   if (g.mode === "walk" && !g.lock) {
     const struck = g.phone.guard ? g.foes.filter((f) => foeAlive(f) && (f.s === "wind" || f.s === "strike") && !f.done && gapTo(g, f) < 7).sort((a, b) => b.a / (b.span || 1) - a.a / (a.span || 1))[0] : g.time < e.cutBy ? g.foes.find((f) => f.id === e.cut && foeAlive(f)) : undefined;
@@ -170,5 +176,8 @@ export function stepThumb(g: Sun, dt: number, now: number) {
   const old = g.foes.find((f) => f.id === e.on), good = (f: Foe) => foeAlive(f) && f.s !== "under" && f.seen && gapTo(g, f) < THUMB.near && Math.abs(f.y - g.y) < 3, blow = (f: Foe) => (f.s === "wind" || f.s === "strike") && !f.done;
   const f = old && good(old) && !g.foes.some((q) => q !== old && good(q) && blow(q) && !blow(old)) ? old : g.foes.filter(good).sort((a, b) => gapTo(g, a) - (blow(a) ? 4 : 0) - gapTo(g, b) + (blow(b) ? 4 : 0))[0];
   e.on = f?.id ?? 0;
-  if (f && Math.abs(wrap(yawTo(g.x, g.z, f.x, f.z) - g.yaw)) > 0.05) turn(g, midOf(f), blow(f) ? THUMB.turn * 1.8 : THUMB.turn, dt, true);
+  // Somebody already well in view is left there: it only comes round to who isn't, and stops when they are.
+  const off = f ? Math.abs(wrap(yawTo(g.x, g.z, f.x, f.z) - g.yaw)) : 0;
+  e.coming = off > THUMB.still || (e.coming && off > 0.08);
+  if (f && e.coming) turn(g, midOf(f), blow(f) ? THUMB.turn * 1.8 : THUMB.turn, dt, true);
 }

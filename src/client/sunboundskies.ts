@@ -120,7 +120,7 @@ export const POOL_VS = `
 layout(location=0) in vec2 aQuad; uniform mat4 uVP; uniform vec4 uBox; uniform float uY; out vec3 vRel; out vec2 vQ;
 void main(){ vQ = aQuad*0.5+0.5; vRel = vec3(mix(uBox.x,uBox.y,vQ.x),uY,mix(uBox.z,uBox.w,vQ.y)); gl_Position = uVP*vec4(vRel,1.0); }`;
 export const POOL_FS = (SKY: string, TONE: string) => `
-in vec3 vRel; in vec2 vQ; out vec4 fragColor; uniform sampler2D uMirror; uniform vec2 uSize, uDrift; uniform vec3 uRing[6]; uniform int uRings; uniform vec4 uBox, uTint; uniform float uEyeY, uShake, uHave, uSwell;
+in vec3 vRel; in vec2 vQ; out vec4 fragColor; uniform sampler2D uMirror; uniform mat4 uWas; uniform vec3 uWent; uniform vec2 uSize, uDrift; uniform vec3 uRing[6]; uniform int uRings; uniform vec4 uBox, uTint; uniform float uEyeY, uShake, uHave, uSwell;
 ${SKY}${TONE}
 void main(){
   vec2 w = vRel.xz+uDrift; float dist = length(vRel); vec3 V = -vRel/dist;
@@ -145,7 +145,7 @@ void main(){
     n += uSwell*vec2(c2-c1,c3-c1)*0.22*far;
     if(dist<26.0){ vec2 cell = floor(w*1.7), q = fract(w*1.7)-0.5; float s = h21(cell), t1 = fract(uClock*1.3+s), r1 = length(q-0.22*vec2(s-0.5,fract(s*37.0)-0.5)); n += uSwell*normalize(q+1e-3)*sin((r1-t1*0.5)*62.0)*exp(-abs(r1-t1*0.5)*26.0)*(1.0-t1)*0.20*smoothstep(26.0,8.0,dist); }
   }
-  vec3 N = normalize(vec3(-n.x,1.0,-n.y)); vec2 uv = gl_FragCoord.xy/uSize;
+  vec3 N = normalize(vec3(-n.x,1.0,-n.y)); vec4 was = uWas*vec4(vRel+uWent,1.0); vec2 uv = was.w>0.01 ? was.xy/was.w*0.5+0.5 : gl_FragCoord.xy/uSize;
   float slope = 1.0/(1.0+dist*0.12);
   vec2 at = uv+vec2(n.x,-n.y*0.0+length(n)*0.5*sign(n.y))*0.16*slope;
   vec3 R = reflect(-V,N); R.y = abs(R.y);

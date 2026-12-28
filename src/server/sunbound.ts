@@ -17,7 +17,7 @@ import { askPose } from "./sunboundaura.ts";
 import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
-import { chosen, lookTo, looked, nearly } from "./sunboundthumb.ts";
+import { chosen, lookTo, looked, nearly, steered } from "./sunboundthumb.ts";
 import { guideFor } from "./sunboundguide.ts";
 import { announce, bring, smash, spireView } from "./sunboundspire.ts";
 import { wake, wrathView } from "./sunboundwrath.ts";
@@ -107,7 +107,13 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   if (c.look && g.phase === "play" && !g.paused && !wait) {
     const dx = clamp(i.look[0] - c.look[0], -MOST_TURN, MOST_TURN),
       dy = clamp(i.look[1] - c.look[1], -3, 3);
-    if (from === "phone" && Math.hypot(dx, dy) > 0.002) looked(g);
+    if (Math.hypot(dx, dy) > 0.002) from === "phone" ? looked(g) : steered(g);
+    // Turned away from whoever was locked: that is letting go of them, not something to be pulled back from.
+    if (g.lock && from === "tv" && Math.abs(dx) + Math.abs(dy) > 0.001) {
+      g.aside = g.time - g.lookedAt > 0.5 ? dx : g.aside + dx;
+      g.lookedAt = g.time;
+      if (Math.abs(g.aside) > 0.55) (g.lock = 0), (g.aside = 0);
+    }
     g.yaw = wrap(g.yaw + dx);
     g.pitch = clamp(g.pitch + dy, PITCH[0], PITCH[1]);
   }

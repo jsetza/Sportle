@@ -52,6 +52,10 @@ export class Helion {
   private blind = 0;
   private solid = true;
   private lookAt = 0;
+  /** Which side the mark at the edge is on, whether it is at the edge at all, and how far it has faded in there. */
+  private side = 0;
+  private out = false;
+  private inAt = 0;
 
   /** "Show route" was pressed. */
   ask(t: number) {
@@ -141,7 +145,10 @@ export class Helion {
     // In reach: the button at the thing itself says the rest.
     if (s.prompt && Math.hypot(s.prompt.x - x, s.prompt.z - z) < 4) return;
     const q = l.project(x, y, z);
-    if (!q || q.x < 0.03 || q.x > 0.97 || q.y < 0.03) return this.edge(p, n, l, s, d, warn, loud);
+    // It leaves the view a little later than it comes back into it, so on the border it doesn't jump to and fro.
+    const m = this.out ? 0.075 : 0.02;
+    if (!q || q.x < m || q.x > 1 - m || q.y < 0.03) return this.edge(p, n, l, s, d, warn, loud);
+    if (this.out) (this.out = false), (this.inAt = t);
     if (l.flown) return void (q.y > 0.97 && this.edge(p, n, l, s, d, warn, loud));
     if (q.y > 0.94 && d < 4) return;
     if (asked) this.trail(p, s, n, l);
@@ -230,7 +237,7 @@ export class Helion {
     for (let i = 0; i < (k > 0.6 ? 3 : 2); i++) this.head(p, x + s * i * 22 * p.u, y, s > 0 ? 0 : Math.PI, 15 * p.u, i ? LIT : EDGE);
     p.label(s > 0 ? "Lean right" : "Lean left", x + s * 20 * p.u, y + 34 * p.u, 16 * p.u, 0.95);
   }
-  private head(p: Pen, x: number, y: number, a: number, r: number, colour: string) {
+  private head(p: Pen, x: number, y: number, a: number, r: number, colour: string, alpha = 1) {
     const c = p.c;
     c.save();
     c.translate(x, y);
@@ -241,7 +248,7 @@ export class Helion {
     c.lineTo(-r * 0.15, 0);
     c.lineTo(-r * 0.6, r * 0.8);
     c.closePath();
-    c.globalAlpha = 0.95;
+    c.globalAlpha = 0.95 * alpha;
     c.lineWidth = 3 * p.u;
     c.strokeStyle = DARK;
     c.stroke();
@@ -326,25 +333,30 @@ export class Helion {
   /** Behind you, or off to a side: a hollow shape at the edge, and which way to turn. */
   private edge(p: Pen, n: Guide, l: Look, s: View, d: number, warn: boolean, loud: boolean) {
     const a = wrap(Math.atan2(n.at![0] - s.x, -(n.at![2] - s.z)) - l.yaw),
-      side = a < 0 ? -1 : 1,
+      // Straight behind, either side is as good: it stays on the one it is on until the other is plainly shorter.
+      side = !this.out || !this.side || Math.abs(a) < Math.PI - 0.7 ? (a < 0 ? -1 : 1) : this.side,
       x = side < 0 ? 34 * p.u : p.w - 34 * p.u,
       y = p.h * 0.5,
       c = p.c,
       r = (loud ? 17 : 13) * p.u;
+    if (!this.out || side !== this.side) this.inAt = performance.now();
+    this.out = true;
+    this.side = side;
+    const shown = clamp((performance.now() - this.inAt) / 260, 0, 1);
     if (l.flown && Math.abs(a) < 0.6) {
       const q = l.project(...n.at!), up = !q || q.y < 0.5, Y = up ? p.h * 0.17 : p.h * 0.8;
       this.gem(p, p.w / 2, Y, r, LIT, DEEP, 0, 0);
       this.head(p, p.w / 2, Y + (up ? -17 : 17) * p.u, up ? -Math.PI / 2 : Math.PI / 2, 8 * p.u, EDGE);
       return p.label(up ? "Look up" : "Look down", p.w / 2 + 20 * p.u, Y + 5 * p.u, 15 * p.u, 1, "left");
     }
-    this.gem(p, x, y, r, warn ? WARN : LIT, DEEP, 0, 0);
-    this.head(p, x + side * 17 * p.u, y, side > 0 ? 0 : Math.PI, 8 * p.u, EDGE);
+    this.gem(p, x, y, r, warn ? WARN : LIT, DEEP, 0, 0, shown);
+    this.head(p, x + side * 17 * p.u, y, side > 0 ? 0 : Math.PI, 8 * p.u, EDGE, shown);
     const align = side < 0 ? "left" : "right",
       tx = x - side * 20 * p.u;
-    p.label(Math.abs(a) > 2.2 ? "Behind you" : side < 0 ? "Turn left" : "Turn right", tx, y - 2 * p.u, (loud ? 19 : 15) * p.u, 1, align);
-    if (d > 4) p.label(Math.round(d) + " m" + (n.to ? " " + n.to : ""), tx, y + 17 * p.u, 14 * p.u, 0.9, align);
+    p.label(Math.abs(a) > 2.2 ? "Behind you" : side < 0 ? "Turn left" : "Turn right", tx, y - 2 * p.u, (loud ? 19 : 15) * p.u, shown, align);
+    if (d > 4) p.label(Math.round(d) + " m" + (n.to ? " " + n.to : ""), tx, y + 17 * p.u, 14 * p.u, 0.9 * shown, align);
     if (loud && !l.calm) {
-      c.globalAlpha = 0.35 + 0.35 * Math.sin(performance.now() / 180);
+      c.globalAlpha = (0.4 + 0.12 * Math.sin(performance.now() / 700)) * shown;
       c.strokeStyle = EDGE;
       c.lineWidth = 3 * p.u;
       c.beginPath();

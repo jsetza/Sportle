@@ -74,12 +74,12 @@ export type Kit = {
   blow: (p: V3, s: number, /** How much black smoke comes of it, 0..1. */ soot?: number) => void;
   ranks: RanksView;
 };
-/** How often something bright happens in the cloud, 0..1: the same for everybody at the same moment. */
+/** How often something bright happens in the cloud, 0..1: the same for everybody at the same moment. It swells and dies away over several pictures, never a strobe. */
 export function lightning(t: number, rate = 1): number {
   let f = 0;
   for (let i = 0; i < 2; i++) {
     const w = (i ? 3.7 : 5.9) / rate, n = Math.floor(t / w + i * 0.37), at = seeded(n, 51 + i) * 0.7, u = t / w + i * 0.37 - n - at;
-    if (u > 0 && seeded(n, 61 + i) < 0.72) f = Math.max(f, Math.exp(-u * w * 9) * (0.55 + 0.45 * Math.sin(u * w * 70)) * (0.4 + 0.6 * seeded(n, 71 + i)));
+    if (u > 0 && seeded(n, 61 + i) < 0.72) f = Math.max(f, smooth(0, 0.11, u * w) * (Math.exp(-u * w * 3.4) + 0.35 * Math.exp(-(((u * w - 0.42) / 0.11) ** 2))) * (0.4 + 0.6 * seeded(n, 71 + i)));
   }
   return clamp(f, 0, 1);
 }
@@ -908,7 +908,7 @@ export class FrontView {
     puffs.set(this.motes.data.subarray(0, n * 12));
     puffs.set(f.puffs.subarray(0, f.puffCount * 12), n * 12);
     for (let i = n * 12; i < puffs.length; i += 12) spin(puffs, i), spin(puffs, i + 8);
-    return { ...f, ...cam(qmul(q, view)), eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all, trail, lamps, bursts, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
+    return { ...f, ...cam(qmul(q, view)), carry: { r: 8, q }, eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all, trail, lamps, bursts, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
   }
 }
 const T01 = (x: number) => x - Math.floor(x), SKYBASE = 620;
