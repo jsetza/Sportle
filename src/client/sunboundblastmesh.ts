@@ -8,11 +8,11 @@ import { lerp, type V3 } from "../shared/sunbound.ts";
 import { WRECK_HIGH } from "../shared/sunboundfleet.ts";
 import { TOOTH } from "../shared/sunboundwrath.ts";
 import { hull } from "./sunboundfleetmesh.ts";
-import { SKIN, build, rand, turnX, turnY, turnZ, type Skin } from "./sunboundmesh.ts";
+import { KIND, SKIN, build, rand, turnX, turnY, turnZ, type Skin } from "./sunboundmesh.ts";
 import { BASALT, PIER } from "./sunboundorriskit.ts";
 
 const TAU = Math.PI * 2;
-const CHAR: Skin = { ...SKIN.black, c: [0.03, 0.028, 0.027], rough: 0.95, metal: 0 }, STONE: Skin = { ...PIER, c: [0.26, 0.265, 0.27] }, EARTH: Skin = { ...BASALT, c: [0.045, 0.043, 0.042], rough: 1 },
+const CHAR: Skin = { ...SKIN.black, c: [0.03, 0.028, 0.027], rough: 0.95, metal: 0 }, STONE: Skin = { ...PIER, c: [0.3, 0.3, 0.3], kind: KIND.rock }, EARTH: Skin = { ...BASALT, c: [0.045, 0.043, 0.042], rough: 1 },
   HOT: Skin = { ...SKIN.ember, c: [1, 0.36, 0.08], glow: 6 }, STEEL: Skin = { ...SKIN.iron, c: [0.16, 0.16, 0.165], rough: 0.45 };
 
 /** A thrown piece, about a metre: "0" to "2" stone, "3" and "4" plate torn off something, "5" a bent girder. */
@@ -20,7 +20,10 @@ export const chunk = (k: number) => build((b) => {
   const r = rand(300 + k * 7);
   if (k < 3) {
     const ring = (y: number, w: number): V3[] => Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * TAU + 0.4 * r(), q = w * (0.7 + 0.5 * r()); return [Math.cos(a) * q, y + (r() - 0.5) * 0.16, Math.sin(a) * q * (0.7 + 0.2 * k)] as V3; });
-    b.use(k === 1 ? EARTH : STONE).loft([ring(-0.42, 0.22), ring(-0.16, 0.5), ring(0.2, 0.46), ring(0.44, 0.18)], { flat: true, caps: true });
+    b.use(k === 1 ? EARTH : STONE);
+    // Broken, not cut: big faces, and small ones where the corners went.
+    const n = 9, lump = (y: number, w: number): V3[] => ring(y, w).flatMap((p, i, l) => { const q = l[(i + 1) % l.length], u = 0.35 + 0.3 * r(), m = 0.93 + 0.12 * r(); return i % 2 ? [p] : [p, [lerp(p[0], q[0], u) * m, lerp(p[1], q[1], u), lerp(p[2], q[2], u) * m] as V3]; }).slice(0, n);
+    b.loft([lump(-0.44, 0.17), lump(-0.33, 0.37), lump(-0.08, 0.5), lump(0.16, 0.47), lump(0.34, 0.33), lump(0.45, 0.14)], { flat: true, caps: true });
   } else if (k < 5) {
     b.use(k === 3 ? CHAR : STEEL).loft([-0.7, -0.2, 0.3, 0.75].map((x, i) => { const w = 0.5 - 0.16 * Math.abs(i - 1.4) + 0.1 * r(), y = 0.16 * Math.sin(i * 1.3); return [[x, y - 0.03, -w], [x, y + 0.03, -w], [x + 0.1 * r(), y + 0.05, w], [x, y - 0.03, w]] as V3[]; }), { flat: true, caps: true });
     b.use({ ...HOT, glow: 2.4 }).box([0.74, 0.1, 0], 0.05, 0.05, 0.6, 0);

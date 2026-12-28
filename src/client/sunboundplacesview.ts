@@ -20,6 +20,8 @@ export type PlaceCtx = FieldCtx & {
   /** The server's clock, as shown. */
   time: number;
   person: (style: string, x: number, y: number, z: number, h: number, pace?: number) => void;
+  /** A blow through the air: smoke within `r` metres is pushed out at up to `v` m/s. */
+  gust?: (x: number, y: number, z: number, r: number, v: number) => void;
 };
 type World = { ground: [number, number, number, number]; look?: (l: Look) => void; wind: number; storm?: number };
 const each = (c: V3, k: V3) => { for (let i = 0; i < 3; i++) c[i] *= k[i]; };

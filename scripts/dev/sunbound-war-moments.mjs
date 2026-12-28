@@ -26,6 +26,7 @@ export const WAR_MOMENTS = {
   under: { m: "r_shore", stage: "spirebase", x: 3, z: -92, yaw: 0, pitch: 0.5, still: [1, 5] },
   // A minute of the two armies with Ren standing still.
   stand: { m: "r_shore", stage: "beach", x: 9, z: 103, yaw: -0.12, still: [2, 14, 26, 38, 50, 60] },
+  faces: { m: "r_shore", stage: "beach", x: 9, z: 103, yaw: -0.55, still: [3, 9, 15] },
   near: { m: "r_shore", stage: "wall", x: -20, z: 74, yaw: 0.9, pitch: 0.02, still: [2, 14, 26, 38, 50, 60] },
   scar: { m: "r_shore", stage: "wall", x: -20, z: 74, yaw: 0.9, pitch: 0.02, still: [12, 20, 28] },
   shields: { m: "r_shore", stage: "wall", st: [2, 6] },

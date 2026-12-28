@@ -245,6 +245,50 @@ export class Builder {
       }
     return this;
   }
+  /**
+   * A body's own shapes: rings up the y axis, [y, half width, depth in front (-z), depth behind, off x, off z],
+   * joined by a smooth curve in `rows` steps. `fold` is how deep cloth creases, as a share of its width; `square` below 1 squares the corners.
+   */
+  form(list: [number, number, number?, number?, number?, number?][], seg = 14, rows = 8, o: { fold?: number | ((k: number) => number); seed?: number; square?: number; caps?: boolean | [boolean, boolean] } = {}) {
+    const L = list.map(([y, x, f = x, k = f, ox = 0, oz = 0]) => [y, x, f, k, ox, oz]), n = L.length - 1, sd = o.seed ?? 0, p = o.square ?? 1;
+    const at = (u: number) => {
+      const t = clamp(u, 0, 1) * n, i = Math.min(n - 1, Math.floor(t)), g = t - i, a = L[Math.max(0, i - 1)], b = L[i], c = L[i + 1], d = L[Math.min(n, i + 2)];
+      return b.map((v, j) => 0.5 * (2 * v + (c[j] - a[j]) * g + (2 * a[j] - 5 * v + 4 * c[j] - d[j]) * g * g + (3 * v - a[j] - 3 * c[j] + d[j]) * g * g * g));
+    };
+    const crease = (a: number, y: number) => (1 - Math.abs(Math.sin(a + y * 21 + sd))) ** 2 * 0.62 + (1 - Math.abs(Math.sin(a * 1.5 - y * 15 + sd * 2.1))) ** 2 * 0.5 + Math.sin(a * 4 + y * 47 + sd * 3.3) * 0.13 - 0.36;
+    return this.loft(
+      Array.from({ length: rows + 1 }, (_, j) => {
+        const u = j / rows, [y, x, f, k, ox, oz] = at(u), w = typeof o.fold === "function" ? o.fold(u) : (o.fold ?? 0);
+        return Array.from({ length: seg }, (_, i) => {
+          const a = (i / seg) * Math.PI * 2, sn = Math.sin(a), cs = Math.cos(a), m = 1 + (w ? w * crease(a, y) : 0), pw = (v: number) => Math.sign(v) * Math.abs(v) ** p;
+          return [ox + pw(sn) * x * m, y, oz + pw(cs) * (cs > 0 ? k : f) * m] as V3;
+        });
+      }),
+      { caps: o.caps },
+    );
+  }
+  /** Armour with its lower edge turned out, so there is a line for the light to run along. As `shell`, lowest ring first. */
+  plate(list: [number, number, number, number?, number?][], a0: number, a1: number, thick = 0.012, seg = 8, lip = 0.006) {
+    const [y, x, z, ox, oz] = list[0];
+    return this.shell([[y, x + lip, z + lip, ox, oz], [y + lip * 1.5, x + lip * 0.7, z + lip * 0.7, ox, oz], [y + lip * 2.1, x, z, ox, oz], ...list.slice(1)], a0, a1, thick, seg);
+  }
+  /** A strap laid along points, flat against whatever stands on the y axis. */
+  strap(pts: V3[], wide: number, thick = 0.006) {
+    return this.loft(pts.map((p, i) => {
+      const t = norm(sub(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)])), out = norm([p[0], 0, p[2]]), side = norm(cross(t, out)), h = norm(cross(side, t));
+      const c = (a: number, b: number) => add(p, add(mul(side, a * wide * 0.5), mul(h, b * thick)));
+      return [c(-1, 0), c(-0.86, 1), c(0.86, 1), c(1, 0)];
+    }), { flat: true });
+  }
+  /** A hand closed on something that runs along y: palm behind it, four fingers and a thumb. */
+  fist(sd: 1 | -1, k = 1, r = 0.022) {
+    this.form([[-0.05, 0.02, 0.012, 0.024], [-0.03, 0.028, 0.012, 0.03], [0.02, 0.03, 0.012, 0.032], [0.046, 0.022, 0.01, 0.022]].map(([y, x, f, b]) => [y * k, x * k, f * k, b * k, sd * 0.006 * k, 0.026 * k]), 8, 4);
+    for (let i = 0; i < 4; i++) {
+      const y = (0.036 - i * 0.0235) * k, w = (0.0118 - (i === 3 ? 0.002 : i === 0 ? 0.0006 : 0)) * k;
+      this.tube(Array.from({ length: 6 }, (_, j) => { const a = 0.75 + j * 0.86; return [sd * Math.cos(a) * (r + 0.009) * k, y - j * 0.0008, Math.sin(a) * (r + 0.011) * k * (j === 5 ? 0.8 : 1)] as V3; }), (u) => w * (1 - u * 0.2), 6);
+    }
+    return this.tube([[sd * 0.012 * k, 0.03 * k, 0.036 * k], [sd * -0.014 * k, 0.046 * k, 0.028 * k], [sd * -0.03 * k, 0.044 * k, 0.004 * k], [sd * -0.024 * k, 0.038 * k, -0.018 * k]], (u) => 0.0135 * k * (1 - u * 0.3), 6);
+  }
   /** Hanging cloth between a top edge and a bottom edge; it moves more the lower it is. */
   drape(top: V3[], bottom: V3[], rows = 8, sway = 1, belly = 0) {
     const grid = Array.from({ length: rows + 1 }, (_, j) => {
@@ -416,50 +460,40 @@ export const katana = (kind = "star") =>
 /** Bones: 0 hand (grips along y), 1 forearm (wrist at origin, elbow toward -y), 2 upper arm. */
 export const arm = (side: 1 | -1) =>
   build((b) => {
-    // A fist round the grip: four plated fingers and a thumb, knuckles outward from the blade's edge.
-    b.use(SKIN.leather, 0);
-    b.ball([0.013 * side, 0, 0.022], [0.026, 0.047, 0.031], 12);
+    // A glove closed round the grip: creased leather, bones under it, and small plates that let every joint bend.
+    const DARK: Skin = { ...SKIN.obsidian, c: [0.25, 0.24, 0.24], rough: 0.34, metal: 0.6 }, HIDE: Skin = { ...SKIN.leather, c: [0.27, 0.18, 0.125], rough: 0.66 };
+    b.use(HIDE, 0).form([[-0.062, 0.021, 0.018, 0.03], [-0.045, 0.024, 0.02, 0.031], [0, 0.0265, 0.021, 0.032], [0.03, 0.026, 0.02, 0.03], [0.047, 0.017, 0.014, 0.02]].map(([y, x, f, k]) => [y, x, f, k, 0.013 * side, 0.02]), 18, 12, { fold: 0.05, seed: 3 });
     for (let i = 0; i < 4; i++) {
-      const y = 0.036 - i * 0.0235,
-        r = 0.0115 - (i === 3 ? 0.0015 : 0);
-      const pts = Array.from({ length: 9 }, (_, j) => {
-        const a = 0.7 + (j / 8) * 4.5;
-        return [side * Math.cos(a) * 0.0265 * (j > 6 ? 0.86 : 1), y - j * 0.0006, Math.sin(a) * -0.03 * -1] as V3;
-      });
-      b.use(SKIN.leather, 0).tube(pts, (k) => r * (1 - k * 0.18), 8);
-      // Knuckle plates.
-      b.use(SKIN.obsidian, 0);
-      for (const a of [1.15, 2.35]) b.at([side * Math.cos(a) * 0.0325, y, Math.sin(a) * 0.036], turnY(side * (a - Math.PI / 2) * -1), () => b.box([0, 0, 0.002], 0.021, 0.019, 0.007, 0.003));
-    }
-    b.use(SKIN.leather, 0).tube([[side * 0.02, 0.022, 0.036], [side * -0.004, 0.043, 0.036], [side * -0.024, 0.05, 0.016], [side * -0.026, 0.05, -0.008]], (k) => 0.0135 * (1 - k * 0.25), 8);
-    // Back of the hand: one curved plate with a gold rim.
-    b.at([side * 0.012, -0.004, 0.03], turnY(side * 0.35), () => {
-      b.use(SKIN.obsidian, 0).shell([[-0.05, 0.036, 0.026], [-0.03, 0.041, 0.03], [0.03, 0.04, 0.03], [0.046, 0.03, 0.022]], -72, 72, 0.004, 8);
-      b.use(SKIN.gold, 0).tube(Array.from({ length: 9 }, (_, i) => { const a = lerp(-1.25, 1.25, i / 8); return [Math.sin(a) * 0.036, -0.05, Math.cos(a) * 0.027] as V3; }), 0.0022, 5);
-    });
-    // Forearm: wrapped cloth under a lacquered guard laced with cord.
-    b.use(SKIN.wrap, 1);
-    b.lathe([[0.02, 0.03, 0.026], [-0.02, 0.032, 0.028], [-0.1, 0.039, 0.036], [-0.2, 0.049, 0.046], [-0.3, 0.05, 0.048]], 14);
-    for (let i = 0; i < 9; i++) {
-      const y = -0.004 - i * 0.026,
-        r = lerp(0.0325, 0.05, i / 9);
-      b.use(i % 3 === 1 ? SKIN.umber : SKIN.charcoal, 1).tube(Array.from({ length: 13 }, (_, j) => { const a = (j / 12) * Math.PI * 2; return [Math.cos(a) * r, y + Math.sin(a + i) * 0.006, Math.sin(a) * r * 0.93] as V3; }), 0.0065, 5, false);
-    }
-    b.use(SKIN.obsidian, 1);
-    for (let i = 0; i < 3; i++) {
-      const y = -0.035 - i * 0.068,
-        r = lerp(0.045, 0.06, i / 2.4);
-      b.shell([[y - 0.066, r + 0.008, r + 0.006], [y - 0.03, r + 0.007, r + 0.006], [y, r + 0.001, r]], -88, 88, 0.005, 10);
-      b.use(SKIN.gold, 1).tube(Array.from({ length: 11 }, (_, j) => { const a = (lerp(-88, 88, j / 10) * Math.PI) / 180; return [Math.sin(a) * (r + 0.009), y - 0.066, Math.cos(a) * (r + 0.007)] as V3; }), 0.0019, 5);
-      b.use(SKIN.obsidian, 1);
-    }
-    b.use(SKIN.gold, 1);
-    b.at([0, -0.1, 0.062], null, () => {
-      for (let i = 0; i < 9; i++) {
-        const a = -0.9 + (i / 8) * 4.9;
-        b.box([Math.cos(a) * 0.014, Math.sin(a) * 0.014, 0], 0.0062, 0.003, 0.002, 0.0006, turnZ(a + Math.PI / 2));
+      const y = 0.036 - i * 0.0232, r = [0.0104, 0.0109, 0.0105, 0.0092][i], long = [4.35, 4.6, 4.5, 4.2][i], round = (a: number, w: number): V3 => [side * Math.cos(a) * w, y - (a - 0.7) * 0.0009, Math.sin(a) * (w + 0.0035)];
+      // Fuller at the joints than between them.
+      b.use(HIDE, 0).tube(Array.from({ length: 17 }, (_, j) => round(0.62 + (j / 16) * long, j > 13 ? 0.0262 - (j - 13) * 0.0011 : 0.0262)), (k) => { const a = 0.62 + k * long; return r * (1 - k * 0.2) * (1 + 0.13 * [1.0, 2.35, 3.75].reduce((n, c) => n + Math.exp(-(((a - c) / 0.2) ** 2)), 0) - 0.03 * Math.sin(a * 23)); }, 10);
+      b.use(DARK, 0);
+      for (const [a0, a1] of [[1.2, 2.12], [2.55, 3.45]]) {
+        const w = r + 0.0012;
+        b.loft(Array.from({ length: 6 }, (_, j) => { const a = lerp(a0, a1, j / 5), c = round(a, 0.0262), o: V3 = [side * Math.cos(a), 0, Math.sin(a)], lip = j === 5 || j === 0 ? 0.0009 : 0; return Array.from({ length: 7 }, (_, m) => { const q = lerp(-1.15, 1.15, m / 6); return add(c, add(mul(o, Math.cos(q) * (w + lip + 0.0008)), [0, Math.sin(q) * (w + lip), 0])); }); }), { open: true });
       }
+      b.use(SKIN.oldGold, 0).ball(add(round(0.98, 0.0262), [side * Math.cos(0.98) * (r + 0.001), 0, Math.sin(0.98) * (r + 0.001)]), 0.0032, 6);
+    }
+    b.use(HIDE, 0).tube([[side * 0.02, 0.018, 0.038], [side * 0.008, 0.034, 0.041], [side * -0.006, 0.0445, 0.035], [side * -0.018, 0.0485, 0.024], [side * -0.025, 0.0495, 0.009], [side * -0.0255, 0.0485, -0.007]], (k) => 0.0136 * (1 - k * 0.24) * (1 + 0.1 * Math.exp(-(((k - 0.55) / 0.1) ** 2)) + 0.02 * Math.sin(k * 40)), 12);
+    // Back of the hand: a plate in three leaves, riveted, the lowest turned out over the wrist.
+    b.at([side * 0.012, -0.004, 0.03], turnY(side * 0.35), () => {
+      for (const [y, x, z] of [[-0.052, 0.0375, 0.0275], [-0.022, 0.0365, 0.0275], [0.008, 0.035, 0.0265]]) b.use(DARK, 0).plate([[y, x, z], [y + 0.02, x - 0.0004, z + 0.0004], [y + 0.034, x - 0.0025, z - 0.002]], -78, 78, 0.003, 14, 0.0018);
+      b.use(DARK, 0).loft([[-0.05, 0.0035], [-0.01, 0.0045], [0.034, 0.002]].map(([y, w]) => [[-w, y, 0.0275], [0, y, 0.0275 + w * 0.9 + 0.002], [w, y, 0.0275]] as V3[]), { open: true });
+      b.use(SKIN.oldGold, 0);
+      for (const y of [-0.042, -0.012]) for (const x of [-1, 1]) b.ball([x * 0.0305, y, 0.0166], 0.0026, 6);
     });
+    // Forearm: quilted sleeve, a long guard with a spine to it, two straps that hold it on.
+    b.use(SKIN.wrap, 1).form([[0.024, 0.027, 0.024], [0, 0.032, 0.029], [-0.05, 0.036, 0.033], [-0.14, 0.046, 0.043], [-0.24, 0.053, 0.05], [-0.31, 0.052, 0.05]], 22, 26, { fold: 0.085, seed: 5 });
+    b.use(DARK, 1).plate([[-0.212, 0.0635, 0.0605], [-0.16, 0.061, 0.0585], [-0.1, 0.0545, 0.0525], [-0.045, 0.0475, 0.0445], [-0.016, 0.0445, 0.0415], [-0.004, 0.0475, 0.0445]], -102, 102, 0.004, 20, 0.0035);
+    b.loft([[-0.206, 0.0615], [-0.15, 0.0585], [-0.08, 0.0505], [-0.02, 0.0425]].map(([y, z], j) => { const w = [0.012, 0.0105, 0.008, 0.005][j]; return [[-w, y, z - 0.0018], [-w * 0.35, y, z + 0.004], [w * 0.35, y, z + 0.004], [w, y, z - 0.0018]] as V3[]; }), { open: true });
+    for (let i = 0; i < 2; i++) b.plate([[-0.252 - i * 0.03, 0.069 + i * 0.005, 0.066 + i * 0.005], [-0.212 - i * 0.03, 0.0645 + i * 0.005, 0.0615 + i * 0.005]], -96, 96, 0.004, 16, 0.003);
+    const hoop = (y: number, x: number, z: number, n = 20): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.sin(a) * x, y, Math.cos(a) * z] as V3; });
+    for (const [y, r] of [[-0.052, 0.049], [-0.158, 0.0622]]) {
+      b.use(HIDE, 1).strap(hoop(y, r + 0.0006, r - 0.002), 0.0165, 0.0028);
+      b.use(SKIN.oldGold, 1).at([side * -0.55 * r, y, 0.79 * r], turnY(side * -0.6), () => { b.box([0, 0, 0.004], 0.019, 0.022, 0.004, 0.0012); b.use(HIDE, 1).box([0, 0, 0.0062], 0.011, 0.014, 0.003, 0.0006); });
+    }
+    b.use(SKIN.oldGold, 1).tube(Array.from({ length: 19 }, (_, j) => { const a = (lerp(-102, 102, j / 18) * Math.PI) / 180; return [Math.sin(a) * 0.0672, -0.2125, Math.cos(a) * 0.0642] as V3; }), 0.0013, 5);
+    for (const x of [-1, 1]) for (const y of [-0.03, -0.078, -0.128, -0.188]) b.ball([x * lerp(0.0445, 0.0628, (-y - 0.03) / 0.158) * 0.985, y, 0.004], 0.0027, 6);
     // Sleeve: wide, heavy cloth gathered above the guard and falling from the elbow.
     b.use(SKIN.umber, 1);
     const ring = (y: number, r: number, drop: number, f: number) => Array.from({ length: 22 }, (_, i) => {
@@ -491,44 +525,80 @@ export const SHAPE: Shape = { hip: 0.94, spine: 0.23, neck: 0.33, shoulder: 0.19
  */
 export const person = (s: Style, h: Shape = SHAPE) =>
   build((b) => {
-    const k = s.bulk;
-    // Hips, belt and skirt plates.
-    b.use(s.under, BONE.hips).lathe([[-0.1, 0.13 * k, 0.1 * k], [0, 0.15 * k, 0.115 * k], [0.12, 0.135 * k, 0.1 * k], [0.2, 0.13 * k, 0.095 * k]], 14);
-    b.use(s.trim, BONE.hips).lathe([[0.03, 0.158 * k, 0.122 * k], [0.045, 0.163 * k, 0.127 * k], [0.075, 0.163 * k, 0.127 * k], [0.09, 0.156 * k, 0.12 * k]], 16);
-    b.use(s.cloth, BONE.hips).lathe([[0.0, 0.158 * k, 0.123 * k], [0.03, 0.16 * k, 0.125 * k], [0.09, 0.158 * k, 0.122 * k], [0.12, 0.145 * k, 0.11 * k]], 16);
-    b.use(s.plate, BONE.skirt);
-    if (s.plate.kind !== KIND.cloth)
-      for (const a of s.coat > 0 ? [0] : [-58, -20, 20, 58, 100, -100, 150, -150])
-        for (let i = 0; i < 3; i++) b.shell([[-0.12 - i * 0.09, (0.186 + i * 0.022) * k, (0.152 + i * 0.022) * k], [-0.02 - i * 0.09, (0.166 + i * 0.022) * k, (0.132 + i * 0.022) * k]], 180 + a - 17, 180 + a + 17, 0.012, 3);
+    const k = s.bulk, soft = s.plate.kind === KIND.cloth, hide = !soft && s.plate.metal < 0.3 && s.plate.kind === KIND.plain, hard = !soft && !hide;
+    // Hips: cloth gathered under a wide belt with a buckle, a purse and a sheathed knife.
+    b.use(s.under, BONE.hips).form([[-0.13, 0.1 * k, 0.085 * k, 0.095 * k], [-0.07, 0.146 * k, 0.108 * k, 0.122 * k], [0.02, 0.158 * k, 0.112 * k, 0.126 * k], [0.12, 0.138 * k, 0.102 * k, 0.1 * k], [0.2, 0.134 * k, 0.1 * k, 0.096 * k]], 18, 9, { fold: 0.07, seed: 1 });
+    const about = (y: number, x: number, z: number, a0 = 0, a1 = 360, n = 18, dip = 0): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (lerp(a0, a1, i / n) * Math.PI) / 180; return [Math.sin(a) * x, y - dip * (1 - Math.cos(a)) * 0.5, Math.cos(a) * z] as V3; });
+    b.use(s.cloth, BONE.hips).form([[0.0, 0.158 * k, 0.12 * k, 0.126 * k], [0.05, 0.166 * k, 0.126 * k, 0.13 * k], [0.12, 0.152 * k, 0.116 * k], [0.145, 0.138 * k, 0.104 * k]], 18, 6, { fold: 0.09, seed: 4 });
+    b.use(SKIN.leather, BONE.hips).strap(about(0.066, 0.168 * k, 0.13 * k), 0.046, 0.009);
+    b.strap(about(0.03, 0.172 * k, 0.134 * k, 0, 360, 18, 0.05), 0.026, 0.008);
+    b.use(s.trim, BONE.hips).box([0, 0.066, -0.142 * k], 0.052, 0.054, 0.012, 0.004);
+    b.use(SKIN.leather, BONE.hips).box([0.128 * k, -0.005, 0.088 * k], 0.07, 0.085, 0.05, 0.014, turnY(0.9));
+    b.box([0.128 * k, 0.018, 0.092 * k], 0.078, 0.045, 0.056, 0.012, turnY(0.9));
+    b.box([-0.15 * k, -0.075, 0.05 * k], 0.026, 0.2, 0.044, 0.009, qmul(turnZ(-0.12), turnX(0.25)));
+    b.use(s.trim, BONE.hips).box([-0.142 * k, 0.045, 0.02 * k], 0.02, 0.075, 0.026, 0.007, qmul(turnZ(-0.12), turnX(0.25)));
+    if (hide) {
+      // Strips of leather over the cloth, each with its own fall and a stud where it ends.
+      for (let i = 0; i < 11; i++) {
+        const a = ((i + 0.5) / 11) * Math.PI * 2, long = 0.15 + 0.035 * Math.abs(Math.sin(i * 2.7)), at: V3 = [Math.sin(a) * 0.168 * k, 0.035, Math.cos(a) * 0.132 * k];
+        b.at(at, qmul(turnY(a), turnX(-0.16)), () => {
+          b.use(i % 3 ? s.plate : tint(s.plate, 0.78), BONE.skirt).loft([[0, 0.03], [-long * 0.5, 0.034], [-long, 0.031], [-long - 0.022, 0.012]].map(([y, w], j) => [[-w, y, 0.004 * j], [-w * 0.8, y, 0.011 + 0.004 * j], [w * 0.8, y, 0.011 + 0.004 * j], [w, y, 0.004 * j]] as V3[]), { flat: true });
+          b.use(s.trim, BONE.skirt).box([0, -long + 0.008, 0.024], 0.014, 0.014, 0.006, 0.003);
+        });
+      }
+    } else if (hard && s.coat <= 0)
+      for (const a of [-58, -20, 20, 58, 100, -100, 150, -150]) for (let i = 0; i < 3; i++) b.use(s.plate, BONE.skirt).plate([[-0.12 - i * 0.075, (0.186 + i * 0.02) * k, (0.152 + i * 0.02) * k], [-0.02 - i * 0.075, (0.168 + i * 0.02) * k, (0.134 + i * 0.02) * k]], 180 + a - 17.5, 180 + a + 17.5, 0.011, 3);
     if (s.coat > 0) {
       const ring = (y: number, rx: number, rz: number, a0: number, a1: number, n = 15): V3[] => Array.from({ length: n }, (_, i) => { const a = lerp(a0, a1, i / (n - 1)); return [Math.sin(a) * rx, y, Math.cos(a) * rz]; });
       b.use(s.cloth, BONE.skirt);
-      b.drape(ring(0.06, 0.158 * k, 0.122 * k, -2.75, 2.75, 27), ring(-s.coat, 0.325 * k, 0.33 * k, -2.75, 2.75, 27), 9, 0.7);
-      b.use(s.trim, BONE.skirt);
+      // Folds that start at the belt and open as they fall.
       b.cloth = (p) => clamp((-p[1] / s.coat) * 0.7, 0, 0.7);
+      b.loft(Array.from({ length: 10 }, (_, j) => { const u = j / 9, r = lerp(0.158, 0.325, u ** 0.8) * k, z = lerp(0.122, 0.33, u ** 0.8) * k; return ring(lerp(0.06, -s.coat, u), 1, 1, -2.75, 2.75, 34).map((p, i) => { const f = 1 + (0.02 + 0.075 * u) * Math.sin(i * 1.32 + Math.sin(i * 0.7) * 1.4) + 0.02 * u * Math.sin(i * 3.1 + u * 5); return [p[0] * r * f, p[1] - (j === 9 ? 0.012 * Math.abs(Math.sin(i * 5.3)) : 0), p[2] * z * f] as V3; }); }), { open: true });
+      b.use(s.trim, BONE.skirt);
       for (const a of [-2.75, 2.75]) b.tube([[Math.sin(a) * 0.16 * k, 0.05, Math.cos(a) * 0.124 * k], [Math.sin(a) * 0.243 * k, -s.coat / 2, Math.cos(a) * 0.228 * k], [Math.sin(a) * 0.328 * k, -s.coat, Math.cos(a) * 0.333 * k]], 0.006, 4);
       b.cloth = null;
+      // Two plates over the thighs, on straps.
+      if (hard) for (const a of [-34, 34]) for (let i = 0; i < 2; i++) b.use(s.plate, BONE.skirt).plate([[-0.12 - i * 0.085, (0.196 + i * 0.03) * k, (0.166 + i * 0.04) * k], [-0.02 - i * 0.085, (0.176 + i * 0.03) * k, (0.142 + i * 0.04) * k]], 180 + a - 21, 180 + a + 21, 0.011, 5);
     }
-    // Chest: cloth, then a two-part cuirass with a raised centre.
-    b.use(s.under, BONE.chest).lathe([[-0.08, 0.13 * k, 0.095 * k], [0.06, 0.145 * k, 0.105 * k], [0.2, 0.165 * k, 0.115 * k], [0.29, 0.14 * k, 0.095 * k], [0.34, 0.06 * k, 0.06 * k]], 14);
+    // Chest: cloth that rises to the neck, and over it a jerkin or a breastplate.
+    b.use(s.under, BONE.chest).form([[-0.1, 0.13 * k, 0.092 * k, 0.092 * k], [0.04, 0.146 * k, 0.108 * k, 0.106 * k], [0.18, 0.168 * k, 0.118 * k, 0.122 * k], [0.27, 0.168 * k, 0.1 * k, 0.112 * k], [0.325, 0.105 * k, 0.075 * k, 0.085 * k], [0.37, 0.062, 0.06, 0.066]], 18, 10, { fold: 0.05, seed: 2 });
     b.use(s.plate, BONE.chest);
-    b.shell([[-0.05, 0.15 * k, 0.118 * k], [0.06, 0.165 * k, 0.135 * k, 0, -0.004], [0.18, 0.182 * k, 0.142 * k, 0, -0.006], [0.27, 0.165 * k, 0.118 * k], [0.3, 0.13 * k, 0.09 * k]], 98, 262, 0.016, 14);
-    b.shell([[-0.05, 0.15 * k, 0.118 * k], [0.08, 0.165 * k, 0.13 * k], [0.2, 0.18 * k, 0.132 * k], [0.29, 0.15 * k, 0.1 * k]], -80, 80, 0.016, 10);
-    b.use(s.trim, BONE.chest);
-    for (const y of [-0.045, 0.285]) {
-      const r = y < 0 ? [0.153, 0.121] : [0.147, 0.104];
-      b.tube(Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return [Math.sin(a) * r[0] * k, y, Math.cos(a) * r[1] * k] as V3; }), 0.007, 5, false);
+    if (hard) {
+      // A breastplate with a keel down its middle, a waist, and lames below it that slide over each other.
+      const keel = (y: number, x: number, z: number, out: number): V3[] => Array.from({ length: 17 }, (_, i) => { const a = lerp(-1.42, 1.42, i / 16), c = Math.cos(a); return [Math.sin(a) * x, y, -c * z - out * Math.max(0, 1 - Math.abs(a) / 0.5) ** 1.5] as V3; });
+      const front = [keel(-0.012, 0.166 * k, 0.133 * k, 0.006), keel(-0.004, 0.158 * k, 0.127 * k, 0.006), keel(0.05, 0.163 * k, 0.134 * k, 0.014), keel(0.12, 0.178 * k, 0.146 * k, 0.018), keel(0.19, 0.184 * k, 0.146 * k, 0.014), keel(0.245, 0.17 * k, 0.127 * k, 0.008), keel(0.285, 0.128 * k, 0.1 * k, 0.003), keel(0.292, 0.132 * k, 0.106 * k, 0.003)];
+      b.loft(front, { open: true });
+      b.plate([[-0.01, 0.156 * k, 0.12 * k], [0.08, 0.17 * k, 0.136 * k], [0.19, 0.182 * k, 0.138 * k], [0.27, 0.155 * k, 0.108 * k], [0.3, 0.12 * k, 0.085 * k]], -84, 84, 0.014, 10);
+      for (let i = 0; i < 2; i++) b.plate([[-0.062 - i * 0.034, (0.158 + i * 0.006) * k, (0.126 + i * 0.006) * k], [-0.016 - i * 0.034, (0.152 + i * 0.006) * k, (0.12 + i * 0.006) * k]], 92, 268, 0.01, 11);
+      b.use(SKIN.leather, BONE.chest);
+      for (const x of [-1, 1]) { b.strap([[x * 0.1 * k, 0.24, -0.122 * k], [x * 0.108 * k, 0.29, -0.075 * k], [x * 0.106 * k, 0.312, 0], [x * 0.104 * k, 0.28, 0.085 * k]], 0.034, 0.012); b.strap(about(0.03, 0.17 * k, 0.136 * k, x * 66, x * 112, 5), 0.026, 0.008); }
+      b.use(s.trim, BONE.chest);
+      for (const x of [-1, 1]) b.box([x * 0.102 * k, 0.236, -0.13 * k], 0.026, 0.026, 0.014, 0.004, turnY(x * -0.5));
+    } else {
+      // A coat of leather laced down the front, seams proud, creased where it bends.
+      b.form([[-0.075, 0.163 * k, 0.122 * k, 0.118 * k], [-0.03, 0.156 * k, 0.12 * k, 0.116 * k], [0.06, 0.163 * k, 0.13 * k, 0.126 * k], [0.17, 0.181 * k, 0.137 * k, 0.14 * k], [0.25, 0.174 * k, 0.118 * k, 0.126 * k], [0.3, 0.126 * k, 0.092 * k, 0.1 * k], [0.318, 0.108 * k, 0.082 * k, 0.09 * k]], 20, 12, { fold: soft ? 0.05 : 0.028, seed: 6, caps: false });
+      b.use(soft ? s.trim : tint(s.plate, 0.6), BONE.chest);
+      b.strap([[0, -0.07, -0.122 * k], [0, 0.06, -0.133 * k], [0, 0.17, -0.139 * k], [0, 0.25, -0.121 * k], [0, 0.29, -0.1 * k]], 0.03, 0.006);
+      if (hide) {
+        b.use(s.trim, BONE.chest);
+        for (let i = 0; i < 5; i++) b.box([0, -0.04 + i * 0.058, (-0.134 - 0.012 * Math.sin((i / 4) * 2.6)) * k], 0.052, 0.009, 0.01, 0.003);
+        // A plate over the heart, and the belt that carries everything.
+        b.use(tint(s.plate, 1.25), BONE.chest).plate([[0.09, 0.181 * k, 0.143 * k], [0.17, 0.187 * k, 0.146 * k], [0.24, 0.172 * k, 0.124 * k]], 192, 238, 0.012, 5);
+      }
+      b.use(SKIN.leather, BONE.chest).strap([[-0.128 * k, 0.285, 0.0], [-0.112 * k, 0.262, -0.106 * k], [-0.05 * k, 0.16, -0.146 * k], [0.05 * k, 0.05, -0.14 * k], [0.128 * k, -0.045, -0.092 * k], [0.168 * k, -0.075, 0], [0.12 * k, -0.02, 0.104 * k], [0, 0.11, 0.142 * k], [-0.1 * k, 0.24, 0.112 * k], [-0.128 * k, 0.285, 0.0]], 0.042, 0.01);
+      b.use(s.trim, BONE.chest).box([0.0, 0.105, -0.157 * k], 0.05, 0.05, 0.01, 0.004, turnZ(0.78));
     }
     // The mark on the breast: a filled sun for the Throne, a hollow one for the Order.
-    b.at([0, 0.16, -0.147 * k], null, () => {
+    if (!hide) b.use(s.trim, BONE.chest).at([0, 0.16, (hard ? -0.163 : -0.147) * k], null, () => {
       const hollow = s.weapon === "katana" || s.weapon === "staff" || s.weapon === "away";
-      b.loft(Array.from({ length: 17 }, (_, i) => { const a = (hollow ? -1.1 : 0) + (i / 16) * (hollow ? 5.2 : Math.PI * 2), c = Math.cos(a), q = Math.sin(a); return [[c * (hollow ? 0.023 : 0.004), q * (hollow ? 0.023 : 0.004), -0.004], [c * 0.029, q * 0.029, -0.008], [c * 0.034, q * 0.034, 0.004]] as V3[]; }), { flat: true });
-      if (!hollow) for (let i = 0; i < 12; i++) b.box([Math.cos(i * 0.5236) * 0.05, Math.sin(i * 0.5236) * 0.05, 0.002], 0.024, 0.005, 0.006, 0.001, turnZ(i * 0.5236));
+      b.loft(Array.from({ length: 13 }, (_, i) => { const a = (hollow ? -1.1 : 0) + (i / 12) * (hollow ? 5.2 : Math.PI * 2), c = Math.cos(a), q = Math.sin(a); return [[c * (hollow ? 0.023 : 0.004), q * (hollow ? 0.023 : 0.004), -0.004], [c * 0.029, q * 0.029, -0.008], [c * 0.034, q * 0.034, 0.004]] as V3[]; }), { flat: true });
+      if (!hollow) for (let i = 0; i < 12; i++) b.box([Math.cos(i * 0.5236) * 0.05, Math.sin(i * 0.5236) * 0.05, 0.002], 0.024, 0.005, 0.006, 0, turnZ(i * 0.5236));
     });
-    if (s.glow) b.use(s.glow, BONE.chest).box([0, 0.02, -0.142 * k], 0.09, 0.006, 0.006, 0.001);
-    // Neck guard.
-    b.use(s.under, BONE.chest).lathe([[0.28, 0.062, 0.062], [0.4, 0.052, 0.055]], 10);
-    b.use(s.plate, BONE.chest).shell([[0.28, 0.115 * k, 0.1 * k], [0.35, 0.105 * k, 0.092 * k], [0.4, 0.1 * k, 0.09 * k]], -110, 110, 0.012, 10);
+    if (s.glow) b.use(s.glow, BONE.chest).box([0, 0.02, -0.15 * k], 0.09, 0.006, 0.006, 0.001);
+    // Neck: a gorget, or a scarf wound twice.
+    b.use(s.under, BONE.chest).form([[0.28, 0.07, 0.066], [0.34, 0.058, 0.058], [0.42, 0.052, 0.054]], 10, 3);
+    if (hard) b.use(s.plate, BONE.chest).plate([[0.27, 0.128 * k, 0.106 * k], [0.33, 0.104 * k, 0.09 * k], [0.385, 0.094 * k, 0.084 * k], [0.4, 0.099 * k, 0.09 * k]], -112, 112, 0.01, 9).plate([[0.268, 0.126 * k, 0.108 * k], [0.32, 0.1 * k, 0.09 * k], [0.36, 0.09 * k, 0.084 * k]], 118, 242, 0.01, 7);
+    else for (const [y, r, w, q] of [[0.312, 0.093, 0.034, 0], [0.352, 0.08, 0.03, 2]]) b.use(s.cloth, BONE.chest).tube(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [Math.sin(a) * r * k, y + 0.012 * Math.sin(a * 2 + q) - 0.016 * Math.max(0, -Math.cos(a)), Math.cos(a) * r * 0.92 * k] as V3; }), (u) => w * (1 + 0.16 * Math.sin(u * 31 + q)), 7, false);
     // Head.
     head(b, s);
     // Arms.
@@ -536,39 +606,54 @@ export const person = (s: Style, h: Shape = SHAPE) =>
       const A = sd > 0 ? BONE.armR : BONE.armL,
         F = sd > 0 ? BONE.foreR : BONE.foreL,
         H = sd > 0 ? BONE.weapon : BONE.handL;
-      b.use(s.under, A).lathe([[0.03, 0.052 * k, 0.055 * k], [-0.06, 0.06 * k, 0.06 * k], [-0.2, 0.05 * k, 0.05 * k], [-h.arm - 0.01, 0.043 * k]], 11);
+      b.use(s.under, A).form([[0.056, 0.03 * k], [0.03, 0.056 * k, 0.058 * k], [-0.05, 0.063 * k, 0.062 * k], [-0.15, 0.056 * k, 0.055 * k], [-0.24, 0.05 * k, 0.052 * k], [-h.arm - 0.012, 0.043 * k]], 12, 9, { fold: 0.17, seed: 3 + sd });
       if (s.shoulders > 0) {
-        b.use(s.plate, A);
         for (let i = 0; i < 4; i++) {
           const w = 0.088 * s.shoulders * k * (1 + i * 0.07);
-          b.at([sd * 0.012, 0.055 - i * 0.052, 0], turnZ(sd * (0.35 - i * 0.05)), () => b.shell([[-0.062, w, w * 1.06], [-0.01, w * 0.97, w], [0.024, w * 0.72, w * 0.76]], sd * 90 - 98, sd * 90 + 98, 0.011, 9));
+          b.use(i % 2 && hide ? tint(s.plate, 0.8) : s.plate, A).at([sd * 0.012, 0.055 - i * 0.047, 0], turnZ(sd * (0.35 - i * 0.05)), () => b.plate([[-0.062, w, w * 1.06], [-0.016, w * 0.985, w * 1.02], [0.01, w * 0.86, w * 0.9], [0.028, w * 0.6, w * 0.64]], sd * 90 - 98, sd * 90 + 98, 0.01, 9, 0.005));
         }
-        b.use(s.trim, A).at([sd * 0.012, 0.055, 0], turnZ(sd * 0.35), () => b.tube(Array.from({ length: 13 }, (_, i) => { const a = ((sd * 90 + lerp(-98, 98, i / 12)) * Math.PI) / 180, w = 0.089 * s.shoulders * k; return [Math.sin(a) * w, -0.062, Math.cos(a) * w * 1.06] as V3; }), 0.005, 5));
+        b.use(s.trim, A);
+        for (const z of [-1, 0, 1]) b.at([sd * 0.012, 0.055, 0], turnZ(sd * 0.35), () => { const a = ((sd * 90 + z * 62) * Math.PI) / 180, w = 0.092 * s.shoulders * k; b.box([Math.sin(a) * w, -0.034, Math.cos(a) * w * 1.05], 0.014, 0.014, 0.014, 0.004); });
       }
-      b.use(s.under, F).lathe([[0.01, 0.044 * k], [-0.08, 0.047 * k], [-h.fore + 0.02, 0.031 * k]], 11);
-      b.use(s.plate, F).shell([[-h.fore + 0.02, 0.041 * k, 0.041 * k], [-0.12, 0.052 * k, 0.052 * k], [-0.035, 0.056 * k, 0.056 * k]], sd * 90 - 105, sd * 90 + 105, 0.009, 9);
-      b.use(s.trim, F).tube(Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return [Math.cos(a) * 0.043 * k, -h.fore + 0.025, Math.sin(a) * 0.043 * k] as V3; }), 0.005, 5, false);
-      b.use(s.plate, F).ball([0, 0.008, 0.014], [0.048 * k, 0.048 * k, 0.045 * k], 9);
-      // Fist: closed round the weapon's grip.
-      b.use(SKIN.leather, H).ball([0, 0, 0.018], [0.036 * k, 0.05 * k, 0.045 * k], 9);
-      b.use(s.plate, H).shell([[-0.045, 0.043 * k, 0.05 * k, 0, 0.014], [0.045, 0.043 * k, 0.05 * k, 0, 0.014]], -75, 75, 0.008, 6);
+      b.use(s.under, F).form([[0.012, 0.043 * k], [-0.05, 0.05 * k], [-0.12, 0.046 * k], [-h.fore + 0.05, 0.036 * k], [-h.fore + 0.01, 0.03 * k]], 11, 7, { fold: 0.15, seed: 8 + sd });
+      if (soft || hide) {
+        // Wrapped to the elbow, with a guard strapped over the outside.
+        b.use(soft ? s.cloth : SKIN.wrap, F);
+        for (let i = 0; i < 5; i++) b.tube(Array.from({ length: 9 }, (_, j) => { const a = (j / 8) * Math.PI * 2, r = lerp(0.036, 0.047, i / 4) * k; return [Math.cos(a) * r, -h.fore + 0.03 + i * 0.032 + Math.sin(a + i) * 0.007, Math.sin(a) * r] as V3; }), 0.0095, 4, false);
+      }
+      b.use(s.plate, F).plate([[-h.fore + 0.025, 0.042 * k, 0.042 * k], [-0.13, 0.054 * k, 0.054 * k], [-0.05, 0.06 * k, 0.06 * k], [-0.03, 0.057 * k, 0.057 * k]], sd * 90 - (hard ? 108 : 66), sd * 90 + (hard ? 108 : 66), 0.009, 8, 0.004);
+      b.use(SKIN.leather, F);
+      for (const y of [-h.fore + 0.07, -0.085]) b.strap(about(y, lerp(0.06, 0.048, (-y - 0.085) / 0.12) * k, lerp(0.06, 0.048, (-y - 0.085) / 0.12) * k, 0, 360, 10), 0.016, 0.005);
+      // Elbow: a cap with a fan on the outside.
+      if (hard) b.use(s.plate, F).form([[-0.045, 0.034 * k, 0.03 * k], [-0.02, 0.054 * k, 0.046 * k, 0.056 * k], [0.012, 0.056 * k, 0.046 * k, 0.06 * k], [0.05, 0.03 * k, 0.026 * k, 0.034 * k]], 10, 5).at([sd * 0.052 * k, 0, 0.012], turnZ(sd * -1.45), () => b.form([[0, 0.044, 0.05], [0.006, 0.046, 0.052], [0.016, 0.02, 0.024]], 10, 3));
+      // Hand: a glove closed round the grip.
+      b.use(SKIN.leather, H).fist(sd, 1.06 * k);
+      if (!soft) b.use(s.plate, H).at([sd * 0.008, 0, 0.022], turnY(sd * 0.3), () => { b.plate([[-0.052, 0.036 * k, 0.034 * k], [0.0, 0.04 * k, 0.039 * k], [0.04, 0.034 * k, 0.034 * k]], -76, 76, 0.007, 6, 0.003); });
     }
     // Legs.
     for (const [L, S, F, sd] of [[BONE.legR, BONE.shinR, BONE.footR, 1], [BONE.legL, BONE.shinL, BONE.footL, -1]] as const) {
-      b.use(s.under, L).lathe([[0.05, 0.086 * k, 0.09 * k], [-0.12, 0.09 * k, 0.092 * k], [-0.3, 0.07 * k, 0.074 * k], [-h.thigh, 0.056 * k, 0.06 * k]], 12);
-      b.use(s.under, S).lathe([[0.02, 0.056 * k, 0.06 * k], [-0.1, 0.06 * k, 0.066 * k, 0, 0.01], [-0.28, 0.047 * k], [-h.shin + 0.03, 0.038 * k]], 12);
-      if (s.plate.kind !== KIND.cloth) {
-        b.use(s.plate, L).shell([[-0.36, 0.078 * k, 0.084 * k], [-0.2, 0.096 * k, 0.1 * k], [-0.08, 0.1 * k, 0.104 * k]], 180 + sd * -12 - 80, 180 + sd * -12 + 80, 0.011, 9);
-        b.use(s.plate, S).shell([[-h.shin + 0.05, 0.052 * k, 0.054 * k], [-0.24, 0.062 * k, 0.066 * k], [-0.05, 0.068 * k, 0.074 * k]], 92, 268, 0.011, 9);
-        b.use(s.trim, S).box([0, -0.2, -0.069 * k], 0.008, 0.26, 0.008, 0.002);
-        b.use(s.plate, S).ball([0, 0.005, -0.024], [0.056 * k, 0.062 * k, 0.05 * k], 9);
-      } else {
+      b.use(s.under, L).form([[0.06, 0.082 * k, 0.086 * k], [-0.04, 0.098 * k, 0.1 * k, 0.106 * k], [-0.16, 0.092 * k, 0.094 * k, 0.098 * k], [-0.3, 0.078 * k, 0.082 * k, 0.078 * k], [-h.thigh - 0.02, 0.06 * k, 0.066 * k, 0.058 * k]], 14, 11, { fold: (u) => 0.09 + 0.1 * u, seed: 11 + sd });
+      // Full at the knee, and tucked into the boot.
+      b.use(s.under, S).form([[0.03, 0.054 * k, 0.06 * k], [-0.03, 0.066 * k, 0.07 * k, 0.066 * k], [-0.1, 0.07 * k, 0.07 * k, 0.082 * k], [-0.17, 0.06 * k, 0.06 * k, 0.07 * k], [-0.22, 0.045 * k]], 13, 8, { fold: 0.2, seed: 14 + sd });
+      b.use(SKIN.leather, S).form([[-0.165, 0.061 * k, 0.062 * k, 0.074 * k], [-0.182, 0.066 * k, 0.067 * k, 0.079 * k], [-0.2, 0.06 * k, 0.061 * k, 0.072 * k], [-0.28, 0.051 * k, 0.054 * k, 0.062 * k], [-0.36, 0.045 * k, 0.05 * k], [-h.shin - 0.01, 0.048 * k, 0.06 * k, 0.052 * k]], 12, 9, { fold: 0.07, seed: 17 + sd });
+      for (const y of [-0.235, -0.33]) b.strap(about(y, 0.058 * k, 0.062 * k, 0, 360, 10), 0.018, 0.006);
+      if (soft) {
         b.use(s.cloth, S);
-        for (let i = 0; i < 6; i++) b.tube(Array.from({ length: 11 }, (_, j) => { const a = (j / 10) * Math.PI * 2, r = lerp(0.045, 0.062, i / 6) * k; return [Math.cos(a) * r, -h.shin + 0.07 + i * 0.045 + Math.sin(a + i) * 0.01, Math.sin(a) * r] as V3; }), 0.011, 5, false);
+        for (let i = 0; i < 5; i++) b.tube(Array.from({ length: 9 }, (_, j) => { const a = (j / 8) * Math.PI * 2, r = lerp(0.05, 0.064, i / 5) * k; return [Math.cos(a) * r, -h.shin + 0.09 + i * 0.045 + Math.sin(a + i) * 0.01, Math.sin(a) * r] as V3; }), 0.011, 4, false);
+      } else {
+        const f = 180 + sd * -12;
+        if (hard) b.use(s.plate, L).plate([[-0.36, 0.08 * k, 0.086 * k], [-0.24, 0.096 * k, 0.1 * k], [-0.1, 0.106 * k, 0.11 * k], [-0.06, 0.102 * k, 0.106 * k]], f - 80, f + 80, 0.01, 9);
+        b.use(s.plate, S).plate([[-h.shin + 0.05, 0.056 * k, 0.06 * k], [-0.24, 0.066 * k, 0.074 * k], [-0.1, 0.075 * k, 0.082 * k], [-0.055, 0.07 * k, 0.078 * k]], hard ? 92 : 122, hard ? 268 : 238, 0.01, 8, 0.004);
+        b.use(s.trim, S).box([0, -0.22, -0.082 * k], 0.01, 0.25, 0.01, 0.003);
+        // Knee: a cap over a smaller one.
+        b.use(s.plate, S).form([[-0.062, 0.03 * k, 0.04 * k, 0.01], [-0.03, 0.058 * k, 0.074 * k, 0.012], [0.012, 0.062 * k, 0.082 * k, 0.014], [0.05, 0.05 * k, 0.066 * k, 0.012], [0.07, 0.022 * k, 0.03 * k, 0.008]], 10, 6);
       }
-      b.use(SKIN.leather, F);
-      b.loft([[-0.036, 0.05], [-0.046, 0.02], [-0.05, -0.06], [-0.046, -0.13], [-0.03, -0.175]].map(([w, z], i) => { const t = [0.045, 0.06, 0.05, 0.035, 0.018][i]; return [[w * k, -0.055, z], [-w * k, -0.055, z], [-w * k * 0.9, -0.055 + t * 0.9, z], [0, -0.055 + t * 1.35, z], [w * k * 0.9, -0.055 + t * 0.9, z]] as V3[]; }));
-      if (s.plate.kind !== KIND.cloth) b.use(s.plate, F).at([0, -0.02, -0.06], turnX(0.35), () => b.shell([[-0.02, 0.054 * k, 0.1], [0.02, 0.04 * k, 0.07]], 100, 260, 0.008, 7));
+      // Boot: a sole with an edge to it, a welt, a toe.
+      const sole = [[0.03, 0.062], [0.042, 0.04], [0.036, -0.01], [0.046, -0.07], [0.05, -0.12], [0.04, -0.165], [0.018, -0.188]];
+      const outline = (y: number, g: number): V3[] => [...sole.map(([x, z]) => [x * k + g, y, z * (1 + g * 4)] as V3), ...[...sole].reverse().map(([x, z]) => [-x * k - g, y, z * (1 + g * 4)] as V3)];
+      b.use(tint(SKIN.leather, 0.45), F).loft([outline(-0.06, 0), outline(-0.045, 0.004), outline(-0.038, 0.004)], { flat: true });
+      b.use(SKIN.leather, F).loft([[0.036, 0.056, 0.06], [0.044, 0.03, 0.094], [0.047, -0.02, 0.088], [0.05, -0.07, 0.062], [0.05, -0.12, 0.046], [0.04, -0.16, 0.036], [0.02, -0.182, 0.018]].map(([w, z, t]) => Array.from({ length: 8 }, (_, i) => { const a = (i / 7) * Math.PI; return [Math.cos(a) * w * k, -0.04 + Math.sin(a) ** 0.7 * t, z] as V3; })));
+      if (hard) for (let i = 0; i < 3; i++) b.use(s.plate, F).at([0, -0.012 + i * 0.012, -0.12 + i * 0.045], turnX(0.42), () => b.plate([[-0.02, 0.054 * k, 0.05], [0.014, 0.046 * k, 0.04]], 96, 264, 0.007, 6, 0.003));
     }
     if (s.cape > 0) {
       // Two joints, so a long cloak can trail, and folds that deepen toward the hem.
@@ -622,18 +707,21 @@ function shield(b: Builder, s: Style, k: number) {
 function head(b: Builder, s: Style) {
   const B = BONE.head;
   const face = () => {
-    b.use(skin(s.look?.skin ?? [0.45, 0.3, 0.21], 0.7, 0, s.look ? KIND.skin : KIND.plain), B).lathe([[-0.02, 0.05, 0.06, 0, -0.01], [0.02, 0.068, 0.08, 0, -0.008], [0.1, 0.078, 0.092], [0.17, 0.076, 0.092], [0.22, 0.05, 0.066], [0.235, 0.01, 0.012]], 14);
-    b.box([0, 0.085, -0.094], 0.022, 0.045, 0.026, 0.008);
+    b.use(skin(s.look?.skin ?? [0.45, 0.3, 0.21], 0.7, 0, s.look ? KIND.skin : KIND.plain), B).form([[-0.026, 0.03, 0.062, 0.03, 0, -0.008], [0.0, 0.047, 0.088, 0.05, 0, -0.004], [0.035, 0.062, 0.09, 0.072], [0.075, 0.073, 0.088, 0.088], [0.112, 0.074, 0.08, 0.096], [0.135, 0.076, 0.09, 0.098], [0.175, 0.074, 0.086, 0.094], [0.215, 0.054, 0.062, 0.068], [0.235, 0.012, 0.014]], 18, 14, { square: 0.92 });
+    // Nose: a bridge, a tip and two sides to it.
+    b.loft([[0.128, 0.006, 0.09], [0.1, 0.0085, 0.101], [0.08, 0.0125, 0.111], [0.072, 0.0155, 0.106], [0.066, 0.011, 0.094]].map(([y, w, z]) => [[-w, y, -0.078], [-w * 0.62, y, -z + 0.007], [0, y, -z], [w * 0.62, y, -z + 0.007], [w, y, -0.078]] as V3[]));
+    for (const e of [-1, 1]) b.ball([e * 0.046, 0.083, -0.064], [0.022, 0.018, 0.018], 8);
     if (!s.look) return;
     const hair = skin(s.look.hair, 0.8, 0, KIND.cloth);
     for (const e of [-1, 1]) {
-      b.use(skin([0.82, 0.78, 0.72], 0.4, 0), B).ball([e * 0.031, 0.116, -0.0795], [0.0125, 0.0068, 0.008], 10);
+      b.use(skin([0.46, 0.43, 0.4], 0.4, 0), B).ball([e * 0.031, 0.116, -0.0795], [0.0125, 0.0068, 0.008], 10);
       b.use(skin([0.07, 0.045, 0.03], 0.25, 0), B).ball([e * 0.0305, 0.116, -0.085], [0.0056, 0.0062, 0.004], 8);
       b.use(skin([s.look.skin[0] * 0.8, s.look.skin[1] * 0.75, s.look.skin[2] * 0.75], 0.8, 0), B).box([e * 0.031, 0.1245, -0.083], 0.029, 0.005, 0.012, 0.002, turnY(e * -0.28));
       b.use(hair, B).box([e * 0.033, 0.14, -0.0825], 0.031, 0.006, 0.008, 0.002, qmul(turnY(e * -0.3), turnZ(e * -0.1)));
       b.use(skin(s.look.skin, 0.7, 0, KIND.skin), B).ball([e * 0.077, 0.098, 0.004], [0.01, 0.022, 0.014], 8);
     }
-    b.use(skin([s.look.skin[0] * 0.72, s.look.skin[1] * 0.55, s.look.skin[2] * 0.52], 0.7, 0), B).box([0, 0.046, -0.0855], 0.036, 0.0055, 0.008, 0.002);
+    b.use(skin([s.look.skin[0] * 0.72, s.look.skin[1] * 0.55, s.look.skin[2] * 0.52], 0.7, 0), B);
+    for (const [y, z, w] of [[0.05, 0.0915, 0.0042], [0.0425, 0.0905, 0.005]]) b.tube([[-0.02, y - 0.001, -z + 0.012], [-0.008, y, -z], [0.008, y, -z], [0.02, y - 0.001, -z + 0.012]], (u) => w * Math.sin(0.35 + u * 2.44), 5);
     if (s.helm !== "none") return;
     b.use(hair, B).shell([[-0.01, 0.076, 0.09, 0, 0.004], [0.08, 0.085, 0.099, 0, 0.004], [0.16, 0.086, 0.101, 0, 0.002]], -112, 112, 0.008, 14);
     b.lathe([[0.158, 0.085, 0.101], [0.2, 0.074, 0.09], [0.235, 0.045, 0.058], [0.248, 0.008, 0.01]], 16);
@@ -641,15 +729,21 @@ function head(b: Builder, s: Style) {
   };
   if (s.helm === "visor") {
     // Throne infantry: a closed ivory shell with one dark slit and a cut crest.
-    b.use(s.plate, B).lathe([[-0.03, 0.07, 0.085, 0, -0.008], [0.03, 0.09, 0.11, 0, -0.01], [0.1, 0.1, 0.118], [0.17, 0.098, 0.115], [0.225, 0.07, 0.085], [0.245, 0.012, 0.014]], 18);
-    b.use(SKIN.glass, B).shell([[0.088, 0.103, 0.124], [0.112, 0.104, 0.124]], 118, 242, 0.01, 10);
+    b.use(s.plate, B).form([[-0.045, 0.05, 0.082, 0.05], [-0.02, 0.07, 0.108, 0.074], [0.03, 0.09, 0.128, 0.1], [0.078, 0.097, 0.124, 0.112], [0.086, 0.094, 0.112, 0.113]], 20, 7, { square: 0.94, caps: [true, false] });
+    b.form([[0.112, 0.097, 0.116, 0.118], [0.122, 0.106, 0.134, 0.121], [0.132, 0.105, 0.13, 0.121], [0.17, 0.1, 0.115, 0.118], [0.218, 0.074, 0.082, 0.09], [0.245, 0.03, 0.034, 0.038], [0.25, 0.006]], 20, 10);
+    b.use(SKIN.glass, B).form([[0.08, 0.091, 0.106, 0.11], [0.12, 0.093, 0.108, 0.112]], 18, 1, { caps: false });
     b.use(s.trim, B).box([0, 0.2, -0.005], 0.014, 0.1, 0.2, 0.004);
-    b.box([0, 0.05, -0.121], 0.012, 0.07, 0.014, 0.003);
-    b.use(s.plate, B).shell([[-0.07, 0.135, 0.145, 0, 0.01], [0.02, 0.112, 0.125]], -115, 115, 0.01, 11);
+    b.box([0, 0.03, -0.131], 0.009, 0.1, 0.012, 0.003);
+    b.use(SKIN.glass, B);
+    for (const x of [-1, 1]) for (let i = 0; i < 6; i++) { const a = 0.3 + (i % 3) * 0.17, y = 0.012 + Math.floor(i / 3) * 0.024; b.box([x * Math.sin(a) * 0.088, y, -Math.cos(a) * 0.1235], 0.008, 0.012, 0.012, 0, turnY(x * -a)); }
+    b.use(s.trim, B);
+    for (const x of [-1, 1]) b.at([x * 0.1, 0.1, 0.0], turnZ(x * -Math.PI / 2), () => b.form([[0, 0.022], [0.007, 0.02], [0.012, 0.01]], 10, 3));
+    for (let i = 0; i < 3; i++) b.use(s.plate, B).plate([[-0.012 - i * 0.03, 0.104 + i * 0.012, 0.118 + i * 0.012, 0, 0.004 + i * 0.004], [0.03 - i * 0.03, 0.098 + i * 0.012, 0.112 + i * 0.012]], -100, 100, 0.008, 10, 0.004);
   } else if (s.helm === "mask") {
     face();
     b.use(s.plate, B).shell([[-0.035, 0.05, 0.075, 0, -0.012], [0.03, 0.078, 0.1, 0, -0.008], [0.085, 0.086, 0.106]], 112, 248, 0.007, 10);
-    b.use(s.cloth, B).lathe([[0.06, 0.088, 0.103, 0, 0.012], [0.16, 0.094, 0.108, 0, 0.008], [0.23, 0.068, 0.082, 0, 0.012], [0.25, 0.012, 0.014, 0, 0.012]], 16);
+    b.use(s.cloth, B).form([[0.05, 0.08, 0.02, 0.1, 0, 0.012], [0.1, 0.09, 0.06, 0.106, 0, 0.012], [0.138, 0.093, 0.104, 0.108, 0, 0.008], [0.19, 0.09, 0.1, 0.106, 0, 0.01], [0.235, 0.062, 0.07, 0.078, 0, 0.012], [0.254, 0.012, 0.014, 0.014, 0, 0.012]], 20, 12, { fold: 0.07, seed: 21 });
+    for (const [y, t] of [[0.142, 0.1], [0.168, -0.12]]) b.tube(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [Math.sin(a) * 0.092, y + Math.sin(a) * t * 0.09, 0.008 + Math.cos(a) * 0.106] as V3; }), 0.013, 5, false);
     b.drape([[-0.07, 0.12, 0.07], [0, 0.12, 0.112], [0.07, 0.12, 0.07]], [[-0.1, -0.12, 0.13], [0, -0.12, 0.16], [0.1, -0.12, 0.13]], 5, 0.5);
     b.use(s.trim, B).box([0, 0.12, -0.104], 0.05, 0.014, 0.012, 0.003);
   } else if (s.helm === "veil") {
@@ -697,8 +791,14 @@ function head(b: Builder, s: Style) {
     b.lathe([[0.137, 0.335], [0.18, 0.2], [0.24, 0.05]], 24, false, false);
   } else if (s.helm === "hood") {
     face();
-    b.use(s.cloth, B).shell([[-0.1, 0.16, 0.16, 0, 0.03], [0.02, 0.115, 0.135, 0, 0.012], [0.12, 0.112, 0.135, 0, 0.004], [0.2, 0.095, 0.12, 0, 0.004], [0.25, 0.04, 0.06, 0, 0.012]], -138, 138, 0.012, 14);
-    b.use(SKIN.linen, B).shell([[-0.03, 0.07, 0.085], [0.06, 0.084, 0.102]], 105, 255, 0.006, 10);
+    {
+      // Two skins of heavy cloth, open at the front, slack at the back of the neck.
+      const rows: [number, number, number, number][] = [[-0.12, 0.17, 0.15, 0.03], [-0.07, 0.142, 0.142, 0.026], [-0.02, 0.118, 0.132, 0.02], [0.04, 0.106, 0.13, 0.014], [0.11, 0.106, 0.134, 0.008], [0.17, 0.101, 0.13, 0.004], [0.215, 0.082, 0.112, 0.002], [0.245, 0.05, 0.08, 0.004], [0.258, 0.012, 0.03, 0.01]];
+      for (const inside of [0, 1]) b.use(inside ? tint(s.cloth, 0.5) : s.cloth, B).loft(rows.map(([y, x, z, oz], j) => { const l = Array.from({ length: 21 }, (_, i) => { const a = lerp(-2.36, 2.36, i / 20), f = 1 - inside * 0.09 + 0.045 * (1 - j / 8) * Math.sin(i * 1.9 + j * 0.8) + 0.02 * Math.sin(i * 3.7 - j); return [Math.sin(a) * x * f, y, oz + Math.cos(a) * z * f] as V3; }); return inside ? l.reverse() : l; }), { open: true });
+      b.use(s.cloth, B);
+      for (const e of [-1, 1]) b.tube(rows.map(([y, x, z, oz]) => [e * Math.sin(2.36) * x * 0.97, y, oz + Math.cos(2.36) * z * 0.97] as V3), 0.0085, 5);
+    }
+    b.use(tint(SKIN.linen, 0.4), B).shell([[-0.03, 0.07, 0.085], [0.06, 0.084, 0.102]], 105, 255, 0.006, 10);
   } else face();
 }
 /** Weapons sit on the right hand's bone, along +y like the player's own sword. */

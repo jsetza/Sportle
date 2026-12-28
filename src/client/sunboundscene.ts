@@ -1237,7 +1237,7 @@ export class SunScene {
   private base(look: Look, yaw: number, pitch: number, fov: number): Omit<Frame, "vp" | "handVP" | "invVP" | "items"> {
     return {
       eye: this.eye, look, puffs: this.motes.data, puffCount: 0, trail: NONE, marks: NONE, wind: 0.42, storm: [-0.6, -0.8, 0.055, 0.45], bumps: NONE, terrain: true, soil: [0, 0, 0, 0],
-      grade: { sight: this.sharp, hurt: this.hurt, fade: 0, bars: 0, warm: 0, move: [0, 0], heat: this.gfx.q.air ? 0.75 : 0, horizon: 0.5 - Math.tan(pitch) / Math.tan((fov * RAD) / 2) / 2, grain: 0.026, sat: 1.04, blade: this.seg, flash: this.flash },
+      grade: { sight: this.sharp, hurt: this.hurt, fade: 0, bars: 0, warm: 0, move: [0, 0], heat: this.gfx.q.air ? 0.75 : 0, horizon: 0.5 - Math.tan(pitch) / Math.tan((fov * RAD) / 2) / 2, grain: 0.009, sat: 1.04, blade: this.seg, flash: this.flash },
     };
   }
   // ——— the opening ———
@@ -1574,11 +1574,11 @@ export class SunScene {
     this.heapEye = [eye[0], eye[2]];
     this.world(items, v, fwd);
     this.setpieces(items, a, b, k, v, x, y, z, yaw, dt);
-    this.places.items(items, { eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean, person: (s, px, py, pz, h) => this.person(items, s, px, ground(px, pz, py + 1), pz, h, { stance: 0.2 }) }, a, b, k, v, x, z);
+    this.places.items(items, { eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), gust: (px, py, pz, r, w) => this.motes.gust(px, py, pz, r, w), low: this.lean, person: (s, px, py, pz, h) => this.person(items, s, px, ground(px, pz, py + 1), pz, h, { stance: 0.2 }) }, a, b, k, v, x, z);
     this.field.items(items, { eye, t: this.t, dt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean }, a, b, k, v);
     this.people(items, v, dt);
     if (!falling) this.lives.items(items, { eye, t: this.t, draw: this.gfx.q.draw, low: this.lean, age: (id) => this.cutAge(v, id), mesh: (n) => this.mesh(n), seen: (p, r, max) => this.seen(p, r, max, fwd), person: (s, px, py, pz, h, o) => this.person(items, s, px, py, pz, h, o) }, v, this.shown0);
-    this.orris.items(items, { fwd, busy: this.motes.n / this.motes.cap, aim: [yaw, pitch], level: this.gfx.q.draw < 0.8 ? 0 : this.gfx.q.draw < 1 ? 1 : 2, eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), low: this.lean, person: (s, px, py, pz, h, o) => this.person(items, s, px, py, pz, h, o) }, v);
+    this.orris.items(items, { fwd, busy: this.motes.n / this.motes.cap, aim: [yaw, pitch], level: this.gfx.q.draw < 0.8 ? 0 : this.gfx.q.draw < 1 ? 1 : 2, eye, t: this.t, dt, time: this.shownAt, mesh: (n) => this.mesh(n), age: (id) => this.cutAge(v, id), seen: (p, r, max) => this.seen(p, r, max, fwd), puff: (p) => this.puff(p), gust: (px, py, pz, r, w) => this.motes.gust(px, py, pz, r, w), low: this.lean, person: (s, px, py, pz, h, o) => this.person(items, s, px, py, pz, h, o) }, v);
     this.brakeHand(items, v, eye, look2);
     for (const f of b.foes) this.foe(items, a.foes.find((o) => o.id === f.id) ?? f, f, k, v, dt);
     for (const f of b.allies) this.foe(items, a.allies.find((o) => o.id === f.id) ?? f, f, k, v, dt);

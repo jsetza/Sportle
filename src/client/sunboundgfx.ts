@@ -488,24 +488,29 @@ ${
     : `  vec3 on = normalize(cross(dFdx(vO),dFdy(vO))+1e-9); vec2 q = face(vO,on);
   float wear = vn(q*2.3)*0.6+vn(q*9.1)*0.4;
   if(kind==1){ // dressed stone, weathered
-    float row = floor(q.y/1.15); vec2 b = vec2((q.x+mod(row,2.0)*1.3)/2.6, q.y/1.15), id = floor(b), e = b-id; vec2 fw = fwidth(b)*1.2;
-    vec2 m = min(e,1.0-e)*vec2(2.6,1.15)-0.014*vn(q*3.1); float px = max(fw.x*2.6,fw.y*1.15);
-    float seam = smoothstep(0.0,0.03+px,min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), pit = smoothstep(0.66,0.9,vn(q*13.0));
-    h = (0.030*seam+dot(e-0.5,vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.05+0.008*wear-0.003*pit)*(1.0-far);
-    base *= mix(mix(0.58,1.0,seam)*(0.80+0.34*h21(id)),0.9,far)*(0.70+0.52*wear)*(1.0-0.13*pit); rough = min(1.0,rough+0.15*wear); ao *= mix(0.62,1.0,max(seam,far));
+    float row = floor(q.y/0.86), rr = h21(vec2(row,3.0)), wide = 1.5+1.5*rr; vec2 b = vec2((q.x+rr*7.0)/wide, q.y/0.86), id = floor(b), e = b-id; vec2 fw = fwidth(b)*1.2;
+    // Some of them are two stones.
+    float cut = h21(id+21.0); if(cut>0.62){ float s = 0.34+0.32*h21(id+5.0); if(e.x<s){ e.x /= s; id.x += 0.37; } else { e.x = (e.x-s)/(1.0-s); id.x += 0.71; } }
+    vec2 m = min(e,1.0-e)*vec2(wide*(cut>0.62?0.5:1.0),0.86); float px = max(fw.x*wide,fw.y*0.86), fineN = vn(q*7.3), chip = 0.05*smoothstep(0.55,0.95,vn(q*2.7+id*3.0));
+    float d = min(m.x,m.y)-0.007*fineN-chip*smoothstep(0.16,0.0,max(m.x,m.y)*0.5+min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), seam = smoothstep(-0.002,0.012+px,d), round = smoothstep(0.0,0.06+px,d), pit = smoothstep(0.62,0.9,vn(q*17.0)), grit = vn(q*41.0);
+    float run = vn(vec2(q.x*2.3,q.y*0.16))*0.62+vn(vec2(q.x*7.7,q.y*0.34))*0.38, stain = smoothstep(0.50,0.78,run)*(0.55+0.45*vn(q*0.23+11.0)), crack = smoothstep(0.045,0.0,abs(vn(q*0.9+31.0)-0.5))*smoothstep(0.52,0.7,vn(q*0.17+2.0));
+    h = (0.012*seam+0.016*round+dot(e-0.5,vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.045+0.011*wear+0.004*fineN+0.0016*grit-0.006*pit-0.012*crack)*(1.0-far);
+    float tone = 0.74+0.42*h21(id); base = mix(base,base*vec3(1.10,1.0,0.87),h21(id+13.0)*0.7);
+    base *= mix(mix(0.40,1.0,seam)*tone,0.92,far)*(0.62+0.60*wear)*(0.90+0.20*grit*(1.0-far))*(1.0-0.22*pit)*(1.0-0.45*crack); base = mix(base,base*vec3(0.42,0.46,0.47),stain*mix(0.26,0.75,min(uWet,1.0)));
+    rough = clamp(rough+0.12*wear-0.34*stain*step(0.01,uWet),0.2,1.0); ao *= mix(0.5,1.0,max(seam,far))*(1.0-0.3*crack);
   } else if(kind==2){ // plated hull: paint, bare steel where it is knocked, rust where water stood
     vec2 b = q*vec2(0.62,0.8), id = floor(b), e = b-id, fw = fwidth(b)*1.2, m = min(e,1.0-e)*vec2(1.61,1.25); float px = max(fw.x*1.61,fw.y*1.25), d = min(m.x,m.y);
     float far = smoothstep(0.2,0.6,max(fw.x,fw.y)), seam = mix(smoothstep(0.004,0.022+px,d),0.95,far);
     vec2 rv = fract(q*7.0)-0.5; float bolt = smoothstep(0.22,0.10,length(rv))*step(0.03,d)*step(d,0.14)*smoothstep(0.02,0.006,px);
     float rust = smoothstep(0.52,0.74,vn(q*0.35+5.0)*0.72+0.30*vn(q*4.3)+0.10*(1.0-seam)), knock = smoothstep(0.09,0.02,d+0.10*vn(q*5.7)-0.03)*(1.0-far)*(1.0-rust), scr = smoothstep(0.62,0.95,vn(q*vec2(1.2,17.0)));
-    h = (0.012*seam+0.007*bolt+0.030*vn(q*1.1)+0.010*vn(q*3.3)+0.004*rust*vn(q*31.0))*(1.0-far);
+    h = (0.012*seam+0.007*bolt+0.013*vn(q*0.9)+0.005*vn(q*3.3)+0.0012*vn(q*vec2(9.0,41.0))+0.004*rust*vn(q*31.0))*(1.0-far);
     base *= mix(0.5,1.0,seam)*(0.80+0.28*h21(id+3.0)); base = mix(base,base*1.5+0.02,scr*0.3);
     rough = clamp(rough+0.30*(wear-0.5)+0.06,0.14,1.0);
     base = mix(base,vec3(0.30,0.275,0.25),knock*0.5); rough = mix(rough,0.24,knock*0.8); metal = mix(metal,1.0,knock);
     base = mix(base,mix(vec3(0.055,0.026,0.016),vec3(0.24,0.095,0.035),vn(q*11.0)),rust*0.8); rough = mix(rough,0.97,rust); metal *= 1.0-0.9*rust; ao *= mix(0.6,1.0,seam);
   } else if(kind==3){ // cloth
     float w = sin(q.x*420.0)*sin(q.y*420.0), thin = 1.0-smoothstep(0.0008,0.0028,max(fwidth(q.x),fwidth(q.y)));
-    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); h = 0.0005*w*thin+0.016*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.003*vn(q*19.0); rough = 0.95; sheer = 1.0;
+    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); float tug = vn(vec2(q.x*9.0-q.y*5.0,q.y*3.0+q.x*2.0)+7.0); h = 0.0005*w*thin+0.013*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.006*(1.0-abs(tug*2.0-1.0))+0.003*vn(q*19.0); base *= 0.80+0.34*(1.0-abs(tug*2.0-1.0))*0.6+0.10*vn(q*61.0); rough = 0.95; sheer = 1.0;
   } else if(kind==4){ // shell: black glass plates with mineral seams
     vec2 b = vec2(vO.x*0.16, vO.z*0.085); float ridge = abs(vn(b*3.0)-0.5)*2.0; float fine = vn(vO.xz*vec2(1.3,0.5));
     base *= 0.55+0.8*fine*ridge; rough = clamp(0.32+0.4*fine,0.2,0.9);
@@ -517,6 +522,11 @@ ${
     float beat = vn(q*46.0), dust = smoothstep(0.55,0.85,vn(q*7.0)*0.6+0.4*wear);
     h = (metal>0.6?0.0011:0.0003)*beat*smoothstep(0.010,0.003,fwidth(q.x)+fwidth(q.y))+0.0015*vn(q*8.0);
     base *= 0.78+0.32*wear+0.10*beat; rough = clamp(rough+0.30*(wear-0.5)+0.22*dust,0.09,1.0); metal *= 1.0-0.25*dust;
+    if(uWet>0.0){
+      float px6 = fwidth(q.x)+fwidth(q.y), n1 = vn(q*31.0), n2 = vn(q*83.0), grime = smoothstep(0.34,0.92,vn(q*4.3+3.0)*0.52+vn(q*13.0+8.0)*0.30+vn(vec2(q.x*29.0,q.y*4.0))*0.20), chipd = smoothstep(0.80,0.83+px6*8.0,n1*0.62+n2*0.30+0.14*vn(q*3.1+40.0))*smoothstep(0.02,0.006,px6), scr6 = smoothstep(0.80,0.93,vn(vec2(q.x*160.0+q.y*50.0,q.y*9.0)))*smoothstep(0.008,0.002,px6);
+      base = mix(base,base*vec3(0.30,0.27,0.24)+vec3(0.010,0.008,0.006),grime*0.72); rough = mix(rough,0.78,grime*0.7);
+      base = mix(base,vec3(0.10,0.095,0.09),chipd*0.9); metal = mix(metal,0.85,chipd); rough = mix(rough,0.42,chipd); base = mix(base,base*0.55,scr6*0.6); h -= 0.0009*chipd+0.0004*scr6;
+    }
   } else if(kind==7){ // living rock: beds, cracks, dark varnish
     float warp = vq(q*0.33)*1.6, bed = vq(vec2(vO.y*1.1+warp,3.5)), thin = vn(vec2(vO.y*4.7+warp*3.0,q.x*0.25)), crack = smoothstep(0.0,0.07,abs(vn(q*0.62+9.0)-0.5)), rub = vn(q*3.7)*0.6+vn(q*11.0)*0.4;
     h = 0.24*bed+0.07*thin+0.07*crack+0.08*rub;
@@ -526,9 +536,17 @@ ${
   } else if(kind==14){ // wet flats: soft lumps, a tide's ripple, and water lying where it is lowest
     float lump = vn(q*0.35)*0.6+vn(q*1.13+5.0)*0.4, grit = vn(q*9.0), low = smoothstep(0.42,0.27,lump), steepy = smoothstep(0.95,0.7,N.y);
     float rip = 0.5+0.5*sin(q.y*8.0+vn(q*0.7)*7.0);
-    h = 0.16*max(lump,0.33)+(0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y)))*(1.0-low)+0.10*steepy*vn(q*2.1);
-    base *= (0.80+0.30*lump+0.12*grit*(1.0-low))*mix(1.0,0.62,low); rough = mix(clamp(rough+0.12*(grit-0.5),0.1,1.0),min(rough,0.13),low);
+    float px14 = fwidth(q.x)+fwidth(q.y), clod = vn(q*3.4)*0.6+vn(q*7.9+4.0)*0.4, stone14 = smoothstep(0.70,0.78+px14*3.0,vn(q*11.0+7.0))*smoothstep(0.10,0.02,px14), sandy = vn(q*47.0)*smoothstep(0.03,0.006,px14);
+    // Prints: heel and toe, every way at once.
+    vec2 pg = q*1.45, pi = floor(pg), pf = fract(pg)-0.5; float pa = h21(pi)*6.28, pr = 0.0; pf -= (vec2(h21(pi+3.0),h21(pi+9.0))-0.5)*0.4; pf = mat2(cos(pa),-sin(pa),sin(pa),cos(pa))*pf; pr = smoothstep(0.17,0.10,length(pf*vec2(1.7,0.75)))*step(0.42,h21(pi+17.0))*smoothstep(0.09,0.02,px14); low = max(low,pr*0.55*smoothstep(0.62,0.45,lump));
+    h = 0.16*max(lump,0.33)+(0.016*clod+0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y))+0.016*stone14+0.002*sandy)*(1.0-low)-0.022*pr+0.10*steepy*vn(q*2.1);
+    base *= (0.70+0.30*lump+0.26*clod*(1.0-low)+0.12*grit*(1.0-low)+0.10*sandy)*mix(1.0,0.50,low); base = mix(base,vec3(0.115,0.12,0.125)*(0.6+0.8*h21(floor(q*11.0))),stone14*(1.0-low)*0.8);
+    rough = mix(clamp(rough+0.16*(clod-0.5)+0.1*(grit-0.5)-0.1*stone14,0.12,1.0),min(rough,0.07),low); ao *= 1.0-0.25*pr;
+  } else if(kind==0 && uGlow*emit<0.05 && rough>0.2){ // leather, paint, earth: a grain, creases, and dirt where hands and weather have been
+    float pq = fwidth(q.x)+fwidth(q.y), g0 = vn(q*150.0)*smoothstep(0.012,0.003,pq), g1 = vn(q*37.0+vn(q*9.0)*2.0), cr = smoothstep(0.10,0.0,abs(vn(q*13.0+5.0)-0.5))*smoothstep(0.05,0.01,pq);
+    h = (0.0007*g0+0.0012*g1-0.0012*cr)*smoothstep(0.03,0.008,pq)+0.004*vn(q*4.7)*smoothstep(0.2,0.05,pq); base *= (0.66+0.42*wear+0.22*g1+0.10*g0)*(1.0-0.32*cr); rough = clamp(rough+0.24*(g1-0.5)+0.1*cr,0.14,1.0);
   } else if(kind==13){ // skin: small, and light gets a little way into it
+    if(uWet>0.0) base = mix(vec3(dot(base,vec3(0.42,0.40,0.18))),base,0.62)*0.92;
     base *= 0.93+0.14*vn(q*70.0); rough = clamp(rough-0.12+0.2*vn(q*23.0),0.4,0.9); soft = 1.0;
   } else if(kind==10){ // water: broken-up sky, deep where you look straight down
     vec2 w = vRel.xz+uDrift; float f = smoothstep(90.0,8.0,dist), t = uClock;
@@ -565,19 +583,22 @@ ${worm ? "" : `  if(uVeil.z>0.0){ float w = veil(vRel); sa *= w; sb *= 0.5+0.5*w
   vec3 env = R.y>0.0 ? (uFine.y>1.5 || (uFine.y>0.5 && (metal>0.3 || rough<0.35)) ? air(normalize(vec3(R.x,R.y+rough*0.25,R.z))) : mix(uHorizon,uZenith,1.0-exp(-(R.y+rough*0.25)*3.4))) : mix(uHorizon,uAmbGround*0.9,min(1.0,-R.y*3.0+rough*0.5));
   float amb = (0.62+0.38*N.y)*ao, open = mix(1.0,ao,0.4);
   if(vRel.y<uSea){ float net = caustic(vRel.xz+uDrift,uSea-vRel.y); sa *= net; sb *= net; }
-  vec3 c = base*(1.0-metal)*((uColA*la*sa+uColB*lb*sb)*open+mix(uAmbGround,uAmbSky,N.y*0.5+0.5)*ao);
+  float side = dot(N,normalize(vec3(uSunA.x,0.25,uSunA.z))), shape = mix(0.50,1.36,smoothstep(-0.9,0.9,side)), deep = ao*mix(ao,1.0,0.45);
+  vec3 c = base*(1.0-metal)*((uColA*la*sa+uColB*lb*sb)*open+mix(uAmbGround,uAmbSky,N.y*0.5+0.5)*deep*shape); amb *= mix(0.7,1.15,smoothstep(-0.9,0.9,side));
   c += through;
 ${worm ? "" : "  if(uPoolLit.y>0.0) c += base*thrown(vRel,N)*ao;\n"}  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N)*open;
   if(uBursts>0){
     vec3 l; float shine = 0.0, lit = 0.0, r = clamp(rough,0.20,1.0);
     for(int i=0;i<uBursts;i++){ float k = burstAt(i,vRel,l); lit += k*(max(dot(N,l),0.0)*0.9+0.1); shine += k*ggx(N,V,l,r); }
-    c += (base*(1.0-metal*0.6)*lit+F*shine*1.6)*vec3(1.0,0.43,0.13)*open;
+    lit = lit/(1.0+lit*0.11); c += (base*(1.0-metal*0.6)*lit*mix(vec3(1.0,0.40,0.11),vec3(1.0,0.56,0.24),smoothstep(1.0,6.0,lit))+F*shine*1.6*vec3(1.0,0.43,0.13))*open;
   }
   c += F*env*mix(0.95,0.32,rough)*amb;
   c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)))*open;
   // Edges against a sun: a thin line of light, only where that sun reaches.
   c += (uColA*max(sa,0.25*sheer)*pow(max(dot(-V,uSunA),0.0),3.0)+uColB*max(sb,0.25*sheer)*pow(max(dot(-V,uSunB),0.0),3.0))*pow(1.0-nv,3.0)*0.22*(base+0.05);
-  float heat = emit*uGlow; vec3 fire = ${worm ? "burn" : "vC"};
+${worm ? "" : `  // Wet air and a pale west: every outline has a thin line of that light on it, so nobody is lost against the dark.
+  if(uWet>0.0){ float ed = 1.0-nv; ed *= ed*ed; c += (uHorizon*2.1+uColA*0.16)*ed*(0.35+0.65*smoothstep(-0.6,0.8,side))*(0.30+0.70*ao)*(0.16+base*0.9)*smoothstep(70.0,8.0,dist)*(N.y>-0.5?1.0:0.4); }
+`}  float heat = emit*uGlow; vec3 fire = ${worm ? "burn" : "vC"};
   // The hottest things burn white at the middle and keep their colour at the rim.
   c += mix(fire,vec3(1.0,0.76,0.42)*max(fire.r,max(fire.g,fire.b)),smoothstep(2.6,7.0,heat)*nv*nv*0.5)*heat;
   c = mix(c, uFlash.rgb, uFlash.a);
@@ -611,6 +632,12 @@ void main(){
   if(uStars<-0.5){
     // Under heavy weather, over water. The sun is only a paler place in it, and the sea takes over where the air stops.
     c += uColA*pow(max(dot(d,uSunA),0.0),40.0)*0.12;
+    if(d.y>0.004 && uFine.y>0.5){
+      vec2 q = d.xz/(d.y+0.11)*0.62, go = vec2(uClock*0.010,-uClock*0.006); float bend = vn(q*0.55+go*0.7)*1.5, big = fbm(q*0.85+go+bend*0.35), small = vn(q*3.7+go*2.1+bend)*0.6+vn(q*8.3-go*1.7)*0.4, body = big+(small-0.5)*0.24, thick = smoothstep(0.30,0.72,body);
+      // Which way each lump of it faces the light, from how it changes toward the west.
+      float toward = fbm((q+normalize(uSunA.xz)*0.22)*0.85+go+bend*0.35)-big, west = pow(max(dot(normalize(d.xz),normalize(uSunA.xz)),0.0),2.0), edge = clamp(0.5-toward*3.2,0.0,1.0);
+      vec3 dark = mix(uZenith*0.42,uHorizon*0.30,exp(-d.y*5.0)), lit = uHorizon*(0.62+1.05*west)+uColA*(0.035+0.13*west); vec3 cl = mix(dark,lit,edge*edge*(0.30+0.70*(1.0-thick)))+uColB*0.055*(1.0-edge)*smoothstep(0.55,0.1,d.y);
+      c = mix(c,cl,smoothstep(0.004,0.09,d.y)*mix(0.42,0.94,thick)); }
     c = mix(c,uHorizon*vec3(0.30,0.36,0.40),smoothstep(-0.004,-0.30,d.y)*smoothstep(0.0011,0.00062,uHaze));
     fragColor = finish(c); return; }
   float up = smoothstep(-0.01,0.12,d.y);
@@ -651,8 +678,8 @@ void main(){
   else if(vK>=1.0){
     // Fire with a body (a seed of one and over): eaten away at its edges, and cooling from white through orange to soot.
     float L = clamp(-vC.a,0.0,1.0), n = 0.63*vn(vQ*1.6+vK*41.0+vec2(0.0,L*0.6))+0.37*vn(vQ*4.1+vK*17.0), d = 1.0-r+(n-0.5)*1.7, q = smoothstep(0.12,0.5,d)*smoothstep(1.0,0.8,r); if(q<0.004) discard;
-    float heat = clamp(L*1.2-(1.0-d)*0.55+(n-0.5)*1.3,0.0,1.0); vec3 e = mix(vec3(0.035,0.032,0.032),vec3(1.5,0.3,0.045),smoothstep(0.12,0.42,heat));
-    e = mix(e,vec3(4.0,1.5,0.32),smoothstep(0.42,0.75,heat)); e = mix(e,vec3(6.4,3.3,1.0),smoothstep(0.80,1.0,heat)); e *= c; a = q*min(1.0,L*3.0)*0.94;
+    float vein = vn(vQ*7.3+vK*29.0-vec2(0.0,L*1.4)), heat = clamp(L*1.16-(1.0-d)*0.58+(n-0.5)*1.5+(vein-0.5)*0.42,0.0,1.0); vec3 e = mix(vec3(0.020,0.018,0.018),vec3(1.15,0.20,0.025),smoothstep(0.20,0.50,heat));
+    e = mix(e,vec3(3.2,1.02,0.17),smoothstep(0.48,0.80,heat)); e = mix(e,vec3(5.6,2.9,0.92),smoothstep(0.86,1.0,heat)); e *= c; a = q*min(1.0,L*3.0)*0.94;
     if(uDirect>0.5) e = pow(tone(e*uExpo),vec3(1.0/2.2)); fragColor = vec4(e*a,a);
   }
   else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.86,0.62)*hot,smoothstep(0.55,1.0,a)*smoothstep(2.2,6.0,hot)*0.5); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }

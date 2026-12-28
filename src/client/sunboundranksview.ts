@@ -7,7 +7,7 @@
  * far off. Whoever the server has turned into a real opponent or friend is left out here. How the
  * rest make room, face a threat and walk home again is in sunboundmanners.ts.
  */
-import { clamp, lerp, smooth, type SunView } from "../shared/sunbound.ts";
+import { clamp, lerp, smooth, type SunView, type V3 } from "../shared/sunbound.ts";
 import { ADVANCE, ARMY, AWAY, BACK, CAPTURED, FIGHT, FIT, FRONT, HOLD, LOST, PARTS, PINNED, REGROUP, WITHDRAWN, WOUNDED, YIELD, bearerOf, footing, idOf, readBlock, readRoll, standing, whoIs, type Block, type Stand, countOf, type Count } from "../shared/sunboundarmy.ts";
 import { seeded } from "../shared/sunboundfleet.ts";
 import { CROWN, SHORE, landAt } from "../shared/sunboundshore.ts";
@@ -79,6 +79,9 @@ export class RanksView {
   /** What threw somebody who fell at a spot just now, if anything did; and what to do where they land. */
   threw: (x: number, z: number) => { x: number; z: number; s: number } | null = () => null;
   landed: (x: number, y: number, z: number, hard: number) => void = () => {};
+  /** Something they carried, leaving their hands. */
+  lost: (p: V3, v: V3, gear: string) => void = () => {};
+  private eyeAt: [number, number] = [0, 0];
   /** Where people were drawn last, for those the server makes fighters of. */
   private drawn = new Map<number, { x: number; z: number; at: number }>();
   /** How far off the server's own place for them somebody was drawn when they became a fighter (shore coordinates). */
@@ -144,12 +147,20 @@ export class RanksView {
   private spot: Stand = { x: 0, z: 0, h: 0, pace: 0, beat: 0 };
   private y(front: number, x: number, z: number) { return z < CROWN.z + 140 || front === FRONT.rail || front === FRONT.steps ? footing(front, x, z, CROWN.up) : this.ground.y(x, z); }
   private fell(id: number) {
-    const f = this.fate[id], w = whoIs(id), b = this.blocks[w.side * 40 + w.company - 1];
+    const f = this.fate[id], who = whoIs(id), b = this.blocks[who.side * 40 + who.company - 1];
     // Whoever left the field walked off it, and whoever gave up is sitting with the rest.
     if (!b.seen || b.st === AWAY || f === WITHDRAWN) return;
     const s = standing(id, b, this.clock, this.spot);
     const o = this.drawn.get(id), at = o && this.frame - o.at < 8 ? o : s, by = this.threw(at.x, at.z);
     this.down.push({ id, x: at.x, z: at.z, h: this.bodies.get(id)?.h ?? s.h, y: this.y(b.front, at.x, at.z), t: 0, fate: f, fly: by ? flung(id, at.x - by.x, at.z - by.z, by.s) : null });
+    // What they carried goes its own way.
+    const d = this.down[this.down.length - 1], v = d.fly;
+    if ((v || seeded(id, 77) < 0.55) && Math.hypot(at.x - this.eyeAt[0], at.z - this.eyeAt[1]) < 70) {
+      const a = seeded(id, 78) * 6.283, w = v ? 1 : 0.28, go = (k: number): V3 => [(v?.vx ?? 0) * (0.7 + k) + Math.cos(a + k * 3) * 3 * w, (v ? v.vy * (0.8 + 0.5 * k) : 1.6), (v?.vz ?? 0) * (0.7 + k) + Math.sin(a + k * 3) * 3 * w];
+      this.lost([at.x, d.y + 1.1, at.z], go(0.1), who.side ? "loose:1" : "loose:0");
+      if (who.side && (v || seeded(id, 79) < 0.7)) this.lost([at.x, d.y + 1, at.z], go(0.5), "loose:2");
+      if (v && who.side && seeded(id, 80) < 0.6) this.lost([at.x, d.y + 1.6, at.z], go(0.9), "loose:3");
+    }
     if (this.down.length > 90) this.down.shift();
   }
   /**
@@ -197,6 +208,7 @@ export class RanksView {
       }
     });
     this.bodies.step(dt);
+    this.eyeAt = [ex, ez];
     this.blocks.forEach((b, i) => {
       if (b.st === AWAY || !b.seen) return;
       const side = i >= 40 ? 1 : 0, no = (i % 40) + 1, cy = this.y(b.front, b.x, b.z), far = Math.hypot(b.x - ex, b.z - ez);
@@ -263,6 +275,9 @@ export class RanksView {
         // Braced, and looking at what is coming.
         else if (p.own && side && p.st !== FIGHT && p.st !== YIELD && Math.abs(p.own.h) > 0.05) (clip = "guard"), (k = u * 0.5);
       }
+      // Knocked back by something that went off beside them.
+      const reel = this.bodies.get(p.id)?.reel ?? 0;
+      if (reel > 0.12 && p.st !== YIELD) (clip = "stagger"), (k = clamp(1 - reel / 1.5, 0, 0.98));
       const row = frameAt(side, clip, k), q = -p.h / 2, size = 0.95 + 0.11 * seeded(p.id, 21), tone = 0.78 + 0.42 * seeded(p.id, 22), wx = SHORE.x + p.x - eye[0], wy = p.y - eye[1], wz = SHORE.z + p.z - eye[2];
       const put = (name: string, shadow: boolean) => h.add(name, wx, wy, wz, size, 0, Math.sin(q), 0, Math.cos(q), row, 1, tone, { shadow, still: false });
       if (p.d < whole && p.rate < cut) put(LOOKS[side][Math.floor(seeded(p.id, 23) * LOOKS[side].length)], true), n.whole++;
@@ -274,7 +289,7 @@ export class RanksView {
     // Those who have just gone down. The wounded are pulled back out of it; the rest stay where they are a while.
     this.down = this.down.filter((d) => (d.t += dt) < (d.fate === WOUNDED ? 11 : 34));
     for (const d of this.down) {
-      if (d.fly && !d.fly.down) {
+      if (d.fly && (!d.fly.down || Math.hypot(d.fly.vx, d.fly.vz) > 0.05)) {
         const hard = -d.fly.vy, was = { x: d.x, z: d.z };
         if (fly(d.fly, d, dt)) this.landed(d.x, d.y, d.z, hard);
         // A wall stops them; the ground is wherever they come down.

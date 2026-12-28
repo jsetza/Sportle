@@ -11,9 +11,9 @@ import { ry } from "./sunboundpose.ts";
 import type { Kit } from "./sunboundfront.ts";
 
 const TAU = Math.PI * 2;
-export const LIMIT = { chunks: 150, holes: 44, melts: 90, bangs: 16, pocks: 110 } as const;
+export const LIMIT = { chunks: 190, holes: 44, melts: 90, bangs: 16, pocks: 110 } as const;
 type Pock = { p: V3; q: Q4; s: number; t: number; hot: number };
-type Chunk = { p: V3; v: V3; axis: V3; turn: number; spin: number; k: number; s: number; age: number; rest: number; hot: number };
+type Chunk = { p: V3; v: V3; axis: V3; turn: number; spin: number; k: number; s: number; age: number; rest: number; hot: number; /** Something somebody carried, by its model's name: it lies flat in the end. */ gear?: string; /** Which way it lies. */ yaw: number; hits: number };
 type Hole = { x: number; y: number; z: number; q: Q4; s: number; t: number; k: number };
 type Melt = { x: number; y: number; z: number; q: Q4; s: number; t: number };
 /** Something that has just gone off: whoever falls near it soon after was thrown by it. */
@@ -29,6 +29,9 @@ export class Blasts {
   /** How bright all of it is just now for everything round about, 0..1, and where it comes from. */
   flash = 0;
   private n = 0;
+  private beat = 0;
+  /** Whoever stands near it is told, so that they can be thrown back. */
+  push: ((x: number, z: number, s: number) => void) | null = null;
   /** The ground under a spot. */
   floor: (x: number, z: number) => number = () => 0;
   /** The first wall a line meets, and which way it faces. */
@@ -55,6 +58,9 @@ export class Blasts {
     if (this.bangs.length > LIMIT.bangs) this.bangs.shift();
     this.flash = Math.max(this.flash, clamp((s * 9) / (far + 12), 0, 0.55));
     if (ground) this.hole(k, p[0], p[2], s * 0.95);
+    this.kick(p, s);
+    this.push?.(p[0], p[2], s);
+    if (far < 400) k.gust?.(p[0], p[1] + s * 0.4, p[2], 3 + s * 3.2, 5 + s * 1.6);
     // Walls near it are burnt and lose pieces.
     if (this.walls && far < 200) for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU + s, dir: V3 = [Math.sin(a), 0.12 * (i % 3), Math.cos(a)], from: V3 = [p[0], p[1] + 0.9, p[2]], w = this.walls(from, dir, s * 2.6);
@@ -66,8 +72,8 @@ export class Blasts {
     if (!seen && far > 60) return;
     const T = o.tint ?? [7, 3.6, 1.3], big = Math.min(3, 0.75 + s * 0.17);
     // The instant: one white ball and a wider orange one.
-    k.puff({ x: p[0], y: p[1] + s * 0.2, z: p[2], life: 0.09, s0: s * 1.2, s1: s * 1.9, r: 12, g: 9, b: 6, a: -0.9 * near, drag: 0 });
-    k.puff({ x: p[0], y: p[1] + s * 0.3, z: p[2], life: 0.3, s0: s * 1.7, s1: s * 3.2, r: T[0], g: T[1], b: T[2], a: -0.55 * near, drag: 0 });
+    k.puff({ x: p[0], y: p[1] + s * 0.2, z: p[2], life: 0.08, s0: s * 0.9, s1: s * 1.5, r: 12, g: 8, b: 4.6, a: -0.8 * near, drag: 0 });
+    k.puff({ x: p[0], y: p[1] + s * 0.3, z: p[2], life: 0.28, s0: s * 1.4, s1: s * 3, r: T[0], g: T[1] * 0.82, b: T[2] * 0.7, a: -0.26 * near, drag: 0 });
     // Fire with a body, thrown upward more than out: lobes that roll, cool and go black.
     for (let i = 0; i < 12 * few; i++) {
       const a = Math.random() * TAU, e = Math.random(), w = s * (1.2 + 2.6 * Math.random());
@@ -89,6 +95,11 @@ export class Blasts {
       const a = Math.random() * TAU, w = s * (0.8 + 2.4 * Math.random());
       k.puff({ x: p[0] + Math.cos(a) * s * 0.5, y: p[1] + s * Math.random(), z: p[2] + Math.sin(a) * s * 0.5, vx: Math.cos(a) * w + 1.6, vy: s * (1.2 + 2.6 * Math.random()), vz: Math.sin(a) * w + 0.5, life: 2 + 2.8 * Math.random(), s0: 0.03 + 0.018 * Math.sqrt(s) + far * 0.0004, s1: 0.012, r: 9, g: 2.9 + 1.4 * Math.random(), b: 0.6, a: -1, drag: 0.9, stretch: 0.03, fall: 1.7 });
     }
+    if (ground && far < 420) {
+      // The blow itself: a low wall of dust and spray that outruns everything else, and is gone.
+      const n = Math.round(22 * few), w = 15 + 6 * Math.sqrt(s);
+      for (let i = 0; i < n; i++) { const a = (i / n) * TAU + Math.random() * 0.2; k.puff({ x: p[0] + Math.cos(a) * s * 0.6, y: p[1] + 0.18, z: p[2] + Math.sin(a) * s * 0.6, vx: Math.cos(a) * w, vy: 0.5, vz: Math.sin(a) * w, life: 0.55 + 0.25 * Math.random(), s0: 0.18 * s, s1: 0.62 * s, r: 0.15, g: 0.145, b: 0.14, a: 0.34 * near, drag: 2.6 }); }
+    }
     if (ground) {
       // What it stood on: earth straight up in jets, and dust out along the ground.
       for (let i = 0; i < 9 * few; i++) { const a = Math.random() * TAU, w = 0.12 + 0.3 * Math.random(); k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 9 * Math.sqrt(s), vy: (5 + 7 * Math.random()) * Math.sqrt(s), vz: Math.sin(a) * w * 9 * Math.sqrt(s), life: 1 + 0.7 * Math.random(), s0: 0.22 * s, s1: 0.85 * s, r: 0.06, g: 0.055, b: 0.05, a: 0.75, drag: 0.7, fall: 9 }); }
@@ -96,11 +107,28 @@ export class Blasts {
     }
     if (of !== "none" && far < 260) this.shed(p, s, Math.round(clamp(5 + s * 3.2, 6, 26) * few), of);
   }
+  /** Knocked out of somebody's hands: it turns over, rings on the stone and lies where it stops. */
+  toss(p: V3, v: V3, gear: string, s = 1) {
+    this.n++;
+    const c: Chunk = { p: [...p], v: [...v], axis: norm([Math.random() - 0.5, 0.2 * (Math.random() - 0.5), Math.random() - 0.5]), turn: Math.random() * TAU, spin: (5 + 8 * Math.random()) * (this.n % 2 ? 1 : -1), k: 0, s, age: -14, rest: 0, hot: 0, gear, yaw: Math.random() * TAU, hits: 0 };
+    if (this.chunks.length < LIMIT.chunks) this.chunks.push(c); else this.chunks[this.n % LIMIT.chunks] = c;
+  }
+  /** What already lies about is thrown up again by whatever goes off beside it. */
+  private kick(p: V3, s: number) {
+    const reach = 2.5 + s * 2.6;
+    for (const c of this.chunks) {
+      const dx = c.p[0] - p[0], dy = c.p[1] - p[1], dz = c.p[2] - p[2], d = Math.hypot(dx, dy, dz);
+      if (d > reach) continue;
+      const w = ((1 - d / reach) * (6 + 7 * Math.random()) * Math.sqrt(s)) / (0.6 + c.s * 1.4), l = Math.hypot(dx, dz) || 1;
+      c.v = [c.v[0] + (dx / l) * w * 0.8, Math.max(c.v[1], 0) + w * (0.55 + 0.4 * Math.random()), c.v[2] + (dz / l) * w * 0.8];
+      c.spin = (4 + 9 * Math.random()) / (0.5 + c.s); c.rest = 0; c.hits = 0;
+    }
+  }
   /** Pieces off something. */
   shed(p: V3, s: number, n: number, of: "earth" | "ship" = "earth", push = 1) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, e = 0.35 + 0.65 * Math.random(), w = (5 + 10 * Math.random()) * Math.sqrt(s) * push, size = (0.1 + 0.34 * Math.random() ** 2) * Math.sqrt(s);
-      const c: Chunk = { p: [p[0] + Math.cos(a) * s * 0.25, p[1] + 0.25, p[2] + Math.sin(a) * s * 0.25], v: [Math.cos(a) * w * (1 - e * 0.6), w * e, Math.sin(a) * w * (1 - e * 0.6)], axis: norm([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5]), turn: Math.random() * TAU, spin: (4 + 11 * Math.random()) / (0.5 + size), k: of === "ship" ? 3 + (this.n % 3) : this.n % 3, s: of === "ship" ? size * 1.7 : size, age: 0, rest: 0, hot: of === "ship" || i % 4 === 0 ? 1 : 0 };
+      const c: Chunk = { p: [p[0] + Math.cos(a) * s * 0.25, p[1] + 0.25, p[2] + Math.sin(a) * s * 0.25], v: [Math.cos(a) * w * (1 - e * 0.6), w * e, Math.sin(a) * w * (1 - e * 0.6)], axis: norm([Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5]), turn: Math.random() * TAU, spin: (4 + 11 * Math.random()) / (0.5 + size), k: of === "ship" ? 3 + (this.n % 3) : this.n % 3, s: of === "ship" ? size * 1.7 : size, age: 0, rest: 0, hot: of === "ship" || i % 4 === 0 ? 1 : 0, yaw: 0, hits: 0 };
       this.n++;
       if (this.chunks.length < LIMIT.chunks) this.chunks.push(c);
       else this.chunks[this.n % LIMIT.chunks] = c;
@@ -131,6 +159,7 @@ export class Blasts {
   }
   step(k: Kit) {
     const dt = Math.min(k.dt, 0.05);
+    this.beat++;
     for (const b of this.bangs) { const age = k.t - b.t; if (age >= 0 && age < 2.6) k.burst(b.x, b.y + b.s * 0.8, b.z, b.s * b.s * (26 * Math.exp(-age * 7) + 11 * Math.exp(-age * 1.7) * (1 - age / 2.6) * (0.8 + 0.2 * Math.sin(k.t * 23 + b.x) * Math.sin(k.t * 37)))); }
     this.flash = Math.max(0, this.flash - k.dt * (0.6 + 3 * this.flash));
     // (The clock goes back when a stage is played again: what hasn't happened yet isn't there.)
@@ -140,26 +169,56 @@ export class Blasts {
       c.age += k.dt;
       if (c.age > life + 2) { this.chunks.splice(i, 1); continue; }
       if (!c.rest) {
-        c.v[1] -= 9.8 * dt;
+        // Small pieces are held back by the air, heavy ones hardly.
+        const sp = Math.hypot(...c.v), air = Math.exp((-0.012 * sp * dt) / (0.12 + c.s));
+        c.v = [c.v[0] * air, (c.v[1] - 9.8 * dt) * air, c.v[2] * air];
+        // A wall in the way: it comes back off it, slower, and leaves a mark.
+        if (this.walls && sp > 3 && c.s > 0.14 && c.age < 5 && (i + this.beat) % 3 === 0) {
+          const dir: V3 = [c.v[0] / sp, c.v[1] / sp, c.v[2] / sp], w = this.walls(c.p, dir, sp * dt * 3 + c.s * 0.4);
+          if (w && Math.abs(w.n[1]) < 0.6) {
+            const into = c.v[0] * w.n[0] + c.v[1] * w.n[1] + c.v[2] * w.n[2];
+            if (into < 0) {
+              for (let j = 0; j < 3; j++) c.v[j] = (c.v[j] - 1.34 * into * w.n[j]) * 0.7;
+              c.spin *= -0.7;
+              const at: V3 = [c.p[0] + dir[0] * w.d, c.p[1] + dir[1] * w.d, c.p[2] + dir[2] * w.d];
+              if (into < -5 && c.s > 0.24) this.pock(at, w.n, c.s * 0.8, k.t);
+              for (let j = 0; j < 3; j++) k.puff({ x: at[0], y: at[1], z: at[2], vx: w.n[0] * 2 + Math.random() - 0.5, vy: 0.5, vz: w.n[2] * 2 + Math.random() - 0.5, life: 0.7, s0: 0.1, s1: 0.6, r: 0.2, g: 0.19, b: 0.18, a: 0.34, drag: 2 });
+            }
+          }
+        }
         for (let j = 0; j < 3; j++) c.p[j] += c.v[j] * dt;
         c.turn += c.spin * dt;
-        const y = this.floor(c.p[0], c.p[2]) + c.s * 0.24;
+        const y = this.floor(c.p[0], c.p[2]) + (c.gear ? 0.02 : c.s * 0.24);
         if (c.p[1] < y) {
           c.p[1] = y;
           const hard = -c.v[1];
           if (y < 0.3 && this.floor(c.p[0], c.p[2]) < 0.05) { k.ring(c.p[0], c.p[2]); this.chunks.splice(i, 1); continue; }
-          if (hard > 2.2) {
-            c.v = [c.v[0] * 0.5, hard * 0.3, c.v[2] * 0.5];
-            c.spin *= 0.55;
+          const along = Math.hypot(c.v[0], c.v[2]);
+          if (hard > 1.7) {
+            // The first blow takes the most out of it; big pieces break, and every piece rolls the way it is going.
+            const keep = c.gear ? 0.62 : 0.66 - 0.2 * Math.min(1, c.s), up = (c.gear ? 0.24 : 0.36) * (0.8 + 0.4 * Math.random());
+            c.v = [c.v[0] * keep + (Math.random() - 0.5) * hard * 0.16, hard * up, c.v[2] * keep + (Math.random() - 0.5) * hard * 0.16];
+            if (along > 0.8 && !c.gear) { c.axis = norm([c.v[2], 0.25 * (Math.random() - 0.5), -c.v[0]]); c.spin = Math.min(22, along / Math.max(0.12, c.s * 0.5)); } else c.spin *= 0.6;
+            if (!c.hits++ && hard > 7 && c.s > 0.36 && !c.gear && !k.low) this.shed([c.p[0], y, c.p[2]], c.s * 1.2, 3, "earth", 0.34);
+            if (c.gear || c.k > 2) for (let j = 0; j < Math.min(6, hard); j++) k.puff({ x: c.p[0], y: y + 0.03, z: c.p[2], vx: c.v[0] * 0.6 + (Math.random() - 0.5) * 4, vy: 1 + 2 * Math.random(), vz: c.v[2] * 0.6 + (Math.random() - 0.5) * 4, life: 0.2 + 0.25 * Math.random(), s0: 0.02, s1: 0.008, r: 10, g: 4.6, b: 1.2, a: -1, drag: 1.2, stretch: 0.06, fall: 9.8 });
             if (c.s > 0.22) for (let j = 0; j < 2; j++) k.puff({ x: c.p[0], y, z: c.p[2], vx: (Math.random() - 0.5) * 2, vy: 0.8, vz: (Math.random() - 0.5) * 2, life: 0.8, s0: 0.1, s1: 0.7, r: 0.16, g: 0.15, b: 0.14, a: 0.3, drag: 1.4 });
+          } else if (along > 0.45) {
+            // Down, and still going: it slides or rolls until the ground has had enough of it.
+            const g = Math.max(0, 1 - ((c.gear ? 5.5 : 3.6) * dt) / along);
+            c.v = [c.v[0] * g, 0, c.v[2] * g];
+            c.spin = c.gear ? c.spin * Math.exp(-6 * dt) : Math.sign(c.spin || 1) * Math.min(Math.abs(c.spin) + 6 * dt, along / Math.max(0.12, c.s * 0.5));
           } else c.rest = 1;
         }
         // The big ones trail smoke, and the hot ones fire.
         if (c.hot && c.s > 0.2 && Math.random() < dt * 22) k.puff({ x: c.p[0], y: c.p[1], z: c.p[2], vy: 0.6, life: 0.7 + Math.random() * 0.6, s0: c.s * 0.8, s1: c.s * 2.6, r: 0.05, g: 0.045, b: 0.045, a: 0.4, drag: 0.8 });
       }
+      // At rest it lies on the side it was nearest to.
+      else { const w = Math.round(c.turn / (c.gear ? TAU : TAU / 4)) * (c.gear ? TAU : TAU / 4); c.turn += (w - c.turn) * (1 - Math.exp(-dt * 11)); }
       const o = k.rel(...c.p), sink = c.age > life ? c.s * 0.6 * (c.age - life) : 0;
       if (Math.hypot(...o) > 260 + c.s * 90 || !k.vis(o, c.s)) continue;
-      k.host("chunk:" + c.k, [o[0], o[1] - sink, o[2]], qaxis(c.axis, c.turn), c.s, 0.15 + 2.2 * c.hot * Math.exp(-c.age * 0.7));
+      // Never a stone the size of the picture: what would pass through the eye isn't drawn.
+      if (!c.gear && Math.hypot(...o) < 0.75 + c.s * 1.3) continue;
+      k.host(c.gear ?? "chunk:" + c.k, [o[0], o[1] - sink, o[2]], c.gear ? qmul(ry(c.yaw), qaxis(c.axis, c.turn)) : qaxis(c.axis, c.turn), c.s, 0.15 + 2.2 * c.hot * Math.exp(-c.age * 0.7));
     }
     for (const h of this.holes) { const o = k.rel(h.x, h.y + 0.03, h.z), age = k.t - h.t; if (Math.hypot(...o) < 420 && k.vis(o, h.s * 2)) k.host("blasthole:" + h.k, o, h.q, h.s * smooth(-0.02, 0.08, age), 0.03 + 2.4 * Math.exp(-age * 0.42)); }
     if (this.pocks.length && this.pocks[this.pocks.length - 1].t > k.t + 1) this.pocks = this.pocks.filter((h) => h.t <= k.t);
@@ -173,4 +232,4 @@ export class Blasts {
   }
 }
 /** Every model any of this shows. */
-export const BLAST_WANT = ["chunk:0", "chunk:1", "chunk:2", "chunk:3", "chunk:4", "chunk:5", "blasthole:0", "blasthole:1", "blasthole:2", "melt", "pock", "burnthull", "beachwall:whole", "beachwall:broken"];
+export const BLAST_WANT = ["chunk:0", "chunk:1", "chunk:2", "chunk:3", "chunk:4", "chunk:5", "blasthole:0", "blasthole:1", "blasthole:2", "melt", "pock", "loose:0", "loose:1", "loose:2", "loose:3", "burnthull", "beachwall:whole", "beachwall:broken"];
