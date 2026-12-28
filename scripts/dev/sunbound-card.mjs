@@ -46,6 +46,7 @@ try {
         "no glow": [() => (g.q.bloom = 0, g.apply({ ...g.q })), () => (g.q.bloom = q0.bloom, g.apply({ ...q0 }))],
         "glow of 3": [() => (g.hooks.settings.bloomLevels = 3, s.r.dropTargets()), () => (g.hooks.settings.bloomLevels = 3, s.r.dropTargets())],
         "glow of 1": [() => (g.hooks.settings.bloomLevels = 1, s.r.dropTargets()), () => (g.hooks.settings.bloomLevels = 3, s.r.dropTargets())],
+        "dry": [() => (s.__w = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(s.orris.front), "wetness"), Object.defineProperty(s.orris.front, "wetness", { configurable: true, get: () => 0 })), () => delete s.orris.front.wetness],
         "everything again": [],
       };
       for (const k of Object.keys(CASES)) if (only && !only.split(",").some((o) => k.includes(o))) delete CASES[k];

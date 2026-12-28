@@ -57,7 +57,7 @@ type Smooth = Block & { seen: boolean; bearer: number };
 type Down = { id: number; x: number; y: number; z: number; h: number; t: number; fate: number; fly: Flung | null };
 const LOOKS = [["trooper:free", "trooper:free2", "trooper:bareheaded"], ["trooper:guard", "trooper:guard2"]] as const;
 /** How many whole people at once, and where plain ones take over from outlines (m), by how much a machine can do. */
-const LIMITS = [[10, 26, 80], [18, 34, 130], [30, 42, 190]] as const;
+const LIMITS = [[10, 26, 80], [16, 28, 120], [24, 31, 170]] as const;
 type Near = { id: number; d: number; x: number; y: number; z: number; h: number; st: number; beat: number; /** Nearest first, in front of the glass before behind it. */ rate: number; own: Own | null };
 export type Ranked = { x: number; y: number; z: number; h: number; side: number; st: number; d: number };
 

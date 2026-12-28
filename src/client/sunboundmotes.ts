@@ -19,7 +19,7 @@ export class Motes {
   private a: Float64Array;
   private shelf: Uint8Array;
   private tally = new Uint32Array(SHELVES + 1);
-  constructor(most = 2400) {
+  constructor(most = 3700) {
     this.most = this.cap = most;
     this.a = new Float64Array(most * N);
     this.data = new Float32Array(most * OUT);

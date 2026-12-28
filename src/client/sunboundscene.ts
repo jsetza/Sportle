@@ -25,6 +25,7 @@ import { FieldView } from "./sunboundfieldview.ts";
 import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
 import { ArchiveView, FALL_WANT } from "./sunboundarchive.ts";
+import { BURSTS, sortLights, strongest } from "./sunboundlights.ts";
 import { HAVOC_WANT, Havoc } from "./sunboundhavoc.ts";
 import { ORRIS_WANT, OrrisView, awayShot } from "./sunboundorris.ts";
 import { atWar } from "./sunboundfront.ts";
@@ -1587,12 +1588,12 @@ export class SunScene {
     this.flash = [this.flash[0], this.flash[1], this.flash[2], this.flash[3] * Math.exp(-dt * 7)];
     this.sharp += ((v.slow > 0 ? 1 : v.evade > 0 ? 0.7 : v.advice?.first ? 0.4 : 0) - this.sharp) * (1 - Math.exp(-dt * (v.evade > 0 ? 18 : 8)));
     this.havocLamps.length = 0;
-    const hosts = this.havoc.draw(v, { eye, fwd, t: this.t, dt, low: this.lean, busy: this.motes.n / this.motes.cap, mesh: (n) => this.mesh(n), puff: (p) => this.puff(p), lamp: (px, py, pz, w) => this.havocLamps.push(px, py, pz, w) });
+    const hosts = this.havoc.draw(v, { eye, fwd, t: this.t, dt, low: this.lean, busy: this.motes.n / this.motes.cap, mesh: (n) => this.mesh(n), puff: (p) => this.puff(p), lamp: (px, py, pz, w) => this.havocLamps.push(px, py, pz, w), burst: (px, py, pz, w) => this.havocLamps.push(px, py, pz, w + BURSTS) });
     const count = this.stepPuffs(dt, fwd), war = atWar(v.mission);
     const low = v.hp < 35 && v.phase !== "menu" ? (0.22 + 0.08 * Math.sin(this.t * 5)) * (1 - v.hp / 35) + 0.1 : 0;
     const done: Frame = {
-      ...gr, ...cam, ...sky, eye, look, items, hosts, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, lamps: this.lampList(v, dt), shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
-      grade: { ...gr.grade, sight: this.sharp, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: Math.max(clamp(lerp(a.fade, b.fade, k), 0, 1), this.orris.dark(), this.shown0 !== null && !v.reveal!.over && v.time < 1 ? 1 - smooth(0, 0.45, this.shown0) : 0), bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
+      ...gr, ...cam, ...sky, eye, look, items, hosts, terrain: land?.terrain ?? true, soil: land?.ground ?? gr.soil, ...this.lights(v, dt), wet: war && !this.orris.away && !indoors(v) ? this.orris.front.wetness : 0, shafts: indoors(v), ...(v.mission === "tide" ? { sea: this.places.sea } : {}), wind, storm, bumps, puffCount: count, trail: this.ribbon(view, v), marks: this.lines(b, v),
+      grade: { ...gr.grade, sight: this.sharp, hurt: Math.min(1, Math.max(this.hurt, low, v.down ? 0.45 : 0, v.phase === "dead" ? 0.8 : 0)), fade: Math.max(clamp(lerp(a.fade, b.fade, k), 0, 1), this.orris.dark(), this.shown0 !== null && !v.reveal!.over && v.time < 1 ? 1 - smooth(0, 0.45, this.shown0) : 0), bars: lerp(a.bars, b.bars, k), sat: (v.phase === "dead" ? 0.35 : 1.04) * this.tone.sat, warm: this.tone.warm, cool: war && !this.orris.away ? this.orris.front.night : 0, move: this.smear(fwd, lens2), blade: this.seg, heat: gr.grade.heat * (falling ? 0 : 1 - smooth(0.0006, 0.004, look.haze)) },
     };
     return war && !this.orris.away ? this.orris.front.turn(done, dt, (q) => this.lens(q, lens2), look2) : done;
   }
@@ -1812,7 +1813,13 @@ export class SunScene {
     }
     return k;
   }
-  private lampList(v: SunView, dt: number): Float32Array | undefined {
+  /** Small lamps and whatever is going off are kept apart: the second reach much further. */
+  private lights(v: SunView, dt: number): Pick<Frame, "lamps" | "bursts"> {
+    const own = v.mission.startsWith("r_") ? this.orris.lamps : this.places.lamps, a = sortLights(own), b = sortLights(this.havocLamps);
+    this.havocLamps = b.lamps;
+    return { lamps: this.lampList(v, dt, a.lamps), bursts: a.bursts.length + b.bursts.length ? new Float32Array(strongest([...a.bursts, ...b.bursts])) : undefined };
+  }
+  private lampList(v: SunView, dt: number, own: number[]): Float32Array | undefined {
     const out: number[] = [];
     if (this.flare) {
       out.push(...this.rel(...this.flare.p), this.flare.w);
@@ -1822,7 +1829,6 @@ export class SunScene {
     const ray = this.field.now;
     if (ray && ray.on > 0.05) out.push(...this.rel(ray.x, ray.y + 2.6, ray.z), ray.on * (9 + Math.sin(this.t * 31)));
     out.push(...this.havocLamps);
-    const own = v.mission.startsWith("r_") ? this.orris.lamps : this.places.lamps;
     if (own.length) {
       // In the war it is the ones that light the most from here; anywhere else the nearest.
       const war = v.mission.startsWith("r_"), far = (p: number) => { const d = Math.hypot(all[p * 4], all[p * 4 + 2]); return war ? (d * d + Math.abs(all[p * 4 + 1]) ** 2 + 6) / Math.max(0.01, Math.abs(all[p * 4 + 3])) : d; };

@@ -27,6 +27,7 @@ import type { Call } from "./sunboundspiresound.ts";
 import { BARRAGE_WANT } from "./sunboundbarrage.ts";
 import { BLAST_WANT, type Blasts } from "./sunboundblast.ts";
 import { SPIRE_WANT, SpireShow } from "./sunboundspireview.ts";
+import { BURSTS, sortLights } from "./sunboundlights.ts";
 import { AWNING, BASIN, FALL, VAULT } from "../shared/sunboundspire.ts";
 
 const QI: Q4 = [0, 0, 0, 1];
@@ -58,6 +59,8 @@ export type Kit = {
   host: (mesh: string, o: V3, q: Q4, s?: number, light?: number, tone?: number) => void;
   vis: (o: V3, r: number, max?: number) => boolean;
   lamp: (x: number, y: number, z: number, w: number) => void;
+  /** The light of something going off: it reaches as far as it is strong. */
+  burst: (x: number, y: number, z: number, w: number) => void;
   /** One matrix; and the middle of the shore in the world. */
   one: (q: Q4, o: V3, s?: number) => Float32Array; at: V3; /** Everything that goes off, and what it leaves. */ havoc: Blasts;
   /** Something with parts of its own, already placed. */
@@ -142,6 +145,10 @@ export class FrontView {
     if (this.known !== v.mission) (this.known = v.mission), (this.fold = q.mount ? 1 : 0), (this.shells.length = 0), (this.boom.length = 0), (this.rings.length = 0), this.last.clear(), this.motes.clear();
   }
   get flying() { return !!this.c; }
+  /** How far the picture goes to night colours, and how wet the ground is from the rain. */
+  get night() { const v = this.v; return !v || this.leaving ? 0 : v.mission === "r_line" ? 0 : this.space ? 0.35 : this.calmed ? 0.45 : 1; }
+  get wetness() { const v = this.v; return !v || this.space || this.c || v.mission === "r_line" ? 0 : this.calmed ? 0.55 : 1; }
+  private get calmed() { const v = this.v!; return v.mission === "r_crown" && (!!v.props.took || v.stage === "record" || v.stage === "passage"); }
   /** What there is to hear of the war: how much of the outside gets in, and where people are fighting. */
   get noise(): Noise | null {
     const v = this.v;
@@ -210,14 +217,14 @@ export class FrontView {
     look.sunA = norm(year ? [0.62, 0.3, 0.72] : [-0.72, 0.2 + 0.06 * high, -0.66]);
     look.sunB = norm(year ? [0.8, 0.16, -0.5] : [0.52, 0.5, 0.69]);
     const mixed = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-    look.colA = mixed([0.62, 0.7, 0.8], [2.6, 1.95, 1.35], calm);
+    look.colA = mixed([0.5, 0.74, 0.84], [2.6, 1.95, 1.35], calm);
     look.colB = mixed([0.2, 0.26, 0.34], [0.6, 0.62, 0.66], calm);
-    look.zenith = mixed([0.016, 0.022, 0.031], [0.16, 0.2, 0.23], calm);
-    look.horizon = mixed([0.062, 0.082, 0.102], [0.62, 0.56, 0.48], calm);
-    look.ambSky = mixed([0.088, 0.112, 0.142], [0.34, 0.36, 0.37], calm);
+    look.zenith = mixed([0.010, 0.021, 0.028], [0.16, 0.2, 0.23], calm);
+    look.horizon = mixed([0.044, 0.08, 0.094], [0.62, 0.56, 0.48], calm);
+    look.ambSky = mixed([0.066, 0.106, 0.128], [0.34, 0.36, 0.37], calm);
     look.ambGround = mixed([0.034, 0.04, 0.047], [0.14, 0.125, 0.11], calm);
     look.haze = lerp(0.0006, 0.0004, calm) * lerp(1, 0.55, high);
-    look.exposure = lerp(1.16, 0.86, calm);
+    look.exposure = lerp(1.36, 0.86, calm);
     if (fly < DOWN && v.mission === "r_drop") {
       // The storm closes on the glass and lets go again: that is where the others can be seen.
       const thin = 0.5 + 0.5 * Math.sin(this.T * 0.62) * Math.sin(this.T * 0.23 + 1), into = smooth(55, 62, fly);
@@ -242,7 +249,7 @@ export class FrontView {
     if (!SpireShow.here(v)) {
       // Whatever has just gone off, on everybody's face and on the underside of the cloud.
       const b = this.spire.wrath.blasts.flash * this.bright;
-      if (b > 0.01) for (let i = 0; i < 3; i++) { const w = [1.35, 0.72, 0.34][i]; look.horizon[i] += 0.3 * b * w; look.ambSky[i] += 0.5 * b * w; look.ambGround[i] += 0.8 * b * w; look.zenith[i] += 0.1 * b * w; }
+      if (b > 0.01) for (let i = 0; i < 3; i++) { const w = [1.35, 0.72, 0.34][i]; look.horizon[i] += 0.07 * b * w; look.ambSky[i] += 0.16 * b * w; look.ambGround[i] += 0.3 * b * w; look.zenith[i] += 0.02 * b * w; }
     }
     if (y < 170 && y > 0.1) {
       const now = this.rings.filter((o) => this.T - o.t < 6 && this.T >= o.t).slice(-6);
@@ -253,7 +260,7 @@ export class FrontView {
       const now = this.rings.filter((o) => this.T - o.t < 6 && this.T >= o.t).slice(-6);
       f.pool = { box: [S[0] - BASIN.x - this.out[0], S[0] + BASIN.x - this.out[0], S[2] + BASIN.z0 - this.out[2], S[2] + BASIN.z1 - this.out[2]], y: S[1] + BASIN.water - y, rings: new Float32Array(now.flatMap((o) => [S[0] + o.x - this.out[0], S[2] + o.z - this.out[2], this.T - o.t])), tint: [0.035, 0.05, 0.055], depth: 0.6, shake: 0.06, lit: 0.5 };
       const b = Math.min(1, this.spire.flash + this.spire.war.flash + this.spire.wrath.blasts.flash) * this.bright;
-      if (b > 0.01) for (let i = 0; i < 3; i++) { const w = [1.25, 0.92, 0.6][i]; look.horizon[i] += 0.7 * b * w; look.ambSky[i] += 0.5 * b * w; look.ambGround[i] += 0.8 * b * w; look.zenith[i] += 0.22 * b * w; }
+      if (b > 0.01) for (let i = 0; i < 3; i++) { const w = [1.3, 0.8, 0.42][i]; look.horizon[i] += 0.22 * b * w; look.ambSky[i] += 0.24 * b * w; look.ambGround[i] += 0.4 * b * w; look.zenith[i] += 0.06 * b * w; }
     }
     if (v.mission === "r_crown" && !c && !this.cue) {
       // The plaza is flooded to the ankle until the last of the iron is down.
@@ -291,6 +298,7 @@ export class FrontView {
       host: (mesh, o, q, s = 1, light = 1, tone = 1) => crowd.add(mesh, o[0], o[1], o[2], s, q[0], q[1], q[2], q[3], -1, light, tone, { shadow: true }),
       vis,
       lamp: (x, y, z, w) => { if (c) this.lampsOut.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); else lamps.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); },
+      burst: (x, y, z, w) => void (c ? this.lampsOut : lamps).push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w + BURSTS),
       puff: (p) => { const q = { ...p, x: S[0] + p.x, y: S[1] + p.y, z: S[2] + p.z }; if (c) this.motes.add(q); else ctx.puff(q); },
       line: (a, b, wa, wb, ca, cb) => strips.line(add(S, a), add(S, b), wa, wb, ca, cb),
       person: (style, x, y, z, h, o) => { if (!c) ctx.person(style, S[0] + x, S[1] + y, S[2] + z, h, o); },
@@ -322,6 +330,7 @@ export class FrontView {
     else this.ranks.draw(crowd, { ...v, army: null } as SunView, out, fwd, dt, 0, () => false);
     const wet = !up && v.mission !== "r_line" && !(v.mission === "r_crown" && (v.props.took || v.stage === "record" || v.stage === "passage")) && (this.fly > 55);
     if (wet) this.rain(kit);
+    if (wet && !ctx.low && v.mission === "r_shore") this.embers(kit);
     if (v.mission === "r_drop") this.rags(kit);
     this.seven(items, ctx, kit, lamps);
     // In the open it is one thing with weight; from a cabin, only what can be seen through the glass.
@@ -805,6 +814,13 @@ export class FrontView {
       k.puff({ x: o[0] + Math.cos(a) * wide, y: o[1] + Math.sin(a) * wide * 0.7 - 20, z: o[2] - far, vx: Math.cos(a) * 6, vy: 14, vz: 190 + Math.random() * 90, life: 2.2, s0: 34 + Math.random() * 40, s1: 60 + Math.random() * 50, r: 0.8, g: 0.88, b: 1, a: 0.2, drag: 0 });
     }
   }
+  /** What the fires send over the whole beach: a few glowing specks near whoever looks, always on their way somewhere else. */
+  private embers(k: Kit) {
+    const E = this.out, S = k.at;
+    if (Math.random() > k.dt * 26 || (k.c.busy ?? 0) > 0.8) return;
+    const a = Math.random() * 6.283, d = 3 + 17 * Math.sqrt(Math.random());
+    k.puff({ x: E[0] - S[0] + Math.cos(a) * d - 2, y: E[1] - S[1] + 5 * Math.random() - 1, z: E[2] - S[2] + Math.sin(a) * d - 1, vx: 1.2 + 1.4 * Math.random(), vy: 0.7 * (Math.random() - 0.35), vz: 0.4 + Math.random() * 0.7, life: 2.2 + 2.4 * Math.random(), s0: 0.014 + 0.012 * Math.random(), s1: 0.006, r: 7, g: 2.4, b: 0.5, a: -0.95, drag: 0.1, stretch: 0.02, fall: 0.12 });
+  }
   private rain(k: Kit) {
     const n = k.low ? 90 : 240, c = this.c, fly = this.fly, fast = fly < DOWN ? smooth(180, 120, fly) : 0, T = k.t, out = this.out, s = this.strips!, B = 26, W: V3 = [7 + 3 * Math.sin(T * 0.3), -17, 3 + fast * 60];
     const inside = !c && this.under();
@@ -884,13 +900,15 @@ export class FrontView {
     all.set(marks, glow.length);
     let lamps = f.lamps;
     if (lamps) { lamps = new Float32Array(lamps); for (let i = 0; i < lamps.length; i += 4) spin(lamps, i); }
-    if (this.lampsOut.length) lamps = new Float32Array([...(lamps ?? []), ...this.lampsOut].slice(0, 24));
+    let bursts = f.bursts;
+    if (bursts) { bursts = new Float32Array(bursts); for (let i = 0; i < bursts.length; i += 4) spin(bursts, i); }
+    if (this.lampsOut.length) { const s = sortLights(this.lampsOut); lamps = new Float32Array([...(lamps ?? []), ...s.lamps].slice(0, 24)), (bursts = new Float32Array([...s.bursts, ...(bursts ?? [])].slice(0, 16))); }
     // Her own dust turns with her; the world's was in the world all along.
     const n = this.motes.step(dt, this.out, qrot(qmul(q, view), [0, 0, -1])), puffs = new Float32Array((n + f.puffCount) * 12);
     puffs.set(this.motes.data.subarray(0, n * 12));
     puffs.set(f.puffs.subarray(0, f.puffCount * 12), n * 12);
     for (let i = n * 12; i < puffs.length; i += 12) spin(puffs, i), spin(puffs, i + 8);
-    return { ...f, ...cam(qmul(q, view)), eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all, trail, lamps, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
+    return { ...f, ...cam(qmul(q, view)), eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all, trail, lamps, bursts, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
   }
 }
 const T01 = (x: number) => x - Math.floor(x), SKYBASE = 620;

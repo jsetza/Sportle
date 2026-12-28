@@ -101,15 +101,23 @@ export type Frame = {
   orbit?: Orbit;
   /** Orris from outside, all round, instead of the sky. */
   planet?: Planet;
+  /** What is going off just now, up to four, the same way: far stronger, and wet things shine with it. */
+  bursts?: Float32Array;
+  /** How wet everything is that lies open to the sky, 0..1. */
+  wet?: number;
   /** The colour of this place's lamps, when it isn't a warm one. */
   lampTint?: V3;
   /** x, z (camera-relative), radius, depth of a pit. */
   terrain: boolean;
   /** What the ground is made of instead of red sand: a colour, and how much of it. */
   soil: [number, number, number, number];
-  grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; /** Colder or warmer, -1 to 1, and how far the picture slid since the last one. */ warm: number; move: [number, number]; blade: [number, number, number, number]; flash: [number, number, number, number] };
+  grade: { sight: number; hurt: number; fade: number; bars: number; heat: number; horizon: number; grain: number; sat: number; /** Colder or warmer, -1 to 1, and how far the picture slid since the last one. */ warm: number; /** Night colours: teal in the dark, fire left alone, 0..1. */ cool?: number; move: [number, number]; blade: [number, number, number, number]; flash: [number, number, number, number] };
 };
 
+const BURST = `uniform highp vec4 uBurst[4]; uniform highp int uBursts;
+// Something going off: how much of its light gets to a place at rel. As wide as it is strong.
+float burstAt(int i, vec3 rel, out vec3 l){ l = uBurst[i].xyz-rel; float d2 = dot(l,l), w = uBurst[i].w; l /= sqrt(d2)+1e-3; return 1.5*w/(d2+0.12*w+1.0); }
+`;
 const SKY = `
 uniform vec3 uSunA, uColA, uSunB, uColB, uZenith, uHorizon, uAmbSky, uAmbGround;
 uniform float uHaze, uStars, uClock, uWind; uniform vec4 uStorm;
@@ -119,6 +127,9 @@ vec3 lamps(vec3 rel, vec3 n){ vec3 c = vec3(0.0);
   for(int i=0;i<uLamps;i++){ vec3 l = uLamp[i].xyz-rel; float d = length(l);
     c += uLampC*uLamp[i].w*(max(dot(n,l/d),0.0)*0.85+0.15)*smoothstep(15.0,2.0,d)/(1.0+d*d*0.06); }
   return c; }
+${BURST}vec3 bursts(vec3 rel, vec3 n){ float c = 0.0; vec3 l;
+  for(int i=0;i<uBursts;i++){ float k = burstAt(i,rel,l); c += k*(max(dot(n,l),0.0)*0.9+0.1); }
+  return vec3(1.0,0.43,0.13)*c; }
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 // Smooth noise from a small table of random numbers: the card blends the four corners itself.
 uniform highp sampler2D uNoise; uniform vec3 uFine; // surface pattern, reflections, moving air
@@ -295,6 +306,7 @@ void main(){
   vec3 lit = uColA*(la*0.92+0.05)*sa + uColB*(lb*0.92+0.05)*sb;
   lit += mix(uAmbGround,uAmbSky,N.y*0.5+0.5);
   if(uLamps>0) lit += lamps(vRel,N);
+  if(uBursts>0) lit += bursts(vRel,N);
   vec3 c = base*lit;
   c += base*back*0.55*(uColA*sa*pow(max(dot(-V,uSunA),0.0),4.0)+uColB*sb*pow(max(dot(-V,uSunB),0.0),4.0));
   // Glints: single grains catching a sun.
@@ -447,7 +459,7 @@ vec3 thrown(vec3 p, vec3 n){
  */
 const SOLID_FS = (gone: boolean, worm = false) => `
 in vec3 vRel; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vO; in float vCloth; out vec4 fragColor;
-uniform float uSand, uGlow, uGone, uEyeY, uSea; uniform vec4 uFlash;
+uniform float uSand, uGlow, uGone, uEyeY, uSea, uWet; uniform vec4 uFlash;
 ${SKY}${TONE}${SHADOW}${CAUSTIC}${CLOSE}${worm ? WRAP : WEATHER}
 vec2 face(vec3 p, vec3 n){ vec3 a = abs(n); return a.y>a.x&&a.y>a.z ? p.xz : a.x>a.z ? p.zy : p.xy; }
 float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(L+V); float a=r*r, a2=a*a, d=max(dot(N,H),0.0); d=d*d*(a2-1.0)+1.0;
@@ -540,7 +552,10 @@ ${worm ? "" : `  if(uVeil.z>0.0){ float w = veil(vRel); sa *= w; sb *= 0.5+0.5*w
     float a0 = dot(N,uSunA), wa = max((a0+0.4)/1.4,0.0)-max(a0,0.0), rim = pow(1.0-max(dot(N,V),0.0),2.0), clear = shadeA(vRel+uSunA*0.14,1.0);
     through += base*uColA*clear*(wa*0.55*vec3(1.0,0.34,0.20)+pow(max(dot(-V,uSunA),0.0),4.0)*rim*1.3*vec3(1.0,0.26,0.12));
   }
-`}  vec3 F0 = mix(vec3(0.04),base,metal);
+`}  // Rain lies on whatever faces up: darker, and smooth where it stands.
+  float film = 0.0;
+  if(uWet>0.0){ float up = smoothstep(0.55,0.97,N.y)*uWet*ao; if(up>0.01){ vec2 w = vRel.xz+uDrift; film = up*(0.35+0.65*smoothstep(0.40,0.62,vn(w*0.31)*0.65+vn(w*1.3)*0.35))*smoothstep(150.0,30.0,dist); base *= 1.0-0.30*film; rough = mix(rough,0.17,film*0.85); } }
+  vec3 F0 = mix(vec3(0.04),base,metal);
   float nv = max(dot(N,V),0.0), fr = pow(1.0-nv,5.0);
   vec3 F = F0+(1.0-F0)*fr*(1.0-rough*0.7);
   vec3 R = reflect(-V,N);
@@ -550,6 +565,11 @@ ${worm ? "" : `  if(uVeil.z>0.0){ float w = veil(vRel); sa *= w; sb *= 0.5+0.5*w
   vec3 c = base*(1.0-metal)*((uColA*la*sa+uColB*lb*sb)*open+mix(uAmbGround,uAmbSky,N.y*0.5+0.5)*ao);
   c += through;
 ${worm ? "" : "  if(uPoolLit.y>0.0) c += base*thrown(vRel,N)*ao;\n"}  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N)*open;
+  if(uBursts>0){
+    vec3 l; float shine = 0.0, lit = 0.0, r = clamp(rough,0.20,1.0);
+    for(int i=0;i<uBursts;i++){ float k = burstAt(i,vRel,l); lit += k*(max(dot(N,l),0.0)*0.9+0.1); shine += k*ggx(N,V,l,r); }
+    c += (base*(1.0-metal*0.6)*lit+F*shine*1.6)*vec3(1.0,0.43,0.13)*open;
+  }
   c += F*env*mix(0.95,0.32,rough)*amb;
   c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)))*open;
   // Edges against a sun: a thin line of light, only where that sun reaches.
@@ -609,26 +629,27 @@ void main(){
 }`;
 const PUFF_VS = `
 layout(location=0) in vec2 aQuad; layout(location=1) in vec4 aP; layout(location=2) in vec4 aC; layout(location=3) in vec4 aV;
-uniform mat4 uVP; uniform vec3 uX, uY; uniform float uFloor; out vec2 vQ; out vec4 vC; out float vK, vUp; out vec3 vRel;
-void main(){
+uniform mat4 uVP; uniform vec3 uX, uY; uniform float uFloor; out vec2 vQ; out vec4 vC; out float vK, vUp, vLit; out vec3 vRel;
+${BURST}void main(){
   vec3 c = aP.xyz; vec3 x = uX, y = uY; float s = aP.w;
   float sp = length(aV.xyz);
   if(sp>0.001){ vec3 t = aV.xyz/sp; vec3 n = normalize(cross(t,normalize(c)+vec3(1e-4))); x = n; y = t*(1.0+sp); }
   else { float a = aV.w*6.2832; x = uX*cos(a)+uY*sin(a); y = uY*cos(a)-uX*sin(a); }
   vRel = c + (x*aQuad.x + y*aQuad.y)*s; vQ = aQuad; vC = aC; vK = aV.w; vUp = c.y>uFloor&&s>0.12 ? (vRel.y-uFloor)/min(s*0.6,0.7) : 1.0;
+  vLit = 0.0; vec3 l; if(aC.w>0.0) for(int i=0;i<uBursts;i++) vLit += burstAt(i,vRel,l);
   gl_Position = uVP*vec4(vRel,1.0);
 }`;
 const PUFF_FS = `
-in vec2 vQ; in vec4 vC; in float vK, vUp; in vec3 vRel; out vec4 fragColor; ${SKY}${TONE}
+in vec2 vQ; in vec4 vC; in float vK, vUp, vLit; in vec3 vRel; out vec4 fragColor; ${SKY}${TONE}
 void main(){
   float r = dot(vQ,vQ); if(r>1.0) discard;
   float a = (1.0-r); a *= a; vec3 c = vC.rgb;
-  if(vC.a>0.0){ a *= smoothstep(0.0,1.0,vUp); a *= vC.a*(0.45+0.9*vn(vQ*1.7+vK*37.0+vRel.xz*0.05)); a *= smoothstep(0.25,1.6,length(vRel)); c *= uAmbSky*1.2+uColA*0.45+uColB*0.25; if(uDirect>0.5) c=pow(tone(c*uExpo),vec3(1.0/2.2)); fragColor = vec4(c*a,a); }
+  if(vC.a>0.0){ a *= smoothstep(0.0,1.0,vUp); a *= vC.a*(0.45+0.9*vn(vQ*1.7+vK*37.0+vRel.xz*0.05)); a *= smoothstep(0.25,1.6,length(vRel)); c *= uAmbSky*1.2+uColA*0.45+uColB*0.25+vec3(1.0,0.36,0.10)*min(vLit*0.75,1.9); if(uDirect>0.5) c=pow(tone(c*uExpo),vec3(1.0/2.2)); fragColor = vec4(c*a,a); }
   else if(vK>=1.0){
     // Fire with a body (a seed of one and over): eaten away at its edges, and cooling from white through orange to soot.
     float L = clamp(-vC.a,0.0,1.0), n = 0.63*vn(vQ*1.6+vK*41.0+vec2(0.0,L*0.6))+0.37*vn(vQ*4.1+vK*17.0), d = 1.0-r+(n-0.5)*1.7, q = smoothstep(0.12,0.5,d)*smoothstep(1.0,0.8,r); if(q<0.004) discard;
     float heat = clamp(L*1.2-(1.0-d)*0.55+(n-0.5)*1.3,0.0,1.0); vec3 e = mix(vec3(0.035,0.032,0.032),vec3(1.5,0.3,0.045),smoothstep(0.12,0.42,heat));
-    e = mix(e,vec3(4.0,1.5,0.32),smoothstep(0.42,0.75,heat)); e = mix(e,vec3(7.5,5.0,2.2),smoothstep(0.78,1.0,heat)); e *= c; a = q*min(1.0,L*3.0)*0.94;
+    e = mix(e,vec3(4.0,1.5,0.32),smoothstep(0.42,0.75,heat)); e = mix(e,vec3(6.4,3.3,1.0),smoothstep(0.80,1.0,heat)); e *= c; a = q*min(1.0,L*3.0)*0.94;
     if(uDirect>0.5) e = pow(tone(e*uExpo),vec3(1.0/2.2)); fragColor = vec4(e*a,a);
   }
   else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.86,0.62)*hot,smoothstep(0.55,1.0,a)*smoothstep(2.2,6.0,hot)*0.5); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
@@ -685,7 +706,7 @@ void main(){
 }`;
 const FINAL_FS = `
 in vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomOn, uBloomStrength, uExposure, uVignette, uTime; uniform vec2 uAspect;
-uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm; uniform vec2 uMove, uTone; uniform vec4 uFlashC, uBlade;
+uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm, uCool; uniform vec2 uMove, uTone; uniform vec4 uFlashC, uBlade;
 out vec4 o;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -712,7 +733,13 @@ void main(){
   c = mix(vec3(l),c,uSat);
   c *= vec3(1.0+uWarm*0.16,1.0,1.0-uWarm*0.24);
   // Shadows lean to umber, lights to ivory.
-  c = mix(c, c*vec3(1.05,0.985,0.90)+vec3(0.010,0.004,0.0), 0.8);
+  vec3 day = mix(c, c*vec3(1.05,0.985,0.90)+vec3(0.010,0.004,0.0), 0.8);
+  if(uCool>0.0){
+    // At night by firelight: the dark goes to deep teal, and whatever is lit by fire keeps its own colour.
+    float fire = smoothstep(0.02,0.22,c.r-c.b), k = 1.0-smoothstep(0.10,0.70,l); vec3 night = c*mix(vec3(0.74,1.03,1.13),vec3(1.04,1.0,0.95),max(fire,1.0-k));
+    night = mix(night, night*night*(3.0-2.0*night), 0.34)+vec3(0.0,0.0045,0.0065)*k; day = mix(day,night,uCool);
+  }
+  c = day;
   c = mix(c, (l*l*(3.0-2.0*l))*vec3(1.22,0.96,0.62), uSight*0.62);
   float v = length(d*vec2(1.0,0.82));
   c *= mix(1.0, smoothstep(0.92,0.28,v), uVignette);
@@ -891,6 +918,7 @@ export class SunGfx {
         gl.uniform1f(r.u(p, "uGrain"), g.grain);
         gl.uniform1f(r.u(p, "uSat"), g.sat);
         gl.uniform1f(r.u(p, "uWarm"), g.warm);
+        gl.uniform1f(r.u(p, "uCool"), g.cool ?? 0);
         gl.uniform2fv(r.u(p, "uMove"), g.move);
         gl.uniform2f(r.u(p, "uTone"), this.bright, this.gamma);
         gl.uniform4fv(r.u(p, "uFlashC"), g.flash);
@@ -1082,6 +1110,10 @@ export class SunGfx {
     gl.uniform1i(r.u(p, "uLamps"), n);
     gl.uniform3f(r.u(p, "uLampC"), ...(f.lampTint ?? ([1, 0.52, 0.2] as V3)));
     if (n) gl.uniform4fv(r.u(p, "uLamp[0]"), f.lamps!);
+    const m = Math.min(4, (f.bursts?.length ?? 0) / 4);
+    gl.uniform1i(r.u(p, "uBursts"), m);
+    if (m) gl.uniform4fv(r.u(p, "uBurst[0]"), f.bursts!);
+    gl.uniform1f(r.u(p, "uWet"), this.q.surface > 0 ? (f.wet ?? 0) : 0);
     gl.uniform1f(r.u(p, "uDirect"), ctx.direct ? 1 : 0);
     gl.uniform1f(r.u(p, "uExpo"), l.exposure);
     gl.uniform3f(r.u(p, "uFine"), this.q.surface, this.q.reflect, this.q.air);
@@ -1159,9 +1191,10 @@ export class SunGfx {
       if (!map.size) return;
       // Whole dunes hardly change from one picture to the next, and people a long way off only
       // a little: those maps are drawn in turns, and moved with the eye in between.
-      const every = i === 2 ? 6 : i === 1 && this.q.shadow < 4 ? 2 : 1,
+      // The second sun's are the fainter ones: they take the turns the middle map leaves free.
+      const every = i === 2 ? 6 : i !== 0 && this.q.shadow < 4 ? 2 : 1,
         moved: V3 = [f.eye[0] - map.eye[0], f.eye[1] - map.eye[1], f.eye[2] - map.eye[2]];
-      if (++map.age < 8 && Math.hypot(...moved) < m.r * 0.06 && this.beat % every !== (i === 2 ? 1 : 0)) {
+      if (++map.age < 8 && Math.hypot(...moved) < m.r * 0.06 && this.beat % every !== (i >= 2 && every > 1 ? 1 : 0)) {
         const v = map.at;
         map.vp = [...v];
         for (let k = 0; k < 3; k++) map.vp[12 + k] = v[12 + k] + v[k] * moved[0] + v[4 + k] * moved[1] + v[8 + k] * moved[2];
@@ -1208,7 +1241,7 @@ export class SunGfx {
       this.mirror = { fb, tex, depth, w, h, age: 1e9 };
     }
     const m = this.mirror;
-    if (++m.age < [3, 2, 0][this.q.reflect]) return;
+    if (++m.age < (this.q.shadow > 3 ? 0 : [3, 2, 2][this.q.reflect])) return;
     m.age = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb);
     gl.viewport(0, 0, w, h);

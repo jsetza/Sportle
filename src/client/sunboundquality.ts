@@ -38,15 +38,15 @@ export const PRESETS: Record<Preset, Gfx> = {
   performance: { scale: 0.67, most: 1.1e6, surface: 1, shadow: 1, draw: 0.6, sand: 0.35, motes: 380, detail: 0, reflect: 0, aa: true, ao: false, bloom: 1, air: 0, cloth: 0, people: 0, vehicle: 0.4 },
   low: { scale: 0.75, most: 1.5e6, surface: 1, shadow: 2, draw: 0.75, sand: 0.5, motes: 650, detail: 1, reflect: 0, aa: true, ao: false, bloom: 1, air: 1, cloth: 1, people: 0, vehicle: 0.6 },
   medium: { scale: 0.85, most: 2.4e6, surface: 2, shadow: 2, draw: 0.9, sand: 0.8, motes: 1200, detail: 2, reflect: 1, aa: true, ao: false, bloom: 2, air: 1, cloth: 2, people: 1, vehicle: 0.8 },
-  high: { scale: 1, most: 3.9e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 1900, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
-  ultra: { scale: 1, most: 9e6, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 2350, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
+  high: { scale: 1, most: 3.9e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 2500, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
+  ultra: { scale: 1, most: 9e6, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 3600, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
 };
 export const isPreset = (v: unknown): v is Preset => typeof v === "string" && Object.hasOwn(PRESETS, v);
 /** A stored or chosen override, made safe: unknown keys and wrong types are dropped. */
 export function cleanOver(o: unknown): Partial<Gfx> {
   const out: Record<string, unknown> = {},
     a = (o && typeof o === "object" ? o : {}) as Record<string, unknown>;
-  const range: Partial<Record<keyof Gfx, [number, number]>> = { scale: [0.4, 1], surface: [0, 2], shadow: [0, 4], draw: [0.4, 1.6], sand: [0.2, 1.5], motes: [200, 2350], detail: [0, 3], reflect: [0, 2], bloom: [0, 2], air: [0, 2], cloth: [0, 2], people: [0, 2], vehicle: [0, 1.5] };
+  const range: Partial<Record<keyof Gfx, [number, number]>> = { scale: [0.4, 1], surface: [0, 2], shadow: [0, 4], draw: [0.4, 1.6], sand: [0.2, 1.5], motes: [200, 3600], detail: [0, 3], reflect: [0, 2], bloom: [0, 2], air: [0, 2], cloth: [0, 2], people: [0, 2], vehicle: [0, 1.5] };
   for (const [k, [lo, hi]] of Object.entries(range)) if (typeof a[k] === "number" && Number.isFinite(a[k]) && (a[k] as number) >= lo && (a[k] as number) <= hi) out[k] = a[k];
   for (const k of ["aa", "ao"]) if (typeof a[k] === "boolean") out[k] = a[k];
   return out as Partial<Gfx>;

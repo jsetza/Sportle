@@ -11,7 +11,7 @@ import type { Kit } from "./sunboundfront.ts";
 import type { Host, Mesh } from "./sunboundgfx.ts";
 import { Hosts } from "./sunboundranksview.ts";
 
-type Ctx = { eye: V3; fwd: V3; t: number; dt: number; low: boolean; busy: number; mesh: (n: string) => Mesh; puff: Kit["puff"]; lamp: (x: number, y: number, z: number, w: number) => void };
+type Ctx = { eye: V3; fwd: V3; t: number; dt: number; low: boolean; busy: number; mesh: (n: string) => Mesh; puff: Kit["puff"]; burst: (x: number, y: number, z: number, w: number) => void; lamp: (x: number, y: number, z: number, w: number) => void };
 export class Havoc {
   readonly blasts = new Blasts();
   private hosts: Hosts | null = null;
@@ -41,7 +41,7 @@ export class Havoc {
       rel: (x: number, y: number, z: number): V3 => [x - E[0], y - E[1], z - E[2]],
       vis: (o: V3, r: number, max = 900) => { const d = Math.hypot(...o); return d - r < max && (d < r + 20 || o[0] * c.fwd[0] + o[1] * c.fwd[1] + o[2] * c.fwd[2] > d * 0.2 - r); },
       host: (mesh: string, o: V3, q: number[], s = 1, light = 1, tone = 1) => h.add(mesh, o[0], o[1], o[2], s, q[0], q[1], q[2], q[3], -1, light, tone, { shadow: false }),
-      puff: c.puff, ring: () => {}, lamp: (x: number, y: number, z: number, w: number) => c.lamp(x - E[0], y - E[1], z - E[2], w),
+      puff: c.puff, ring: () => {}, lamp: (x: number, y: number, z: number, w: number) => c.lamp(x - E[0], y - E[1], z - E[2], w), burst: (x: number, y: number, z: number, w: number) => c.burst(x - E[0], y - E[1], z - E[2], w),
     } as unknown as Kit;
     for (const b of this.due.splice(0)) this.blasts.go(k, b.p, b.s, b.o);
     this.blasts.step(k);

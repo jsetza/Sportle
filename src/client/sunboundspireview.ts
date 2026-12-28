@@ -74,7 +74,7 @@ export class SpireShow {
     // The fire it stands in down there, on the underside of everything it throws up.
     for (let i = 0; i < k.dt * (k.low ? 10 : 26) * f; i++) { const a = Math.random() * TAU, q = 30 + 34 * Math.random(); k.puff({ x: PIT.x + Math.cos(a) * q, y: 4, z: PIT.z + Math.sin(a) * q, vx: Math.cos(a) * 9, vy: 34 + 46 * Math.random(), vz: Math.sin(a) * 9, life: 1.8 + Math.random(), s0: 16, s1: 40, r: 1, g: 1, b: 1, a: -0.9, drag: 0.7, seed: 1 + Math.random() }); }
     for (let i = 0; i < k.dt * (k.low ? 60 : 190) * f; i++) { const a = Math.random() * TAU; k.puff({ x: PIT.x + Math.cos(a) * 50, y: 6, z: PIT.z + Math.sin(a) * 50, vx: Math.cos(a) * 26 * Math.random(), vy: 40 + 70 * Math.random(), vz: Math.sin(a) * 26 * Math.random(), life: 2 + 2 * Math.random(), s0: 0.5, s1: 0.2, r: 10, g: 4, b: 1.1, a: -1, drag: 0.4, stretch: 0.05, fall: 14 }); }
-    k.lamp(PIT.x, 30, PIT.z + 70, 420 * f);
+    k.burst(PIT.x, 30, PIT.z + 70, 420 * f);
     this.wrath.blasts.flash = Math.max(this.wrath.blasts.flash, 0.16 * f * (0.7 + 0.3 * Math.sin(k.t * 23) * Math.sin(k.t * 7.3)));
     const n = Math.floor(t * 4);
     if (t < 8 && this.once("P" + n)) this.wrath.blasts.shed([PIT.x + (seeded(n, 1) - 0.5) * 90, 12, PIT.z + 50 * seeded(n, 2)], 300, k.low ? 2 : 6, "earth", 0.3);
@@ -155,7 +155,7 @@ export class SpireShow {
     if (low > 1) for (let i = 0; i < k.dt * (k.low ? 20 : 60); i++) { const a = Math.random() * TAU, y = 20 + Math.random() * Math.max(10, rise * 300), w = 46 - y * 0.05; k.puff({ x: base[0] + Math.cos(a) * w, y, z: base[2] + Math.sin(a) * w * 0.86, vx: Math.cos(a) * 5, vy: 10 * (1 - rise), vz: Math.sin(a) * 5, life: 2.4 + Math.random(), s0: 1.6, s1: 7, r: 0.09, g: 0.085, b: 0.08, a: 0.6, drag: 0.3, fall: 16 }); }
     if (k.vis(k.rel(...mid), 200) && Math.random() < k.dt * (k.low ? 1.2 : 3)) { const a = Math.random() * TAU, y = [0.46, 0.7, 1][Math.floor(Math.random() * 3)] * BODY.vents * BIG; k.puff({ x: base[0] + Math.cos(a) * 44, y, z: base[2] + Math.sin(a) * 38, vx: 5, vy: 5, vz: 2, life: 8 + Math.random() * 4, s0: 9, s1: 40, r: 0.05, g: 0.05, b: 0.055, a: 0.42, drag: 0.06 }); }
     // Furnaces: what is under it stands in their light.
-    if (!atPit) k.lamp(SPIRE.x, 46, SPIRE.z + 12, 150 * (0.9 + 0.1 * Math.sin(k.t * 5)));
+    if (!atPit) k.burst(SPIRE.x, 46, SPIRE.z + 12, 150 * (0.9 + 0.1 * Math.sin(k.t * 5)));
   }
   /** Each time a pair of feet is put down. */
   private tread(k: Kit, go: ReturnType<typeof strideAt>) {
@@ -242,7 +242,7 @@ export class SpireShow {
         if (i) this.wrath.blasts.go(k, [x, y + 0.2, z], 1.7, { ground: true, soot: 0.5 }); else k.blow([x, y, z], 4.5);
         if (i) { k.ring(x, z); for (let j = 0; j < (k.low ? 10 : 30); j++) { const g = (j / 30) * TAU; k.puff({ x: x + Math.cos(g), y: y + 0.1, z: z + Math.sin(g), vx: Math.cos(g) * 9, vy: 4 + Math.random() * 6, vz: Math.sin(g) * 9, life: 0.9, s0: 0.3, s1: 1.4, r: 0.55, g: 0.58, b: 0.56, a: 0.5, drag: 1.2, fall: 9 }); } }
       }
-      if (i && t > a.warn && t < a.warn + 0.35) k.lamp(x, y + 1.6, z, 30 * (1 - (t - a.warn) / 0.35));
+      if (i && t > a.warn && t < a.warn + 0.35) k.burst(x, y + 1.6, z, 30 * (1 - (t - a.warn) / 0.35));
     });
   }
   /** Where an interceptor fighting it is: wide rings round the head of it, never two the same. */
@@ -299,7 +299,7 @@ export class SpireShow {
       for (let i = 0; i < k.dt * (k.low ? 60 : 170); i++) { const a = Math.random() * TAU, x = SPIRE.x + Math.sin(a) * r, z = SPIRE.z + Math.cos(a) * r; k.puff({ x, y: W + 0.4, z, vx: Math.sin(a) * 26, vy: 5 + Math.random() * 5, vz: Math.cos(a) * 26, life: 0.9, s0: 0.8, s1: 4, r: 0.6, g: 0.6, b: 0.56, a: 0.36, drag: 1.4, fall: 5 }); }
     }
     this.flash = t < FALL.line ? 0 : smooth(FALL.line, 0.34, t) * Math.exp(-Math.max(0, t - 0.4) * 1.05);
-    if (this.flash > 0.02) k.lamp(SPIRE.x, F + 9, SPIRE.z + 12, 420 * this.flash);
+    if (this.flash > 0.02) k.burst(SPIRE.x, F + 9, SPIRE.z + 12, 420 * this.flash);
     const once = (id: string, at: number, fn: () => void) => { if (t >= at && !this.done.has(id)) (this.done.add(id), t < at + 0.8 && fn()); };
     once("b0", 0.24, () => { k.blow([0, F + 4, SPIRE.z], 5, 0.3); k.blow([-7, F + 9, SPIRE.z + 5], 3.4, 0.2); k.blow([7, F + 12, SPIRE.z + 3], 3.4, 0.2); });
     // Up through it, and each of its feet in turn.

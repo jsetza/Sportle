@@ -105,7 +105,7 @@ export function drawShore(k: Kit) {
       if (u < 1.4 && (!back || seeded(n, 7) < 0.6)) {
         const s = back ? -1 : 1, from: V3 = [PORT.battery.x + (n % 2 ? 1.5 : -1.5), PORT.plateau + 11, PORT.battery.z + 16 * s], to: V3 = back ? [-120 + 240 * seeded(n, 8), 40, -420] : [-300 + 600 * seeded(n, 8), 160, 900];
         shot(k, from, to, u / 1.4, 70);
-        if (u < 0.16) k.lamp(from[0], from[1], from[2], 22), k.puff({ x: from[0], y: from[1], z: from[2], vz: 12 * s, life: 0.3, s0: 2.4, s1: 6, r: 6, g: 3, b: 1.2, a: -0.8, drag: 1 });
+        if (u < 0.16) k.burst(from[0], from[1], from[2], 22), k.puff({ x: from[0], y: from[1], z: from[2], vz: 12 * s, life: 0.3, s0: 2.4, s1: 6, r: 6, g: 3, b: 1.2, a: -0.8, drag: 1 });
       }
     }
   }
@@ -188,7 +188,7 @@ function drums(k: Kit) {
       return;
     }
     if (open > 0.15) {
-      k.lamp(d.x, d.y, d.z + 34, 60 * open);
+      k.burst(d.x, d.y, d.z + 34, 60 * open);
       k.puff({ x: d.x, y: d.y, z: d.z + 25, life: k.dt * 1.5, s0: 36 * open, s1: 36 * open, r: 3, g: 1.3, b: 0.4, a: -0.5, drag: 0 });
       // Slow falling arcs, out over the ships.
       for (let j = 0; j < 7; j++) { const u = (T * 0.55 + j / 7) % 1, n = Math.floor(T * 0.55 + j / 7); shot(k, [d.x, d.y, d.z + 22], [d.x * 0.2 + (seeded(n, 31 + j) - 0.5) * 700, 6, 900 + 500 * seeded(n, 41 + j)], u, 90, [5 * open, 2.4 * open, 0.8 * open]); }

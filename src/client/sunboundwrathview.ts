@@ -93,7 +93,7 @@ export class WrathShow {
       k.line(eye, hit, 9 * j * open, 3.2 * j * open, k3([5, 1.5, 0.3], 0.34), k3([6, 2, 0.4], 0.5));
       k.line(eye, hit, 3.4 * j * open, 1.25 * j * open, [15, 9, 4], [18, 12, 6]);
       k.line(eye, hit, 1.3 * open, 0.5 * open, [26, 24, 19], [28, 25, 20]);
-      k.lamp(hit[0], hit[1] + 1.6, hit[2], 130 * open);
+      k.burst(hit[0], hit[1] + 2.2, hit[2], 240 * open);
       k.puff({ x: hit[0], y: hit[1] + 0.6, z: hit[2], life: Math.max(0.03, k.dt * 2), s0: 5 * j, s1: 6, r: 8, g: 4.4, b: 1.8, a: -0.75, drag: 0 });
       this.blasts.flash = Math.max(this.blasts.flash, 0.14);
       const dx = s.p[2] - s.p[0], dz = s.p[3] - s.p[1], h = -Math.atan2(dx, dz) + Math.PI;
@@ -140,7 +140,7 @@ export class WrathShow {
         for (let q = 0; q < (k.low ? 2 : 5); q++) { const a = way(Math.max(0, u - q * 0.018)), b = way(Math.max(0, u - (q + 1) * 0.018)), f = 1 - q / 5; k.line(b, a, 0.5 + 0.2 * q, 0.7 + 0.2 * q, k3(FIRE, 0.1 * f), k3(FIRE, 0.7 * f)); }
         k.puff({ x: p[0], y: p[1], z: p[2], life: Math.max(0.02, k.dt * 1.5), s0: g, s1: g, r: 8, g: 4.4, b: 1.7, a: -0.9, drag: 0 });
         if (Math.random() < k.dt * 30) k.puff({ x: p[0], y: p[1], z: p[2], vx: 0.6, vy: 0.6, life: 2.2, s0: 0.7, s1: 2.8, r: 0.07, g: 0.06, b: 0.06, a: 0.42, drag: 0.4 });
-        if (far < 60) k.lamp(p[0], p[1], p[2], 12);
+        if (far < 90) k.burst(p[0], p[1], p[2], 26);
       } else if (u >= 1 && this.once(`s${s.id}.${i}`)) this.blasts.go(k, [x, y + 0.1, z], 2.7, { ground: true });
     }
   }
@@ -162,7 +162,7 @@ export class WrathShow {
     if (this.once("d" + s.id) && w < 0.6) this.blasts.go(k, a.p, 4.2, { of: "ship" }), this.blasts.shed(a.p, 4, k.low ? 8 : 24, "ship");
     if (!a.down) {
       for (let i = 0; i < k.dt * (k.low ? 24 : 60); i++) { k.puff({ x: a.p[0], y: a.p[1], z: a.p[2], life: 0.7 + Math.random() * 0.4, s0: 1.4, s1: 3, r: 1, g: 1, b: 1, a: -1, drag: 0.6, seed: 1 + Math.random() }); if (i % 2) k.puff({ x: a.p[0], y: a.p[1], z: a.p[2], vx: 1, vy: 1.4, life: 4 + Math.random() * 2, s0: 1.6, s1: 7, r: 0.045, g: 0.042, b: 0.045, a: 0.6, drag: 0.3 }); }
-      k.lamp(a.p[0], a.p[1], a.p[2], 40);
+      k.burst(a.p[0], a.p[1], a.p[2], 260);
     } else if (this.once("c" + s.id) && w < s.run) this.blasts.go(k, [a.p[0], Math.max(landAt(a.p[0], a.p[2]), 1) + 2, a.p[2]], 7, { of: "ship", soot: 1 });
   }
   /** A place in the sky for one that is on her last run, null once she is down, undefined for everybody else. */
@@ -190,7 +190,7 @@ export class WrathShow {
         if (Math.random() < k.dt * 1.7 * rate) k.puff({ x: p[0], y: p[1] + 2, z: p[2], vx: 2.4, vy: 3.2, vz: 0.9, life: 6 + Math.random() * 3, s0: 1.4 * w, s1: 7 * w, r: 0.04, g: 0.038, b: 0.042, a: 0.62, drag: 0.08 });
         if (Math.random() < k.dt * 7 * rate) k.puff({ x: p[0], y: p[1] + 0.4, z: p[2], vx: 1 + Math.random(), vy: 4 + 3 * Math.random(), vz: (Math.random() - 0.5) * 2, life: 1.8, s0: 0.03 + d * 0.0004, s1: 0.012, r: 9, g: 3.6, b: 1, a: -1, drag: 0.5, stretch: 0.04, fall: -0.4 });
       }
-      if (d < 130) k.lamp(s.p[0], s.p[1] + 3.4, s.p[2], 24 * (0.85 + 0.15 * Math.sin(k.t * 11 + n * 2)));
+      if (d < 130) k.burst(s.p[0], s.p[1] + 4.4, s.p[2], 46 * (0.85 + 0.15 * Math.sin(k.t * 11 + n * 2)));
     }
   }
 }

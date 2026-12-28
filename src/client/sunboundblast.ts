@@ -80,9 +80,14 @@ export class Blasts {
       k.puff({ x: p[0] + Math.cos(a) * s * 0.4, y: p[1] + s * e, z: p[2] + Math.sin(a) * s * 0.4, vx: Math.cos(a) * w + 1.4, vy: s * (0.5 + 1.5 * e) + 1, vz: Math.sin(a) * w + 0.5, life: (1.8 + 2.4 * Math.random()) * big, s0: s * 0.7, s1: s * (1.7 + 1.4 * Math.random()), r: 0.03, g: 0.027, b: 0.028, a: 0.82 * Math.sqrt(near), drag: 1.5 });
     }
     // Sparks: most of them quick and short, some that go a long way up and come down again.
-    for (let i = 0; i < clamp(26 + s * 12, 30, 120) * few; i++) {
+    for (let i = 0; i < clamp(44 + s * 26, 50, 230) * few; i++) {
       const a = Math.random() * TAU, e = Math.random() ** 0.8, w = (7 + 16 * Math.random()) * Math.sqrt(s) * (i % 5 ? 1 : 1.7), long = i % 5 ? 0.35 + 0.6 * Math.random() : 1 + 1.4 * Math.random();
       k.puff({ x: p[0], y: p[1] + 0.1, z: p[2], vx: Math.cos(a) * w * Math.sqrt(1 - e * e * 0.8), vy: w * e, vz: Math.sin(a) * w * Math.sqrt(1 - e * e * 0.8), life: long, s0: 0.024 * Math.sqrt(s) + far * 0.0005, s1: 0.01, r: 11, g: 4.4 + 2.4 * Math.random(), b: 1.1, a: -1, drag: i % 5 ? 1.7 : 0.5, stretch: 0.075, fall: 9.8 });
+    }
+    // And embers, carried up with the heat, that take their time coming down.
+    for (let i = 0; i < clamp(10 + s * 9, 12, 70) * few; i++) {
+      const a = Math.random() * TAU, w = s * (0.8 + 2.4 * Math.random());
+      k.puff({ x: p[0] + Math.cos(a) * s * 0.5, y: p[1] + s * Math.random(), z: p[2] + Math.sin(a) * s * 0.5, vx: Math.cos(a) * w + 1.6, vy: s * (1.2 + 2.6 * Math.random()), vz: Math.sin(a) * w + 0.5, life: 2 + 2.8 * Math.random(), s0: 0.03 + 0.018 * Math.sqrt(s) + far * 0.0004, s1: 0.012, r: 9, g: 2.9 + 1.4 * Math.random(), b: 0.6, a: -1, drag: 0.9, stretch: 0.03, fall: 1.7 });
     }
     if (ground) {
       // What it stood on: earth straight up in jets, and dust out along the ground.
@@ -126,7 +131,7 @@ export class Blasts {
   }
   step(k: Kit) {
     const dt = Math.min(k.dt, 0.05);
-    for (const b of this.bangs) { const age = k.t - b.t; if (age >= 0 && age < 1.1) k.lamp(b.x, b.y + b.s * 0.7, b.z, 30 * b.s * Math.exp(-age * 5) * (0.85 + 0.15 * Math.sin(k.t * 60))); }
+    for (const b of this.bangs) { const age = k.t - b.t; if (age >= 0 && age < 2.6) k.burst(b.x, b.y + b.s * 0.8, b.z, b.s * b.s * (26 * Math.exp(-age * 7) + 11 * Math.exp(-age * 1.7) * (1 - age / 2.6) * (0.8 + 0.2 * Math.sin(k.t * 23 + b.x) * Math.sin(k.t * 37)))); }
     this.flash = Math.max(0, this.flash - k.dt * (0.6 + 3 * this.flash));
     // (The clock goes back when a stage is played again: what hasn't happened yet isn't there.)
     if (this.holes.some((h) => h.t > k.t + 1) || this.melts.some((h) => h.t > k.t + 1)) (this.holes = this.holes.filter((h) => h.t <= k.t)), (this.melts = this.melts.filter((h) => h.t <= k.t));

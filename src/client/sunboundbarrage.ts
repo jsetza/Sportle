@@ -75,7 +75,7 @@ export class Barrage {
       if (i % 2) k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 0.8 + 2, vy: e * w * 0.6 + s * 0.5, vz: Math.sin(a) * w * 0.8, life: 3 + Math.random() * 2, s0: s * 1.1, s1: s * 3.2, r: 0.05, g: 0.047, b: 0.05, a: 0.5, drag: 1.1 });
       k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 3.4, vy: (e + 0.25) * w * 3.6, vz: Math.sin(a) * w * 3.4, life: 1 + Math.random() * 1.4, s0: s * 0.06, s1: s * 0.02, r: 9, g: 4, b: 1.4, a: -1, drag: 0.5, stretch: 0.06, fall: 12 });
     }
-    k.lamp(p[0], p[1], p[2], s * 9);
+    k.burst(p[0], p[1], p[2], s * 9);
     this.flash = Math.min(0.16, Math.max(this.flash, glare * 0.5));
   }
   /** Rolling fire: `n` lobes of it, thrown out at `push` times their own size a second. */
@@ -155,7 +155,7 @@ export class Barrage {
       k.puff({ x: eye[0], y: eye[1], z: eye[2], life: Math.max(0.02, k.dt * 1.5), s0: g, s1: g, r: 7 * u, g: 4.4 * u, b: 2 * u, a: -0.9, drag: 0 });
       // Who it is for: a thread, long before it is anything more.
       k.line(eye, s.p, 0.12, 0.3 + 0.4 * u, k3(FIRE, 0.14 + 0.3 * u), k3(FIRE, 0.1 + 0.35 * u * (0.6 + 0.4 * Math.sin(k.t * 30))));
-      k.lamp(eye[0], eye[1], eye[2], 60 * u * u);
+      k.burst(eye[0], eye[1], eye[2], 60 * u * u);
       return;
     }
     const z = cutAt(t);
@@ -167,8 +167,8 @@ export class Barrage {
       const out = add(s.p, qrot(s.q, [side * -40, 23, z])), past = add(out, times(add(out, times(hit, -1)), 1.6));
       k.line(out, past, 2, 0.4, k3(FIRE, 0.9), [0, 0, 0]);
       k.puff({ x: hit[0], y: hit[1], z: hit[2], life: 0.1, s0: 13 * j, s1: 15, r: 7, g: 4.2, b: 1.9, a: -0.8, drag: 0 });
-      k.lamp(hit[0], hit[1], hit[2], 190);
-      k.lamp(eye[0], eye[1], eye[2], 90);
+      k.burst(hit[0], hit[1], hit[2], 190);
+      k.burst(eye[0], eye[1], eye[2], 90);
       this.flash = Math.max(this.flash, 0.05);
       const step = Math.floor((t - LANCE.charge) / 0.17);
       if (this.once(id + "s" + step)) this.great(k, hit, 6 + 3 * seeded(step, i), 0.08);
@@ -198,7 +198,7 @@ export class Barrage {
           // Everything she trails: fire at the break, and the black of it all the way up to where she was.
           for (let n = 0; n < k.dt * (k.low ? 14 : 30) || Math.random() < 0.02; n++) { const x = (Math.random() - 0.5) * 50, q = add(h.p, qrot(h.q, [x, 8 + Math.random() * 20, (half ? 1 : -1) * Math.random() * 20])); k.puff({ x: q[0], y: q[1], z: q[2], vx: 2, vy: 5, vz: 1, life: 1.3 + Math.random() * 0.9, s0: 7, s1: 14, r: 1, g: 1, b: 1, a: -1, drag: 0.4, seed: 1 + Math.random() }); }
           for (let n = 0; n < k.dt * (k.low ? 4 : 9) || Math.random() < 0.01; n++) k.puff({ x: cut[0] + (Math.random() - 0.5) * 40, y: cut[1] + 6, z: cut[2] + (Math.random() - 0.5) * 14, vx: 3, vy: 6, vz: 1.4, life: 5 + Math.random() * 3, s0: 10, s1: 26, r: 0.05, g: 0.046, b: 0.05, a: 0.55, drag: 0.1 });
-          k.lamp(cut[0], cut[1], cut[2], 80);
+          k.burst(cut[0], cut[1], cut[2], 80);
         } else {
           const y = i === 3 ? 0.5 : Math.max(0, landAt(h.at[0], h.at[2]));
           if (this.once(id + "d" + half) && h.down < 0.8) {
@@ -209,7 +209,7 @@ export class Barrage {
           }
           if (h.down < 1.4 && this.once(id + "e" + half + Math.floor(h.down * 3))) this.pop(k, [h.at[0] + (Math.random() - 0.5) * 60, y + 10, h.at[2] + (Math.random() - 0.5) * 40], 10);
           this.burn(k, [cut[0], Math.max(y + 5, cut[1] - sunk), cut[2]], i === 3 ? 15 : 19, 1.1);
-          if (h.down < 0.3) k.lamp(h.at[0], y + 10, h.at[2], 260 * (1 - h.down / 0.3));
+          if (h.down < 0.3) k.burst(h.at[0], y + 10, h.at[2], 260 * (1 - h.down / 0.3));
         }
       }
       // Whoever could get out of her: small lights, going down by themselves.
