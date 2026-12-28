@@ -8,7 +8,7 @@
  */
 import { clamp, lerp, smooth, type V3 } from "./sunbound.ts";
 import { BERTHS, RAZED, roleOf, seeded } from "./sunboundfleet.ts";
-import { PIT } from "./sunboundspire.ts";
+import { FRONTS, PIT, armTip } from "./sunboundspire.ts";
 
 export type Strike = {
   id: number;
@@ -70,6 +70,22 @@ export const TOOTH = { w: 3.8, d: 1.1, h: 1.9, rest: 0.55 } as const;
 export const toothGone = (p: Readonly<Record<string, number>>, i: number) => !!((p.teeth ?? 0) & (1 << i));
 
 // ——— where things come from ———
+/** How long a sun is on its way. */
+export const SUN_FLIGHT = 1.9;
+/** Which arm throws number `i` of a handful. */
+export const armOf = (s: Strike, i: number) => FRONTS[(s.id * 3 + i) % FRONTS.length];
+/** The mouth it leaves by, at the moment it does. */
+export const mouthOf = (s: Strike, i: number): V3 => armTip(armOf(s, i), s.at + lands(s, i) - SUN_FLIGHT, 1);
+/** What one arm is doing about all this: drawn back, thrown forward, and slowly up again. */
+export function lashOf(list: readonly Strike[], arm: number, time: number): number {
+  let best = 0;
+  for (const s of list) if (s.k === "rain") for (let i = 0; i < s.p.length / 2; i++) {
+    if (armOf(s, i) !== arm) continue;
+    const u = time - s.at - lands(s, i) + SUN_FLIGHT, l = u < -1.3 || u > 1.5 ? 0 : u < -0.16 ? -smooth(-1.3, -0.35, u) : u < 0 ? lerp(-1, 1, smooth(-0.16, 0, u)) : 1 - smooth(0.12, 1.5, u);
+    if (Math.abs(l) > Math.abs(best)) best = l;
+  }
+  return best;
+}
 /** One of ours, over the sea behind everybody, fires on their lines: where a shell starts. */
 export const battery = (id: number, i: number): V3 => [lerp(-260, 260, seeded(id, 3)) + i * 7, 150 + 40 * seeded(id, 4), 520 + 60 * seeded(id, 5)];
 /** A shell's way there, 0..1: over, and down. */

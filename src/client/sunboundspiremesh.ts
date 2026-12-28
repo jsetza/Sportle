@@ -5,7 +5,7 @@
  * the numbers the server stops people with.
  */
 import { clamp, lerp, qmul, type Q4, type V3 } from "../shared/sunbound.ts";
-import { AWNING, BASIN, BLUE, BODY, BUTTRESS, GANTRY, PARAPETS, SLED, SPIRE, VAULT as V } from "../shared/sunboundspire.ts";
+import { ARM, AWNING, BASIN, BLUE, BODY, BUTTRESS, GANTRY, PARAPETS, SLED, SPIRE, VAULT as V } from "../shared/sunboundspire.ts";
 import { landAt } from "../shared/sunboundshore.ts";
 import { SKIN, build, rand, tint, turnX, turnY, turnZ, type Builder, type Skin } from "./sunboundmesh.ts";
 import { AMBER, BASALT, DARKWIN, PALEWALL, PIER, RUSTY, WHITE, YELLOW } from "./sunboundorriskit.ts";
@@ -99,6 +99,40 @@ export const stormspire = () => build((b) => {
   // The spine of the crown: thin rods where the weather goes in.
   b.use(SKIN.iron, 3);
   for (let i = 0; i < 4; i++) { const a = i * 1.7; b.tube([[Math.cos(a) * 1.6, 158, Math.sin(a) * 1.6], [Math.cos(a) * 2.4, 170, Math.sin(a) * 2.4], [Math.cos(a) * 1.2, 180 + i * 2, Math.sin(a) * 1.2]], 0.13, 5); }
+});
+/**
+ * One of its arms, along +y, its edge toward +z. Bones: 0 the hinge on the wall, 1 to 5 the sleeves,
+ * each from its own joint. A sleeve is narrower than the one before it and slides out of it on
+ * bright rods; the last carries the mouth.
+ */
+export const spirearm = () => build((b) => {
+  const r = rand(77), W = [3.1, 2.65, 2.2, 1.8, 1.45], D = [3.7, 3.1, 2.55, 2.05, 1.6];
+  const sec = (y: number, w: number, d: number, back = 0): V3[] => ([[0, -0.42], [0.36, -0.36], [0.5, -0.05], [0.24, 0.34], [0, 0.62], [-0.24, 0.34], [-0.5, -0.05], [-0.36, -0.36]] as const).map(([x, z]) => [x * w, y, z * d - back] as V3);
+  // The hinge: two cheeks, a drum between them, and the ram that pushes.
+  b.use(RIB, 0).box([1.75, 0, -0.4], 0.7, 4.6, 4.2, 0.2).box([-1.75, 0, -0.4], 0.7, 4.6, 4.2, 0.2).at([0, 0, 0], turnZ(Math.PI / 2), () => b.lathe([[-2.3, 0.9], [-2.2, 1.5], [2.2, 1.5], [2.3, 0.9]], 18, true));
+  b.use({ ...FURNACE, glow: 3 }, 0).box([0, 0, -1.7], 2.6, 3.4, 0.3, 0.05);
+  for (let j = 0; j < 5; j++) {
+    const L = ARM.seg[j], w = W[j], d = D[j], bone = j + 1, last = j === 4;
+    b.use(SHELL, bone).loft([sec(-0.7, w * 0.8, d * 0.8), sec(0, w * 1.12, d * 1.1), sec(1.5, w * 1.12, d * 1.1), sec(1.9, w * 0.94, d * 0.94), sec(L * 0.55, w, d * 1.06), sec(L * 0.92, w * 0.9, d * 0.9), ...(last ? [sec(L, w * 1.1, d * 1.05)] : [sec(L * 0.93, w * 1.02, d * 1.04), sec(L, w * 0.98, d)])], { flat: true });
+    // The rods it runs out on, hot from use, and what drives them.
+    if (j) { b.use({ ...SKIN.iron, c: [0.5, 0.5, 0.5], rough: 0.22, metal: 0.85 }, bone); for (const s of [-1, 1]) b.tube([[s * w * 0.27, -L * 0.42, -0.1], [s * w * 0.27, 0.2, -0.1]], 0.17 * w * 0.5, 7); b.use({ ...FURNACE, glow: 6 }, bone).box([0, -L * 0.2, 0.05], w * 0.2, L * 0.42, d * 0.24, 0.02); }
+    // Bands, plates and bolts along it, and the seam it glows through.
+    for (const u of [0.3, 0.62]) b.use(RIB, bone).loft([sec(L * u, w * 1.0, d * 1.05), sec(L * u + 0.12, w * 1.12, d * 1.16), sec(L * u + 0.62, w * 1.12, d * 1.16), sec(L * u + 0.74, w * 1.0, d * 1.05)], { flat: true, caps: false });
+    for (const s of [-1, 1]) {
+      b.use({ ...FURNACE, c: [1, 0.4, 0.1], glow: 4.2 }, bone).box([s * w * 0.45, L * 0.47, d * 0.08], 0.1, L * 0.24, 0.2, 0, turnY(s * 0.3)).box([s * w * 0.42, L * 0.8, d * 0.08], 0.1, L * 0.16, 0.16, 0, turnY(s * 0.3));
+      b.use(RIB, bone);
+      for (let i = 0; i < 7; i++) b.box([s * w * (0.43 + 0.05 * r()), 2.2 + r() * (L - 3.4), -d * (0.05 + 0.22 * r())], 0.3, 0.4 + r() * 1.5, 0.3 + r() * 0.7, 0.04, turnY(s * 0.25));
+      // A hose that has to be long enough for all of it.
+      b.use(SKIN.iron, bone).tube([[s * w * 0.3, 1.2, -d * 0.44], [s * w * 0.4, L * 0.4, -d * 0.56], [s * w * 0.26, L * 0.86, -d * 0.42]], 0.13, 6);
+    }
+    // Thorns down its outer edge, each longer than the one below.
+    for (let i = 0; i < 3; i++) { const y = L * (0.24 + 0.27 * i), k = (0.8 + 0.35 * i) * w * 0.55; b.use(RIB, bone).loft([[y, 0.5, 0.26, 1.5], [y + k * 0.9, 0.62 + k * 0.32, 0.13, 0.7], [y + k * 2, 0.6 + k * 0.62, 0.012, 0.03]].map(([yy, z, t, l]) => [[-t, yy, d * z - l * 0.4], [t, yy, d * z - l * 0.4], [t, yy + 0.02, d * z + l * 0.3], [-t, yy + 0.02, d * z + l * 0.3]] as V3[]), { flat: true }); }
+    if (!last) continue;
+    // The mouth: a throat with fire in it and four teeth round it.
+    b.use(RIB, bone).lathe([[L - 0.6, 0.95], [L, 1.15], [L + 0.7, 1.12], [L + 0.7, 0.8], [L + 0.1, 0.62]], 14, true, false);
+    b.use({ ...FURNACE, c: [1, 0.62, 0.26], glow: 10 }, bone).lathe([[L + 0.1, 0.7], [L + 0.2, 0.02]], 14, false, false);
+    for (let i = 0; i < 4; i++) b.at([0, L, 0], turnY((i / 4) * TAU + 0.4), () => b.use(SHELL, bone).loft([[0, 1.0, 0.44], [1.6, 1.45, 0.34], [3.2, 1.15, 0.16], [4.1, 0.62, 0.02]].map(([y, z, t]) => [[-t, y, z - t], [t, y, z - t], [t * 0.7, y, z + t * 0.9], [-t * 0.7, y, z + t * 0.9]] as V3[]), { flat: true }));
+  }
 });
 /** An eye, three metres across, looking along +z. Bones: 0 its housing, 1 and 2 the lids, 3 the light. */
 export const spireeye = () => build((b) => {

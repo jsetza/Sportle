@@ -329,7 +329,7 @@ const AIR: Record<string, Scene> = {
   "r_drop.exit": {
     enter(g, resumed) {
       ashore(g, resumed, SEVEN.bar.x, SEVEN.bar.z, Math.PI, SEVEN.deck);
-      drop(g, "catch0", "catch1", "hatch", "hatchAt", "birdAt");
+      drop(g, "catch0", "catch1", "hatch", "hatchAt", "birdAt", "word");
       g.props.fly = DOWN;
       g.props.drum0 ??= g.props.drum1 ??= -1;
       g.props.freed ??= r3(g.time - 40 || -40);
@@ -353,9 +353,6 @@ const AIR: Record<string, Scene> = {
           // The army has one more company in it from here on.
           landed(a, { twelve: 1, forty: true, extra: 0, free: 999, felled: 0 }, 999);
           disembark(g);
-          signal(a);
-          heard(g, "allgo", 0, 2, 118);
-          heard(g, "theircharge", 0, 4, 60);
         } else if (close(g, SEVEN.hatch) < 3) g.prompt = { ...o, y: g.y + 1.3, t: c.line ? "Cut straight down through the catch" : "Cut straight across the catch", act: "slash" };
         return;
       }
@@ -364,6 +361,8 @@ const AIR: Record<string, Scene> = {
       once(g, "rise", t > 1.5, () => { wake(g); offerCue(g, "r_shore.rise"); });
       stepWrath(g, dt, { every: 5, ships: 2, ours: 3.6, runs: 7 });
       if (g.reveal) return;
+      // The word. Ren is out of her with everybody else, and nobody has taken a step before now.
+      once(g, "word", !!p.rise && t > 1.6, () => { signal(a); heard(g, "allgo", 0, 2, 118); heard(g, "theircharge", 0, 4, 60); event(g, "quake", null, 0.3); });
       once(g, "told", !!p.rise && g.time > p.wake + RISE.up, () => showCard(g, ["STORMSPIRE", "BRING IT DOWN", "The port has the only bomb that will do it"], 4.5));
       once(g, "line", p.rise > 0 && g.st > p.rise + 1.2, () => { call(g, [1, 2, 3], [[4, 118, "infantry"], [-4, 116, "infantry"], ...(together(g) ? [[9, 117, "infantry"] as const] : [])]); speak(g, [[0.4, "TAVI: Down! …Up. Go, go."]]); });
       if (!p.birdAt && (g.events.some((e) => (e.k === "guard" || e.k === "parry" || e.k === "clash") && e.at > g.time - 0.2) || t > 22 || (p.line && g.st > p.line + 1 && !cast(g).length))) {

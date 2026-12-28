@@ -8,7 +8,7 @@
 import { KNOWN, LOST, WOUNDED, whoIs } from "../shared/sunboundarmy.ts";
 import { RAZED } from "../shared/sunboundfleet.ts";
 import { BODY, PIT, RISE, midEye, wokenFor } from "../shared/sunboundspire.ts";
-import { DOWN, RAIN, RAY, RUN, SALVO, TEETH, besideRay, lands, lastRun, onSand, rayAt, razedAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
+import { DOWN, RAIN, RAY, RUN, SALVO, SUN_FLIGHT, TEETH, mouthOf, besideRay, lands, lastRun, onSand, rayAt, razedAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
 import { clamp, forward } from "../shared/sunbound.ts";
 import { flight } from "../shared/sunboundflight.ts";
 import { landAt } from "../shared/sunboundshore.ts";
@@ -169,6 +169,7 @@ function rising(g: Sun, t: number, dt: number) {
   if (at(RISE.head)) heard(g, "towerup", PIT.x, 30, PIT.z), event(g, "quake", null, 1);
   for (const n of [2.3, 3.4, 4.5, 5.7, 6.9]) if (at(n)) event(g, "quake", null, 0.55);
   if (at(RISE.up - 0.2)) heard(g, "towerset", PIT.x, 0, PIT.z), event(g, "quake", null, 1);
+  for (const i of [0, 1, 2]) if (at(RISE.arms + 0.75 * i)) heard(g, "armsopen", PIT.x, 220 + 180 * i, PIT.z), event(g, "quake", null, 0.4);
   if (at(RISE.eye)) heard(g, "eyeopen", PIT.x, BODY.mid.y * 5, PIT.z);
 }
 function next(g: Sun, w: Wrath, f: Fury) {
@@ -235,6 +236,7 @@ function work(g: Sun, w: Wrath, s: Strike, dt: number) {
     return;
   }
   const ours = s.k === "salvo" || s.k === "run";
+  if (s.k === "rain" && t >= s.warn - SUN_FLIGHT && once(-3)) heard(g, "armfire", ...mouthOf(s, 0));
   for (let i = 0; i < s.p.length / 2; i++) {
     if (t < lands(s, i) || !once(i)) continue;
     const x = s.p[i * 2], z = s.p[i * 2 + 1], d = far(g, x, z);

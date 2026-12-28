@@ -18,7 +18,8 @@ export const WAR_MOMENTS = {
   // R02: the shore
   arch: { m: "r_shore", stage: "beach", st: [0.6, 1.6, 2.8, 5, 9] },
   // It comes up; and what the beach is like with it standing over it.
-  rise: { m: "r_drop", stage: "exit", live: true, props: { catch0: 1, catch1: 1, hatchAt: 0.1, rise: 1.4 }, still: [1, 2.4, 3.6, 5, 6.6, 8.2, 9.6, 10.4, 10.9, 11.4, 12.2] },
+  rise: { m: "r_drop", stage: "exit", live: true, props: { catch0: 1, catch1: 1, hatchAt: 0.1, rise: 1.4 }, still: [2.4, 5, 6.4, 7.2, 8, 8.8, 9.6, 11, 13, 14, 15.6, 18, 21] },
+  arms: { m: "r_shore", stage: "beach", x: 20, z: 101, yaw: 0.2, pitch: 0.62, still: [2, 3, 3.5, 4, 4.5, 5, 6, 7, 8] },
   wrath: { m: "r_shore", stage: "beach", x: -3, z: 101, yaw: 0.16, pitch: 0.16, still: [4, 6, 8, 9.4, 11, 13, 15, 17, 20, 24] },
   burnt: { m: "r_shore", stage: "wall", x: 26, z: 128, yaw: 2.2, pitch: 0.02, props: { razed: 3 }, still: [1, 5] },
   walk: { m: "r_shore", stage: "spirewake", look: [1, 1.8, 2.7, 3.6, 4.6, 5.4, 6.4, 7.4] },

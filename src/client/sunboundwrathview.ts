@@ -8,8 +8,8 @@
 import { add, clamp, lerp, mul as times, qmul, qrot, smooth, sub, type Q4, type V3 } from "../shared/sunbound.ts";
 import { RAZED, seeded, shipAt, wreckedThere, type Ledger, type Pose } from "../shared/sunboundfleet.ts";
 import { SHORE, landAt } from "../shared/sunboundshore.ts";
-import { PIT, midEye, ventAt, wokenFor } from "../shared/sunboundspire.ts";
-import { RAIN, RUN, TEETH, battery, bomberAt, lands, lastRun, onSand, rayAt, razedAt, shellAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
+import { PIT, midEye, wokenFor } from "../shared/sunboundspire.ts";
+import { RAIN, RUN, TEETH, battery, bomberAt, lands, lastRun, mouthOf, onSand, rayAt, razedAt, shellAt, toothGone, type Strike } from "../shared/sunboundwrath.ts";
 import { castWorld, goneFrom, ground, type Gone } from "../shared/sunboundworld.ts";
 import { facing } from "../shared/sunboundflight.ts";
 import { rx, ry, rz } from "./sunboundpose.ts";
@@ -129,7 +129,7 @@ export class WrathShow {
     for (let i = 0; i < s.p.length / 2; i++) {
       const x = s.p[i * 2], z = s.p[i * 2 + 1], at = lands(s, i), t = k.t - s.at, go = at - 1.9, u = (t - go) / 1.9, y = Math.max(0.05, landAt(x, z));
       if (t > at + 0.6) continue;
-      const from = ventAt(i % 3), way = (q: number) => shellAt(from, [x, y, z], q, 60);
+      const from = mouthOf(s, i), way = (q: number) => shellAt(from, [x, y, z], q, 60);
       if (t < at) {
         // The ground is marked before it is hit, for anybody near enough to be under it.
         const o = k.rel(x, y + 0.1, z), g = 0.5 + 1.3 * clamp(t / at, 0, 1);

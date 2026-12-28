@@ -40,9 +40,9 @@ function frontShot(cue: string, r: number, calm: boolean): OrrisShot | null {
     // From the edge of the water behind Seven: the ground going, the head of it, all the rest of it, and then what it does to the ship beside us.
     if (calm) return { eye: [8, 5.4, 192], at: [70, 130, -200], fov: 84, own: 1 };
     // One lens all the way up: it is the head that has to go back, and it still doesn't get all of it in.
-    const a = smooth(0, 0.8, r), up = risen(r) * SPIRE.high, b = smooth(7.3, 8.5, r), shake = 0.2 * smooth(0.2, 1, r) * (1 - smooth(6.6, 8, r)) + 0.6 * (r > 10.6 ? Math.exp(-(r - 10.6) * 3) : 0), back = smooth(5.2, 6.4, r);
-    const eye = mix(mix([26, 2.5, 112], [21, 2.2, 124], smooth(0.6, 6.5, r)), [17, 5, 188], b), at = mix([PIT.x - 14, lerp(lerp(70, 10 + Math.min(up * 0.8, 520), smooth(1.4, 4.6, r)), 230, back), PIT.z], [62, 58, -20], b);
-    return { eye: [eye[0] + shake * Math.sin(r * 41), eye[1] + shake * Math.sin(r * 53), eye[2]], at, fov: lerp(64, 76, b), roll: 0.02 * shake * Math.sin(r * 37), own: 1 - a * (1 - smooth(12.1, 13, r)) };
+    const a = smooth(0, 0.8, r), up = risen(r) * SPIRE.high, b = smooth(10, 11.2, r), shake = 0.2 * smooth(0.2, 1, r) * (1 - smooth(9, 10, r)) + 0.6 * (r > 13.8 ? Math.exp(-(r - 13.8) * 3) : 0), back = smooth(5.4, 7.2, r);
+    const eye = mix(mix([26, 2.5, 112], [21, 2.2, 124], smooth(0.6, 6.5, r)), [17, 5, 188], b), at = mix([PIT.x - 14, lerp(lerp(70, 10 + Math.min(up * 0.8, 520), smooth(1.4, 4.6, r)), 372, back), PIT.z], [62, 58, -20], b);
+    return { eye: [eye[0] + shake * Math.sin(r * 41), eye[1] + shake * Math.sin(r * 53), eye[2]], at, fov: lerp(lerp(64, 72, back), 76, b), roll: 0.02 * shake * Math.sin(r * 37), own: 1 - a * (1 - smooth(16, 17, r)) };
   }
   if (cue === "r_shore.victory") {
     const s = PORT.standard, up = cityUp(r - 2);

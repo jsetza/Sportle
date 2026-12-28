@@ -67,6 +67,9 @@ export function wrathSound(d: Desk, n: string, here: (reach?: number) => AudioNo
     case "airkill": boom(d, here(260), { s: 1.6, far, at: late, of: "ship" }); break;
     case "shellburst": boom(d, here(80), { s: 0.95, far, at: late, of: "earth", plain: busy }); break;
     case "sunburst": boom(d, here(95), { s: 1.25, far, at: late, of: "earth", plain: busy }); if (far < 40) d.rumble(0.6, 1.4); break;
+    // Iron longer than a street, let out of its bed: teeth running, sleeve after sleeve, and the end of it.
+    case "armsopen": for (let i = 0; i < 13; i++) d.burst(self, { f: 240 + 90 * (i % 3), f1: 110, q: 2.2, t: 0.13, g: 0.75, at: i * 0.075 }); d.burst(self, { f: 130, f1: 420, q: 4, t: 1.5, g: 0.9, rise: 0.9 }); for (let i = 0; i < 4; i++) d.steel(self, 41 + 5 * i, 0.55, 1.6, 5); boom(d, self, { s: 1.5, far: far * 0.4, of: "ship", at: 1.35 }); d.rumble(0.6, 2); break;
+    case "armfire": { const hot = d.grit(self, 3); d.burst(hot, { f: 900, f1: 120, q: 0.5, t: 0.9, g: 1, type: "lowpass", rise: 0.01 }); d.tone(hot, { f: 92, f1: 30, t: 1, g: 0.6, type: "sawtooth" }); boom(d, self, { s: 0.9, far: far * 0.5, plain: busy }); break; }
     // One of ours, low and coming: engines leaning into it, and then right over the top of everybody.
     case "divebomb": { const hot = d.grit(here(160), 2); d.tone(hot, { f: 62, f1: 148, t: 3, g: 0.34, type: "sawtooth", rise: 2.6 }); d.tone(hot, { f: 65, f1: 156, t: 3, g: 0.26, type: "sawtooth", rise: 2.6 }); d.burst(here(160), { f: 260, f1: 1500, q: 0.6, t: 3.2, g: 0.8, rise: 2.7 }); d.burst(here(160), { f: 1400, f1: 190, q: 0.5, t: 2.6, g: 0.9, at: 3, rise: 0.08 }); break; }
     // The word is given, and a whole shore takes it up.
