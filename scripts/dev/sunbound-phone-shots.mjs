@@ -74,6 +74,18 @@ try {
   await act({ do: "test", mission: "ashes", stage: "blade" });
   await sleep(400);
   await shot("first");
+  // A question to answer, a machine to steer, and the drawer of what is seldom needed.
+  await act({ do: "test", mission: "banners", stage: "garrison" });
+  await sleep(2600);
+  await shot("choice");
+  await act({ do: "test", mission: "horizon", stage: "run" });
+  await sleep(500);
+  await shot("sled");
+  await act({ do: "test", mission: "siege", stage: "winches", done: ["ashes", "horizon", "master", "shadow", "mirrors"] });
+  await sleep(500);
+  await tap("#pMore");
+  await shot("more");
+  await shot("moresmall", 320, 480);
 } finally {
   await browser?.close();
   server.kill();

@@ -369,9 +369,13 @@ export type SunInput = {
   still: boolean;
   /** Trigger held down. */
   hold: boolean;
+  /** From a phone: help with finding targets and lines, and walk to the next step by itself. */
+  ease: boolean;
+  go: boolean;
   /** Ready to throw: the button is down and not let go yet. */
   lob: boolean;
-  slash?: Slash;
+  /** `auto`: a cut whose direction is left to the game. */
+  slash?: Slash & { auto?: boolean };
   pick: number;
   /** Weapon asked for by its own key: 0 none, then the places in ARMS. */
   arm: number;
@@ -391,7 +395,7 @@ const list = (v: unknown, n: number, lo: number, hi: number): v is number[] =>
 /** A checked copy of an input packet, or null when anything in it is malformed. */
 export function parseInput(a: Record<string, unknown>): SunInput | null {
   if (!Number.isSafeInteger(a.seq) || (a.seq as number) < 0 || !num(a.t, 0, 1e15)) return null;
-  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, hold: a.hold === true, lob: a.lob === true, pose: null, pick: 0, arm: 0, view: num(a.view, 0, 1e9) ? (a.view as number) : 0, ready: a.ready === true, lag: num(a.lag, 0, 60000) ? (a.lag as number) : 0, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
+  const out: SunInput = { seq: a.seq as number, t: a.t as number, mv: [0, 0], look: [0, 0], btn: BUTTONS.map(() => 0), sprint: a.sprint === true, guard: a.guard === true, still: a.still === true, hold: a.hold === true, ease: a.ease === true, go: a.go === true, lob: a.lob === true, pose: null, pick: 0, arm: 0, view: num(a.view, 0, 1e9) ? (a.view as number) : 0, ready: a.ready === true, lag: num(a.lag, 0, 60000) ? (a.lag as number) : 0, hz: num(a.hz, 0, 1000) ? (a.hz as number) : 0, tip: num(a.tip, 0, 200) ? (a.tip as number) : 0 };
   if (a.q !== undefined) {
     if (!list(a.q, 4, -1.01, 1.01)) return null;
     const l = Math.hypot(...a.q);
@@ -433,7 +437,7 @@ export function parseInput(a: Record<string, unknown>): SunInput | null {
     if (typeof s !== "object" || !Number.isSafeInteger(s.id) || (s.id as number) < 0 || !num(s.dx, -1.01, 1.01) || !num(s.dy, -1.01, 1.01) || !num(s.p, 0, 1) || (s.k !== "slash" && s.k !== "thrust")) return null;
     const l = Math.hypot(s.dx as number, s.dy as number);
     if (s.k === "slash" && l < 0.5) return null;
-    out.slash = { id: s.id as number, dx: s.k === "thrust" ? 0 : (s.dx as number) / l, dy: s.k === "thrust" ? 0 : (s.dy as number) / l, p: s.p as number, k: s.k };
+    out.slash = { id: s.id as number, dx: s.k === "thrust" ? 0 : (s.dx as number) / l, dy: s.k === "thrust" ? 0 : (s.dy as number) / l, p: s.p as number, k: s.k, ...(s.auto === true ? { auto: true } : {}) };
   }
   return out;
 }
@@ -656,6 +660,10 @@ export type SunPhone = {
   ab: number;
   cool: number[];
   prompt: string;
+  /** The prompt wants a cut, not the Act button. */
+  act?: "slash";
+  /** Leaning the phone or the stick steers something right now. */
+  steer?: true;
   goal: string;
   /** The next step, with its count. */
   guide: string;

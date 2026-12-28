@@ -138,7 +138,7 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "back.crest": ["Ride over the last dune"],
   "back.arrive": ["Let the Sahrakai go"],
 
-  "banners.saddle": ["Steer between the red lamps", "Hold on"],
+  "banners.saddle": ["Steer between the red lamps", "Hold on", "Raise your guard"],
   "banners.first": ["Cut the standard", "Stay inside the cloth ring", "The banner stands"],
   "banners.second": ["Take the lift court: cut the standard", "Stay inside the cloth ring", "The banner stands"],
   "banners.third": ["Take the unfinished house: cut the standard", "Stay inside the cloth ring", "The banner stands"],

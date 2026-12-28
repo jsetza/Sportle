@@ -36,7 +36,12 @@ export class Player {
   skill = 1;
   n = 0;
   private reacted = new Map<number, number>();
-  private last = -9;
+  protected last = -9;
+  private spot: [number, number] = [0, 0];
+  private wedged = 0;
+  private ran = -9;
+  private aside = -9;
+  private side = 1;
   constructor(g: Sun) {
     this.g = g;
   }
@@ -411,10 +416,17 @@ export class Player {
     }
     const run = (near = 1) => {
       if (!s.at) return true;
+      // A corner on the way is gone right up to; only the end of it has a distance to stop at.
+      if (s.to === "to the way round") near = Math.min(near, 0.5);
       const d = Math.hypot(s.at[0] - g.x, s.at[2] - g.z);
       this.faceTo(s.at[0], s.at[2]);
       const e = wrap(yawTo(g.x, g.z, s.at[0], s.at[2]) - g.yaw);
       if (d > near && Math.abs(e) < 1.2) this.mv = [Math.sin(e), Math.cos(e)];
+      // Pressed against a corner, as anybody would: a step to the side.
+      if (Math.hypot(g.x - this.spot[0], g.z - this.spot[1]) > 0.5 || d <= near || g.time - this.ran > 0.2) (this.spot = [g.x, g.z]), (this.wedged = g.time);
+      this.ran = g.time;
+      if (g.time - this.wedged > 1.5) (this.wedged = g.time), (this.aside = g.time + 0.5), (this.side = -this.side);
+      if (g.time < this.aside && d > near) this.mv = [this.side, 0.2];
       this.sprint = d > 5 && g.sta > 25 && !s.quiet;
       return d <= near && Math.abs(e) < 0.3;
     };
@@ -551,6 +563,58 @@ export class Player {
     }
     const e = wrap(to - s.h);
     this.mv = [Math.max(-1, Math.min(1, e * 3)), Math.abs(e) > 0.7 ? -0.4 : 1];
+  }
+}
+/**
+ * The same, on a phone with no motion and no camera hand: a stick, and the buttons. It never
+ * touches the look pad but at the ship's guns. Whatever it can finish, a thumb can.
+ */
+export class Thumb extends Player {
+  private shown = -9;
+  private was = 0;
+  /** Lets the Walk button do the walking. */
+  go = false;
+  /** Pressed by `send` for as long as this thought lasts. */
+  private trigger = false;
+  constructor(g: Sun) {
+    super(g);
+    this.now = Date.now();
+  }
+  send(extra: Record<string, unknown> = {}) {
+    const g = this.g, s = guide(g), go = this.go && g.mode === "walk" && Math.hypot(...this.mv) > 0 && !g.lock && !!s?.at && !s.to?.startsWith("to the next") && s.k !== "danger" && s.k !== "steer" && !g.foes.some((f) => foeAlive(f) && f.seen && Math.hypot(f.x - g.x, f.z - g.z) < 16);
+    const ok = sunInput(this.g, "phone", { seq: ++this.seq, t: this.now, mv: go ? [0, 0] : this.mv, go, look: this.look, btn: [...this.btn], sprint: this.sprint, guard: this.guard, still: this.still, hold: this.trigger, ready: true, ease: true, ...extra }, this.now);
+    this.trigger = false;
+    return ok;
+  }
+  /** The Cut button, except where a side is asked for. */
+  cut(dx: number, dy: number, p = 0.62, k: "slash" | "thrust" = "slash") {
+    const l = Math.hypot(dx, dy) || 1, own = !!this.g.choice;
+    return this.send({ slash: { id: ++this.slash, dx: dx / l || 1, dy: dy / l, p: Math.min(p, 0.62), k: own ? k : "slash", ...(own ? {} : { auto: true }) } });
+  }
+  /** Nobody to hold a camera: ask to be shown, and not every moment. */
+  faceTo(x: number, z: number) {
+    const e = Math.abs(wrap(yawTo(this.g.x, this.g.z, x, z) - this.g.yaw));
+    if (e > 0.28 && this.g.time - this.shown > 1.2) (this.shown = this.g.time), this.press("route");
+  }
+  walkTo(x: number, z: number, near = 1) {
+    const d = Math.hypot(x - this.g.x, z - this.g.z), [ux, uz] = ["shadow", "mirrors"].includes(this.g.mission) ? [x, z] : skirt(this.g.x, this.g.y, this.g.z, x, z, 0.42, goneFrom(this.g)), e = wrap(yawTo(this.g.x, this.g.z, ux, uz) - this.g.yaw);
+    this.mv = d > near ? [Math.sin(e), Math.cos(e)] : [0, 0];
+    this.sprint = d > 12 && this.g.sta > 25;
+    return d <= near;
+  }
+  shoot(_at: V3, id: GunId) {
+    const g = this.g;
+    if (g.kit.arm !== id) { if (g.time - this.was > 0.6) (this.was = g.time), this.press("arm"); return false; }
+    this.guard = this.trigger = true;
+    return true;
+  }
+  gunner() {
+    const g = this.g, e = eyeOf(g), m = flightMarks(g, 0).sort((a, b) => dist(a.at, e) - dist(b.at, e))[0];
+    this.trigger = !g.kit.vent;
+    if (!m) return void (this.trigger = false);
+    const yaw = wrap(yawTo(e[0], e[2], m.at[0], m.at[2]) - g.yaw), pitch = Math.atan2(m.at[1] - e[1], Math.hypot(m.at[0] - e[0], m.at[2] - e[2])) - g.pitch;
+    // A thumb brings it roughly there; the rest is the help's.
+    if (Math.hypot(yaw, pitch) > 0.3) (this.look[0] += Math.max(-0.05, Math.min(0.05, yaw * 0.3))), (this.look[1] += Math.max(-0.05, Math.min(0.05, pitch * 0.3)));
   }
 }
 export const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

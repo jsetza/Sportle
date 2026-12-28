@@ -167,6 +167,7 @@ try {
   await shot(phone, "phone-play");
   await shot(tv, "training");
 
+  await phone.locator("#pMore").dispatchEvent("pointerdown");
   await phone.click("#pPoses");
   await phone.locator("#pPoseList button", { hasText: "Bow" }).click();
   await until("the phone's list strikes a pose", async () => (await state()).pose?.k === "bow", 6000);

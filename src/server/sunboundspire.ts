@@ -17,6 +17,7 @@ import { stepArmy } from "./sunboundbattle.ts";
 import { hurt, rise } from "./sunboundfight.ts";
 import { heard, once, r3, speak } from "./sunboundhands.ts";
 import { leanBy, next, type Scene } from "./sunboundmission.ts";
+import { walking } from "./sunboundthumb.ts";
 import { beside, dismiss, stepRanks } from "./sunboundranks.ts";
 import { P, aim, need, out, type Cut } from "./sunboundsaga.ts";
 import type { Mark } from "./sunboundguns.ts";
@@ -398,7 +399,7 @@ function hands(g: Sun): (Sun | null)[] {
   });
 }
 /** With both hands on the bar forward is along the rails, wherever the eyes are: whoever looks up at the tower goes on pushing. */
-const wish = (q: Sun): [number, number] => (q.cinema ? [0, 1] : leanBy(q));
+const wish = (q: Sun): [number, number] => (q.cinema || walking(q) ? [0, 1] : leanBy(q));
 /** Solid to everybody: whoever is in the way of it is set down beside it. */
 function sledBody(g: Sun) {
   const p = g.props, o = out(g, sledAt(p.sled ?? 0, p.sledx ?? 0)), hw = SLED.w / 2 + 0.32, hd = SLED.d / 2 + 0.32;

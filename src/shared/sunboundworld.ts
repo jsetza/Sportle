@@ -691,7 +691,8 @@ export function roundTo(x: number, y: number, z: number, tx: number, tz: number,
         cx = wall.x + lx * c - lz * s,
         cz = wall.z + lx * s + lz * c,
         d = Math.hypot(cx - x, cz - z);
-      if (d < 0.5 || (boxHit(wall, from, [(cx - x) / d, 0, (cz - z) / d]) < d - 0.05)) continue;
+      // A corner another wall has grown over is no way round.
+      if (d < 0.95 || embedded(cx, cz, y, 0.42, gone) || (boxHit(wall, from, [(cx - x) / d, 0, (cz - z) / d]) < d - 0.05)) continue;
       const k = d + Math.hypot(tx - cx, tz - cz);
       if (k < best) {
         best = k;
@@ -1131,8 +1132,8 @@ export function pathTo(mission: string, x: number, y: number, z: number, tx: num
   if (p.nav && (Math.abs(x - p.x) > p.nav.hw || Math.abs(z - p.z) > p.nav.hd || Math.abs(tx - p.x) > p.nav.hw || Math.abs(tz - p.z) > p.nav.hd)) return skirt(x, y, z, tx, tz, 0.4, gone);
   const name = p.id + p.boxes.filter((b) => b.id && gone(b.id)).map((b) => b.id).join(),
     g = gridOf(p, name, gone),
-    cell = (px: number, pz: number) => {
-      // The nearest cell someone can stand in.
+    cell = (px: number, pz: number, py?: number) => {
+      // The nearest cell someone can stand in; for whoever is walking, one on the level they are on, not the terrace over their head.
       const ci = clamp(Math.floor(px - g.x0), 0, g.w - 1),
         cj = clamp(Math.floor(pz - g.z0), 0, g.h - 1);
       let best = -1,
@@ -1141,11 +1142,12 @@ export function pathTo(mission: string, x: number, y: number, z: number, tx: num
         for (let j = Math.max(0, cj - r); j <= Math.min(g.h - 1, cj + r); j++)
           for (let i = Math.max(0, ci - r); i <= Math.min(g.w - 1, ci + r); i++) {
             const d = Math.hypot(g.x0 + i + 0.5 - px, g.z0 + j + 0.5 - pz);
-            if (g.ok[j * g.w + i] && d < far) (far = d), (best = j * g.w + i);
+            if (g.ok[j * g.w + i] && d < far && (py === undefined || Math.abs(g.y[j * g.w + i] - py) < 0.9)) (far = d), (best = j * g.w + i);
           }
       return best;
     };
-  const from = cell(x, z),
+  const mine = cell(x, z, y),
+    from = mine < 0 ? cell(x, z) : mine,
     to = cell(tx, tz);
   if (from < 0 || to < 0) return [tx, tz];
   const next = keep(FLOWS, name + "|" + to, 60, () => {

@@ -7,7 +7,7 @@
 import { clamp } from "../shared/sunbound.ts";
 import {
   BANNERS, BANNER_REACH, EYE_AT, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE, RIDE_ROCKS, SADDLE, SHADES, SLABS, SLED_START, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, WRECK, YARD,
-  clearWay, courseOf, discAt, goneFrom, ground, height, inLight, pathTo, ridePoint, roundTo, siteAt, standOf, wayTo,
+  clearWay, courseOf, discAt, goneFrom, ground, height, inLight, pathTo, ridePoint, roundTo, siteAt, skirt, standOf, wayTo,
 } from "../shared/sunboundworld.ts";
 import { FIELD, TIES } from "../shared/sunboundfield.ts";
 import {
@@ -133,13 +133,17 @@ const roundSled = (g: Sun, h: { x: number; z: number }): Partial<Step> | null =>
 // ——— riding and gliding ———
 /** How far to lean, and the point ahead it would bring you to. */
 const lane = (g: Sun, s: number, want: number, t: number, more: Partial<Step> = {}): Step => ({ k: "steer", t, what: "lane", spot: ridePoint(s, want), lift: 9, near: true, lean: Math.round(want - g.ride!.off), ...more });
-/** The next rock in the way, and the nearer side of it. */
-function openLane(g: Sun, rocks: readonly (readonly [number, number, number])[]) {
+/** The next rock in the way, and the nearer side of it. On the way across to `goal`, one that stands between is passed on this side first. */
+function openLane(g: Sun, rocks: readonly (readonly [number, number, number])[], goal?: number) {
   const r = g.ride!;
   for (const [s, o, w] of [...rocks].sort((a, b) => a[0] - b[0])) {
     const d = s - r.s - SADDLE,
       R = w + 11;
-    if (d < -4 || d > 170 || Math.abs(r.off - o) > R) continue;
+    if (d < -4 || d > 170) continue;
+    if (Math.abs(r.off - o) > R) {
+      if (goal === undefined || (Math.sign(goal - o) === Math.sign(r.off - o) && Math.abs(goal - o) > R)) continue;
+      return { s, off: o + Math.sign(r.off - o) * (R + 2) };
+    }
     // The side with room: not into the next one, and not off the edge.
     const sides = [o - R - 2, o + R + 2].filter((v) => Math.abs(v) < RIDE.half && !rocks.some(([s2, o2, w2]) => (s2 !== s || o2 !== o) && Math.abs(s2 - s) < 40 && Math.abs(v - o2) < w2 + 9));
     if (sides.length) return { s, off: sides.sort((a, b) => Math.abs(a - r.off) - Math.abs(b - r.off))[0] };
@@ -520,7 +524,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   },
   "ashes.patrol": (g) => ({ ...fight(g, g.props.wave2 ? 1 : 0), why: !g.props.wave1 ? "They are still landing" : alive(g) ? alive(g) + " left" : undefined }),
   "ashes.cross": (g) => {
-    if (g.z > -188) return { k: "route", t: 0, what: "gate", spot: { x: 40, z: -190 }, name: "the stone arch" };
+    if (g.z > -188) return { k: "route", t: 0, what: "gate", spot: { x: g.x < 40 ? 35.4 : 44.4, z: -190 }, name: "the stone arch" };
     const up = g.y > TEMPLE.y - 0.3,
       foot = { x: TEMPLE.x, z: TEMPLE.z + TEMPLE.d / 2 + TEMPLE.stairs + 1.5 };
     if (up && Math.hypot(g.x - TEMPLE.x, g.z - TEMPLE.z) < 15) return { ...fight(g, 2, (f) => f.seen && gapTo(g, f) < 16), why: "Nobody may follow you onto the stone" };
@@ -618,8 +622,8 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   "back.crest": (g) => ({ k: "steer", t: 0, what: "crest", spot: ridePoint(RIDE.crest + 30), lift: 9, near: true, lean: 0, pct: undefined }),
   "back.arrive": () => auto(),
 
-  "banners.saddle": (g) => (g.props.wall || !g.ride ? auto(1) : (() => {
-    const o = openLane(g, PYLONS);
+  "banners.saddle": (g) => (g.props.wall || !g.ride ? auto(1) : g.ride.bolt > 0.35 ? { k: "danger", t: 2, what: "bolt" } : (() => {
+    const o = openLane(g, PYLONS, LINE.gap);
     return o && LINE.s - g.ride.s > 130 ? lane(g, o.s, o.off, 0, { what: "pylon" + o.s }) : lane(g, LINE.s, LINE.gap, 0, { what: "lamps", name: "the two red lamps" });
   })()),
   "banners.first": (g) => banner(g, 0),
@@ -834,7 +838,8 @@ function way(g: Sun, s: Spot): { x: number; z: number; to?: string } {
     k = Math.max(0, d - 2.2) / d,
     tx = g.x + (s.x - g.x) * k,
     tz = g.z + (s.z - g.z) * k,
-    [x, z] = roundTo(g.x, g.y, g.z, tx, tz, goneFrom(g));
+    // Among the temple's stones two walls can send somebody back and forth between their corners: along the side of what is in front, then.
+    [x, z] = g.mission === "ashes" ? skirt(g.x, g.y, g.z, tx, tz, 0.42, goneFrom(g)) : roundTo(g.x, g.y, g.z, tx, tz, goneFrom(g));
   return x === tx && z === tz ? { x: s.x, z: s.z } : { x, z, to: "to the way round" };
 }
 const r1 = (v: number) => Math.round(v * 10) / 10;

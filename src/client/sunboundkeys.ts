@@ -203,7 +203,7 @@ const SLOTS: Record<string, { keys: readonly Action[]; phone: string }> = {
   sprint: { keys: ["sprint"], phone: "Sprint" },
   map: { keys: ["map"], phone: "Pause" },
   sheathe: { keys: ["sheathe"], phone: "Sheathe" },
-  route: { keys: ["route"], phone: "Route" },
+  route: { keys: ["route"], phone: "Show me" },
   recentre: { keys: ["reload"], phone: "Recentre" },
   move: { keys: ["forward", "left", "back", "right"], phone: "the stick" },
   sides: { keys: ["left", "right"], phone: "the stick" },

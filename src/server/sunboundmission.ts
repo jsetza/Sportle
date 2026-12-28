@@ -23,6 +23,7 @@ import { newOperation, type Operation } from "../shared/sunboundoperation.ts";
 import { callbacks } from "./sunboundcallbacks.ts";
 import { offerReveal } from "./sunboundreveal.ts";
 import { fallen, gather, lift } from "./sunboundparty.ts";
+import { steadied } from "./sunboundthumb.ts";
 import { echoLines, stageLines } from "../shared/sunboundscript.ts";
 import { SPECS, converse, byPhone, event, foeAlive, gapTo, leadOf, nearest, quiet, pressed, random, say, showCard, spawn, standing, together, type Sun } from "./sunboundstate.ts";
 
@@ -906,7 +907,8 @@ function moveRide(g: Sun, dt: number, steer: number) {
 export function stepRide(g: Sun, dt: number, until: number) {
   const r = g.ride!;
   g.fade = Math.max(0, g.fade - dt * 1.2);
-  const [sx, sy] = leaning(g);
+  const [lx, sy] = leaning(g),
+    sx = steadied(g, lx);
   const before = r.steer;
   const want = 23 + (sy > 0 ? 13 : 9) * sy;
   r.sp += (want - r.sp) * dt * 0.7;

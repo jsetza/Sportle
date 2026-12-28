@@ -1014,6 +1014,9 @@
 #pButtons button.on,
 #pGun button:active,
 #pGun button.on,
+#pBlade button:active,
+#pBlade button.on,
+#pChoice button:active,
 #pTouchCuts button:active,
 #pTouchCuts button.on {
   background: #d7a55a;
@@ -1198,13 +1201,15 @@
   height: 26px;
   flex: none;
 }
-#pGun {
+#pGun,
+#pBlade {
   margin-top: 9px;
   display: grid;
   grid-template-columns: 2fr 3fr;
   gap: 9px;
 }
-#pGun button {
+#pGun button,
+#pBlade button {
   min-height: 92px;
   min-width: 0;
   background: #1a120d;
@@ -1213,8 +1218,10 @@
   font-size: 18px;
   touch-action: none;
 }
+#pCut,
 #pFire {
-  border-width: 2px;
+  font-size: 22px !important;
+  border-width: 2px !important;
   border-color: var(--gold);
 }
 #pFire.dry {
@@ -1285,7 +1292,8 @@
   min-height: 80px;
   font-size: 20px;
 }
-#pButtons div:last-child button {
+#pButtons #pRow2 button,
+#pButtons #pMoreList button {
   min-height: 48px;
 }
 /* It shows what Throw will throw, and changes it. */
@@ -1299,9 +1307,32 @@
 #pButtons button.wait {
   opacity: 0.5;
 }
+/* What the moment asks for is lit, and the button for it is the wide one. */
+#pButtons button.now,
+#pBlade button.now {
+  border-color: #ffd79a;
+  background: #5a3a19;
+  color: #fff0d6;
+}
+#pBig.act:has(#pDodge) {
+  grid-template-columns: 1fr 1fr;
+}
+#pChoice button {
+  min-height: 74px !important;
+  font-size: 17px !important;
+  padding: 6px 8px !important;
+}
+#pHint {
+  position: absolute;
+  inset: auto 8px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: #dcc7a6;
+  pointer-events: none;
+}
 #pTouchCuts {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 9px;
 }
 #phone #pRead {
@@ -1351,8 +1382,10 @@
   #pField {
     min-height: 120px;
   }
-  #pGun button {
+  #pGun button,
+  #pBlade button {
     min-height: 66px;
+    font-size: 16px;
   }
   #pButtons .big button {
     min-height: 60px;
@@ -1361,14 +1394,14 @@
   #pTouchCuts button {
     min-height: 48px;
   }
-  #pButtons div:last-child button {
+  #pButtons #pRow2 button {
     min-height: 46px;
   }
   /* Six in a row on the narrowest phones: closer together, and the words a size smaller. */
-  #pButtons div:nth-child(2) {
+  #pButtons #pRow1 {
     gap: 4px;
   }
-  #pButtons div:nth-child(2) button {
+  #pButtons #pRow1 button {
     font-size: clamp(11px, 3.4vw, 14px);
   }
   #phone #pRead {
@@ -1396,11 +1429,12 @@
   }
   #pButtons button,
   #pButtons .big button,
-  #pButtons div:last-child button {
+  #pButtons #pRow2 button {
     min-height: 48px;
     font-size: 13px;
   }
-  #pGun button {
+  #pGun button,
+  #pBlade button {
     min-height: 64px;
   }
   #pRead {
