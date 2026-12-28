@@ -25,6 +25,7 @@ import { matrix, rx, ry, rz, single } from "./sunboundpose.ts";
 import { GROUND_WANT, drawCity, drawShore, spray } from "./sunboundground.ts";
 import type { Call } from "./sunboundspiresound.ts";
 import { BARRAGE_WANT } from "./sunboundbarrage.ts";
+import { BLAST_WANT } from "./sunboundblast.ts";
 import { SPIRE_WANT, SpireShow } from "./sunboundspireview.ts";
 import { AWNING, BASIN, FALL, VAULT } from "../shared/sunboundspire.ts";
 
@@ -57,6 +58,8 @@ export type Kit = {
   host: (mesh: string, o: V3, q: Q4, s?: number, light?: number, tone?: number) => void;
   vis: (o: V3, r: number, max?: number) => boolean;
   lamp: (x: number, y: number, z: number, w: number) => void;
+  /** One matrix; and the middle of the shore in the world. */
+  one: (q: Q4, o: V3, s?: number) => Float32Array; at: V3;
   /** Something with parts of its own, already placed. */
   raw: (item: Item) => void;
   puff: (p: Parameters<OrrisCtx["puff"]>[0]) => void;
@@ -236,6 +239,11 @@ export class FrontView {
       f.clouds = { layers: low ? layers.slice(0, 2) : layers, go: [drift, -drift * 0.4], wakes, gap: [gx, gz, high > 0.4 ? 430 : 520, 190] };
       if (y < SKYBASE && !low) f.veil = { at: [SKYBASE - y, year ? 0.4 : 0.72, year ? 0.4 : 0.6, 1], go: [drift, -drift * 0.4], gap: [gx, gz, 520, 190] };
     }
+    if (!SpireShow.here(v)) {
+      // Whatever has just gone off, on everybody's face and on the underside of the cloud.
+      const b = this.spire.wrath.blasts.flash * this.bright;
+      if (b > 0.01) for (let i = 0; i < 3; i++) { const w = [1.35, 0.72, 0.34][i]; look.horizon[i] += 0.3 * b * w; look.ambSky[i] += 0.5 * b * w; look.ambGround[i] += 0.8 * b * w; look.zenith[i] += 0.1 * b * w; }
+    }
     if (y < 170 && y > 0.1) {
       const now = this.rings.filter((o) => this.T - o.t < 6 && this.T >= o.t).slice(-6);
       f.pool = { box: [S[0] - 1700 - this.out[0], S[0] + 1700 - this.out[0], S[2] + 24 - this.out[2], S[2] + 2600 - this.out[2]], y: 0.02 - y, rings: new Float32Array(now.flatMap((o) => [S[0] + o.x - this.out[0], S[2] + o.z - this.out[2], this.T - o.t])), tint: [0.1, 0.15, 0.155], depth: 0.95, shake: 0, lit: 0.15, swell: year ? 0.5 : 1 };
@@ -244,7 +252,7 @@ export class FrontView {
     if ((SpireShow.here(v) || v.mission === "r_line") && this.out[2] - S[2] < (SpireShow.here(v) ? 30 : -48) && y < 60) {
       const now = this.rings.filter((o) => this.T - o.t < 6 && this.T >= o.t).slice(-6);
       f.pool = { box: [S[0] - BASIN.x - this.out[0], S[0] + BASIN.x - this.out[0], S[2] + BASIN.z0 - this.out[2], S[2] + BASIN.z1 - this.out[2]], y: S[1] + BASIN.water - y, rings: new Float32Array(now.flatMap((o) => [S[0] + o.x - this.out[0], S[2] + o.z - this.out[2], this.T - o.t])), tint: [0.035, 0.05, 0.055], depth: 0.6, shake: 0.06, lit: 0.5 };
-      const b = Math.min(1, this.spire.flash + this.spire.war.flash) * this.bright;
+      const b = Math.min(1, this.spire.flash + this.spire.war.flash + this.spire.wrath.blasts.flash) * this.bright;
       if (b > 0.01) for (let i = 0; i < 3; i++) { const w = [1.25, 0.92, 0.6][i]; look.horizon[i] += 0.7 * b * w; look.ambSky[i] += 0.5 * b * w; look.ambGround[i] += 0.8 * b * w; look.zenith[i] += 0.22 * b * w; }
     }
     if (v.mission === "r_crown" && !c && !this.cue) {
@@ -279,7 +287,7 @@ export class FrontView {
       rel: (x, y, z) => [S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2]],
       put: (mesh, q, o, s = 1, more = {}) => void this.items.push({ mesh: ctx.mesh(mesh), bones: single(q, o, s), ...more }),
       two: (mesh, q0, p0, q1, p1, more = {}) => { const m = new Float32Array(32); matrix(m, 0, q0, p0); matrix(m, 1, q1, p1); this.items.push({ mesh: ctx.mesh(mesh), bones: m, ...more }); },
-      raw: (item) => void this.items.push(item),
+      raw: (item) => void this.items.push(item), one: single, at: S,
       host: (mesh, o, q, s = 1, light = 1, tone = 1) => crowd.add(mesh, o[0], o[1], o[2], s, q[0], q[1], q[2], q[3], -1, light, tone, { shadow: true }),
       vis,
       lamp: (x, y, z, w) => { if (c) this.lampsOut.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); else lamps.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); },
@@ -290,11 +298,13 @@ export class FrontView {
       blow: (p, s, soot) => this.blow(p, s, soot),
     };
     const up = this.space;
+    this.spire.wrath.begin(kit);
     if (!up) this.country(kit);
     this.fleet(kit);
     if (!up) {
       if (v.mission === "r_crown") drawCity(kit, P);
-      else if (v.army || v.mission === "r_line") drawShore(kit), this.spire.draw(kit);
+      else if (v.army || v.mission === "r_line") drawShore(kit), this.spire.wrath.wrecks(kit, this.led, this.me), this.spire.draw(kit);
+      this.spire.wrath.draw(kit);
       if (v.mission !== "r_drop" || this.fly > 100) this.spire.war.draw(kit);
     }
     if (v.army && !up) this.ranks.draw(crowd, v, out, fwd, dt, ctx.low ? 0 : ctx.level ?? 1, (x, y, z, r) => vis([x, y, z], r, 2600));
@@ -303,6 +313,8 @@ export class FrontView {
     if (wet) this.rain(kit);
     if (v.mission === "r_drop") this.rags(kit);
     this.seven(items, ctx, kit, lamps);
+    // In the open it is one thing with weight; from a cabin, only what can be seen through the glass.
+    if (!this.c && !up) { for (const b of this.boom) this.spire.wrath.blasts.go(kit, b.p, b.s, { soot: b.soot, of: b.s > 1.5 ? "ship" : "none" }); this.boom.length = 0; }
     for (const b of this.boom) this.burst(kit, b);
     this.boom = this.boom.filter((b) => (b.t += dt) < 5);
   }
@@ -364,7 +376,7 @@ export class FrontView {
       if (n === NAMED.heron && v.mission === "r_crown" && !this.c && !win) continue;
       let s: ShipView | null = win ? this.stationed(n) : shipAt(n, fly, k.t, this.led, me);
       // A ship that had gone home may be back for the tower: that is asked before where the invasion left her.
-      const mine = this.spire.sky(k, n), o = mine === undefined ? this.spire.war.sky(k, n) : mine;
+      const last = this.spire.wrath.sky(k, n), mine = last === undefined ? this.spire.sky(k, n) : last, o = mine === undefined ? this.spire.war.sky(k, n) : mine;
       if (!o && (!s || s.seen < 0.3)) continue;
       if (v.mission === "r_shore" && st === "spirefall" && v.props.won && n === NAMED.seven) s = null;
       if (o === null) s = null;
@@ -877,8 +889,8 @@ const LANDS = ["shoreland", "farshore", "crater", "farsea", "highorris", "liftfi
 /** What of the terminus stands there before and after the tower. */
 const PIECES = ["spireparapet", "spirebuttress", "spiregantry", "spireawning", "blastdoors"];
 export const FRONT_WANT: Record<string, string[]> = {
-  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spireeye", "spirevent", "gunkeep", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
-  r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore, ...SPIRE_WANT, ...BARRAGE_WANT],
+  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spireeye", "spirevent", "spirepit", "warnring", "gunkeep", ...BLAST_WANT, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
+  r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore, ...SPIRE_WANT, ...BARRAGE_WANT, ...BLAST_WANT],
   r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", "gunkeep", "siegehalf:0", "siegehalf:1", ...RANKS_WANT, ...GROUND_WANT.r_crown],
-  r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line, ...PIECES, "spirestump", "spireshell", "patchroof", "gunkeep"],
+  r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line, ...PIECES, "stormspire", "spirestub", "spirepit", "spirestump", "spireshell", "patchroof", "gunkeep"],
 };

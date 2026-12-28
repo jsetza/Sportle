@@ -9,7 +9,9 @@ import { AT, DIVE, PLACES, type Place } from "./sunboundplaces.ts";
 import { SHORE, shoreGround } from "./sunboundshore.ts";
 import { SPIRE_HERE } from "./sunboundspire.ts";
 import { FILLED } from "./sunboundfilled.ts";
-import { HULL_SOLIDS, standsThere } from "./sunboundfleet.ts";
+import { landAt } from "./sunboundshore.ts";
+import { HULL_SOLIDS, WRECK_HIGH, standsThere, wreckedThere } from "./sunboundfleet.ts";
+import { TEETH, TOOTH, toothGone } from "./sunboundwrath.ts";
 
 const hash = (x: number, z: number, s: number) => {
   let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1274126177)) | 0;
@@ -272,7 +274,9 @@ const HERE: Record<string, (mission: string, stage: string, props: Readonly<Reco
   ...SPIRE_HERE,
 };
 for (const o of FILLED) if (o[6]) HERE["@in:" + o[6]] = (m) => m === o[6];
-for (const n of new Set(HULL_SOLIDS.map((h) => h.n))) HERE["@hull" + n] = (m, _s, p) => standsThere(n, m, p);
+for (const n of new Set(HULL_SOLIDS.map((h) => h.n))) (HERE["@hull" + n] = (m, _s, p) => standsThere(n, m, p)), (HERE["@burnt" + n] = (m, _s, p) => wreckedThere(n, m, p));
+const landing = (m: string) => m === "r_shore" || m === "r_drop";
+TEETH.forEach((_, i) => { HERE["@tooth" + i] = (m, _s, p) => landing(m) && !toothGone(p, i); HERE["@rest" + i] = (m, _s, p) => landing(m) && toothGone(p, i); });
 export type Gone = (id: string) => boolean;
 export const goneFrom = (g: { mission: string; stage: string; props: Readonly<Record<string, number>> }): Gone => (id) => (id[0] === "@" ? !(HERE[id]?.(g.mission, g.stage, g.props) ?? true) : !!g.props[id]);
 /** A thing's own measurements, turned with it, as solids in the world: [x, z, width, depth, height]. */
@@ -426,6 +430,9 @@ for (const p of STANDS.values()) {
 }
 for (const [x, z, w, d, y0, y1, only] of FILLED) BOXES.push({ x, z, w, d, yaw: 0, y0, y1, ...(only ? { id: "@in:" + only } : {}) });
 for (const h of HULL_SOLIDS) BOXES.push({ x: SHORE.x + h.x, z: SHORE.z + h.z, w: h.w, d: h.d, yaw: h.yaw, y0: h.y0, y1: h.y1, id: "@hull" + h.n });
+// Burnt out, the lower half of her still stands there.
+for (const h of HULL_SOLIDS) BOXES.push({ x: SHORE.x + h.x, z: SHORE.z + h.z, w: h.w, d: h.d, yaw: h.yaw, y0: h.y0, y1: Math.min(h.y1, h.y0 + 2 + WRECK_HIGH), id: "@burnt" + h.n });
+TEETH.forEach(([x, z, yaw], i) => { const y = landAt(x, z); for (const [id, w, d, h] of [["@tooth", TOOTH.w, TOOTH.d, TOOTH.h], ["@rest", TOOTH.w + 0.5, TOOTH.d + 0.7, TOOTH.rest]] as const) BOXES.push({ x: SHORE.x + x, z: SHORE.z + z, w, d, yaw, y0: y - 2, y1: y + h, id: id + i }); });
 /** What is close to a spot, so a step only has to be checked against its neighbours. */
 type Near = { boxes: Box[]; posts: Post[]; floors: Floor[] };
 const CELL = 24,

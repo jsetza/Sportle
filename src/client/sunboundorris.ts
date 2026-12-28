@@ -6,6 +6,7 @@
  */
 import { lerp, smooth, type SunView, type V3 } from "../shared/sunbound.ts";
 import { CITY, CROWN, PORT, SEVEN, cityUp } from "../shared/sunboundshore.ts";
+import { PIT, SPIRE, WALK, risen, strideAt } from "../shared/sunboundspire.ts";
 import { standOf } from "../shared/sunboundworld.ts";
 import type { PlaceCtx } from "./sunboundplacesview.ts";
 import type { Frame, Item, Look } from "./sunboundgfx.ts";
@@ -30,10 +31,18 @@ function frontShot(cue: string, r: number, calm: boolean): OrrisShot | null {
   const k = (a: number, b: number) => (calm ? (r < (a + b) / 2 ? 0 : 1) : smooth(a, b, r));
   if (cue === "r_shore.spire") {
     // Whoever wants a still picture sees it from where they are standing.
-    if (calm) return { eye: [0, 6, -70], at: [0, 40, -134], fov: 60, own: 1 };
-    // Their own eyes; then knee high over wet stone, between people running, up past the broken rail; both eyes and what they follow; the blue arch; and back.
-    const a = smooth(1, 1.7, r), b = smooth(1.6, 3.8, r), c = smooth(3.7, 5, r), d = smooth(4.9, 5.7, r);
-    return { eye: mix(mix(mix([-7, 4.5, -46], [-4.6, 5.1, -72], b), [-6.4, 8.6, -80], c), [-1.6, 6.4, -89.5], d), at: mix(mix(mix([1, 12, -110], [3, 58, -134], b), [2, 92, -134], c), [0, 5, -100], d), fov: lerp(lerp(62, 74, b), 50, d), roll: 0.02 * Math.sin(r * 1.3), own: 1 - a * (1 - smooth(6.2, 7, r)) };
+    if (calm) return { eye: [-24, 6, -52], at: [0, 62, -134], fov: 78, own: 1 };
+    // Their own eyes; then low over wet stone while it comes across the harbour a leg at a time; one foot comes down beside us; its belly, and what is let down out of it; the blue arch; and back.
+    const a = smooth(0.2, 0.9, r), g = strideAt(r), c = smooth(4.7, 5.9, r), d = smooth(6.9, 7.7, r), eye = mix(mix([-25, 5.6, -50], [-21, 6.2, -60], smooth(0.5, 5, r)), [-1.6, 6.4, -89.5], d), slam = Math.max(...WALK.steps.map(([, z]) => (r > z ? Math.exp(-(r - z) * 5) : 0)));
+    return { eye: [eye[0], eye[1] + 0.35 * slam * Math.sin(r * 60), eye[2]], at: mix(mix([g.x * 0.8 - 4, lerp(150, 84, smooth(1, 5, r)), g.z], [0, 44, -134], c), [0, 5, -100], d), fov: lerp(lerp(76, 82, c), 56, d), roll: 0.02 * Math.sin(r * 1.3) + 0.012 * slam, own: 1 - a * (1 - smooth(7.7, 8.4, r)) };
+  }
+  if (cue === "r_shore.rise") {
+    // From the edge of the water behind Seven: the ground going, the head of it, all the rest of it, and then what it does to the ship beside us.
+    if (calm) return { eye: [8, 5.4, 192], at: [70, 130, -200], fov: 84, own: 1 };
+    // One lens all the way up: it is the head that has to go back, and it still doesn't get all of it in.
+    const a = smooth(0, 0.8, r), up = risen(r) * SPIRE.high, b = smooth(7.3, 8.5, r), shake = 0.2 * smooth(0.2, 1, r) * (1 - smooth(6.6, 8, r)) + 0.6 * (r > 10.6 ? Math.exp(-(r - 10.6) * 3) : 0), back = smooth(5.2, 6.4, r);
+    const eye = mix(mix([26, 2.5, 112], [21, 2.2, 124], smooth(0.6, 6.5, r)), [17, 5, 188], b), at = mix([PIT.x - 14, lerp(lerp(70, 10 + Math.min(up * 0.8, 520), smooth(1.4, 4.6, r)), 230, back), PIT.z], [62, 58, -20], b);
+    return { eye: [eye[0] + shake * Math.sin(r * 41), eye[1] + shake * Math.sin(r * 53), eye[2]], at, fov: lerp(64, 76, b), roll: 0.02 * shake * Math.sin(r * 37), own: 1 - a * (1 - smooth(12.1, 13, r)) };
   }
   if (cue === "r_shore.victory") {
     const s = PORT.standard, up = cityUp(r - 2);
@@ -54,9 +63,9 @@ function frontShot(cue: string, r: number, calm: boolean): OrrisShot | null {
 }
 /** From outside, along the water, while everybody is safe behind the doors: the whole of it going over. */
 export function awayShot(t: number): OrrisShot | null {
-  if (t < 2.2 || t > 6.1) return null;
-  const u = smooth(2.2, 6.1, t);
-  return { eye: mix([64, 8.4, -76], [58, 13, -82], u), at: mix([-6, 62, -138], [-3, 24, -150], smooth(2.6, 5, t)), fov: lerp(64, 54, u) };
+  if (t < 2 || t > 9.9) return null;
+  const u = smooth(2, 9.9, t);
+  return { eye: mix([196, 34, 96], [168, 58, 60], u), at: mix([-8, 330, -230], [-20, 40, -520], smooth(3.6, 9.3, t)), fov: lerp(82, 70, u), roll: t > 9.3 ? 0.01 * Math.sin(t * 60) * Math.exp(-(t - 9.3) * 3) : 0 };
 }
 const frontDark = (cue: string, r: number) =>
   cue === "r_crown.victory" ? smooth(2.3, 2.58, r) * (1 - smooth(2.62, 3.1, r)) : cue === "r_line.kettle" ? smooth(7.6, 9, r) : cue === "r_shore.victory" ? smooth(5.7, 6, r) : 0;

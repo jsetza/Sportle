@@ -160,7 +160,7 @@ export const SEAWALL: readonly (Piece & { tower: boolean })[] = (() => {
   return out;
 })();
 /** The low town inland: blocks people live and work in. */
-export const TOWN = list(90, 801, (r) => { const x = lerp(-780, 800, r()), z = lerp(-60, -300, r()), w = 7 + r() * 12, h = 5 + r() * 14, d = w * (0.6 + r() * 0.7), tone = 0.45 + r() * 0.4; return Math.abs(x) < 118 || Math.abs(z - HIGH.z) < HIGH.w / 2 + d / 2 + 1 ? null : { x, y: landAt(x, z) - 4, z, w, h: h + 4, d, yaw: 0, tone }; });
+export const TOWN = list(90, 801, (r) => { const x = lerp(-780, 800, r()), z = lerp(-60, -300, r()), w = 7 + r() * 12, h = 5 + r() * 14, d = w * (0.6 + r() * 0.7), tone = 0.45 + r() * 0.4; return Math.abs(x) < 118 || /* where the tower comes up */ Math.hypot(x - 96, z + 238) < 78 || Math.abs(z - HIGH.z) < HIGH.w / 2 + d / 2 + 1 ? null : { x, y: landAt(x, z) - 4, z, w, h: h + 4, d, yaw: 0, tone }; });
 /** Three crossed irons, to stop a hull: `y` is the ground under them. */
 export const TRAPS = list(26, 802, (r) => { const x = lerp(-96, 96, r()), z = lerp(74, 122, r()), yaw = r() * 3; return Math.abs(x) < 9 || Math.abs(Math.abs(x) - 17) < 4.6 || (Math.abs(x) < 26 && Math.abs(z - 100) < 9) ? null : { x, y: landAt(x, z), z, w: 1.5, h: 1.5, d: 1.5, yaw, tone: 1 }; });
 export const CRATES = list(22, 803, (r) => ({ x: lerp(-99, -40, r()), y: PORT.low, z: r() < 0.5 ? lerp(-32, -24, r()) : lerp(29, 34, r()), w: 1 + r(), h: 1 + r(), d: 1 + r(), yaw: r(), tone: 1 }));

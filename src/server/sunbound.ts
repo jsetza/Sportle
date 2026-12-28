@@ -19,6 +19,7 @@ import { hasFlask, kitView } from "./sunboundguns.ts";
 import { chosen, lookTo, looked, nearly } from "./sunboundthumb.ts";
 import { guideFor } from "./sunboundguide.ts";
 import { announce, bring, smash, spireView } from "./sunboundspire.ts";
+import { wake, wrathView } from "./sunboundwrath.ts";
 import type { Machine, MachineKind, SpireAttack } from "../shared/sunboundspire.ts";
 import { next, resume, retry, startMission, stepMission } from "./sunboundmission.ts";
 import { dimmed, dismissed, endReveal, held, offerCue, offerReveal, pushed, stepReveal } from "./sunboundreveal.ts";
@@ -290,6 +291,8 @@ function testAid(g: Sun, a: Record<string, unknown>) {
     const mid = Object.keys(CUES).find((c) => CUES[c].mid && CUES[c].mission === g.mission && CUES[c].stage === g.stage);
     if (!g.reveal && mid) offerCue(g, mid);
     if (g.reveal) g.reveal.t = a.look;
+    // One that shows what is really happening: from its first moment, as the world does it.
+    if (g.reveal?.live) { delete g.props.wake; g.props.razed = 0; g.wrath = null; wake(g); }
   }
   if (Array.isArray(a.at)) {
     g.x = Number(a.at[0]);
@@ -354,6 +357,11 @@ function stepOnce(g: Sun, now: number) {
   let dt: number = C.dt;
   g.time += dt;
   g.st += dt;
+  // Something is being shown that is really happening: everybody holds still for it, and the war doesn't.
+  if (g.reveal?.live) {
+    if (g.phase === "play") stepMission(g, C.dt);
+    return;
+  }
   if (g.phase === "dead") {
     g.bars = Math.min(1, g.bars + dt);
     stepFoes(g, dt * 0.35);
@@ -435,7 +443,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     blasts: g.blasts.filter((b) => b.t > 0 && !b.done).map((b) => ({ id: b.id, x: r2(b.x), y: r2(b.y), z: r2(b.z), r: r2(b.r), f: r3(Math.min(1, b.t / BLAST.wait)) })),
     mirages: g.mirages.map((m) => ({ id: m.id, x: r2(m.x), y: r2(m.y), z: r2(m.z), h: r2(m.h), f: r3(Math.max(0, 1 - m.t / MIRAGE.life)), seat: m.seat })),
     stones: g.stones.map((s) => ({ id: s.id, k: s.k, x: r2(s.p[0]), y: r2(s.p[1]), z: r2(s.p[2]) })),
-    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit, army: g.army?.view ?? null, spire: spireView(g),
+    beam: g.beam ? { x: r2(g.beam.x), z: r2(g.beam.z), on: r2(g.beam.on), open: r2(g.beam.open), k: g.beam.mode, t: r2(Math.max(0, g.beam.t)), lens: g.beam.lens, chips: g.beam.chips } : null, burn: r2(g.burn), lit: g.lit, army: g.army?.view ?? null, spire: spireView(g), ...(g.wrath?.a.length ? { wrath: wrathView(g) } : {}),
   };
 }
 const pastOf = (g: Sun) => [...Object.keys(g.save.done), ...Object.entries(g.save.picks ?? {}).map(([k, v]) => k + "=" + v)].join();

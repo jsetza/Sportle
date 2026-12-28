@@ -4,7 +4,7 @@ process.env.SPORTLE_TEST = "1";
 import assert from "node:assert/strict";
 import { emptySave, readSave, type Save } from "../src/shared/sunboundstory.ts";
 import { PORT, SHORE, landAt } from "../src/shared/sunboundshore.ts";
-import { BASIN, RAKE, SLED, SPIRE, SUNK, SPIRE_BOXES, SPIRE_MOST, SUNS, VAULT, handleAt, inVault, marked, readSpire, roofed, sledAt, writeSpire } from "../src/shared/sunboundspire.ts";
+import { BASIN, FALL, RAKE, SLED, SPIRE, SPIRE_BOXES, SPIRE_MOST, SUNS, VAULT, handleAt, inVault, marked, readSpire, roofed, sledAt, writeSpire } from "../src/shared/sunboundspire.ts";
 import { goneFrom, embedded } from "../src/shared/sunboundworld.ts";
 import { guide } from "../src/server/sunboundguide.ts";
 import { joinParty, leaveParty, newSun, stepSun, sunAct, sunView, type Sun } from "../src/server/sunbound.ts";
@@ -202,7 +202,7 @@ test("the trigger is one trigger: two presses, a skip or a lost connection come 
   assert.equal(back.stage, "spirefall");
   assert.ok(back.props.fell && back.props.won);
   for (const p of r.all) p.g.press = {};
-  run(r, 16.4, idle);
+  run(r, FALL.won, idle);
   assert.ok(g.props.fell && g.props.won);
   assert.ok(sunView(g).spire);
 });
@@ -308,7 +308,7 @@ test("it stands over the harbour all through the mission, and nothing goes throu
   assert.ok(gap > 2.8, "between the legs: " + gap);
   assert.equal(PORT.train.x, SPIRE.x);
   // Its lowest edge is 0.4 under the skirt; the carrier's roof is 5 over the ground it runs on.
-  const under = BASIN.floor + SPIRE.skirt - 0.4 - SUNK, roof = landAt(0, SPIRE.z) + 0.05 + 5;
+  const under = BASIN.floor + SPIRE.skirt - 0.4, roof = landAt(0, SPIRE.z) + 0.05 + 5;
   assert.ok(under - roof > 1, "over the roof: " + (under - roof));
   const near = (n: number, p: readonly number[]) => p[1] < SPIRE.high && Math.hypot(p[0] - SPIRE.x, p[2] - SPIRE.z) < 11 + LENGTH[roleOf(n)] / 2;
   for (const flying of [true, false]) for (let t = flying ? 95 : 0; t < (flying ? 200 : 300); t += 0.5) {

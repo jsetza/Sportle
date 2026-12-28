@@ -37,10 +37,10 @@ try {
     const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify({ do: "test", ...o }) }).then(async (r) => r.ok || console.log("act", r.status, await r.text()));
     await sleep(700);
     for (const name of mine) {
-      const { m, stage, look, st = [], fly = [], x, z, y = 0.05, yaw, pitch, props, more, wait = 1200, view = "first", done = [], picks = {} } = MOMENTS[name],
+      const { m, stage, look, st = [], fly = [], x, z, y = 0.05, yaw, pitch, props, more, live, wait = live ? 0 : 1200, view = "first", done = [], picks = {} } = MOMENTS[name],
         p = standOf(m) ?? { x: 0, z: 0, gy: x === undefined ? 0 : height(x, z) };
       await page.evaluate((m) => window.sun.scene.load(m), m);
-      await act({ campaign: process.env.CAMPAIGN || "reenacted", mission: m, stage, picks, done, ...(look ? { look: 0 } : {}) });
+      await act({ campaign: process.env.CAMPAIGN || "reenacted", mission: m, stage, picks, done, ...(look ? { look: 0 } : {}), ...(live ? { props, look: 0 } : {}) });
       await page.waitForFunction(([m, s]) => window.sun.scene.view?.mission === m && window.sun.scene.view.stage === s, [m, stage]);
       if (x !== undefined) await act({ at: [p.x + x, p.z + z, p.gy + y], yaw: yaw ?? 0, pitch: pitch ?? 0 });
       if (yaw !== undefined && x === undefined) await act({ yaw, pitch: pitch ?? 0 });

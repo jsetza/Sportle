@@ -1812,8 +1812,10 @@ export class SunScene {
     if (ray && ray.on > 0.05) out.push(...this.rel(ray.x, ray.y + 2.6, ray.z), ray.on * (9 + Math.sin(this.t * 31)));
     const own = v.mission.startsWith("r_") ? this.orris.lamps : this.places.lamps;
     if (own.length) {
+      // In the war it is the ones that light the most from here; anywhere else the nearest.
+      const war = v.mission.startsWith("r_"), far = (p: number) => { const d = Math.hypot(all[p * 4], all[p * 4 + 2]); return war ? (d * d + Math.abs(all[p * 4 + 1]) ** 2 + 6) / Math.max(0.01, Math.abs(all[p * 4 + 3])) : d; };
       const all = [...out, ...own],
-        near = Array.from({ length: all.length / 4 }, (_, i) => i).sort((p, q) => Math.hypot(all[p * 4], all[p * 4 + 2]) - Math.hypot(all[q * 4], all[q * 4 + 2]));
+        near = Array.from({ length: all.length / 4 }, (_, i) => i).sort((p, q) => far(p) - far(q));
       return new Float32Array(near.slice(0, 6).flatMap((i) => all.slice(i * 4, i * 4 + 4)));
     }
     if (v.tod < 0.74) return out.length ? new Float32Array(out) : undefined;

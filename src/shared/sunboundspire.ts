@@ -11,12 +11,17 @@ export const SPIRE_STAGES = ["spirewake", "spirebase", "spirepush", "spirelock",
 export const isSpire = (stage: string) => (SPIRE_STAGES as readonly string[]).includes(stage);
 /** The flooded basin: how far it reaches, the stone under the water and the water. */
 export const BASIN = { x: 34, z0: -150, z1: -99, floor: 3.45, water: 3.75 } as const;
+/** The tower's model is made in its own metres, and stands this many times as large. */
+export const BIG = 5.2;
+/** The model's own numbers: how high, where its body begins, its four legs from its middle, the eye it watches the ground with, and its vents. */
+export const BODY = { high: 172, skirt: 13, legs: [[-9, 9], [9, 9], [-9, -9], [9, -9]] as readonly (readonly [number, number])[], leg: 3.6, upper: { y: 116, r: 5.6 }, mid: { y: 34, r: 9.4 }, vents: 62 } as const;
 export const SPIRE = {
-  x: 0, z: -134, high: 172,
+  /** Where it stands in the end, astride the basin, and how high it is: about nine hundred metres. */
+  x: 0, z: -134, high: BODY.high * BIG,
   /** Its body begins this high over the basin; four legs carry it. */
-  skirt: 13, legs: [[-9, -125], [9, -125], [-9, -143], [9, -143]] as readonly (readonly [number, number])[], leg: 3.6,
-  /** The two eyes: how high, how far out from the middle, and which side they are set to. */
-  upper: { y: 116, r: 5.6, side: -1.6 }, lower: { y: 34, r: 9.4, side: 1.9 },
+  skirt: BODY.skirt * BIG, legs: BODY.legs.map(([x, z]) => [x * BIG, -134 + z * BIG]) as readonly (readonly [number, number])[], leg: BODY.leg * BIG,
+  /** The eye that hunts ships, near its head; and the small one it lets down out of its belly to look at whoever is underneath. */
+  upper: { y: BODY.upper.y * BIG, r: BODY.upper.r * BIG, side: -1.6 }, lower: { y: 34, r: 9.4, side: 1.9 },
   /** The ring of vents the falling suns come out of. */
   vents: 62,
 } as const;
@@ -82,7 +87,9 @@ export const SPIRE_BOXES: PBox[] = [
   ...[-1, 1].map((s) => none(s * (BLUE.w / 2 + 0.55), BLUE.z, 1.1, 1.8, 6, 3)),
   // The train standing at the end of the line, and what became of it.
   none(0, -106, CAR.w, 26, CAR.h, F, "@train"), ...THROWN.map((c) => none(c.x, c.z, CAR.w, CAR.d, CAR.h, F - 0.4, "@thrown", c.yaw)),
-  ...SPIRE.legs.map(([x, z]) => none(x, z, SPIRE.leg, SPIRE.leg, SPIRE.skirt - 2, F, "@spire")),
+  ...SPIRE.legs.map(([x, z]) => none(x, z, SPIRE.leg, SPIRE.leg, SPIRE.skirt - 4, F - 2, "@spire")),
+  // What is left of its two near feet, sheared off.
+  ...SPIRE.legs.map(([x, z]) => none(x, z, SPIRE.leg, SPIRE.leg, 11, F - 2, "@stub")),
   // The shed: four walls, the slit in the north one, and the doors.
   none(V.x - V.w / 2 + V.t / 2, V.z, V.t, V.d, V.h, 3), none(V.x, V.z + V.d / 2 - V.t / 2, V.w, V.t, V.h, 3),
   none(V.x, V.z - V.d / 2 + V.t / 2, V.w, V.t, 1 + V.slit.y0, 3), none(V.x, V.z - V.d / 2 + V.t / 2, V.w, V.t, V.h - 1 - V.slit.y1, 4 + V.slit.y1),
@@ -107,6 +114,7 @@ export const SPIRE_HERE: Record<string, (m: string, s: string, p: Readonly<Recor
   "@train": (m, s, p) => m === "r_shore" && s === "return" && !!p.stopped,
   "@thrown": (m, s) => m === "r_shore" && isSpire(s),
   "@spire": (m, s, p) => m === "r_shore" && isSpire(s) && !p.fell,
+  "@stub": (m, _s, p) => (m === "r_shore" && !!p.fell) || m === "r_line",
   "@ruin": (m, _s, p) => (m === "r_shore" && !!p.fell) || m === "r_line",
   ...Object.fromEntries(BREAKS.map((b) => ["@r_" + b.id, (m: string, _s: string, p: Readonly<Record<string, number>>) => m === "r_shore" && !!p[b.id]])),
 };
@@ -179,12 +187,37 @@ export type SpireView = { hi: number; lo: number; a: SpireAttack[]; m: Machine[]
 
 // ——— the end of it ———
 /** Seconds after the trigger. */
-export const FALL = { line: 0.18, front: 0.85, passed: 2.2, folds: 4.5, over: 8, doors: 8.4, won: 15.6 } as const;
+export const FALL = { line: 0.18, front: 0.85, passed: 2.2, folds: 6.6, over: 9.4, doors: 10, won: 17 } as const;
 /** Three great lengths of shell come down at different times: when, where, and how they lie. */
-export const SHELLS = [{ t: 2.9, x: -20, z: -142, yaw: 0.5 }, { t: 3.5, x: 19, z: -140, yaw: -0.62 }, { t: 4.3, x: 0, z: -168, yaw: 0.1 }] as const;
-/** How far up out of the water it has come, 0..1, seconds after the rail was secured. */
-/** Before it wakes it stands this far down in the mud, dark, over the harbour it was built in: the train still has room between its legs. */
-export const SUNK = 6;
-export const risen = (t: number) => smooth(0.5, 3.4, t);
+export const SHELLS = [{ t: 4.4, x: -20, z: -142, yaw: 0.5 }, { t: 5.3, x: 19, z: -140, yaw: -0.62 }, { t: 6.2, x: 0, z: -168, yaw: 0.1 }] as const;
+/** Where it comes up out of the ground, the moment the landing's first soldiers are on the sand: behind the battery, in sight of the whole beach. */
+export const PIT = { x: 96, z: -238, r: 66 } as const;
+/** Seconds after the ground first shakes: when its head breaks through, when it stands at its full height, when the eye over the beach opens, and when it first fires. */
+export const RISE = { head: 1.1, up: 7.6, eye: 6, fire: 7.6 } as const;
+/** How far out of the ground it has come, 0..1. It comes fast, and slows as the last of it is lifted. */
+export const risen = (t: number) => { const u = clamp((t - RISE.head * 0.4) / (RISE.up - RISE.head * 0.4), 0, 1); return 1 - (1 - u) ** 1.9; };
+/** Seconds since the ground first shook, by what the mission remembers: null before, 999 for long ago. */
+export function wokenFor(p: Readonly<Record<string, number>>, stage: string, time: number): number | null {
+  if (isSpire(stage)) return 999;
+  const a = p.wake;
+  return a === undefined ? null : a < 0 ? 999 : Math.max(0, time - a);
+}
+/**
+ * Its walk from the pit to the terminus, `t` seconds into the picture of it. Two feet are always down:
+ * one pair is lifted over whatever is there and put down half way, then the other, and again.
+ * `feet`: each foot from where it belongs under the body. `planted`: how many times a pair has come down.
+ */
+export const WALK = { up: 26, steps: [[0.6, 1.7], [1.5, 2.8], [2.6, 3.9], [3.7, 5]] as readonly (readonly [number, number])[], over: 5 } as const;
+export function strideAt(t: number): { x: number; y: number; z: number; roll: number; pitch: number; feet: V3[]; planted: number } {
+  const go = WALK.steps.map(([a, b]) => smooth(a, b, t)), high = WALK.steps.map(([a, b]) => Math.sin(Math.PI * clamp((t - a) / (b - a), 0, 1))),
+    pair = [(go[0] + go[2]) / 2, (go[1] + go[3]) / 2], k = (pair[0] + pair[1]) / 2, dx = SPIRE.x - PIT.x, dz = SPIRE.z - PIT.z;
+  const feet = BODY.legs.map((_, i): V3 => { const w = i === 0 || i === 3 ? 0 : 1; return [dx * (pair[w] - k), WALK.up * Math.max(high[w], high[w + 2]), dz * (pair[w] - k)]; });
+  const lean = high[0] + high[2] - high[1] - high[3];
+  return { x: lerp(PIT.x, SPIRE.x, k), y: -5 * Math.abs(pair[0] - pair[1]) * 2, z: lerp(PIT.z, SPIRE.z, k), roll: 0.03 * lean, pitch: 0.035 * Math.max(...high), feet, planted: go.filter((g) => g >= 1).length };
+}
+/** The eye over the beach, in the shore's own numbers, while it stands at the pit and looks along `a`. */
+export const midEye = (a: number): V3 => [PIT.x + Math.sin(a) * BODY.mid.r * BIG, BASIN.floor + BODY.mid.y * BIG, PIT.z + Math.cos(a) * BODY.mid.r * BIG];
+/** And the mouths its burning suns come out of. */
+export const ventAt = (i: number): V3 => { const a = (i - 1) * 0.72; return [PIT.x + Math.sin(a) * 8.6 * BIG, BASIN.floor + BODY.vents * BIG, PIT.z + Math.cos(a) * 7.8 * BIG]; };
 /** Metres the blast's edge has run from the foot of it. */
 export const frontAt = (t: number) => (t < FALL.line ? 0 : 58 * clamp((t - FALL.line) / (FALL.front - FALL.line), 0, 1) + 90 * Math.max(0, t - FALL.front));

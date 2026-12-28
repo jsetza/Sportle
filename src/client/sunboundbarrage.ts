@@ -8,7 +8,7 @@
 import { add, clamp, lerp, mul as times, qmul, qrot, smooth, type Q4, type V3 } from "../shared/sunbound.ts";
 import { ALIGHT, ANSWER, KEEPS, LANCE, LINE, RIM, STREETS, cutAt, halfAt, keepAge, lanceAge, lanceNow, stationOf } from "../shared/sunboundbarrage.ts";
 import { BERTHS, seeded } from "../shared/sunboundfleet.ts";
-import { BASIN, SPIRE, eyeAt, isSpire } from "../shared/sunboundspire.ts";
+import { BASIN, BIG, BODY, SPIRE, eyeAt, isSpire } from "../shared/sunboundspire.ts";
 import { CROWN, landAt } from "../shared/sunboundshore.ts";
 import { KEEP } from "./sunboundbarragemesh.ts";
 import { matrix, rx, ry, rz } from "./sunboundpose.ts";
@@ -126,13 +126,13 @@ export class Barrage {
       const mine = v.all ? KEEPS.map((_, q) => q).filter((q) => KEEPS[q].for === now!.i) : [], j = v.all ? mine[i % mine.length] : seeded(v.n, 30 + i) < 0.35 || !up.length ? -1 : up[Math.floor(seeded(v.n, 31 + i) * up.length)], keep = KEEPS[j];
       const shells = v.all ? 9 : 6, long = v.all ? 1.75 : 1.9;
       // Which of her sides is toward it.
-      const to0: V3 = keep ? [keep.x, landAt(keep.x, keep.z) + keep.h * 0.8, keep.z] : [SPIRE.x, 96, SPIRE.z], r = qrot(pose.q, [1, 0, 0]), side = r[0] * (to0[0] - pose.p[0]) + r[2] * (to0[2] - pose.p[2]) > 0 ? 1 : -1;
+      const to0: V3 = keep ? [keep.x, landAt(keep.x, keep.z) + keep.h * 0.8, keep.z] : [SPIRE.x, 230, SPIRE.z], r = qrot(pose.q, [1, 0, 0]), side = r[0] * (to0[0] - pose.p[0]) + r[2] * (to0[2] - pose.p[2]) > 0 ? 1 : -1;
       for (let h = 0; h < shells; h++) {
         const u = (v.u - h * (v.all ? 0.09 : 0.14)) / long;
         if (u < 0 || u > 1 + k.dt / long) continue;
-        const from = add(pose.p, qrot(pose.q, [side * 35, 19, 46 - h * (v.all ? 10 : 17)])), w = keep ? keep.h * 0.16 : 9, to: V3 = [to0[0] + (seeded(h, v.n + i) - 0.5) * 2 * w, to0[1] + (seeded(h, v.n + i + 40) - 0.6) * (keep ? keep.h * 0.5 : 60), to0[2] + (keep ? w : 7)];
+        const from = add(pose.p, qrot(pose.q, [side * 35, 19, 46 - h * (v.all ? 10 : 17)])), w = keep ? keep.h * 0.16 : 20, to: V3 = [to0[0] + (seeded(h, v.n + i) - 0.5) * 2 * w, to0[1] + (seeded(h, v.n + i + 40) - 0.6) * (keep ? keep.h * 0.5 : 190), to0[2] + (keep ? w : pose.p[2] > SPIRE.z ? 36 : -36)];
         if (u < 0.06 && this.once(`m${i}.${v.n}.${h}`)) k.puff({ x: from[0], y: from[1], z: from[2], life: 0.22, s0: 7, s1: 15, r: 7, g: 4.4, b: 2, a: -0.9, drag: 0 });
-        if (u >= 1) { if (this.once(`h${i}.${v.n}.${h}`)) this.pop(k, to, keep ? 6 + 3 * seeded(h, i) : 3.4, keep ? 0.7 : 0.15, keep ? FIRE : [6, 5, 3.6]); continue; }
+        if (u >= 1) { if (this.once(`h${i}.${v.n}.${h}`)) this.pop(k, to, keep ? 6 + 3 * seeded(h, i) : 9, keep ? 0.7 : 0.4, keep ? FIRE : [6, 5, 3.6]); continue; }
         const at = arc(from, to, u, 26), back = arc(from, to, Math.max(0, u - 0.09), 26), far = Math.hypot(...k.rel(...at)), wide = Math.max(0.5, far * 0.0032);
         k.line(back, at, wide * 0.2, wide, k3(OURS, 0.05), OURS);
       }
@@ -227,7 +227,7 @@ export class Barrage {
   private answer(k: Kit) {
     if (k.v.stage === "spirewake" && k.cue && k.r < 4) return;
     const p = k.v.props, T = k.t, left = LINE.map((_, i) => i).filter((i) => !(i < 4 && lanceAge(p, i, T) !== null));
-    const out = (a: number, y: number, r: number): V3 => [SPIRE.x + Math.sin(a) * r, F + y, SPIRE.z + Math.cos(a) * r * 0.9];
+    const out = (a: number, y: number, r: number): V3 => [SPIRE.x + Math.sin(a) * r * BIG, F + y * BIG, SPIRE.z + Math.cos(a) * r * BIG * 0.9];
     // Flak: a stitch of tracer, and a black flower at the end of it.
     FLAK.forEach((g, i) => {
       const every = 1.15 + 0.4 * i * 0.3, a = T / every + i * 0.37, n = Math.floor(a), u = a - n, s = LINE[left[Math.floor(seeded(n, 81 + i) * left.length)] ?? 4], from = out(g.a, g.y + 1, 8.5);
@@ -242,7 +242,7 @@ export class Barrage {
     {
       const every = 4.3, a = T / every + 0.4, n = Math.floor(a), u = ((a - n) * every) / 2.7, i = left[Math.floor(seeded(n, 91) * left.length)];
       if (i !== undefined && u <= 1 + k.dt) {
-        const s = stationOf(i, T), v = (seeded(n, 92) < 0.5 ? -1 : 1) * 0.72, from = out(v, SPIRE.vents, 8), hits = seeded(n, 93) < 0.55, to = add(s.p, qrot(s.q, [hits ? (seeded(n, 94) - 0.5) * 50 : 90, hits ? 30 : 50, (seeded(n, 95) - 0.5) * 110]));
+        const s = stationOf(i, T), v = (seeded(n, 92) < 0.5 ? -1 : 1) * 0.72, from = out(v, BODY.vents, 8), hits = seeded(n, 93) < 0.55, to = add(s.p, qrot(s.q, [hits ? (seeded(n, 94) - 0.5) * 50 : 90, hits ? 30 : 50, (seeded(n, 95) - 0.5) * 110]));
         if (u < 1) {
           const at = arc(from, to, u, 70), back = arc(from, to, Math.max(0, u - 0.07), 70), g = Math.max(4, Math.hypot(...k.rel(...at)) * 0.018);
           k.line(back, at, 0.4, 3, k3(FIRE, 0.05), k3(FIRE, 1.1));
@@ -271,13 +271,13 @@ export class Barrage {
   /** What it has open for all this, on the body of the tower itself. `pose` is the tower's four lengths. */
   weapons(k: Kit, pose: readonly { q: Q4; p: V3 }[], rise: number) {
     const now = lanceNow(k.v.props, k.t), open = now && now.t < LANCE.crack ? smooth(0.1, LANCE.charge, now.t) * (1 - smooth(LANCE.charge + LANCE.sweep, LANCE.crack, now.t)) : 0, wake = smooth(0.55, 1, rise);
-    const on = (bone: number, p: V3): V3 => add(pose[bone].p, qrot(pose[bone].q, p)), hi = k.v.spire?.hi ?? 0, eye = SPIRE.upper;
+    const on = (bone: number, p: V3): V3 => add(pose[bone].p, qrot(pose[bone].q, times(p, BIG))), hi = k.v.spire?.hi ?? 0, eye = BODY.upper;
     const m = new Float32Array(48), base = qmul(pose[3].q, ry(hi)), o = on(3, [Math.sin(hi) * eye.r, eye.y, Math.cos(hi) * eye.r]);
-    for (let i = 0; i < 3; i++) { const spin = rz((i / 3) * TAU + 0.5), q = qmul(qmul(base, spin), rx(-lerp(1.25, 0.32, open))), at = add(o, qrot(qmul(base, spin), [0, 3, -0.6])); k.raw({ mesh: k.c.mesh("spirehorn"), bones: single(q, k.rel(...at), 0.4 + 0.75 * wake), glow: 0.15 + 1.5 * open, far: true, shadow: false }); }
+    for (let i = 0; i < 3; i++) { const spin = rz((i / 3) * TAU + 0.5), q = qmul(qmul(base, spin), rx(-lerp(1.25, 0.32, open))), at = add(o, qrot(qmul(base, spin), [0, 3 * BIG, -0.6 * BIG])); k.raw({ mesh: k.c.mesh("spirehorn"), bones: single(q, k.rel(...at), (0.4 + 0.75 * wake) * BIG), glow: 0.15 + 1.5 * open, far: true, shadow: false }); }
     // The rockets' lids lift before each flight.
     const every = 7.2, a = k.t / every, t = (a - Math.floor(a)) * every, lid = Math.max(1 - smooth(1.2, 2, t), smooth(every - 1, every - 0.2, t)) * wake;
-    for (const h of RACKS.a) { const q = qmul(pose[2].q, ry(h)), p = k.rel(...on(2, [Math.sin(h) * 8.4 * wake, RACKS.y, Math.cos(h) * 7.6 * wake])); matrix(m, 0, q, p); matrix(m, 1, qmul(q, rx(-1.2 * lid)), add(p, qrot(q, [0, 2.4 * lid, -0.4 * lid]))); matrix(m, 2, qmul(q, rx(1.2 * lid)), add(p, qrot(q, [0, -2.4 * lid, -0.4 * lid]))); k.raw({ mesh: k.c.mesh("spirerack"), bones: new Float32Array(m), glow: 0.2 + lid, far: true, shadow: false }); }
-    for (const [i, g] of FLAK.entries()) { const q = qmul(pose[2].q, qmul(ry(g.a + 0.4 * Math.sin(k.t * 0.8 + i)), rx(-0.5 - 0.2 * Math.sin(k.t * 0.6 + i * 2)))); k.raw({ mesh: k.c.mesh("spireflak"), bones: single(q, k.rel(...on(2, [Math.sin(g.a) * (g.y > 90 ? 5.8 : 7.6), g.y, Math.cos(g.a) * (g.y > 90 ? 5 : 6.6)])), 1.3 * wake + 0.01), far: true, shadow: false }); }
+    for (const h of RACKS.a) { const q = qmul(pose[2].q, ry(h)), p = k.rel(...on(2, [Math.sin(h) * 8.4 * wake, RACKS.y, Math.cos(h) * 7.6 * wake])); matrix(m, 0, q, p, BIG); matrix(m, 1, qmul(q, rx(-1.2 * lid)), add(p, qrot(q, times([0, 2.4 * lid, -0.4 * lid], BIG))), BIG); matrix(m, 2, qmul(q, rx(1.2 * lid)), add(p, qrot(q, times([0, -2.4 * lid, -0.4 * lid], BIG))), BIG); k.raw({ mesh: k.c.mesh("spirerack"), bones: new Float32Array(m), glow: 0.2 + lid, far: true, shadow: false }); }
+    for (const [i, g] of FLAK.entries()) { const q = qmul(pose[2].q, qmul(ry(g.a + 0.4 * Math.sin(k.t * 0.8 + i)), rx(-0.5 - 0.2 * Math.sin(k.t * 0.6 + i * 2)))); k.raw({ mesh: k.c.mesh("spireflak"), bones: single(q, k.rel(...on(2, [Math.sin(g.a) * (g.y > 90 ? 5.8 : 7.6), g.y, Math.cos(g.a) * (g.y > 90 ? 5 : 6.6)])), (1.3 * wake + 0.01) * BIG), far: true, shadow: false }); }
   }
 
   // ——— the city ———
