@@ -16,7 +16,9 @@ import { ashore, follow, secured } from "./sunboundassault.ts";
 import { stepArmy } from "./sunboundbattle.ts";
 import { hurt, rise } from "./sunboundfight.ts";
 import { heard, once, r3, speak } from "./sunboundhands.ts";
+import { barrageFrom, lookingAt, stepBarrage } from "./sunboundbarrage.ts";
 import { leanBy, next, type Scene } from "./sunboundmission.ts";
+import { walking } from "./sunboundthumb.ts";
 import { beside, dismiss, stepRanks } from "./sunboundranks.ts";
 import { P, aim, need, out, type Cut } from "./sunboundsaga.ts";
 import type { Mark } from "./sunboundguns.ts";
@@ -142,10 +144,11 @@ export function stepTower(g: Sun, dt: number, plan: Plan) {
   // The eyes turn by themselves: the upper after a ship, the lower after somebody on the ground.
   const live = s.a.find((a) => a.k === "rake" && g.time < a.at + a.warn + a.run), prey = up[s.n % Math.max(1, up.length)], hook = s.a.find((a) => a.k === "hook");
   const mark = live ? { x: lerp(live.p[0], live.p[2], clamp((g.time - live.at - live.warn) / live.run, 0, 1)), z: lerp(live.p[1], live.p[3], clamp((g.time - live.at - live.warn) / live.run, 0, 1)) } : prey ? local(g, prey) : { x: 0, z: -72 };
-  const at = Math.atan2(mark.x - SPIRE.x, mark.z - SPIRE.z), sky = hook ? 0.9 * Math.sin(hook.id * 2.1) : 0.8 * Math.sin(g.time * 0.31);
+  stepBarrage(g, dt);
+  const ship = lookingAt(g), at = Math.atan2(mark.x - SPIRE.x, mark.z - SPIRE.z), sky = ship !== null ? ship : hook ? 0.9 * Math.sin(hook.id * 2.1) : 0.8 * Math.sin(g.time * 0.31);
   s.lo = r3(wrap(s.lo + clamp(wrap(at - s.lo), -1.7 * dt, 1.7 * dt)));
-  s.hi = r3(wrap(s.hi + clamp(wrap(sky - s.hi), -0.9 * dt, 0.9 * dt)));
-  if (plan.hook && g.time > s.hook && !hook) {
+  s.hi = r3(wrap(s.hi + clamp(wrap(sky - s.hi), (ship === null ? -0.9 : -2.6) * dt, (ship === null ? 0.9 : 2.6) * dt)));
+  if (plan.hook && ship === null && g.time > s.hook && !hook) {
     const n = p.ships ?? 0, k = s.ids % 2 === 0 && n < HIT_SHIPS.length ? 1 : 0;
     if (announce(g, { k: "hook", at: g.time, warn: HOOK.warn * own.warn, run: HOOK.run, p: [LUCKY[s.ids % LUCKY.length], HIT_SHIPS[Math.min(n, HIT_SHIPS.length - 1)], k] })) s.hook = g.time + 7.5 * own.rest;
   }
@@ -398,7 +401,7 @@ function hands(g: Sun): (Sun | null)[] {
   });
 }
 /** With both hands on the bar forward is along the rails, wherever the eyes are: whoever looks up at the tower goes on pushing. */
-const wish = (q: Sun): [number, number] => (q.cinema ? [0, 1] : leanBy(q));
+const wish = (q: Sun): [number, number] => (q.cinema || walking(q) ? [0, 1] : leanBy(q));
 /** Solid to everybody: whoever is in the way of it is set down beside it. */
 function sledBody(g: Sun) {
   const p = g.props, o = out(g, sledAt(p.sled ?? 0, p.sledx ?? 0)), hw = SLED.w / 2 + 0.32, hd = SLED.d / 2 + 0.32;
@@ -502,6 +505,7 @@ function arena(g: Sun, resumed: boolean, x: number, z: number, yaw = 0) {
   drop(g, ...LOOSE);
   Object.assign(p, { standard: 1, stdAt: -1, held: 3, runner: -1, yard: -1, battery: -1, shutter: 1, skim: 1, clamp0: 1, clamp1: 1, turned: 1, up: 1 });
   drop(g, "train", "stopped", "push", "mixed", "hold", "block", "empty", "won", "wonAt", "heldAt");
+  barrageFrom(g, resumed);
   if (g.op) g.op.p = g.op.p.length === 2 ? g.op.p : "yb";
   leadOf(g).spire = { ...fresh(), due: g.time + 3, hook: g.time + 1 };
   dismiss(g, 1);

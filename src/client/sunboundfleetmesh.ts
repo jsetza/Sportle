@@ -116,7 +116,7 @@ export const icblade = (side: string) => build((b) => {
  * stern, with a keel as long as a street hung under it on struts. The galleries along both sides
  * are holes with shutters over them (`siegeshutter`), and lamps small enough to say how big it is.
  */
-function siege(b: Builder) {
+export function siege(b: Builder) {
   const { x: gx, y: gy } = HINGE.shutter;
   const ring = (z: number, w: number, top: number, bot: number, slope = 0.82): V3[] => [[-w, bot + 5, z], [-w * 0.72, bot, z], [w * 0.72, bot, z], [w, bot + 5, z], [w, lerp(bot, top, 0.55), z], [w * slope, top, z], [-w * slope, top, z], [-w, lerp(bot, top, 0.55), z]];
   // The face: a wall, leaning out over what is under it.

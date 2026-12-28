@@ -41,7 +41,7 @@ function year(x: number, z: number, yaw: number, y: number, keep?: (g: Sun) => v
     g.allies = [];
     drop(g, "seat", "mount", "lean", "leaving", "hold", "yield");
     const war = leadOf(g).save.war;
-    Object.assign(g.props, { hatch: 1, shutter: 1, year: 1, twelve: war?.t || 1, passes: war?.x ?? 0, ...(war?.c ? { scrape: -1 } : {}) });
+    Object.assign(g.props, { hatch: 1, shutter: 1, year: 1, twelve: war?.t || 1, passes: war?.x ?? 0, felled: war?.f ?? 0, ...(war?.c ? { scrape: -1 } : {}) });
     for (const p of g.party) (p.armed = true), (p.drawn = false);
     if (resumed || sat || Math.hypot(g.x - P(g).x - x, g.z - P(g).z - z) > 26) {
       put2(g, x, z, yaw, y);
@@ -61,7 +61,7 @@ const TAVI = (g: Sun, x: number, z: number) => {
 const sites = (g: Sun): { id: string; at: Spot; y: number; says: (readonly [number, string])[] }[] => [
   { id: "site0", at: HOME.yard, y: PORT.low, says: [[0.2, "YARD KEEPER: Fishing boats. We hang them where the skimmers hung. Same hooks."], [5, "Who holds it?"], [6.6, "YARD KEEPER: You do. We just work here."]] },
   { id: "site1", at: HOME.pump, y: PORT.mid, says: [[0.2, g.props.twelve === 2 ? "TWELVE'S PILOT: Remember me? Wet through, both boots gone. I look after the pump now." : "TWELVE'S PILOT: Remember me? I came down over the shutter. I look after the pump now."], [5.2, "TWELVE'S PILOT: It was the battery. The wind turns it. The Companies still keep the key."]] },
-  { id: "site2", at: HOME.plate, y: 1, says: [[0.2, "TAVI: All the crews that didn't come home. I read it when I can't sleep."], [4.6, "Forty."], [6.2, g.props.passes ? "TAVI: And seventy-eight" + (g.props.passes > 1 ? ", and eighty-four." : ".") : "TAVI: Just Forty. I still count her."]] },
+  { id: "site2", at: HOME.plate, y: 1, says: [[0.2, "TAVI: All the crews that didn't come home. I read it when I can't sleep."], [4.6, "Forty."], [6.2, g.props.passes ? "TAVI: And seventy-eight" + (g.props.passes > 1 ? ", and eighty-four." : ".") : g.props.felled ? "TAVI: She was the first." : "TAVI: Just Forty. I still count her."], ...(g.props.felled ? [[10, "TAVI: And the ones the tower took. Seventy-three was somebody's cousin."] as const] : [])] },
 ];
 const OCCUPATION: Record<string, Scene> = {
   "r_line.inspect": {

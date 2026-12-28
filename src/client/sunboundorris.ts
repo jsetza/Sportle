@@ -18,6 +18,8 @@ export type OrrisCtx = Omit<PlaceCtx, "person"> & {
   person: (style: string, x: number, y: number, z: number, h: number, body?: Partial<Body>) => void;
   /** Which way the camera looks; where the gun looks (yaw, pitch); and how much of a crowd this machine can draw. */
   fwd?: readonly number[]; aim?: readonly [number, number]; level?: 0 | 1 | 2;
+  /** How full the particles are, 0 to 1. */
+  busy?: number;
 };
 /** A camera for a moment of a picture: in the place's own numbers. `own`: how much of the player's own eyes is in it. */
 export type OrrisShot = { eye: V3; at: V3; fov: number; roll?: number; own?: number };

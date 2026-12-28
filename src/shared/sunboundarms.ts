@@ -116,7 +116,7 @@ export const POINT = { x: 0.33, y: 0.22, gain: 0.9, cut: 0.45 };
 /** Whether a phone's cut is meant: waving a gun about, or jerking it with the trigger, is not a cut. */
 export const meant = (arm: ArmId, trigger: boolean, p: number) => !isGun(arm) || (!trigger && p >= POINT.cut);
 /** How close to a body a shot is drawn onto it (radians): a mouse needs a hair, a phone and one-handed play more. */
-export const HELP = { mouse: 0.013, phone: 0.06, lock: 0.09, /** The big gun, at things the size of houses. */ mount: 0.03 };
+export const HELP = { mouse: 0.013, phone: 0.06, ease: 0.13, lock: 0.09, /** The big gun, at things the size of houses. */ mount: 0.03 };
 
 /** Where something thrown from `eye` is after `t` seconds. */
 export function thrown(eye: V3, yaw: number, pitch: number, t: number): V3 {

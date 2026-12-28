@@ -17,6 +17,7 @@ import { fieldMarks, lookHere } from "./sunboundlight.ts";
 import { flightMarks } from "./sunboundassault.ts";
 import { sagaCuts } from "./sunboundsaga.ts";
 import { letGo, machineMarks } from "./sunboundspire.ts";
+import { eased } from "./sunboundthumb.ts";
 import { balance, tough, warded } from "./sunboundcrowd.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, pressed, random, say, shielded, standing, together, type Foe, type Kit, type Sun } from "./sunboundstate.ts";
 
@@ -218,7 +219,8 @@ export function stepKit(g: Sun, dt: number, now: number) {
   // ——— the gun ———
   const gun = isGun(k.arm) ? k.arm : null;
   const still = !!gun && free && k.swap <= 0 && !k.drink && !g.dodge;
-  const aiming = still && (src.guard || (g.cinema && gun !== "helion" && (!!targetOf(g, GUN[gun!].range > 60 ? 60 : 30, 0.2) || !!lookHere(g))));
+  // For a thumb the trigger raises the gun as well, and it stays up between shots.
+  const aiming = still && (src.guard || (eased(g, now) && gun !== "helion" && (src.hold || g.time - k.trig < 0.3 || g.time - k.fired < 0.9)) || (g.cinema && gun !== "helion" && (!!targetOf(g, GUN[gun!].range > 60 ? 60 : 30, 0.2) || !!lookHere(g))));
   const low = k.aim;
   k.aim = clamp(k.aim + (aiming ? dt * 7.5 : -dt * 7.5), 0, 1);
   if (!gun) {
@@ -442,7 +444,7 @@ const others = (g: Sun): Mark[] =>
     const at: V3 = [c.x, c.y + 1.3, c.z];
     return { id: c.id, at, r: 0.55, hit: () => (c.go?.(), done(g, c.id, at)) };
   });
-const marksOf = (g: Sun, back = 0) => [...(MARKS[g.mission]?.(g, back) ?? others(g)), ...jarsIn(g.mission, g.props).map((j) => jarMark(g, j)), ...machineMarks(g)];
+export const marksOf = (g: Sun, back = 0) => [...(MARKS[g.mission]?.(g, back) ?? others(g)), ...jarsIn(g.mission, g.props).map((j) => jarMark(g, j)), ...machineMarks(g)];
 /** A jar lets go of its light all at once. */
 export function burst(g: Sun, j: { id: string; x: number; y: number; z: number }) {
   const at: V3 = [j.x, j.y + 0.7, j.z];
@@ -492,7 +494,7 @@ function shoot(g: Sun, id: GunId, phone: boolean) {
     spread = spreadOf(id, k.aim, speed, k.bloom) * (phone ? 0.6 : 1);
   k.bloom = Math.min(0.05, k.bloom + def.bloom);
   let dir = aimDir(g.yaw, g.pitch, k.off);
-  dir = helped(g, from, dir, id === "helion" ? HELP.mount * (g.cinema ? 5 : phone ? 3 : 1) : g.cinema || g.lock ? HELP.lock : phone ? HELP.phone : HELP.mouse, def.range, seen);
+  dir = helped(g, from, dir, id === "helion" ? HELP.mount * (g.cinema || eased(g) ? 5 : phone ? 3 : 1) : eased(g) ? HELP.ease : g.cinema || g.lock ? HELP.lock : phone ? HELP.phone : HELP.mouse, def.range, seen);
   dir = scatter(dir, spread, random(g), random(g));
   const wall = id === "helion" ? { d: def.range, on: undefined } : castWorld(from, dir, def.range, goneFrom(g));
   const end = add(from, mul(dir, wall.d));

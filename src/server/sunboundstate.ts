@@ -364,6 +364,8 @@ export type Control = {
   still: boolean;
   hold: boolean;
   lob: boolean;
+  ease: boolean;
+  go: boolean;
   arm: number;
   q: Q4 | null;
   off: V3;
@@ -373,7 +375,7 @@ export type Control = {
   lag: number;
 };
 export const newControl = (): Control => ({
-  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, hold: false, lob: false, arm: 0, q: null, off: [0, 0, 0], ready: false, hz: 0, tip: 0, lag: 0,
+  seq: -1, last: 0, seen: 0, window: 0, count: 0, btn: null, look: null, ack: [0, 0], slash: 0, mv: [0, 0], sprint: false, guard: false, still: false, hold: false, lob: false, ease: false, go: false, arm: 0, q: null, off: [0, 0, 0], ready: false, hz: 0, tip: 0, lag: 0,
 });
 /** Everything one player carries besides the sword. Rules in sunboundguns.ts. */
 export type Kit = {

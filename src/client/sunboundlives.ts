@@ -271,7 +271,7 @@ const LIFE: Record<string, () => Life> = {
         { style: "folk", at: [SAEL.x + 47, 0, SAEL.z - 21], face: 70, act: "carry", when: on },
         { style: "folk", at: [SAEL.x + 18, 0, SAEL.z - 49], face: 160, act: "pull", when: on },
         // With Nahl's people that is Nahl's to put right; under orders, somebody does it alone.
-        ...(["nahl", "ally"] as const).map((style): Soul => ({ style, at: [BANNERS[0].x + 0.7, 0, BANNERS[0].z + 0.5], face: 305, act: "pull", when: (v) => v.stage === "second" && knows(v, "oath=claim") === (style === "ally") })),
+        ...(["nahl", "ally"] as const).map((style): Soul => ({ style, at: [BANNERS[0].x + 1.05, 0, BANNERS[0].z + 0.75], face: 305, act: "pull", when: (v) => v.stage === "second" && knows(v, "oath=claim") === (style === "ally") })),
         { style: "infantry", at: [SAEL.x - 12.6, 0, SAEL.z + 6.4], face: 290, act: "bow", when: (v) => v.stage === "garrison" && !(since(v, "sworn") > 4.6 && v.props.answer === 0) },
         { style: "infantry", at: [SAEL.x - 12.6, 0, SAEL.z + 6.4], face: 60, act: "wave", when: (v) => v.stage === "garrison" && since(v, "sworn") > 4.6 && v.props.answer === 0 },
         { style: "folk", at: R(9.6, 36, 0), face: deg - 90, act: "carry", shot: true },

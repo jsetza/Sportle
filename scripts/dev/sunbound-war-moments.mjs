@@ -32,6 +32,13 @@ export const WAR_MOMENTS = {
   deadwall: { m: "r_shore", stage: "port", x: 2, z: 44, yaw: 0, pitch: 0.2, st: [3, 9.6] },
   legs: { m: "r_shore", stage: "return", x: 3, z: -84, yaw: 0, pitch: 0.06, st: [2.4, 3.4, 4.6, 7] },
   spirefar: { m: "r_shore", stage: "spirebase", x: 0, z: 60, yaw: 0, pitch: 0.12, st: [3] },
+  // The battle over it: each ship it brings down and each answer, from where they are seen best.
+  war0: { m: "r_shore", stage: "spirewake", x: 0, z: -50, yaw: -0.2, pitch: 0.26, more: { st: 2.4, tower: { quiet: true } }, wait: 100, still: [1.9, 3.1, 4, 4.7, 6.2, 8, 9.8, 11.2, 12.6, 14.4, 17, 22] },
+  war1: { m: "r_shore", stage: "spirebase", x: 26, z: -92, yaw: 0.35, pitch: 0.2, props: { felled: 1, lance0: -1 }, more: { hp: 1000, st: 7.8, tower: { quiet: true } }, wait: 100, still: [1.9, 3.1, 4, 4.7, 6.2, 8, 9.8, 11.2, 12.6, 14.4, 17, 22] },
+  war2: { m: "r_shore", stage: "spirepush", x: 24, z: -112, yaw: -0.5, pitch: 0.2, props: { sled: 11.5, felled: 2, lance0: -1, lance1: -1 }, more: { hp: 1000, tower: { quiet: true } }, wait: 100, still: [1.9, 3.1, 4, 4.7, 6.2, 8, 9.8, 11.2, 12.6, 14.4, 17, 22] },
+  war3: { m: "r_shore", stage: "spirerun", x: 0, z: -58, yaw: 3.14, pitch: 0.24, props: { felled: 3, lance0: -1, lance1: -1, lance2: -1 }, more: { tower: { quiet: true } }, wait: 100, still: [1.9, 3.1, 4, 4.7, 6.2, 8, 9.8, 11.2, 12.6, 14.4, 17, 22] },
+  // The gun keeps before and after: whole behind the sleeping tower, stumps a year later.
+  keeps: { m: "r_shore", stage: "beach", x: -8, z: 96, yaw: 0.04, pitch: 0.12, st: [3] },
   base: { m: "r_shore", stage: "spirebase", x: 0, z: -90, yaw: 0, pitch: 0.12, st: [2, 5, 8, 11] },
   push: { m: "r_shore", stage: "spirepush", st: [2, 6, 10] },
   shove: { m: "r_shore", stage: "spirepush", x: -0.62, z: -100.45, yaw: 0, pitch: -0.25, props: { sled: 4, grip0: 1 }, st: [1, 1.6, 2.4] },
@@ -61,6 +68,8 @@ export const WAR_MOMENTS = {
   thrown: { m: "r_shore", stage: "spirebase", x: -8, z: -72, yaw: 0.35, st: [3] },
   repaired: { m: "r_line", stage: "inspect", props: { stood: 0.1 }, x: 0, z: -66, yaw: 0.6, pitch: 0.18, st: [3] },
   flooded: { m: "r_line", stage: "inspect", props: { stood: 0.1 }, x: -2, z: -99, yaw: 0.1, pitch: 0.02, st: [3] },
+  // A year on, with the four ships of the tower on record: the keeps that answered are stumps.
+  stumps: { m: "r_line", stage: "inspect", props: { stood: 0.1, felled: 4 }, x: -2, z: -99, yaw: 0.1, pitch: 0.08, st: [3] },
   trigger: { m: "r_shore", stage: "spirefall", x: -16, z: -88.8, yaw: 0.25, pitch: 0.25, props: { boom: 3 }, st: [2.5, 3.1, 3.4, 4.1, 4.8, 5.6, 6.4, 7.6, 9, 11] },
   coast: { m: "r_shore", stage: "spirefall", look: [1, 3, 5.4] },
   shorefar: { m: "r_shore", stage: "wall", x: 0, z: -40, yaw: 0, pitch: 0.02, st: [3, 6] },

@@ -623,6 +623,13 @@ void main(){
   float r = dot(vQ,vQ); if(r>1.0) discard;
   float a = (1.0-r); a *= a; vec3 c = vC.rgb;
   if(vC.a>0.0){ a *= smoothstep(0.0,1.0,vUp); a *= vC.a*(0.45+0.9*vn(vQ*1.7+vK*37.0+vRel.xz*0.05)); a *= smoothstep(0.25,1.6,length(vRel)); c *= uAmbSky*1.2+uColA*0.45+uColB*0.25; if(uDirect>0.5) c=pow(tone(c*uExpo),vec3(1.0/2.2)); fragColor = vec4(c*a,a); }
+  else if(vK>=1.0){
+    // Fire with a body (a seed of one and over): eaten away at its edges, and cooling from white through orange to soot.
+    float L = clamp(-vC.a,0.0,1.0), n = 0.63*vn(vQ*1.6+vK*41.0+vec2(0.0,L*0.6))+0.37*vn(vQ*4.1+vK*17.0), d = 1.0-r+(n-0.5)*1.7, q = smoothstep(0.12,0.5,d)*smoothstep(1.0,0.8,r); if(q<0.004) discard;
+    float heat = clamp(L*1.2-(1.0-d)*0.55+(n-0.5)*1.3,0.0,1.0); vec3 e = mix(vec3(0.035,0.032,0.032),vec3(1.5,0.3,0.045),smoothstep(0.12,0.42,heat));
+    e = mix(e,vec3(4.0,1.5,0.32),smoothstep(0.42,0.75,heat)); e = mix(e,vec3(7.5,5.0,2.2),smoothstep(0.78,1.0,heat)); e *= c; a = q*min(1.0,L*3.0)*0.94;
+    if(uDirect>0.5) e = pow(tone(e*uExpo),vec3(1.0/2.2)); fragColor = vec4(e*a,a);
+  }
   else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.86,0.62)*hot,smoothstep(0.55,1.0,a)*smoothstep(2.2,6.0,hot)*0.5); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
 }`;
 const TRAIL_VS = `

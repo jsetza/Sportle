@@ -167,6 +167,8 @@ A hundred ships overhead and two armies of a thousand on the ground. One Apple M
 - **Models built during play:** none, in any stage of the second campaign.
 - **The tower in view from the start** (added later the same day): switched on and off every 40 frames within one run of the ground fight, twice, it cost 0 and 0.3 ms at the median, on a Mac that was busy with other things.
 
+- **The battle over the tower** (added later the same day), High, 2560×1440. On the benchmark's route, whole frame, without it and with it: 13.9 / 14.8 / 15.1 → 14.7 / 15.3 / 15.7; draw calls 184 → 242; no frame of 960 over 33 ms either way. Standing in the basin and looking at all of it, two runs each: 14.7 to 15.1 / 16.0 to 16.6 → 16.1 to 16.5 / 17.8 to 18.1 (median / 95th), which is **over the limit in the slowest frames**. At 1400×784 it cost 1.0 ms on High and nothing that could be measured on Low. Its far smoke gives way first when particles run short, so what happens near the player keeps its sparks.
+
 **Not measured:** Ultra or Low times, constrained hardware or its 30 fps option, a phone, another computer or browser, and a real connection.
 
 ## Still to test by hand

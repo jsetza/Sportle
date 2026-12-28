@@ -13,6 +13,7 @@ import * as LIVED from "./sunboundlivesmesh.ts";
 import * as FLEET from "./sunboundfleetmesh.ts";
 import * as SHORE from "./sunboundshoremesh.ts";
 import * as SPIRED from "./sunboundspiremesh.ts";
+import * as BARRAGE from "./sunboundbarragemesh.ts";
 import * as CAPITAL from "./sunboundcitymesh.ts";
 import * as RANKS from "./sunboundrankmesh.ts";
 import * as ORRIS from "./sunboundorrismesh.ts";
@@ -21,7 +22,7 @@ import * as IN_ARCHIVE from "./sunboundarchivemesh.ts";
 import * as AFTER from "./sunboundaftermesh.ts";
 import * as AGAIN from "./sunboundagainmesh.ts";
 Object.assign(BODIES.STYLES, ORRIS.ORRIS_STYLES, RANKS.WAR_STYLES);
-const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED, ...LIVED, ...ORRIS, ...ON_QUAY, ...IN_ARCHIVE, ...AGAIN, ...AFTER, ...FLEET, ...SHORE, ...SPIRED, ...CAPITAL, ...RANKS, sahrakai };
+const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED, ...LIVED, ...ORRIS, ...ON_QUAY, ...IN_ARCHIVE, ...AGAIN, ...AFTER, ...FLEET, ...SHORE, ...SPIRED, ...BARRAGE, ...CAPITAL, ...RANKS, sahrakai };
 const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
 /** Those whose second name is a word, or is read as one. */
 const WORDS = new Set(["icblade", "brakevane", "heronleaf", "hull", "cabinlight", "hatchcatch", "wreckage", "slunghull", "rank", "dot", "standard", "valech"]);

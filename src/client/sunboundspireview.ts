@@ -10,6 +10,7 @@ import { seeded } from "../shared/sunboundfleet.ts";
 import { landAt } from "../shared/sunboundshore.ts";
 import { matrix, rx, ry, rz } from "./sunboundpose.ts";
 import { LENGTHS } from "./sunboundspiremesh.ts";
+import { Barrage } from "./sunboundbarrage.ts";
 import type { Kit } from "./sunboundfront.ts";
 
 const F = BASIN.floor, W = BASIN.water, TAU = Math.PI * 2, QI: Q4 = [0, 0, 0, 1];
@@ -22,6 +23,8 @@ export class SpireShow {
   /** What has been seen to happen already: attacks that have landed, ships that were hit. */
   private done = new Set<string>();
   private hits = new Map<number, { t: number; p: V3 }>();
+  /** The war over its head. */
+  readonly war = new Barrage();
   private lids = [0.06, 0.06];
   private doors = 0;
   private feet = new Map<number, number>();
@@ -82,6 +85,7 @@ export class SpireShow {
     if (seen) k.raw({ mesh: k.c.mesh("stormspire"), bones: m, glow: asleep ? 0 : smooth(0.35, 0.8, rise), far: true, gone, shadow: t < 4 && !asleep });
     // Dark and shut, they are lost against it from any way off.
     if (asleep && Math.hypot(...k.rel(SPIRE.x, 20, SPIRE.z)) > 130) return;
+    if (rise > 0.5 && t < 3) this.war.weapons(k, pose, rise);
     // The eyes: each looks where the server says it looks, and narrows before it does anything.
     const live = s?.a ?? [], hook = live.some((a) => a.k === "hook" && k.t < a.at + a.warn + 0.3), rake = live.some((a) => a.k === "rake" && k.t < a.at + a.warn + a.run), pin = boom !== null ? 1 : 0;
     for (const [i, w, a, on] of [[0, "upper", s?.hi ?? 0.4, hook], [1, "lower", s?.lo ?? -0.3, rake]] as const) {

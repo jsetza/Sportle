@@ -26,7 +26,7 @@ const keep = (k: string, v?: string) => {
 };
 const PANELS = ["pJoin", "pSafety", "pSensors", "pNeutral", "pTest", "pPlay", "pPause"] as const;
 type Panel = (typeof PANELS)[number];
-type Prefs = BladeOptions & { look: number; buzz: number; click: boolean; dodgeAt: string; dodgeSize: number };
+type Prefs = BladeOptions & { look: number; buzz: number; click: boolean; ease: boolean; arrows: boolean; dodgeAt: string; dodgeSize: number };
 
 export function phonePage() {
   document.title = "Mourning Star · SUNBOUND";
@@ -48,7 +48,7 @@ export function phonePage() {
   } catch {
     /* unreadable: defaults */
   }
-  const prefs: Prefs = { ...cleanOptions(stored), look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, buzz: typeof stored.buzz === "number" ? clamp(stored.buzz, 0, 1.5) : stored.haptic === false ? 0 : 1, click: stored.click !== false, dodgeAt: ["bar", "left", "right"].includes(stored.dodgeAt as string) ? (stored.dodgeAt as string) : "bar", dodgeSize: typeof stored.dodgeSize === "number" ? clamp(stored.dodgeSize, 64, 190) : 92 };
+  const prefs: Prefs = { ...cleanOptions(stored), ease: stored.ease !== false, arrows: stored.arrows === true, look: typeof stored.look === "number" ? clamp(stored.look, 0.4, 2.5) : 1, buzz: typeof stored.buzz === "number" ? clamp(stored.buzz, 0, 1.5) : stored.haptic === false ? 0 : 1, click: stored.click !== false, dodgeAt: ["bar", "left", "right"].includes(stored.dodgeAt as string) ? (stored.dodgeAt as string) : "bar", dodgeSize: typeof stored.dodgeSize === "number" ? clamp(stored.dodgeSize, 64, 190) : 92 };
   const reader = new BladeReader(prefs);
   const savePrefs = () => keep("sunbound-blade", JSON.stringify(prefs));
   let errorTimer = 0;
@@ -274,17 +274,19 @@ export function phonePage() {
     armed = false;
     show("pNeutral");
   });
+  const layCuts = () => ($("pTouchCuts").hidden = reader.calibrated && !prefs.arrows);
   function begin() {
     armed = true;
-    $("pTouchCuts").hidden = reader.calibrated;
+    layCuts();
     show("pPlay");
     if (s?.paused) void net.api("resume", {}).catch(() => {});
     link();
     send(true);
   }
   // ——— attacks ———
-  let slash: Slash | null = null,
-    slashUntil = 0;
+  let slash: (Slash & { auto?: boolean }) | null = null,
+    slashUntil = 0,
+    cutAt = -1e9;
   function struck(e: BladeEvent) {
     const mine = Math.round(e.speed * 10) / 10;
     if (panel === "pTest") {
@@ -302,8 +304,9 @@ export function phonePage() {
     text("pRead", DIR_LABEL[e.dir]);
     strike({ id: e.id, dx: e.dx, dy: e.dy, p: e.p, k: e.k });
   }
-  function strike(a: Slash) {
+  function strike(a: Slash & { auto?: boolean }) {
     slash = a;
+    cutAt = performance.now();
     slashUntil = performance.now() + 260;
     send(true);
   }
@@ -319,13 +322,16 @@ export function phonePage() {
     guard = false,
     trigger = false,
     aiming = false,
-    lob = false;
+    lob = false,
+    /** Walk to the next step by itself, until the stick says otherwise. */
+    going = false;
   /** A pose asked for, repeated for a moment in case a message is lost: when, and which. */
   let poseAsk: [number, number] = [0, 0],
     poseUntil = 0;
   const poses = $("pPoseList");
   const showPoses = (on: boolean) => {
     poses.hidden = !on;
+    if (on) more(false);
     $("pPoses").setAttribute("aria-expanded", String(on));
   };
   POSE_LIST.forEach((k, i) => {
@@ -358,7 +364,9 @@ export function phonePage() {
     const l = Math.hypot(...reader.q);
     line.send(
       {
-        seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard: guard || aiming, hold: trigger, lob, still: fresh && reader.still, ready: armed && panel === "pPlay",
+        seq: ++seq, t: lastT, mv: mv.map(r4), look: look.map(r4), btn, sprint, guard: guard || aiming, hold: trigger, lob, ease: prefs.ease, go: going,
+        // Without motion a sword held still is one that nobody is doing anything with.
+        still: fresh ? reader.still : !reader.calibrated && !guard && !trigger && !mv[0] && !mv[1] && t - cutAt > 700, ready: armed && panel === "pPlay",
         ...(fresh ? { q: reader.q.map((n) => r4(n / l)), off: reader.off.map((n) => r4(clamp(n, -0.29, 0.29))), lag: Math.ceil(line.ping), hz: Math.round(reader.hz), tip: r4(Math.min(reader.speed, 200)) } : {}),
         ...(t < poseUntil ? { pose: poseAsk } : {}),
         ...(slash && t < slashUntil ? { slash: { ...slash, dx: r4(slash.dx), dy: r4(slash.dy), p: r4(slash.p) } } : {}),
@@ -429,6 +437,16 @@ export function phonePage() {
       press(b);
     };
   });
+  const more = (on: boolean) => {
+    $("pMoreList").hidden = !on;
+    $("pMore").classList.toggle("on", on);
+    $("pMore").setAttribute("aria-expanded", String(on));
+  };
+  $("pMore").onpointerdown = (e) => {
+    e.preventDefault();
+    buzz(8);
+    more($("pMoreList").hidden);
+  };
   const setSprint = (on: boolean) => {
     sprint = on;
     $("pSprint").classList.toggle("on", on);
@@ -439,11 +457,26 @@ export function phonePage() {
     setSprint(!sprint);
     buzz(8);
   };
+  const setGo = (on: boolean) => {
+    if (on === going) return;
+    going = on;
+    $("pGo").classList.toggle("on", on);
+    $("pGo").setAttribute("aria-pressed", String(on));
+    send(true);
+  };
+  $("pGo").onpointerdown = (e) => {
+    e.preventDefault();
+    sound();
+    buzz(8);
+    setGo(!going);
+  };
   const stick = $("pStick"),
     knob = stick.querySelector("b")!;
   let sid = -1,
     sx = 0,
-    sy = 0;
+    sy = 0,
+    // Pushed on past its ring the stick runs, and eases back to a walk with the thumb.
+    ran = false;
   stick.onpointerdown = (e) => {
     if (sid >= 0) return;
     sid = e.pointerId;
@@ -463,12 +496,16 @@ export function phonePage() {
       l = Math.hypot(dx, dy),
       k = l < 0.16 ? 0 : (Math.min(1, l) - 0.16) / 0.84 / l;
     mv = [dx * k, -dy * k];
+    if (k) setGo(false);
+    if (l > 1.42 && !sprint) (ran = true), setSprint(true), buzz(6);
+    else if (l < 1.12 && ran) (ran = false), setSprint(false);
     knob.style.transform = `translate(${(dx / Math.max(1, l)) * R}px, ${(dy / Math.max(1, l)) * R}px)`;
   };
   stick.onlostpointercapture = () => {
     sid = -1;
     mv = [0, 0];
     knob.removeAttribute("style");
+    ran = false;
     setSprint(false);
     send(true);
   };
@@ -493,15 +530,55 @@ export function phonePage() {
   pad.onlostpointercapture = () => (lid = -1);
   const CUTS: Record<string, [number, number]> = { left: [-1, 0], right: [1, 0], down: [0, -1] };
   let own = 0;
+  const tapped = (dx: number, dy: number, k: "slash" | "thrust", auto = false) => {
+    own = Math.max(own, slash?.id ?? 0, reader.last?.id ?? 0) + 1;
+    reader.resume(own);
+    strike({ id: own, dx, dy, p: 0.62, k, ...(auto ? { auto } : {}) });
+  };
   document.querySelectorAll<HTMLElement>("[data-cut]").forEach((e) => {
     e.onpointerdown = (ev) => {
       ev.preventDefault();
+      sound();
       const c = CUTS[e.dataset.cut!];
-      own = Math.max(own, slash?.id ?? 0, reader.last?.id ?? 0) + 1;
-      reader.resume(own);
-      strike({ id: own, dx: c?.[0] ?? 0, dy: c?.[1] ?? 0, p: 0.6, k: c ? "slash" : "thrust" });
+      tapped(c?.[0] ?? 0, c?.[1] ?? 0, c ? "slash" : "thrust");
     };
   });
+  // A question on the display: one tap picks an answer, the same again swears it.
+  document.querySelectorAll<HTMLElement>("[data-answer]").forEach((e) => {
+    e.onpointerdown = (ev) => {
+      ev.preventDefault();
+      sound();
+      buzz(10);
+      tapped(e.dataset.answer === "left" ? -1 : 1, 0, "slash");
+    };
+  });
+  // ——— the Cut button: a tap cuts the way that works here, a flick across it cuts the way it went ———
+  const cut = $("pCut");
+  let cutting = { id: -1, x: 0, y: 0, done: false, timer: 0 };
+  const cutNow = (dx: number, dy: number, auto: boolean) => {
+    if (cutting.done) return;
+    cutting.done = true;
+    clearTimeout(cutting.timer);
+    buzz(12);
+    tapped(dx, dy, "slash", auto);
+  };
+  cut.onpointerdown = (e) => {
+    e.preventDefault();
+    sound();
+    cut.setPointerCapture(e.pointerId);
+    cut.classList.add("on");
+    cutting = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false, timer: window.setTimeout(() => cutNow(1, 0, true), 90) };
+  };
+  cut.onpointermove = (e) => {
+    if (e.pointerId !== cutting.id || cutting.done) return;
+    const dx = e.clientX - cutting.x, dy = e.clientY - cutting.y, l = Math.hypot(dx, dy);
+    if (l > 16) cutNow(dx / l, -dy / l, false);
+  };
+  cut.onlostpointercapture = () => {
+    cut.classList.remove("on");
+    cutNow(1, 0, true);
+    cutting.id = -1;
+  };
   const g = $("pGuard");
   g.onpointerdown = (e) => {
     g.setPointerCapture(e.pointerId);
@@ -604,11 +681,12 @@ export function phonePage() {
     layDodge();
     savePrefs();
   };
-  for (const [id, k] of [["pClick", "click"]] as const) {
+  for (const [id, k] of [["pClick", "click"], ["pEase", "ease"], ["pArrows", "arrows"]] as const) {
     const e = $<HTMLInputElement>(id);
     e.checked = prefs[k];
     e.onchange = () => {
       prefs[k] = e.checked;
+      layCuts();
       savePrefs();
     };
   }
@@ -641,6 +719,15 @@ export function phonePage() {
   function carried(a: SunPhone) {
     const gun = isGun(a.arm);
     $("pGun").hidden = !gun;
+    // The same two places under the same thumb: strike and ward with the sword, fire and aim with a gun.
+    $("pBlade").hidden = gun || a.mode === "sled" || !!a.choice;
+    if ($("pBlade").hidden) guard = false;
+    word($("pCut"), a.reveal ? "Begin" : a.act === "slash" && a.prompt.length < 26 ? a.prompt : "Cut");
+    $("pCut").classList.toggle("now", a.act === "slash" || a.counter);
+    $("pChoice").hidden = !a.choice;
+    if (a.choice) document.querySelectorAll<HTMLElement>("[data-answer]").forEach((e, i) => word(e, a.choice![i]));
+    $("pGo").hidden = a.mode !== "blade" || !!a.choice;
+    if (going && (a.phase !== "play" || a.down)) setGo(false);
     if (!gun && aiming) setAim(false);
     word(button("arm"), "Weapon", false, !a.guns.length);
     word($("pThrow"), "Throw" + (a.left ? " " + a.left : ""), !a.left, !a.gear);
@@ -703,7 +790,11 @@ export function phonePage() {
     const act = document.querySelector<HTMLElement>('[data-b="interact"]')!,
       word = a.phase === "dead" ? "Rise" : a.prompt && a.prompt.length < 26 ? a.prompt : "Act";
     if (act.textContent !== word) act.textContent = word;
-    act.classList.toggle("wait", !a.prompt && a.phase !== "dead");
+    const now = a.phase === "dead" || (!!a.prompt && a.act !== "slash");
+    act.classList.toggle("wait", !now);
+    act.classList.toggle("now", now);
+    $("pBig").classList.toggle("act", now);
+    text("pHint", a.steer && a.phase === "play" ? (reader.calibrated ? "Tilt the phone, or use the stick, to steer" : "Use the stick to steer") : "");
     const ab = document.querySelector<HTMLElement>('[data-b="ability"]')!,
       cool = a.cool[a.ab] ?? 0;
     const name = cool ? "Focus " + cool : "Focus";

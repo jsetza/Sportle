@@ -736,7 +736,8 @@ export const SAGA: Record<string, Scene> = {
     },
   },
   "fleet.bridge": {
-    enter: open({ tod: 0.64, start: [0, -30, 0], hp: true, keep: (g) => already(g, "engines", ENGINES.map((e) => e.id)) }, (g) => { g.foes = g.foes.filter((f) => foeAlive(f) && f.seen); }),
+    enter: open({ tod: 0.64, start: [0, -30, 0], hp: true, keep: (g) => already(g, "engines", ENGINES.map((e) => e.id)) }, (g) => { // Whoever is on their heels comes along. One left behind on another deck would hold the bridge shut for good.
+      g.foes = g.foes.filter((f) => foeAlive(f) && f.seen && gapTo(g, f) < 18); }),
     step(g) {
       aim(g, { x: 0, z: -56 }, "");
       if (close(g, { x: 0, z: -52 }) > 14 && !g.props.band) return;

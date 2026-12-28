@@ -550,7 +550,7 @@ Choose **Sunbound** after River Rowing in Unlimited, or visit `/sunbound`. A fir
 Only in Reenacted:
 
 - **A Hundred Going In**: you begin at the forward gun of ship Seven, one of a hundred, with a piece of the last ship coming at the glass. Clear the way, ride the storm down, silence the harbour guns.
-- **The Black Shore**: a thousand soldiers on each side. Break the shield line at the customs wall, take the fleet yard and the cliff battery in either order, hold the railway. Then a tower stands up out of the sea wall. **Stormspire** has two eyes, one for the ground and one for the ships. Reach the blue arch between its volleys, break two clamps off a sun bomb, push it thirty metres on a sled under the tower, alone or two at the bar, lock it in, run for the blast doors and press the trigger.
+- **The Black Shore**: a thousand soldiers on each side. Break the shield line at the customs wall, take the fleet yard and the cliff battery in either order, hold the railway. Then a tower stands up out of the sea wall. **Stormspire** has two eyes, one for the ground and one for the ships. Reach the blue arch between its volleys, break two clamps off a sun bomb, push it thirty metres on a sled under the tower, alone or two at the bar, lock it in, run for the blast doors and press the trigger. All the while it fights the fleet over your head: a beam that cuts siege ships in two, burning suns, rockets and flak. The ships left answer with broadsides, and the city's gun keeps come down.
 - **Take the Sky Throne**: board the flying capital, cross its bridge, face Marshal Valech in a flooded square, and hear six cities answer. Then find out whose voice asked you to come.
 - **The Tomorrow Market**, **A Voice With No Lungs**, **The Occupation**: a market that sells water it hasn't got, seven ships obeying a dead voice, and Orris a year later, when somebody finally asks it what it wants.
 
@@ -599,23 +599,24 @@ Shields and mirrors stop glass. Skilled fighters turn shots aside until they are
 
 | | Phone | Keyboard and mouse |
 | --- | --- | --- |
-| Cut | A compact wrist cut in any of eight directions | **Click.** Flick the mouse as you click to choose the line, or use J L I K (U O N , for diagonals) |
+| Cut | A compact wrist cut in any of eight directions, or **Cut**, which finds the line that is open | **Click.** Flick the mouse as you click to choose the line, or use J L I K (U O N , for diagonals) |
 | Thrust | A short push along the blade | C or middle click |
-| Guard, parry | Hold the blade level across the body or upright; just before a blow it parries | Hold right click or Z |
+| Guard, parry | Hold the blade level across the body or upright, or hold **Guard**; just before a blow it parries | Hold right click or Z |
 | Gather light | Hold the blade steady | Hold the click, let go to strike; or hold V |
 | Take a gun | **Weapon** | 2 or 3, or the wheel; 1 for the sword |
-| Aim and fire | Point with the phone, **Aim**, **Fire** | Right click, click |
+| Aim and fire | Point with the phone; **Aim** finds the nearest target, **Fire** | Right click, click |
 | Sword back in hand | A real cut; a gentle wave is ignored | A cutting key, C or 1 |
 | Throw | Hold **Throw** to see where, let go; the gear's name changes it | Hold G, let go; 4 changes it |
 | Drink, refill | **Drink**, **Refill** | H, R |
-| Move, look | Stick, look pad | W A S D, mouse or arrow keys |
+| Move, look | Stick, look pad; or **Walk**, which goes to the next step by itself | W A S D, mouse or arrow keys |
 | Dodge, sprint, act | Buttons; the stick picks the side | Space with a direction (standing still it jumps), Shift, E |
 | Lock on, discipline | **Lock on**, **Focus** | Q, T; 5 changes it (Fractured Sight, Sunstep, Resonance) |
+| Where to go next | **Show me** turns you toward it | The marker on the screen |
 | Fill the screen, frame times | **Fill this phone’s screen** on the pause page, where the phone can | F, F3 |
-| Answer a question | Cut left or right, then the same way again | ← or →, then Enter |
+| Answer a question | Cut left or right, then the same way again, or tap the answer | ← or →, then Enter |
 | Steer the creature or sled | Lean the blade | A and D, W and S |
-| Recentre, sheathe, map, pause | **Recentre**, **Sheathe**, –, **Pause** | R with the sword out, X, M or Tab, Esc |
-| Poses, camera, photo mode | **Poses** on the pause page | Hold B, Y, P |
+| Recentre, sheathe, map, pause | **Recentre**, **More** then **Sheathe**, –, **Pause** | R with the sword out, X, M or Tab, Esc |
+| Poses, camera, photo mode | **More**, then **Poses** | Hold B, Y, P |
 
 **What a wind-up tells you.** Every attack shows its answer before it lands, in a colour and a shape of its own, so nothing depends on colour alone: guard it, parry it, step to a side, or get back from it. A dodge at the last moment slows the world and opens the attacker. Sheathe with someone in front of you, wait, and the next cut is a quick draw.
 
@@ -624,6 +625,8 @@ Shields and mirrors stop glass. Skilled fighters turn shots aside until they are
 **Every key can be changed**: Settings, *Keyboard and mouse*, **Change keys**. Two keys, mouse buttons or wheel turns for each action, named as they are printed on your keyboard. The same place has mouse speed, aiming speed, inverted look, sprint and guard by one press instead of holding, the older way of drawing each cut by dragging, mouse input without the system's acceleration, and tips on or off. The whole game can be played without a mouse.
 
 The phone shows a button only once you own what it is for.
+
+**Help from the game** (the phone's pause page, on by default) makes one hand enough in every stage: the view turns to the nearest enemy, a cut that is nearly along the open line counts as along it, and the sled and the creature lean a little toward the way through. It never guards, dodges, cuts or fires for you, and your thumb on the look pad always wins.
 
 **Play style** (Settings, or the phone's pause page): *Full motion adventure* gives the thumbs movement and looking; *Cinematic combat* walks and faces the enemy for you, so one hand is enough. It never attacks or guards for you. Moving the katana never turns the camera. Without motion the phone still works: it shows cut and guard buttons.
 

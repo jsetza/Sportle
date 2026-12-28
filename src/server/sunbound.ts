@@ -16,6 +16,7 @@ import { askPose } from "./sunboundaura.ts";
 import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
+import { chosen, lookTo, looked, nearly } from "./sunboundthumb.ts";
 import { guideFor } from "./sunboundguide.ts";
 import { announce, bring, smash, spireView } from "./sunboundspire.ts";
 import type { Machine, MachineKind, SpireAttack } from "../shared/sunboundspire.ts";
@@ -93,6 +94,8 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   c.still = i.still;
   c.hold = i.hold;
   c.lob = i.lob;
+  c.ease = i.ease;
+  c.go = i.go;
   // A look at the place is playing: nothing reaches the game but the wish to get on with it.
   const wait = !!g.reveal;
   if (g.reveal && g.phase === "play" && !g.paused) pushed(g, i.mv, now - was);
@@ -102,6 +105,7 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   if (c.look && g.phase === "play" && !g.paused && !wait) {
     const dx = clamp(i.look[0] - c.look[0], -1.6, 1.6),
       dy = clamp(i.look[1] - c.look[1], -1.2, 1.2);
+    if (from === "phone" && Math.hypot(dx, dy) > 0.002) looked(g);
     g.yaw = wrap(g.yaw + dx);
     g.pitch = clamp(g.pitch + dy, -1.25, 1.2);
   }
@@ -112,7 +116,11 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
     BUTTONS.forEach((b, k) => {
       const n = clamp(i.btn[k] - c.btn![k], 0, 3);
       if (!n) return;
-      if (b === "route") return void (g.phase === "play" && event(g, "route"));
+      if (b === "route") {
+        const to = g.phase === "play" && from === "phone" && live ? guideFor(g)?.at : null;
+        if (to) lookTo(g, to);
+        return void (g.phase === "play" && event(g, "route"));
+      }
       if (b !== "recentre" && !g.paused && g.phase === "play" && wait) return void dismissed(g);
       if (g.phase === "dead" && (b === "interact" || b === "dodge") && g.st > 1.2) retry(g);
       else if (live) g.press[b] = Math.min(3, (g.press[b] ?? 0) + n);
@@ -132,7 +140,9 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
     if (wait && !g.paused) dismissed(g);
     if (live && (from === "tv" || meant(g.kit.arm, i.hold, i.slash.p))) {
       if (from === "tv") touchKeys(g);
-      startSwing(g, i.slash, now);
+      const { auto, ...cut } = i.slash;
+      // A question is answered by a side the player names, never by one that was picked for them.
+      if (!auto || !g.choice) startSwing(g, auto ? chosen(g, cut) : from === "phone" && c.ease ? nearly(g, cut) : cut, now);
     }
   }
   // Sent with a few packets in a row, so a lost one doesn't matter; it counts once. In a message
@@ -435,12 +445,14 @@ function said(g: Sun) {
   const s = held(g) ? null : guideFor(g);
   return !s ? "" : s.t + (s.of ? "  ·  " + (s.n ?? 0) + " of " + s.of : "") + (s.pct !== undefined ? "  ·  " + s.pct + "%" : "") + (s.left !== undefined ? "  ·  " + s.left + " s" : "");
 }
+/** Stages where a hand on something is steered by leaning, apart from riding and the sled. */
+const STEERS: ReadonlySet<string> = new Set(["r_shore.spirepush", "r_crown.climb", "r_crown.bridge"]);
 export function sunPhone(g: Sun): SunPhone {
   const k = kitView(g);
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
     seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), wait: r2(Math.max(0, g.dodgeAt - g.time)), breath: g.sta >= DODGE.cost * 0.5, counter: g.counter > g.time, focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
-    prompt: g.prompt?.t ?? "", goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
+    prompt: g.prompt?.t ?? "", ...(g.prompt?.act === "slash" ? { act: "slash" as const } : {}), ...(g.mode === "ride" || g.mode === "sled" || STEERS.has(g.mission + "." + g.stage) ? { steer: true as const } : {}), goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
     arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0,
   };
 }

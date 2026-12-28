@@ -4,7 +4,7 @@
  * have answered. The battle itself is worked out again from the seed and, while the operation is
  * still going on, from the roll: one of five fates for each of two thousand people.
  */
-import { EXTRA, ledgerOf, surviving, tally, type HullState, type Ledger } from "./sunboundfleet.ts";
+import { EXTRA, FELLED, ledgerOf, surviving, tally, type HullState, type Ledger } from "./sunboundfleet.ts";
 import { ARMY, readRoll, type Count } from "./sunboundarmy.ts";
 import { SPIRE_MOST } from "./sunboundspire.ts";
 
@@ -21,6 +21,8 @@ export type Operation = {
   a?: number[];
   /** Stormspire, while it is being fought: one whole number, read by `readSpire`. */
   k?: number;
+  /** How many of the siege line it brought down before it fell. */
+  f?: number;
   /** Everybody's fate, only while it is still being decided. */
   r?: string;
 };
@@ -36,6 +38,8 @@ export function readOperation(raw: unknown): Operation | null {
   const out: Operation = { s, t: t as 0, x, c: c as 0, p: q.p as "", n, o: o as 0 };
   const k = whole(q.k, SPIRE_MOST);
   if (k) out.k = k;
+  const f = whole(q.f, FELLED.length);
+  if (f) out.f = f;
   if (Array.isArray(q.a) && q.a.length === 10 && q.a.every((v) => whole(v, ARMY.side) !== null)) {
     const a = q.a as number[], sum = (i: number) => a.slice(i, i + 5).reduce((m, v) => m + v, 0);
     if (sum(0) === ARMY.side && sum(5) === ARMY.side) out.a = [...a];
@@ -45,6 +49,6 @@ export function readOperation(raw: unknown): Operation | null {
 }
 export const counted = ([a, b]: readonly [Count, Count]) => [a, b].flatMap((c) => [c.fit, c.wounded, c.captured, c.withdrawn, c.lost]);
 /** The ships, once the flight is over. */
-export const ledgerIn = (o: Operation): Ledger => ({ ...ledgerOf({ twelve: o.t || 1, passes: o.x }), free: 999 });
+export const ledgerIn = (o: Operation): Ledger => ({ ...ledgerOf({ twelve: o.t || 1, passes: o.x, felled: o.f ?? 0 }), free: 999 });
 export const shipsLeft = (o: Operation) => surviving(ledgerIn(o));
 export const shipTally = (o: Operation): Record<HullState, number> => tally(ledgerIn(o), 999);

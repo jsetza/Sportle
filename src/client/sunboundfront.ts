@@ -24,6 +24,7 @@ import { approach } from "./sunboundwarsky.ts";
 import { matrix, rx, ry, rz, single } from "./sunboundpose.ts";
 import { GROUND_WANT, drawCity, drawShore, spray } from "./sunboundground.ts";
 import type { Call } from "./sunboundspiresound.ts";
+import { BARRAGE_WANT } from "./sunboundbarrage.ts";
 import { SPIRE_WANT, SpireShow } from "./sunboundspireview.ts";
 import { AWNING, BASIN, FALL, VAULT } from "../shared/sunboundspire.ts";
 
@@ -94,7 +95,7 @@ export class FrontView {
   private st = 0;
   private soft: Record<string, number> = {};
   private T = 0;
-  private led: Ledger = { twelve: 1, forty: true, extra: 0, free: 999 };
+  private led: Ledger = { twelve: 1, forty: true, extra: 0, free: 999, felled: 0 };
   private me: Pose = { p: [0, 0, SEVEN.z], q: QI };
   /** The eye in the cabin, and in the world. */
   private eye: V3 = [0, 0, 0];
@@ -243,7 +244,7 @@ export class FrontView {
     if ((SpireShow.here(v) || v.mission === "r_line") && this.out[2] - S[2] < (SpireShow.here(v) ? 30 : -48) && y < 60) {
       const now = this.rings.filter((o) => this.T - o.t < 6 && this.T >= o.t).slice(-6);
       f.pool = { box: [S[0] - BASIN.x - this.out[0], S[0] + BASIN.x - this.out[0], S[2] + BASIN.z0 - this.out[2], S[2] + BASIN.z1 - this.out[2]], y: S[1] + BASIN.water - y, rings: new Float32Array(now.flatMap((o) => [S[0] + o.x - this.out[0], S[2] + o.z - this.out[2], this.T - o.t])), tint: [0.035, 0.05, 0.055], depth: 0.6, shake: 0.06, lit: 0.5 };
-      const b = this.spire.flash * this.bright;
+      const b = Math.min(1, this.spire.flash + this.spire.war.flash) * this.bright;
       if (b > 0.01) for (let i = 0; i < 3; i++) { const w = [1.25, 0.92, 0.6][i]; look.horizon[i] += 0.7 * b * w; look.ambSky[i] += 0.5 * b * w; look.ambGround[i] += 0.8 * b * w; look.zenith[i] += 0.22 * b * w; }
     }
     if (v.mission === "r_crown" && !c && !this.cue) {
@@ -294,6 +295,7 @@ export class FrontView {
     if (!up) {
       if (v.mission === "r_crown") drawCity(kit, P);
       else if (v.army || v.mission === "r_line") drawShore(kit), this.spire.draw(kit);
+      if (v.mission !== "r_drop" || this.fly > 100) this.spire.war.draw(kit);
     }
     if (v.army && !up) this.ranks.draw(crowd, v, out, fwd, dt, ctx.low ? 0 : ctx.level ?? 1, (x, y, z, r) => vis([x, y, z], r, 2600));
     else this.ranks.draw(crowd, { ...v, army: null } as SunView, out, fwd, dt, 0, () => false);
@@ -308,11 +310,12 @@ export class FrontView {
   /** Something goes up: fire, then smoke. In the shore's own numbers. */
   blow(p: V3, s: number, soot = 1) { this.boom.push({ p, t: 0, s, soot }); if (this.boom.length > 12) this.boom.shift(); }
   private burst(k: Kit, b: { p: V3; t: number; s: number; soot: number }) {
-    const { p, s, t } = b;
+    // From inside one there would be nothing but white: the nearer the eye, the thinner its light and its smoke.
+    const { p, s, t } = b, near = clamp(Math.hypot(...k.rel(...p)) / (12 * s), 0.12, 1) ** 1.6;
     if (t < k.dt * 1.5) for (let i = 0; i < (k.low ? 8 : 20); i++) {
       const a = Math.random() * 6.28, e = Math.random() * 2 - 0.6, w = s * (2 + Math.random() * 7);
-      k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w, vy: e * w * 0.7, vz: Math.sin(a) * w, life: 0.5 + Math.random() * 0.9, s0: s * 0.9, s1: s * 3, r: 5, g: 1.9 + Math.random(), b: 0.5, a: -0.7, drag: 2.2 });
-      k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 0.8, vy: e * w * 0.5 + s, vz: Math.sin(a) * w * 0.8, life: 2 + Math.random() * 2.6, s0: s * 1.4, s1: s * (2 + 4 * b.soot), r: 0.05, g: 0.05, b: 0.055, a: 0.55 * b.soot, drag: 1.4 });
+      k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w, vy: e * w * 0.7, vz: Math.sin(a) * w, life: 0.5 + Math.random() * 0.9, s0: s * 0.9, s1: s * (1 + 2 * near), r: 5, g: 1.9 + Math.random(), b: 0.5, a: -0.7 * near, drag: 2.2 });
+      k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 0.8, vy: e * w * 0.5 + s, vz: Math.sin(a) * w * 0.8, life: 2 + Math.random() * 2.6, s0: s * 1.4, s1: s * (2 + 4 * b.soot), r: 0.05, g: 0.05, b: 0.055, a: 0.55 * b.soot * Math.sqrt(near), drag: 1.4 });
       k.puff({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * w * 4, vy: e * w * 4, vz: Math.sin(a) * w * 4, life: 0.8 + Math.random(), s0: s * 0.07, s1: s * 0.03, r: 9, g: 4, b: 1.4, a: -1, drag: 0.7, stretch: 0.05, fall: 5 });
     }
   }
@@ -360,11 +363,12 @@ export class FrontView {
       if (n === NAMED.seven && !this.cue) continue;
       if (n === NAMED.heron && v.mission === "r_crown" && !this.c && !win) continue;
       let s: ShipView | null = win ? this.stationed(n) : shipAt(n, fly, k.t, this.led, me);
-      if (!s || s.seen < 0.3) continue;
+      // A ship that had gone home may be back for the tower: that is asked before where the invasion left her.
+      const mine = this.spire.sky(k, n), o = mine === undefined ? this.spire.war.sky(k, n) : mine;
+      if (!o && (!s || s.seen < 0.3)) continue;
       if (v.mission === "r_shore" && st === "spirefall" && v.props.won && n === NAMED.seven) s = null;
-      const o = this.spire.sky(k, n);
       if (o === null) s = null;
-      else if (o) s = { n, p: o.p, q: o.q, burn: o.burn, open: 0, state: "flying", seen: 1 };
+      else if (o) s = { n, p: o.p, q: o.q, burn: o.burn, open: "open" in o ? (o.open as number) : 0, state: "flying", seen: 1 };
       if (s) this.ship(k, s, up);
     }
     if (up && !win) this.battle(k);
@@ -873,8 +877,8 @@ const LANDS = ["shoreland", "farshore", "crater", "farsea", "highorris", "liftfi
 /** What of the terminus stands there before and after the tower. */
 const PIECES = ["spireparapet", "spirebuttress", "spiregantry", "spireawning", "blastdoors"];
 export const FRONT_WANT: Record<string, string[]> = {
-  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spireeye", "spirevent", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
-  r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore, ...SPIRE_WANT],
-  r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", ...RANKS_WANT, ...GROUND_WANT.r_crown],
-  r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line, ...PIECES, "spirestump", "spireshell", "patchroof"],
+  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spireeye", "spirevent", "gunkeep", ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
+  r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore, ...SPIRE_WANT, ...BARRAGE_WANT],
+  r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", "gunkeep", "siegehalf:0", "siegehalf:1", ...RANKS_WANT, ...GROUND_WANT.r_crown],
+  r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line, ...PIECES, "spirestump", "spireshell", "patchroof", "gunkeep"],
 };

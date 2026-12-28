@@ -167,6 +167,7 @@ try {
   await shot(phone, "phone-play");
   await shot(tv, "training");
 
+  await phone.locator("#pMore").dispatchEvent("pointerdown");
   await phone.click("#pPoses");
   await phone.locator("#pPoseList button", { hasText: "Bow" }).click();
   await until("the phone's list strikes a pose", async () => (await state()).pose?.k === "bow", 6000);
@@ -231,6 +232,19 @@ try {
   await shot(tv, "choice");
   await until("the same cut swears", async () => { if (!(await state()).choice) return true; await cut(phone, "left"); await sleep(slow(250)); return false; }, 9000);
   await until("the answer is saved", async () => /"oath":"return"/.test((await state()).save));
+  // The same question by the phone's own buttons: they name the answers; one tap picks, the same again swears.
+  await act({ do: "test", mission: "training", stage: "ring" });
+  await phone.waitForSelector("#pChoice", { state: "hidden" });
+  await act({ do: "test", mission: "master", stage: "oath" });
+  await phone.waitForSelector("#pChoice:visible");
+  const other = phone.locator('[data-answer="right"]');
+  assert.ok((await other.textContent()).trim().length > 2, "the button names its answer");
+  await other.tap();
+  await until("a tap picks", async () => (await state()).choice?.on === 1, 5000);
+  await sleep(700);
+  await other.tap();
+  await until("the same tap swears", async () => !(await state()).choice, 5000);
+  await until("the tapped answer is saved", async () => { const s = (await state()).save; return /"oath":"/.test(s) && !/"oath":"return"/.test(s); });
   await act({ do: "test", mission: "training", stage: "ring" });
   await until("back in the ring", async () => (await state()).stage === "ring");
   // Pause from the phone, resume from the phone.

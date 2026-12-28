@@ -16,6 +16,7 @@ import { askDodge, slipped, tryDodge } from "./sunbounddodge.ts";
 import { fieldWish, lookHere } from "./sunboundlight.ts";
 import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
 import { assaultCuts } from "./sunboundassault.ts";
+import { eased, stepThumb, walkWish, walking } from "./sunboundthumb.ts";
 import { MOON } from "../shared/sunboundplaces.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
@@ -390,7 +391,7 @@ function sweep(g: Sun, before: [V3, V3], after: [V3, V3]) {
 }
 type Cuttable = { id: string; x: number; y: number; z: number; half: number; r: number; line: number | null; go?: () => void; /** A point does as well as an edge. */ stab?: boolean };
 /** Things the sword can change: jars of light, and whatever the stage adds. */
-const cuttable = (g: Sun): Cuttable[] => [...jarsIn(g.mission, g.props).map((j) => ({ ...j, half: 0, r: 0.4, line: null, go: () => burst(g, j) })), ...staged(g)];
+export const cuttable = (g: Sun): Cuttable[] => [...jarsIn(g.mission, g.props).map((j) => ({ ...j, half: 0, r: 0.4, line: null, go: () => burst(g, j) })), ...staged(g)];
 function staged(g: Sun): Cuttable[] {
   if (g.mission === "master" && g.stage === "stones") return SLABS.map((s) => ({ id: s.id, x: s.x, y: height(s.x, s.z), z: s.z, half: 0, r: 0.95, line: s.line }));
   if (g.mission === "shadow")
@@ -688,7 +689,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   if (free) guard = src.guard || (phone && !!g.phone.q && guarding(g.phone.q, 0) && g.time - g.swingAt > 0.45);
   if (guard && !g.guard) g.guardAt = g.time;
   g.guard = guard;
-  g.guardLine = guard ? (phone && g.phone.q ? guardLine(g.phone.q) : g.props.upright ? Math.PI / 2 : keysLine(g)) : null;
+  g.guardLine = guard ? (eased(g, now) && src.guard ? keysLine(g) : phone && g.phone.q ? guardLine(g.phone.q) : g.props.upright ? Math.PI / 2 : keysLine(g)) : null;
   // On a phone, sheathed and held still says it too: the draw itself is the hand's.
   stepIai(g, dt, src.guard || (phone && !g.drawn && src.still));
   stepPose(g, dt);
@@ -723,14 +724,15 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       g.lock = n ? n.id : 0;
     } else g.lock = ((gun && sighted(g)) || targetOf(g, 20, 0.2))?.id ?? 0;
   }
+  stepThumb(g, dt, now);
   const locked = g.lock ? g.foes.find((f) => f.id === g.lock) : undefined;
   if (g.lock && (!locked || !foeAlive(locked) || gapTo(g, locked) > (gun ? 90 : 26))) g.lock = 0;
   // ——— movement ———
   if (walk) {
     let mv = moveWish(g),
       sprint = g.tv.sprint || (phoneLive(g, now) && g.phone.sprint);
-    if (g.cinema && Math.hypot(...mv) < 0.05) {
-      const c = cinemaWish(g);
+    if ((g.cinema || walking(g, now)) && Math.hypot(...mv) < 0.05) {
+      const c = (g.cinema ? null : walkWish(g)) ?? cinemaWish(g);
       mv = c.mv;
       sprint = c.run;
     }
