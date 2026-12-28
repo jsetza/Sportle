@@ -473,7 +473,7 @@ export function stepFoes(w: Sun, dt: number) {
     if (g.time > f.next && (facing || spun) && (f.mark || (alive.filter((o) => attacking(o) && !o.mark && o.k !== "marksman").length < tokens && g.time - g.tokenAt > (busy > 1 ? 0.65 : 0.2)))) wind(g, f, crowdBlow(g, f, spun) ?? choose(g, f));
   }
   // The dead lie a while, then the sand takes them.
-  w.foes = w.foes.filter((f) => f.s !== "dead" || f.a < 14 || !!BOSSES[f.k] || f.tag === "keep");
+  w.foes = w.foes.filter((f) => f.s !== "dead" || f.a < 22 || !!BOSSES[f.k] || f.tag === "keep");
   if (w.allies.length) stepAllies(w, dt);
 }
 /** A foe's blow meets an ally. They hold their own for a while; a downed one can be lifted. */

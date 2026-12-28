@@ -1738,7 +1738,7 @@ export class SunScene {
     const s = this.showing;
     if (s.n !== r.n) (s.n = r.n), (s.t = r.t);
     else if (!v.paused && !this.still) {
-      s.t += dt;
+      s.t += dt / (r.pace ?? 1);
       // The server's clock is right; ours is even. Drift is taken out gently, a jump at once.
       const off = r.t - s.t;
       s.t = Math.abs(off) > 0.5 ? r.t : s.t + off * Math.min(1, dt * 3);
@@ -1766,7 +1766,7 @@ export class SunScene {
       far = v.reveal.to ?? v.guide?.at,
       own = add([me.x, me.y + 1.6, me.z], [f[0] * 14, 0, f[2] * 14]),
       aimed: V3 = far && Math.hypot(far[0] - me.x, far[2] - me.z) > 4 && Math.abs(wrap(Math.atan2(far[0] - me.x, -(far[2] - me.z)) - me.yaw)) < 1.1 ? [lerp(own[0], far[0], 0.6), lerp(own[1], far[1], 0.5), lerp(own[2], far[2], 0.6)] : own;
-    const left = v.reveal.of - r;
+    const left = (v.reveal.of - r) * (v.reveal.pace ?? 1);
     return { shot: aim(off([bx, by, bz]), aimed, p.fov ?? this.opt.fov), w: this.opt.calm ? (left > 0.05 ? 1 : 0) : smooth(0, 0.6, left) };
   }
   /** What the guide's mark needs to know about the picture on the screen. */
@@ -2336,7 +2336,7 @@ export class SunScene {
       if (Math.random() < dt * 60) this.dust(x, y + 0.12, z, 2, 0.6, 1.3, 0.55, 0.9);
       return;
     }
-    const gone = b.s === "dead" && (!v.mission.startsWith("r_") || atWar(v.mission)) && !BIG.has(b.k) && b.k !== "castellan" ? smooth(8, 13.5, b.a) : 0;
+    const gone = b.s === "dead" && (!v.mission.startsWith("r_") || atWar(v.mission)) && !BIG.has(b.k) && b.k !== "castellan" ? smooth(16, 21.5, b.a) : 0;
     const flash: Item["flash"] = at.flash > 0 ? [2.6, 1.6, 0.8, at.flash * 0.4] : [0, 0, 0, 0];
     const f = a.s === b.s ? lerp(a.f, b.f, k) : b.f;
     if (b.k === "stalker") {

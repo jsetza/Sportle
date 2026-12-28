@@ -693,7 +693,7 @@ export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?:
 }
 export function say(g: Sun, s: string, hold = 0) {
   g.sub = s;
-  g.subUntil = g.time + (hold || 1.8 + s.length * 0.055);
+  g.subUntil = g.time + (hold ? hold * 1.25 : 2.7 + s.length * 0.07);
 }
 /** People talking: each line once the one before it has been read, and none over another. */
 export function converse(g: Sun, id: string, delay = 0) {
@@ -707,7 +707,8 @@ export function converse(g: Sun, id: string, delay = 0) {
 export const quiet = (g: Sun) => !g.sub && !g.queue.length;
 export function showCard(g: Sun, lines: string[], seconds = 5.5) {
   g.card = lines;
-  g.cardUntil = g.time + seconds;
+  // Long enough to be read twice.
+  g.cardUntil = g.time + seconds * 1.5;
 }
 export const eyeOf = (g: Sun): V3 => [g.x, g.y + (g.mode === "ride" ? 1.42 : g.mode === "still" && g.props.seat ? SEATED : C.eye), g.z];
 export const midOf = (f: Foe): V3 => [f.x, f.y + SPECS[f.k].h * 0.62, f.z];

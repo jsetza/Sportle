@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TUNING as C } from "../src/shared/sunbound.ts";
-import { GUIDE_KINDS, REVEALS, STEPS, cuesOf, type Guide } from "../src/shared/sunboundguide.ts";
+import { GUIDE_KINDS, LINGER, REVEALS, STEPS, cuesOf, type Guide } from "../src/shared/sunboundguide.ts";
 import { ALL_MISSIONS, MISSIONS, emptySave, routeOf } from "../src/shared/sunboundstory.ts";
 import { ground, height } from "../src/shared/sunboundworld.ts";
 import { joinParty, newSun, stepSun, sunAct, sunInput, sunPhone, sunView, type Sun } from "../src/server/sunbound.ts";
@@ -178,7 +178,7 @@ test("the world is held still for it, and starts the same whether it was watched
       skipped = begin(m.id),
       was = JSON.stringify([watched.g.time, watched.g.st, watched.g.run, watched.g.x, watched.g.hp, watched.g.foes, watched.g.props]);
     assert.ok(watched.g.reveal, m.id);
-    watched.p.run(def.time - 0.1);
+    watched.p.run(def.time * LINGER - 0.1);
     assert.ok(watched.g.reveal, m.id + " ended early");
     assert.equal(JSON.stringify([watched.g.time, watched.g.st, watched.g.run, watched.g.x, watched.g.hp, watched.g.foes, watched.g.props]), was, m.id + ": something moved");
     watched.p.run(1, undefined, () => !watched.g.reveal);

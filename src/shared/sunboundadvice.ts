@@ -29,7 +29,7 @@ export const ALL_LESSONS = 15;
 export const lessonOf = (a: Advice): Lesson | null =>
   a.why === "mark" ? "mark" : a.why === "red" || a.why === "ring" ? "red" : a.k === "guard" ? "blow" : a.k === "drink" ? "low" : null;
 /** A lesson: how slow the world goes, alone and with friends, and how long it may take, in seconds of the room. */
-export const TEACH = { alone: 0.2, party: 0.55, most: 3.4, mostParty: 1.6, rest: 5, ease: 7 } as const;
+export const TEACH = { alone: 0.2, party: 0.55, most: 5.6, mostParty: 2.6, rest: 5, ease: 7 } as const;
 /** The words under a first time. Braces are keys. */
 export const TAUGHT: Record<Lesson, { keys: string; phone: string }> = {
   mark: { keys: "The ground glows where it will land. Get out of the light: hold {sprint}, or {dodge}.", phone: "The ground glows where it will land. Get out of the light: stick and Sprint, or Dodge." },

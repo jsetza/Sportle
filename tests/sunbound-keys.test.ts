@@ -558,8 +558,8 @@ test("tips: said once each, about what is in the hand, and never over anything e
   const foe = { id: 1, k: "infantry", s: "circle", x: v.x + 3, z: v.z, seen: true, g: null, heavy: false } as unknown as SunView["foes"][number];
   const busy = { ...v, foes: [foe] };
   assert.match(tips.step(busy, 10, false), /Flick the mouse/);
-  assert.match(tips.step(busy, 7000, false), /Flick the mouse/);
-  assert.equal(tips.step(busy, 7300, false), "", "it leaves, and there is a rest before the next");
+  assert.match(tips.step(busy, 11300, false), /Flick the mouse/);
+  assert.equal(tips.step(busy, 11700, false), "", "it leaves, and there is a rest before the next");
   assert.notEqual(tips.step({ ...busy, foes: [foe, { ...foe, id: 2 }] }, 20000, false), "");
   assert.ok(tips.save().split(" ").includes("cut"));
   const later = new Tips(tips.save() + " made-up");

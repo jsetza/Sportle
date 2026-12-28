@@ -12,13 +12,14 @@ try {
   const parts = await Promise.all([0, 1, 2, 3].map(async (part) => {
   const page = await browser.newPage();
   await page.goto(`http://localhost:${port}/sunbound`);
-  return page.evaluate(async (part) => {
+  return page.evaluate(async ([part, only]) => {
     let nth = 0;
     const { SunAudio } = await import("/sunboundaudio.js");
     const NAMES = "tapped gunfold gunlock thunder scrapeby wake jets foot buckles green hatch seabell seawave cloth clampOff skimmer shutter train armbite armlock barrier archfall relayvoice drain engineburst enginedie sealslide ceramic column citybell0 citybell1 citybell2 citybell3 citybell4 citybell5 sealtake sealslot gears throat paper crowdvote crowdwait birdwhistle relayed stampdown palm sheets chalk stop lifting cables hullhum faint0 faint5 gust charge clip scrape earthopen towerup towerset eyeopen raygather rayfire shipburst airkill shellburst sunburst tread stride stoops armsopen armfire divebomb allgo theircharge chord".split(" ");
     const events = [["fire", "helion"], ["fire", "glass"], ["fire", "noon"], ["shot", ""], ["shot", "ally"], ["warn", "0"], ["warn", "1"], ["warn", "2"], ["swing", ""], ["hit", ""], ["clash", ""], ["load", "vent"], ...["bolt", "crash", "blast", "jar", "lens", "shard", "joint", "raider", "drum", "engine", "drumface", "ring", "hull"].map((t) => ["impact", t])];
     const out = [];
     const play = async (label, go) => {
+      if (only && !label.startsWith(only)) return;
       const place = nth++;
       if (place % 4 !== part) return;
       const own = window.AudioContext;
@@ -28,7 +29,7 @@ try {
         a = new SunAudio();
         a.wake();
         const c = a.ctx;
-        go(a);
+        await go(a);
         const b = await OfflineAudioContext.prototype.startRendering.call(c), d = b.getChannelData(0);
         d2 = b.getChannelData(1);
         let peak = 0, sum = 0, last = 0, mono = 0, small = 0, lp = 0, dark = 0, dark2 = 0, bright = 0;
@@ -58,9 +59,12 @@ try {
     const war = { out: 1, aboard: false, gale: 0, rain: true, sea: 1, fights: [{ x: 10, z: -20 }, { x: -30, z: -40 }], met: [{ x: 0, z: -12 }], heat: 0.7, calls: [] };
     // The score at three heights: two bars, and the heart under them.
     for (const n of [0.25, 0.6, 1]) await play("score " + n, (a) => { const d = a.dread; if (!d) return; d.now = n; d.step(n, 0); for (let i = 0; i < 28; i++) d.bar(a, a.score, i % 16, i >> 4, i * 0.25, 0.25, 73.42); for (let i = 0; i < 8; i++) { a.late = i * 0.8; d.nextHeart = 0.01; d.heart(a, a.score); } a.late = 0; });
+    // The orchestra: three bars from the middle of a block, by how hard the fight is.
+    for (const [n, heat, bars, alone] of [["pulse", 0.25, 1, false], ["build", 0.5, 1, false], ["tune", 0.7, 1, false], ["everybody", 0.95, 9, false], ["drums", 0.95, 17, false], ["one opponent", 0.9, 9, true]]) await play("band " + n, async (a) => { const b = a.band; for (let i = 0; i < 200 && !b.ready; i++) await new Promise((r) => setTimeout(r, 50)); if (!b.ready) throw new Error("never ready"); a.heat = heat; b.level = heat < 0.38 ? 1 : heat < 0.58 ? 2 : heat < 0.76 ? 3 : 4; b.block = bars - 1; for (let i = 0; i < 48; i++) b.step(i % 16, 1 + (i >> 4), i * 0.14, 0.14, heat, alone); });
+    await play("band strike", async (a) => { for (let i = 0; i < 200 && !a.band.ready; i++) await new Promise((r) => setTimeout(r, 50)); a.band.strike(0.8); });
     await play("battle bed", (a) => { a.war = war; for (let i = 0; i < 240; i++) a.battle(1 / 60, false); });
     return out;
-  }, part);
+  }, [part, process.env.ONLY ?? ""]);
   }));
   const rows = Array.from({ length: Math.max(...parts.map((p) => p.length)) * 4 }, (_, i) => parts[i % 4][i >> 2]).filter(Boolean);
   for (const [n, peak, rms, secs, small, bright, err] of rows) {

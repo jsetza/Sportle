@@ -17,6 +17,7 @@ import { around, settle, shaken, whereIs } from "./sunboundbattle.ts";
 import { hurt } from "./sunboundfight.ts";
 import { heard, r3 } from "./sunboundhands.ts";
 import { P } from "./sunboundsaga.ts";
+import { stepBarks } from "./sunboundbarks.ts";
 import { event, foeAlive, leadOf, random, standing, type Sun } from "./sunboundstate.ts";
 
 export type Wrath = { a: Strike[]; ids: number; /** When it does something next, when our ships do, and what each of them has done so far. */ due: number; ours: number; runs: number; n: number; m: number; /** Which parts of each have been dealt with. */ done: Map<number, Set<number>> };
@@ -161,6 +162,7 @@ export function stepWrath(g: Sun, dt: number, f: Fury) {
     }
   }
   for (const s of w.a) work(g, w, s, dt);
+  stepBarks(g, w.a);
   if (w.a.some((s) => g.time > s.at + s.warn + s.run + 1.2)) w.a = w.a.filter((s) => g.time <= s.at + s.warn + s.run + 1.2 || (w.done.delete(s.id), false));
 }
 /** What is heard and felt while it comes up. */
