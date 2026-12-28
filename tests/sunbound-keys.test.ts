@@ -9,7 +9,7 @@ import { emptySave } from "../src/shared/sunboundstory.ts";
 import { REGIONS } from "../src/shared/sunboundwar.ts";
 import { newSun, stepSun, sunAct, sunInput, sunView } from "../src/server/sunbound.ts";
 import { ACTIONS, Bindings, CLICK, CUTS, FLOW, GROUPS, clickCut, nameOf, plain, usable, words, type Action } from "../src/client/sunboundkeys.ts";
-import { Controls, type HandOptions } from "../src/client/sunboundinput.ts";
+import { Controls, Doubt, type HandOptions } from "../src/client/sunboundinput.ts";
 import { TIPS, Tips } from "../src/client/sunboundhud.ts";
 import { namePlaces } from "../src/client/sunboundwarmap.ts";
 
@@ -177,7 +177,7 @@ test("a click cuts by itself, at once, with no dragging and no letting go", () =
   assert.ok(second.id > first.id && Math.abs(second.dx * first.dx + second.dy * first.dy) < 0.93, "another line");
 });
 
-test("a flick just before or just after the click aims the cut, and hardly turns the head", () => {
+test("a flick just before or just after the click aims the cut, and the mouse turns the view as it always does", () => {
   // Before.
   let d = desk();
   for (let i = 0; i < 5; i++) d.wait(8), d.mouse(-12, 0);
@@ -186,11 +186,7 @@ test("a flick just before or just after the click aims the cut, and hardly turns
   assert.ok(d.slash() && d.slash()!.dx < -0.99, "known already: it cuts at once");
   d.up();
   d.mouse(-40, 0);
-  assert.ok(near((d.state.look[0] - turned) / (-40 * 0.0021), CLICK.calm), "the rest of the flick barely moves the view");
-  d.wait(CLICK.calmFor + 20);
-  const calm = d.state.look[0];
-  d.mouse(-40, 0);
-  assert.ok(near((d.state.look[0] - calm) / (-40 * 0.0021), 1), "and then the mouse is the mouse again");
+  assert.ok(near((d.state.look[0] - turned) / (-40 * 0.0021), 1), "the same movement turns it as far, cutting or not");
   // After.
   d = desk();
   d.down();
@@ -593,4 +589,24 @@ test("names on the war map stay clear of one another at every size", () => {
       }),
     );
   }
+});
+
+test("a false jump of the mouse is dropped, a real flick is kept whole", () => {
+  const steady = new Doubt();
+  let sum = 0;
+  for (let i = 0; i < 40; i++) {
+    // Turning gently to the right; the browser throws in one huge step the other way.
+    const got = steady.take(i === 20 ? -640 : 6, 0, i * 8);
+    if (got) sum += got[0];
+  }
+  assert.equal(sum, 39 * 6);
+  // Out of a standing start, as hard as a hand can: nothing of it is lost.
+  const hard = new Doubt();
+  sum = 0;
+  [180, 420, 610, 380, 90, 10].forEach((x, i) => (sum += hard.take(x, 0, 1000 + i * 16)?.[0] ?? 0));
+  assert.equal(sum, 1690);
+  // Alone, out of nowhere, and then stillness.
+  const alone = new Doubt();
+  assert.equal(alone.take(820, 310, 5000), null);
+  assert.deepEqual(alone.take(2, 0, 5300), [2, 0]);
 });

@@ -253,13 +253,13 @@ try {
             if (a - t0 > secs * 1000) (s.frame = f), done();
           };
         });
-        return { slow, gap, work, whole, calls, long: [...m.long], most: m.most, size: s.w + "x" + s.h, q: s.look0?.preset ?? "" };
+        return { slow, gap, work, whole, calls, long: [...m.long], most: m.most, size: s.w + "x" + s.h, q: s.look0?.preset ?? "", card: s.gfx.timer.ms, share: s.flex?.share ?? 1, eased: s.governor.level };
       }, secs);
       const took = (performance.now() - t0) / 1000, used = cpu() - c0;
       clearInterval(heal), clearInterval(hands);
       await steer;
       const h1 = await heap();
-      console.log(`${leg.padEnd(7)} ${r.size} ${r.q}\n  between frames ${dist(r.gap)}   over 33 ms: ${r.gap.filter((x) => x > 33.4).length} of ${r.gap.length}   longest ${Math.max(...r.gap).toFixed(0)}\n  page's work    ${dist(r.work)}\n  whole          ${dist(r.whole)}\n  draw calls ${pick(r.calls, 0.5)} (most ${Math.max(...r.calls)})   voices at once ${r.most}   long tasks ${r.long.length}${r.long.length ? " (longest " + Math.max(...r.long).toFixed(0) + " ms)" : ""}   heap ${h0.toFixed(0)} → ${h1.toFixed(0)} MB   server CPU ${((used / took) * 100).toFixed(0)}%`);
+      console.log(`${leg.padEnd(7)} ${r.size} ${r.q}\n  between frames ${dist(r.gap)}   over 33 ms: ${r.gap.filter((x) => x > 33.4).length} of ${r.gap.length}   longest ${Math.max(...r.gap).toFixed(0)}\n  page's work    ${dist(r.work)}\n  whole          ${dist(r.whole)}\n  the card alone ${r.card?.toFixed(1) ?? "?"} ms, drawn at ${Math.round(r.share * 100)}% of the size, eased ${r.eased}\n  draw calls ${pick(r.calls, 0.5)} (most ${Math.max(...r.calls)})   voices at once ${r.most}   long tasks ${r.long.length}${r.long.length ? " (longest " + Math.max(...r.long).toFixed(0) + " ms)" : ""}   heap ${h0.toFixed(0)} → ${h1.toFixed(0)} MB   server CPU ${((used / took) * 100).toFixed(0)}%`);
       for (const q of r.slow) console.log("  slow at " + q[0] + " s: " + q[1] + " ms, of which page " + q[2] + ", whole " + q[3] + "  " + q[4]);
       console.log("  dearest sounds " + JSON.stringify(await p.evaluate(() => window.loud.splice(0).sort((a, b) => b[0] - a[0]).slice(0, 4))));
       for (const k of keys) void post("leave", k, {}).catch(() => {});

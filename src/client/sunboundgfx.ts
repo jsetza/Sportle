@@ -11,7 +11,8 @@
  * - The Sahrakai: one long mesh bent along its spine on the graphics card, with a hide of its own.
  */
 import { HEIGHT_GLSL, height } from "../shared/sunboundworld.ts";
-import { QUAD_VS, type FrameCtx, type RenderHooks, type Renderer, type ViewDraw } from "./renderer.ts";
+import { PART } from "./sunboundparts.ts";
+import { FXAA_FS, QUAD_VS, type FrameCtx, type RenderHooks, type Renderer, type ViewDraw } from "./renderer.ts";
 import type { V3 } from "../shared/sunbound.ts";
 import { GpuTimer } from "./sunboundperf.ts";
 import { PRESETS, type Gfx } from "./sunboundquality.ts";
@@ -21,7 +22,7 @@ export const SOLID_STRIDE = 14;
 import { PLANET_FS, type Planet } from "./sunboundwarsky.ts";
 import { BREATH_FS, BREATH_VS, CLOUD_FS, ORBIT_FS, POOL_FS, POOL_VS, mirrored, type Breath, type Clouds, type Orbit, type Pool } from "./sunboundskies.ts";
 
-export type Mesh = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; r: number };
+export type Mesh = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; r: number; /** Its places, when it is wide and heavy: see sunboundparts.ts. */ parts?: Float32Array };
 export type Item = {
   mesh: Mesh;
   /** One or more column-major matrices, camera-relative (each vertex names its own). */
@@ -724,6 +725,17 @@ void main(){
   o = vec4(c, dot(c,vec3(0.299,0.587,0.114)));
 }`;
 
+/** Edge smoothing, then a little crispness back: the picture is often drawn smaller than the screen. */
+const LAST_FS = FXAA_FS.replace("void main(){", "void smoothed(){") + `
+void main(){
+  smoothed();
+  vec3 a = texture(uSrc,vUv+vec2(uTexel.x,0.0)).rgb, b = texture(uSrc,vUv-vec2(uTexel.x,0.0)).rgb, c = texture(uSrc,vUv+vec2(0.0,uTexel.y)).rgb, d = texture(uSrc,vUv-vec2(0.0,uTexel.y)).rgb;
+  vec3 lo = min(o.rgb,min(min(a,b),min(c,d))), hi = max(o.rgb,max(max(a,b),max(c,d)));
+  // Less where the edge is hard already, so nothing gets a bright outline.
+  vec3 k = sqrt(clamp(min(lo,1.0-hi)/max(hi,1e-3),0.0,1.0));
+  o.rgb = clamp(o.rgb+(o.rgb*4.0-a-b-c-d)*k*0.17,lo*0.9,min(vec3(1.0),hi*1.06));
+}`;
+
 type Level = { tex: WebGLTexture; ox: number; oz: number; cell: number; /** Lowest and highest ground in each tile. */ lo: Float32Array; hi: Float32Array };
 type Cut = { buf: WebGLBuffer; first: Int32Array; count: Int32Array };
 const MAPS = [
@@ -783,7 +795,7 @@ export class SunGfx {
   /** Tiles from the middle out, so near ground is drawn first and hides the rest. */
   private order: number[] = [];
   private noise: WebGLTexture;
-  private multi: { multiDrawElementsWEBGL(mode: number, counts: Int32Array, co: number, type: number, offsets: Int32Array, oo: number, n: number): void } | null;
+  private multi: { multiDrawArraysWEBGL(mode: number, first: Int32Array, fo: number, counts: Int32Array, co: number, n: number): void; multiDrawElementsWEBGL(mode: number, counts: Int32Array, co: number, type: number, offsets: Int32Array, oo: number, n: number): void } | null;
   private runCount = new Int32Array(TILES * TILES);
   private runFirst = new Int32Array(TILES * TILES);
   /** The look in force. Set by the scene. */
@@ -857,9 +869,10 @@ export class SunGfx {
     this.depthTexture(this.dummy, 1);
     this.hooks = {
       noReflection: true,
-      settings: { shadow: 16, reflect: false, bloomLevels: 6, post: true, scale: 1, soft: 1, aa: true },
+      settings: { shadow: 16, reflect: false, bloomLevels: 3, bloomStep: 4, post: true, scale: 1, soft: 1, aa: true },
       shadowBox: { r: 1, back: 1, far: 3, snap: false },
       composite: r.program(QUAD_VS, FINAL_FS),
+      last: r.program(QUAD_VS, LAST_FS),
       shadow: () => this.shadows(),
       sky: (v, ctx) => {
         this.bake(ctx);
@@ -892,14 +905,14 @@ export class SunGfx {
   /** Take on a look. Only what really changed is made anew. */
   apply(q: Gfx) {
     const s = this.hooks.settings!,
-      levels = [0, 4, 6][q.bloom],
+      levels = [0, 2, 3][q.bloom],
       again = s.bloomLevels !== levels;
     this.q = q;
     s.aa = q.aa;
     s.bloomLevels = levels;
     if (again) this.r.dropTargets();
   }
-  mesh(data: Float32Array, reach?: number): Mesh {
+  mesh(data: Float32Array, reach?: number, parts?: Float32Array | null): Mesh {
     const gl = this.gl,
       buf = gl.createBuffer()!,
       vao = gl.createVertexArray()!;
@@ -913,7 +926,7 @@ export class SunGfx {
     gl.bindVertexArray(this.r.vao!);
     let r = (reach ?? 0) ** 2;
     if (reach === undefined) for (let i = 0; i < data.length; i += SOLID_STRIDE) r = Math.max(r, data[i] ** 2 + data[i + 1] ** 2 + data[i + 2] ** 2);
-    return { vao, buf, count: data.length / SOLID_STRIDE, r: Math.sqrt(r) };
+    return { vao, buf, count: data.length / SOLID_STRIDE, r: Math.sqrt(r), parts: parts ?? undefined };
   }
   private depthTexture(tex: WebGLTexture, size: number) {
     const gl = this.gl;
@@ -1442,6 +1455,24 @@ export class SunGfx {
     }
     gl.bindVertexArray(r.vao!);
   }
+  private partFirst = new Int32Array(700);
+  private partCount = new Int32Array(700);
+  /** Only those places of a big model that are in view, neighbours in the list sent as one. */
+  private inParts(it: Item, planes: Float32Array) {
+    const gl = this.gl, P = it.mesh.parts!, b = it.bones, s = Math.hypot(b[0], b[1], b[2]), F = this.partFirst, C = this.partCount;
+    let n = 0;
+    for (let i = 0; i < P.length && n < F.length; i += PART) {
+      const x = P[i + 2], y = P[i + 3], z = P[i + 4];
+      // Cloth blows a little past the model.
+      if (!ballIn(planes, b[0] * x + b[4] * y + b[8] * z + b[12], b[1] * x + b[5] * y + b[9] * z + b[13], b[2] * x + b[6] * y + b[10] * z + b[14], P[i + 5] * s + 0.6)) continue;
+      if (n && F[n - 1] + C[n - 1] === P[i]) C[n - 1] += P[i + 1];
+      else (F[n] = P[i]), (C[n++] = P[i + 1]);
+      this.count.tris += P[i + 1] / 3;
+    }
+    if (!n) return;
+    if (this.multi) this.multi.multiDrawArraysWEBGL(gl.TRIANGLES, F, 0, C, 0, n);
+    else for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, F[i], C[i]);
+  }
   private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands" | "depth", ctx: FrameCtx | null) {
     const gl = this.gl,
       r = this.r;
@@ -1477,9 +1508,9 @@ export class SunGfx {
         this.drawn++;
       }
       gl.bindVertexArray(it.mesh.vao);
-      gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count);
+      if (it.mesh.parts && pass !== "hands") this.inParts(it, planes);
+      else gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count), (this.count.tris += it.mesh.count / 3);
       this.count.calls++;
-      this.count.tris += it.mesh.count / 3;
     }
     gl.bindVertexArray(r.vao!);
   }
@@ -1538,17 +1569,22 @@ export class SunGfx {
     gl.depthRange(0, 1);
   }
   private depth: { fb: WebGLFramebuffer; tex: WebGLTexture; half: WebGLTexture; halfFB: WebGLFramebuffer; w: number; h: number } | null = null;
+  /** One for each size the picture is drawn at, so changing it makes nothing anew. */
+  private depths = new Map<number, NonNullable<SunGfx["depth"]>>();
   /** The picture's depth, copied where a shader can read it, then the darkening and the dust it implies. */
   private occlude(ao: boolean, shaft: number) {
     const gl = this.gl,
       r = this.r,
       T = r.hdrT;
     if (!T) return;
-    if (this.depth && (this.depth.w !== T.w || this.depth.h !== T.h)) {
-      for (const t of [this.depth.tex, this.depth.half]) gl.deleteTexture(t);
-      for (const f of [this.depth.fb, this.depth.halfFB]) gl.deleteFramebuffer(f);
-      this.depth = null;
+    if (this.depths.size > 11) {
+      for (const d of this.depths.values()) {
+        for (const t of [d.tex, d.half]) gl.deleteTexture(t);
+        for (const f of [d.fb, d.halfFB]) gl.deleteFramebuffer(f);
+      }
+      this.depths.clear();
     }
+    this.depth = this.depths.get(T.w * 65536 + T.h) ?? null;
     const w = Math.ceil(T.w / 2),
       h = Math.ceil(T.h / 2);
     if (!this.depth) {
@@ -1565,7 +1601,7 @@ export class SunGfx {
       gl.activeTexture(gl.TEXTURE0);
       const [tex, fb] = make(gl.DEPTH_COMPONENT24, T.w, T.h, gl.DEPTH_ATTACHMENT),
         [half, halfFB] = make(gl.RGBA16F, w, h, gl.COLOR_ATTACHMENT0);
-      this.depth = { fb, tex, half, halfFB, w: T.w, h: T.h };
+      this.depths.set(T.w * 65536 + T.h, (this.depth = { fb, tex, half, halfFB, w: T.w, h: T.h }));
     }
     const D = this.depth;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);

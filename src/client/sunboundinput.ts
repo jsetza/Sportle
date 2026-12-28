@@ -44,6 +44,37 @@ type Host = {
 /** Radians the view turns for one count of the mouse at speed 1. */
 const TURN = 0.0021;
 
+/**
+ * Steps of the mouse that nobody made: some browsers now and then report one of hundreds of counts
+ * out of nowhere, often backwards. A step far larger than the last few waits for the next one: a
+ * real flick goes on the same way and gets it all, a false one is dropped.
+ */
+export class Doubt {
+  private usual = 0;
+  private last = -1e9;
+  private held: [number, number, number] | null = null;
+  take(x: number, y: number, t: number): [number, number] | null {
+    const l = Math.hypot(x, y), idle = t - this.last;
+    this.last = t;
+    this.usual *= Math.exp(-Math.max(0, idle) / 120);
+    const h = this.held;
+    this.held = null;
+    if (h && t - h[2] < 60 && l > 0) {
+      const long = Math.hypot(h[0], h[1]);
+      if (h[0] * x + h[1] * y > 0.6 * long * l && l > long * 0.12) {
+        this.usual = Math.max(this.usual, l);
+        return [h[0] + x, h[1] + y];
+      }
+    }
+    if (l > 140 && l > 5 * this.usual + 60) {
+      this.held = [x, y, t];
+      return null;
+    }
+    this.usual = Math.max(this.usual, l);
+    return [x, y];
+  }
+}
+
 export class Controls {
   keys: Bindings;
   /** The last cut asked for, and when, so its line can be shown for a moment. */
@@ -80,7 +111,7 @@ export class Controls {
   private pending: { t: number; choice: boolean } | null = null;
   private struck = 0;
   private attackAt = 0;
-  private calmUntil = 0;
+  private doubt = new Doubt();
   private sprintOn = false;
   private guardOn = false;
   private flow = 0;
@@ -162,7 +193,6 @@ export class Controls {
     const t = performance.now();
     this.pending = null;
     if (c.how === "flow") this.flow++;
-    if (c.how === "flick") this.calmUntil = t + CLICK.calmFor;
     this.struck = t;
     this.cut(c.dx, c.dy, p);
   }
@@ -373,8 +403,10 @@ export class Controls {
     const t = performance.now();
     let x = e.movementX,
       y = e.movementY;
-    // Browsers sometimes report one enormous step as the mouse is taken.
-    if (Math.abs(x) > 900 || Math.abs(y) > 900) return;
+    // Browsers now and then report one enormous step nobody made. A real flick goes on; this one stands alone.
+    const m = this.doubt.take(x, y, t);
+    if (!m) return;
+    [x, y] = m;
     if (this.wheelAsk) {
       const w = this.wheelAsk;
       w.x += x;
@@ -396,8 +428,6 @@ export class Controls {
       o = this.host.opt;
     let k = TURN * o.mouse;
     if (v && isGun(v.kit.arm) && v.kit.aim > 0) k *= lerp(1, GUN[v.kit.arm].zoom * o.aimSpeed, v.kit.aim);
-    // A flick for a cut hardly turns the head.
-    if (this.pending || t < this.calmUntil) k *= CLICK.calm;
     x *= k;
     y *= k;
     this.host.turn(x, -y * (o.invert ? -1 : 1));

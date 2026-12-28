@@ -1059,8 +1059,7 @@ function display() {
         if (looking()) return;
         // Their own eyes stay where they were left while the place is being shown.
         if (looking()) return;
-        scene.look[0] += x;
-        scene.look[1] += y;
+        scene.turn(x, y);
       },
       send: () => send(true),
       skip: () => void net.api("sunbound/act", { do: "skip" }).catch(fail),
@@ -1936,7 +1935,7 @@ function display() {
       const heap = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
       text("diag", report({
         times: scene.times, gap: scene.ms, cpu: scene.work, gpu: scene.gfx.timer.ms, gpuAble: scene.gfx.timer.able, calls: scene.gfx.count.calls, tris: scene.gfx.count.tris, motes: scene.motes.n, foes: v ? v.foes.filter((f) => f.s !== "dead").length : 0,
-        w: scene.w, h: scene.h, share: scene.w / Math.max(1, canvas.clientWidth * (devicePixelRatio || 1)), look: PRESET_NAME[opt.preset as Preset], level: scene.governor.level, why: scene.governor.why,
+        w: scene.drawnAt[0], h: scene.drawnAt[1], share: scene.drawnAt[0] / Math.max(1, canvas.clientWidth * (devicePixelRatio || 1)), look: PRESET_NAME[opt.preset as Preset], level: scene.governor.level, why: scene.governor.why,
         ping: line.ping, jitter: line.jitter, buffer: Math.max(21, scene.clock.delay), road: line.up ? "open line" : net.credential ? "a request each time" : "no room yet", stream: link ? net.mode + ", " + link.toLowerCase() : "no stream yet",
         lag: v?.lag ?? 0, hz: v?.hz ?? 0, age: scene.handAge, phone: v?.phone ?? "none", tip: v?.tip ?? 0, missed: scene.missed.length, heap: heap ? heap.usedJSHeapSize / 1048576 : null,
       }));

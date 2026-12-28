@@ -6,7 +6,7 @@
  * everything else is played a moment behind so it moves evenly. Looking around is applied here
  * at once and settled with the server's totals, so the mouse never waits for the network.
  */
-import { NEUTRAL, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qangle, qinv, qmul, qnorm, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3, stride, type PoseKind } from "../shared/sunbound.ts";
+import { MOST_TURN, NEUTRAL, PITCH, RADII, REST, TUNING, add, clamp, dot, lerp, mix3, mul as scale3, norm, qangle, qinv, qmul, qnorm, qrot, rightOf, forward, slerp, smooth, sub, viewRotation, wrap, type FoeView, type FriendView, type Q4, type SunEvent, type SunView, type V3, stride, type PoseKind } from "../shared/sunbound.ts";
 import { Director, HIP, Stance, angle, armOf, iaiBody, poseInHand, type Angle, type Shot, type View, aim } from "./sunboundcine.ts";
 import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
 import { Tracks } from "./sunboundsand.ts";
@@ -16,7 +16,7 @@ import { AT, AWAY } from "../shared/sunboundplaces.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock, lean } from "./snapclock.ts";
 import { Motes, type Mote } from "./sunboundmotes.ts";
-import { Governor, PRESETS, pixels, relieve, type Gfx, type Preset } from "./sunboundquality.ts";
+import { Flex, Governor, PRESETS, pixels, relieve, type Gfx, type Preset } from "./sunboundquality.ts";
 import { SunGfx, type Item, type Look, type Mesh, type Frame } from "./sunboundgfx.ts";
 import { Steps } from "./sunboundstep.ts";
 import { makeModel } from "./sunboundmake.ts";
@@ -110,10 +110,18 @@ export class SunScene {
   canvas: HTMLCanvasElement;
   r: Renderer;
   gfx: SunGfx;
-  clock = new SnapClock<SunView>(24, 120);
+  clock = new SnapClock<SunView>(30, 135, 0.9985);
   opt: SceneOptions = { cine: 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, fov: 60, calm: false, shake: 1, flash: 1, widen: true, view: "first", often: 1, cloth: true, blur: 0, warn: 2, palette: "usual", move: { ...COMFORT }, sand: 1 };
   /** Look totals from the mouse and keys on this page (radians, right and up). */
   look: [number, number] = [0, 0];
+  /** The hand turned the view. Never further up or down than there is to see: what is over would come off again as a jump. */
+  turn(x: number, y: number) {
+    this.look[0] += x;
+    this.look[1] += clamp(this.pitch + this.owed + y, PITCH[0], PITCH[1]) - (this.pitch + this.owed);
+    this.owed = clamp(this.pitch + this.owed + y, PITCH[0], PITCH[1]) - this.pitch;
+  }
+  /** Turned since the last frame, not in `pitch` yet. */
+  private owed = 0;
   view: SunView | null = null;
   eye: V3 = [0, 0, 0];
   yaw = 0;
@@ -258,9 +266,9 @@ export class SunScene {
     if (this.works === undefined)
       try {
         const w = (this.works = new Worker("/sunboundworks.js", { type: "module" }));
-        w.onmessage = (e: MessageEvent<{ name: string; data: Float32Array | null; r: number }>) => {
-          const { name, data, r } = e.data;
-          if (!this.meshes.has(name)) this.meshes.set(name, this.gfx.mesh(data ?? makeModel(name), data ? r : undefined));
+        w.onmessage = (e: MessageEvent<{ name: string; data: Float32Array | null; r: number; parts?: Float32Array | null }>) => {
+          const { name, data, r, parts } = e.data;
+          if (!this.meshes.has(name)) this.meshes.set(name, this.gfx.mesh(data ?? makeModel(name), data ? r : undefined, parts));
           for (const f of this.orders.get(name) ?? []) f();
           this.orders.delete(name);
         };
@@ -435,6 +443,9 @@ export class SunScene {
   /** The look the player chose; Auto Optimize may take a little off it. */
   look0: { preset: Preset; over: Partial<Gfx>; auto: boolean; autoScale: boolean; limit: number } = { preset: "high", over: {}, auto: true, autoScale: true, limit: 0 };
   readonly governor = new Governor();
+  readonly flex = new Flex();
+  /** The size the world is drawn at: the canvas's own, or a share of it. */
+  drawnAt: [number, number] = [8, 8];
   /** Few particles and plain effects: set by the look in force. */
   private lean = false;
   /** How much sand is thrown up: the look's share of what the player asked for. */
@@ -448,18 +459,20 @@ export class SunScene {
     if (o.preset !== undefined && (o.preset !== was.preset || JSON.stringify(o.over ?? {}) !== JSON.stringify(was.over))) g.reset();
     if (g.auto !== this.look0.auto) g.reset();
     g.auto = this.look0.auto;
+    g.quick = this.look0.autoScale;
     this.applyLook();
   }
   /** The chosen look, less what has been given up to keep the pace. */
   applyLook() {
     const l = this.look0;
-    this.gfx.apply(relieve({ ...PRESETS[l.preset], ...l.over }, this.governor.level, l.autoScale));
+    this.gfx.apply(relieve({ ...PRESETS[l.preset], ...l.over }, this.governor.level, false));
     this.lean = this.gfx.q.sand < 0.55;
     this.step = this.governor.level;
   }
   /** By one word, as the shared quality setting has it: "auto" is High that eases itself. */
   setQuality(q: "auto" | Preset) {
     this.governor.reset();
+    this.flex.reset();
     this.setLook({ preset: q === "auto" ? "high" : q, over: {}, auto: q === "auto" });
   }
   // ——— particles ———
@@ -1052,9 +1065,9 @@ export class SunScene {
     this.gfx.frame = f;
     this.windNow = f.wind;
     const light: Lighting = { sunDir: f.look.sunA, sunColor: [0, 0, 0], skyAmb: [0, 0, 0], groundAmb: [0, 0, 0], spots: [], sky: [0, 0, 0], fogNear: 1, fogFar: 2, exposure: f.look.exposure * this.tone.exposure, bloom: 0.055 } as unknown as Lighting;
-    const draw: ViewDraw = { rect: [0, 0, this.w, this.h], vp: f.vp, eye: [0, 0, 0], dynamic: NONE, fx: NONE } as unknown as ViewDraw;
+    const draw: ViewDraw = { rect: [0, 0, ...this.drawnAt], vp: f.vp, eye: [0, 0, 0], dynamic: NONE, fx: NONE } as unknown as ViewDraw;
     this.gfx.timer.begin();
-    this.r.frame(this.w, this.h, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.55, focus: [0.5, 0.5] }, this.t);
+    this.r.frame(...this.drawnAt, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.55, focus: [0.5, 0.5] }, this.t);
     this.gfx.timer.end();
   }
   /** The next moment of a replay: its two snapshots, with what happened between them happening again. */
@@ -1107,7 +1120,7 @@ export class SunScene {
   /** Milliseconds of the page's own work in the last picture (all of it: set by the page). */
   work = 0;
   private size(gap: number) {
-    if (!document.hidden && !this.still && this.governor.frame(gap, this.work, this.gfx.timer.ms)) this.applyLook();
+    if (!document.hidden && !this.still && this.governor.frame(gap, this.work, this.gfx.timer.ms, this.flex.share)) this.applyLook();
     this.thrown = this.opt.sand * this.gfx.q.sand;
     const [w, h] = pixels(this.gfx.q, this.canvas.clientWidth || 1, this.canvas.clientHeight || 1, devicePixelRatio || 1);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -1116,6 +1129,10 @@ export class SunScene {
     }
     this.w = w;
     this.h = h;
+    const quick = this.look0.auto && this.look0.autoScale && !document.hidden,
+      s = quick && !this.still ? this.flex.frame(gap, this.gfx.timer.last, this.governor.want()) : quick ? this.flex.share : 1;
+    this.drawnAt = s === 1 ? [w, h] : [Math.round((w * s) / 8) * 8, Math.round((h * s) / 8) * 8];
+    this.gfx.hooks.out = [w, h];
   }
   private camera(eye: V3, view: Q4, fov: number) {
     const c = this.lens(view, fov);
@@ -1263,11 +1280,11 @@ export class SunScene {
   feet: { mv: [number, number]; sprint: boolean; guard: boolean; lag: number } = { mv: [0, 0], sprint: false, guard: false, lag: 0 };
   private steps = new Steps();
   /** Walking by this page's keys, ahead of the server's answer. */
-  private stepped(v: SunView, dt: number, same: boolean, still: boolean) {
+  private stepped(v: SunView, dt: number, same: boolean, still: boolean, base: readonly [number, number]): readonly [number, number] {
     const f = this.feet,
       c = this.clock.snaps,
       n = c.length;
-    if (!same || still || n < 4) return this.steps.clear(), this.steps.out;
+    if (!same || still || n < 4) return this.steps.clear(), base;
     const w = Math.hypot(...f.mv),
       k = w > 1 ? 1 / w : 1,
       a = forward(this.yaw),
@@ -1275,22 +1292,34 @@ export class SunScene {
       mx = (a[0] * f.mv[1] + r[0] * f.mv[0]) * k,
       mz = (a[2] * f.mv[1] + r[2] * f.mv[0]) * k,
       p = c[n - 1].s,
-      q = c[n - 4],
-      plain = !v.dodge && !v.choice && !v.cinema && !v.pose && v.mission !== "moon" && p.y - height(p.x, p.z) > -0.3;
-    let top = (f.sprint && w > 0.3 && !f.guard && v.sta > 1 ? TUNING.sprint : TUNING.walk) * (f.guard ? 0.55 : v.sw ? 0.7 : 1);
+      plain = !v.dodge && !v.choice && !v.cinema && !v.pose && v.mission !== "moon" && !v.foes.some((o) => o.s === "strike" && Math.hypot(o.x - p.x, o.z - p.z) < 1.1) && p.y - height(p.x, p.z) > -0.3;
+    const gun = isGun(v.kit.arm) ? v.kit.arm : null;
+    let top = (f.sprint && w > 0.3 && !f.guard && v.sta > 1 && !v.kit.drink ? TUNING.sprint : TUNING.walk) * (f.guard && !gun ? 0.55 : v.sw ? 0.7 : 1);
+    if (gun) top *= 1 - (1 - GUN[gun].walk) * v.kit.aim;
+    if (v.kit.drink) top *= 0.55;
     if (w > 0.1) {
       const rise = height(p.x + mx * 0.8, p.z + mz * 0.8) - height(p.x, p.z);
       if (p.y - height(p.x, p.z) < 0.15) top *= clamp(1 - rise * (rise > 0 ? 0.62 : 0.4), 0.45, 1.22);
     }
-    // An answer takes the line both ways, then a step of the world and the picture it waits for.
-    return this.steps.step(performance.now(), dt, [mx * top, mz * top], f.lag + 10, Math.hypot(p.x - q.s.x, p.z - q.s.z) / Math.max(0.01, (c[n - 1].st - q.st) / 1000), plain);
+    // The moment the newest picture answers for: its own time by the server's clock, less the way there and back.
+    const lag = this.steps.even(f.lag, dt) + 8, gone = goneFrom(v);
+    return this.steps.step(performance.now(), dt * (v.pace ?? 1), [mx * top, mz * top], { x: p.x, z: p.z, t: c[n - 1].st + (this.clock.offset ?? 0) - lag }, base, plain, (from, to) => {
+      const q = { ...to };
+      // People are in the way here as they are there.
+      for (const o of p.foes) {
+        if (o.s === "dead" || o.s === "under" || o.s === "strike") continue;
+        const ox = q.x - o.x, oz = q.z - o.z, d = Math.hypot(ox, oz), m = RADII[o.k] + TUNING.radius + 0.25;
+        if (d < m && Math.abs(o.y - p.y) < 2) (q.x = o.x + (ox / (d || 1)) * m), (q.z = o.z + (oz / (d || 1)) * m);
+      }
+      return walkOn(from, q, p.y, TUNING.radius, gone);
+    });
   }
   /**
    * Your own feet answer sooner than the rest of the world can be shown: others are drawn a little
    * late so they move evenly, you are drawn where the newest pictures say you are by now. What it
    * adds is eased, so a wrong guess glides back instead of jumping.
    */
-  private ahead(v: SunView, dt: number, same: boolean): V3 {
+  private ahead(v: SunView, dt: number, same: boolean, shown: V3): V3 {
     const o: V3 = [0, 0, 0],
       c = this.clock,
       n = c.snaps.length;
@@ -1320,13 +1349,12 @@ export class SunScene {
     }
     const e = same ? 1 - Math.exp(-dt / 0.045) : 1;
     for (let i = 0; i < 3; i++) this.lead[i] += (o[i] - this.lead[i]) * e;
-    const s = this.stepped(v, dt, same, !!(this.reel || this.still || (v.reveal && !v.reveal.over) || v.phase !== "play" || v.paused || v.ride || v.sled || v.down));
-    if (!s[0] && !s[1]) return this.lead;
-    const [x, , z] = this.lead,
-      at = this.clock.latest!;
-    // Up and down with the sand under the steps, unless something else is stood on.
-    const up = at.y - height(at.x, at.z) < 0.12 ? height(at.x + s[0], at.z + s[1]) - height(at.x, at.z) : 0;
-    return [x + s[0], this.lead[1] + up, z + s[1]];
+    const [x, , z] = this.lead, bx = shown[0] + x, bz = shown[2] + z,
+      s = this.stepped(v, dt, same, !!(this.reel || this.still || (v.reveal && !v.reveal.over) || v.phase !== "play" || v.paused || v.ride || v.sled || v.down), [bx, bz]);
+    if (s[0] === bx && s[1] === bz) return this.lead;
+    // Up and down with the ground under the steps, unless in the air.
+    const y = shown[1] + this.lead[1], from = ground(bx, bz, y + 0.4), up = Math.abs(y - from) < 0.12 ? clamp(ground(s[0], s[1], y + 0.4) - from, -0.5, 0.5) : 0;
+    return [s[0] - shown[0], this.lead[1] + up, s[1] - shown[2]];
   }
   private calmY = 0;
   private calmAt: [number, number] = [0, 0];
@@ -1343,19 +1371,19 @@ export class SunScene {
   private playFrame(a: SunView, b: SunView, k: number, v: SunView, dt: number): Frame {
     const same = a.stage === b.stage && a.mission === b.mission && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 14;
     if (!same) k = 1;
-    const lead = this.ahead(v, dt, same), sx = lerp(a.x, b.x, k), sz = lerp(a.z, b.z, k),
+    const sx = lerp(a.x, b.x, k), sz = lerp(a.z, b.z, k), lead = this.ahead(v, dt, same, [sx, lerp(a.y, b.y, k), sz]),
       // Shown ahead of the server's answer, but never into what the server will stop you at.
       { x, z } = (lead[0] || lead[2]) && !v.ride && !v.sled ? walkOn({ x: sx, z: sz }, { x: sx + lead[0], z: sz + lead[2] }, lerp(a.y, b.y, k), TUNING.radius, goneFrom(v)) : { x: sx + lead[0], z: sz + lead[2] },
       steady = this.steady(v, x, lerp(a.y, b.y, k) + lead[1], z, dt),
       y = steady;
-    const slip = (i: 0 | 1) => clamp(this.look[i] - lerp(a.ack[i], b.ack[i], k), -1.5, 1.5);
+    const slip = (i: 0 | 1) => clamp(this.look[i] - lerp(a.ack[i], b.ack[i], k), -MOST_TURN, MOST_TURN);
     const free = v.phase === "play" && !v.paused;
     if (!free) this.look = [...v.ack];
     this.shownAt = lerp(a.time, b.time, k);
     this.hands.step(v, dt);
     const gun = isGun(this.hands.shown) ? this.hands.shown : null;
     let yaw = wrap(angleLerp(a.yaw, b.yaw, k) + (free ? slip(0) : 0)),
-      pitch = clamp(lerp(a.pitch, b.pitch, k) + (free ? slip(1) : 0), -1.3, 1.25);
+      pitch = clamp(lerp(a.pitch, b.pitch, k) + (free ? slip(1) : 0), PITCH[0], PITCH[1]);
     // Easing of the look is for those who ask for it; never while a gun is aimed.
     if (this.opt.smooth > 0 && same && free && !gun) {
       const e = 1 - Math.exp(-dt / (0.006 + 0.07 * this.opt.smooth));
@@ -1364,6 +1392,7 @@ export class SunScene {
     }
     this.yaw = yaw;
     this.pitch = pitch;
+    this.owed = 0;
     const riding = !!v.ride && (v.mission === "back" || v.mission === "banners") && !["call", "board"].includes(v.stage),
       sled = b.sled,
       falling = v.stage === "fall",

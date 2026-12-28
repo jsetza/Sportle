@@ -106,6 +106,13 @@ export interface RenderHooks {
   struggling?(): void;
   /** Skip the planar court reflection pass (no reflective floors). */
   noReflection?: boolean;
+  /**
+   * The canvas's own size when the picture is drawn smaller than it and enlarged by the last pass
+   * (`frame` is then given the drawn size). Targets of every size used are kept, so changing it costs nothing.
+   */
+  out?: [number, number];
+  /** Takes the place of the last pass (edge smoothing), with the same inputs. */
+  last?: WebGLProgram;
 }
 export interface ViewDraw {
   /** Pixel rectangle in the canvas (origin bottom-left). */
@@ -355,7 +362,7 @@ void main(){
   o = vec4(c, dot(c, vec3(0.299, 0.587, 0.114)));
 }`;
 // FXAA 3.11 (quality preset ~12, simplified), on luma stored in alpha.
-const FXAA_FS = `
+export const FXAA_FS = `
 in vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; out vec4 o;
 float L(vec2 p){ return texture(uSrc, p).a; }
 void main(){
@@ -413,6 +420,8 @@ export type RenderSettings = {
   shadow: number;
   reflect: boolean;
   bloomLevels: number;
+  /** How much smaller each level after the first is, 2 unless said: 4 reaches as far in half the passes. */
+  bloomStep?: number;
   post: boolean;
   scale: number;
   soft: number;
@@ -741,6 +750,8 @@ export class Renderer {
   get scale() {
     return Math.min(devicePixelRatio || 1, this.cfg.scale);
   }
+  /** Targets of other sizes, kept while a game changes its drawing size. */
+  private kept = new Map<number, Pick<Renderer, "hdrT" | "ldrT" | "bloomT">>();
   dropTargets() {
     const gl = this.gl;
     const kill = (t?: Target) => {
@@ -753,6 +764,8 @@ export class Renderer {
     kill(this.reflT);
     kill(this.ldrT);
     this.bloomT.forEach(kill);
+    for (const k of this.kept.values()) if (k.hdrT !== this.hdrT) kill(k.hdrT), kill(k.ldrT), k.bloomT.forEach(kill);
+    this.kept.clear();
     this.hdrT = this.reflT = this.ldrT = undefined;
     this.bloomT = [];
     if (this.shadow) {
@@ -811,7 +824,11 @@ export class Renderer {
     if (!this.webgl2) return;
     const s = this.cfg;
     if (this.hdrT && this.hdrT.w === w && this.hdrT.h === h) return;
-    this.dropTargets();
+    const out = this.hooks?.out,
+      had = out && this.kept.get(w * 65536 + h);
+    if (had) return void Object.assign(this, had);
+    if (!out || this.kept.size > 11) this.dropTargets();
+    this.bloomT = [];
     const gl = this.gl as WebGL2RenderingContext;
     if (s.shadow) {
       const tex = gl.createTexture()!;
@@ -849,10 +866,12 @@ export class Renderer {
     let bw = w,
       bh = h;
     for (let i = 0; i < s.bloomLevels; i++) {
-      bw = Math.max(1, Math.ceil(bw / 2));
-      bh = Math.max(1, Math.ceil(bh / 2));
+      const by = i ? (s.bloomStep ?? 2) : 2;
+      bw = Math.max(1, Math.ceil(bw / by));
+      bh = Math.max(1, Math.ceil(bh / by));
       this.bloomT.push(this.target(bw, bh, true, false));
     }
+    if (out) this.kept.set(w * 65536 + h, { hdrT: this.hdrT, ldrT: this.ldrT, bloomT: this.bloomT });
   }
   setStatic(data: Float32Array) {
     const gl = this.gl;
@@ -1118,8 +1137,10 @@ export class Renderer {
     }
     g.disable(g.BLEND);
     // ——— composite: tone map, vignette, RGB split, speed lines ———
+    const out = this.hooks?.out ?? [w, h];
     g.bindFramebuffer(g.FRAMEBUFFER, s.aa === false ? null : this.ldrT!.fb);
-    g.viewport(0, 0, w, h);
+    if (s.aa === false) g.viewport(0, 0, out[0], out[1]);
+    else g.viewport(0, 0, w, h);
     const c = this.hooks?.composite ?? this.composite!;
     g.useProgram(c);
     g.activeTexture(g.TEXTURE0);
@@ -1143,12 +1164,13 @@ export class Renderer {
     if (s.aa === false) return void g.enable(g.DEPTH_TEST);
     // ——— FXAA to the canvas ———
     g.bindFramebuffer(g.FRAMEBUFFER, null);
-    g.viewport(0, 0, w, h);
-    g.useProgram(this.fxaa!);
+    g.viewport(0, 0, out[0], out[1]);
+    const last = this.hooks?.last ?? this.fxaa!;
+    g.useProgram(last);
     g.activeTexture(g.TEXTURE0);
     g.bindTexture(g.TEXTURE_2D, this.ldrT!.tex);
-    g.uniform1i(this.u(this.fxaa!, "uSrc"), 0);
-    g.uniform2f(this.u(this.fxaa!, "uTexel"), 1 / w, 1 / h);
+    g.uniform1i(this.u(last, "uSrc"), 0);
+    g.uniform2f(this.u(last, "uTexel"), 1 / w, 1 / h);
     this.quadDraw();
     g.enable(g.DEPTH_TEST);
   }

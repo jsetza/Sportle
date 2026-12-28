@@ -4,7 +4,7 @@
  * their display's keyboard and mouse). Input is checked here, the
  * world steps at 120 Hz, and the display and the phone each get their own snapshot.
  */
-import { TUNE, BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView, isPose, POSE_LIST } from "../shared/sunbound.ts";
+import { MOST_TURN, PITCH, TUNE, BUTTONS, DODGE, TUNING as C, clamp, forward, parseInput, tellOf, wrap, type FoeView, type SunPhone, type SunView, isPose, POSE_LIST } from "../shared/sunbound.ts";
 import { ARMS, GUN, MIRAGE, POOL, isGun, meant } from "../shared/sunboundarms.ts";
 import { campaignOf, checkpointFor, emptySave, isCampaign, missionOf, readSave, routeOf, stageOf } from "../shared/sunboundstory.ts";
 import { CUES, REVEALS } from "../shared/sunboundguide.ts";
@@ -103,11 +103,11 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   if (from === "tv" && i.view) g.kit.back = clamp(g.time - i.view, 0, 0.35);
   // Looking is sent as running totals; apply what is new. The view on the display already turned.
   if (c.look && g.phase === "play" && !g.paused && !wait) {
-    const dx = clamp(i.look[0] - c.look[0], -1.6, 1.6),
-      dy = clamp(i.look[1] - c.look[1], -1.2, 1.2);
+    const dx = clamp(i.look[0] - c.look[0], -MOST_TURN, MOST_TURN),
+      dy = clamp(i.look[1] - c.look[1], -3, 3);
     if (from === "phone" && Math.hypot(dx, dy) > 0.002) looked(g);
     g.yaw = wrap(g.yaw + dx);
-    g.pitch = clamp(g.pitch + dy, -1.25, 1.2);
+    g.pitch = clamp(g.pitch + dy, PITCH[0], PITCH[1]);
   }
   c.look = i.look;
   c.ack = i.look;
@@ -398,7 +398,8 @@ function round<T extends object>(o: T): T {
 export function sunView(g: Sun, now = Date.now()): SunView {
   g.viewed = now;
   const phone = phoneState(g, now),
-    many = together(g);
+    many = together(g),
+    pace = (g.stop > 0 ? 0.06 : 1) * (g.slow > 0 ? 0.8 : 1);
   // A friend's sled has its own next pair of lamps.
   const gate = g.seat && g.sled && g.goal ? courseOf(g.mission).gates[Math.min(g.sled.gate, g.sled.of - 1)] : null;
   const s = g.swing;
@@ -415,7 +416,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     sp: r2(f.poise / SPECS[f.k].poise), phase: f.phase, n: r2(f.seen ? 1 : f.notice), ...signal(f), ...(f.ward > 0 ? { ward: r2(f.ward / WARD.time) } : {}), ...(f.rage ? { rage: true } : {}), ...(f.last && f.s === "broken" ? { last: true } : {}), ...(f.fin ? { fin: f.fin.map(r2) as [number, number, number], finBy: f.finBy } : {}),
   });
   return {
-    phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), campaign: campaignOf(leadOf(g).save), mission: g.mission, stage: g.stage, st: r3(g.st),
+    phase: g.phase, paused: g.paused, lost: g.lost, time: r3(g.time), campaign: campaignOf(leadOf(g).save), mission: g.mission, stage: g.stage, st: r3(g.st), ...(pace < 1 ? { pace: r2(pace) } : {}),
     x: r3(g.x), y: r3(g.y), z: r3(g.z), yaw: r4(g.yaw), pitch: r4(g.pitch), ack: g.tv.ack, seq: g.tv.seq,
     // Before a mission the display shows the phone's blade straight away, to calibrate against.
     bq: (g.phase === "menu" && g.phone.q ? g.phone.q : g.bq).map(r4) as SunView["bq"], bp: g.bp.map(r3) as SunView["bp"], speed: r2(Math.hypot(g.vx, g.vz)),
