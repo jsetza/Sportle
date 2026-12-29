@@ -9,7 +9,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const PLACES = {
-  contact: ["r_drop", "contact"], screen: ["r_drop", "screen"], storm: ["r_drop", "storm"], guns: ["r_drop", "guns"],
+  contact: ["r_drop", "contact"], screen: ["r_drop", "screen"], storm: ["r_drop", "storm"], guns: ["r_drop", "guns"], land: ["r_drop", "land"],
   beach: ["r_shore", "beach"], wall: ["r_shore", "wall"], spire: ["r_shore", "spirepush"], bridge: ["r_crown", "bridge"], square: ["r_crown", "square"],
   temple: ["ashes", "cross"], garden: ["garden", "names"],
 };

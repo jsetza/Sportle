@@ -42,6 +42,23 @@ export const FLY = {
   contact: [0, 8], screen: [8, 25], breach: [25, 55], storm: [55, 95], guns: [95, 145], land: [145, 186],
 } as const;
 export type FlightStage = keyof typeof FLY;
+/**
+ * How fast that clock runs from the storm down: [clock, seconds of flight to a second]. Everything seen
+ * and heard is told by the clock, so all of it stays together. Slower only where somebody is speaking
+ * (Forty's last words, and the count) or can shoot (the drums are out of reach until 117), and where her feet meet the ground.
+ */
+const PACE: readonly (readonly [number, number])[] = [[55, 1], [57, 1.9], [75, 1.9], [77, 1], [89, 1], [91, 1.4], [95, 1.8], [98, 2.2], [113, 2.2], [118, 1.2], [145, 1.2]];
+/** The last of it, with nothing left to do but hold on. */
+const HOME: readonly (readonly [number, number])[] = [[145, 3.4], [165, 3.4], [179, 1.6], [186, 1.3]];
+/** `ok`: what this stage asks for is done. */
+export function paceAt(stage: FlightStage, fly: number, ok: boolean) {
+  if (stage === "contact" || stage === "screen" || stage === "breach") return ok && FLY[stage][1] - fly > 5 ? 2.6 : 1;
+  if (stage === "guns" && ok) return 3.4;
+  const list = stage === "land" ? HOME : PACE;
+  let i = 0;
+  while (i < list.length - 2 && list[i + 1][0] < fly) i++;
+  return lerp(list[i][1], list[i + 1][1], clamp((fly - list[i][0]) / (list[i + 1][0] - list[i][0]), 0, 1));
+}
 export const isFlight = (stage: string): stage is FlightStage => Object.hasOwn(FLY, stage);
 export const DOWN = FLY.land[1];
 /** Forty stops answering this far into the flight, halfway through a word; her capsules are out six seconds later. */

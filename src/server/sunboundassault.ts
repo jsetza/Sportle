@@ -7,7 +7,7 @@
 import { clamp, forward, smooth, yawTo, type V3 } from "../shared/sunbound.ts";
 import { FRONT, KNOWN, customsAt } from "../shared/sunboundarmy.ts";
 import { CITIES, CITY, GATE, PORT, SEVEN, skimmerAt } from "../shared/sunboundshore.ts";
-import { CLIMBING, DOWN, DRUM, DRUMS, EXTRA, FLY, FORTY, LAST_PASS, LOCK, MOUNTS, RAIDER, SEATED, SHARD, aboard, carried, faceOf, jointAt, ledgerOf, raiderAt, shardAt, showing, turnOf, type FlightStage } from "../shared/sunboundfleet.ts";
+import { CLIMBING, DOWN, DRUM, DRUMS, EXTRA, FLY, FORTY, LAST_PASS, LOCK, MOUNTS, RAIDER, SEATED, SHARD, aboard, carried, faceOf, jointAt, ledgerOf, paceAt, raiderAt, shardAt, showing, turnOf, type FlightStage } from "../shared/sunboundfleet.ts";
 import { counted, shipsLeft } from "../shared/sunboundoperation.ts";
 import { ground } from "../shared/sunboundworld.ts";
 import { die, hurt } from "./sunboundfight.ts";
@@ -74,11 +74,11 @@ export const seen = (g: Sun, q: V3): V3 | null => {
   return [p.x + r[0], p.gy + r[1], p.z + r[2]];
 };
 /** How a clock that waits is kept: it goes no further than `to` until what is asked for is done, and any circling is over first. */
-function clock(g: Sun, key: "fly" | "rise", from: number, to: number, ok: boolean, dt: number, home = 3) {
+function clock(g: Sun, key: "fly" | "rise", from: number, to: number, ok: boolean, dt: number, home = 3, pace = ok && to - (g.props[key] ?? from) > 5 ? 2.6 : 1) {
   const p = g.props;
   p[key] ??= from;
   // Once it is done there is no reason to make anybody wait for the hour.
-  if (p[key] < to) p[key] = r3(Math.min(to, p[key] + dt * (ok && to - p[key] > 5 ? 2.6 : 1)));
+  if (p[key] < to) p[key] = r3(Math.min(to, p[key] + dt * pace));
   if (p[key] < to) return false;
   if (!ok) {
     p.wait = r3((p.wait ?? 0) + dt);
@@ -101,12 +101,18 @@ const flight = (gun: boolean, more?: (g: Sun, resumed: boolean) => void): Scene[
   drop(g, "wait", "loose");
   if (resumed || g.props.fly === undefined) {
     g.props.fly = FLY[s][0];
+    delete g.props.pace;
     for (const p of g.party) (p.yaw = (s === "land" ? Math.PI : 0) + MOUNTS[p.seat].yaw), (p.pitch = 0);
   }
   more?.(g, resumed);
   seats(g);
 };
-const fly = (g: Sun, ok: boolean, dt: number, home?: number) => clock(g, "fly", FLY[g.stage as FlightStage][0], FLY[g.stage as FlightStage][1], ok, dt, home);
+function fly(g: Sun, ok: boolean, dt: number, home?: number) {
+  const s = g.stage as FlightStage, p = g.props, want = paceAt(s, p.fly ?? FLY[s][0], ok);
+  // She gathers speed and loses it; the clock never jumps.
+  p.pace = r3((p.pace ?? 1) + (want - (p.pace ?? 1)) * Math.min(1, dt * 2.2));
+  return clock(g, "fly", FLY[s][0], FLY[s][1], ok, dt, home, p.pace);
+}
 /** Something flying at her that has to be hit so many times. */
 const raider = (g: Sun, i: number, back: number): Mark[] => {
   const p = g.props;
@@ -230,20 +236,22 @@ const AIR: Record<string, Scene> = {
       seats(g);
       p.pull ??= p.mark ??= p.hold ??= p.miss ??= p.wave ??= 0;
       p.band = r3(bandOf(g));
-      p.waveAt ??= 7;
+      p.waveAt ??= 3;
       once(g, "folded", t > 0.1, () => heard(g, "gunfold", 0, 1.4, 132));
-      once(g, "lost", t > 9.5, () => speak(g, [[0, "MARO: I've lost the ground."], [2.4, "TAVI: You've got an army behind you. Find it."]]));
+      once(g, "lost", t > 4.2, () => speak(g, [[0, "MARO: I've lost the ground."], [2.4, "TAVI: You've got an army behind you. Find it."]]));
       once(g, "fortycalls", p.fly > FORTY.hit - 2.6, () => { g.queue = []; say(g, "FORTY, radio: Seven, this is Forty. We're holding at two thou—", 2.7); });
       once(g, "forty", p.fly >= FORTY.hit, () => { g.sub = ""; g.queue = []; p.fortyAt = r3(t); heard(g, "thunder", -300, 120, -900); heard(g, "hushed", 0, 2, 138); });
       // Nobody talks. Then he counts the lights he can see, and has to wait for one of them.
       once(g, "capsules", p.fly > FORTY.clear, () => { g.queue = []; say(g, "MARO: One, two, three, four …", FORTY.last - FORTY.clear + 0.3); });
       once(g, "five", p.fly > FORTY.last + 0.2, () => { g.queue = []; say(g, "MARO: Five. Five out.", 2.2); speak(g, [[3, "TAVI: I was holding my breath for somebody I've never met."]]); });
-      const w = t - p.waveAt, was = p.miss;
+      const w = t - p.waveAt, was = p.miss, wave = p.wave;
       if (p.wave >= 3) (p.pull = r3(p.pull * Math.exp(-dt * 0.8))), (p.mark = r3(p.mark * Math.exp(-dt * 0.8)));
       else {
         once(g, "sw" + p.wave, w >= 0, () => heard(g, ["gust", "scrapeby", "wake"][p.wave], 20, 6, 120));
         p.pull = r3(w < 0 ? p.pull * Math.exp(-dt * 0.7) : p.help ? p.pull + (p.help - p.pull) * Math.min(1, dt * 1.5) : pullAt(p.wave, w, 0));
-        trimmed(g, dt, w, p.wave === 0 ? 1.4 : 2.6, "MARO: I have the weight. Bring the needles together.", "MARO: There. That's our lane.");
+        trimmed(g, dt, w, p.wave === 0 ? 1.4 : 2.6, "MARO: I have the weight. Bring the needles together.", p.fly < FORTY.hit - 3 ? "MARO: There. That's our lane." : "");
+        // The next is on them as soon as they have her level.
+        if (p.wave !== wave && p.wave < 3) p.waveAt = r3(p.waveAt - 2.4);
         // Too far over: something on the outside of her finds out first.
         if (p.miss > was) event(g, "quake", null, 0.45), heard(g, "scrape", p.pull > 0 ? 5 : -5, 3, 140, 0.6);
       }
@@ -306,7 +314,7 @@ const AIR: Record<string, Scene> = {
       const latch = () => ((p.bar = r3(t)), heard(g, "clip", 0, 3, s.z));
       if (!p.bar && !p.green) {
         if (t > 1.4) button(g, "Lock your harness", bar, latch);
-        if (!p.bar && t > (g.cinema ? 3 : 8)) latch();
+        if (!p.bar && t > (g.cinema ? 3 : 6)) latch();
       }
       once(g, "checks", t > 3.4, () => speak(g, [[0, "TAVI: Check the one beside you. Down the line."], [4, "SOLDIER WITH THE BIRD: Checked."]]));
       const ended = fly(g, !!p.green && !p.bar, dt);
@@ -317,7 +325,7 @@ const AIR: Record<string, Scene> = {
       once(g, "buckles", p.fly > 184, () => heard(g, "buckles", 0, SEVEN.deck, 147));
       if (p.fly < DOWN) return;
       p.standup ??= r3(t);
-      if (!p.green && t > p.standup + 2.2) (p.green = r3(t)), heard(g, "green", 0, 4, 140), speak(g, [[0.1, "MARO: Ramp's buried."], [2, "TAVI: Then we go sideways."]]);
+      if (!p.green && t > p.standup + 0.8) (p.green = r3(t)), heard(g, "green", 0, 4, 140), speak(g, [[0.1, "MARO: Ramp's buried."], [2, "TAVI: Then we go sideways."]]);
       if (p.green && p.bar) {
         const off = () => { p.bar = 0; heard(g, "clip", 0, 3, s.z); };
         button(g, "Release the bar", bar, off);
@@ -335,7 +343,8 @@ const AIR: Record<string, Scene> = {
       g.props.freed ??= r3(g.time - 40 || -40);
       beside(g, KNOWN.tavi, "tavi", SEVEN.tavi.x - 0.9, SEVEN.tavi.z + 4.4);
       // The whole shore is standing at its lines, and waits for this one door.
-      gather(g.army!, resumed || !g.army!.wait);
+      // Whoever is still on the way up the sand is there by the time this door opens.
+      gather(g.army!, true);
     },
     step(g, dt) {
       const p = g.props, a = g.army!;

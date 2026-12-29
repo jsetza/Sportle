@@ -88,3 +88,9 @@ See `docs/SUNBOUND_PERFORMANCE.md`, "Stormspire".
 - **Cause:** Auto asked for every refresh and paid for it with the picture's size; then film grain was sharpened on top.
 - **Fix:** an even 60 with every pixel first; the size comes back even when the card says it is busy; no film grain; painted surfaces instead of noise.
 - **Regression test:** `tests/sunbound-speed.test.ts`.
+
+## 15. The landing cabin was almost black, its lamps the wrong colour
+- **Reproduce:** any version up to 2026-12-28, `r_drop`, stage `land`: shapes barely visible, green patches under the red lamp and red ones under the green.
+- **Cause:** the three cabin lamps in `sunboundfront.ts` had a negative strength, so the shader subtracted their colour.
+- **Fix:** positive strengths, picked from pictures of every stage that shows the cabin.
+- **Regression test:** none; looked at in pictures.
