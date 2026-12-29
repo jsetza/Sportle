@@ -2,7 +2,7 @@
 
 ## Pages load faster (2026-12-29)
 
-**On the local `faster-load` branch, not pushed, not live.** The owner reported that Sportle, and SUNBOUND on a computer, had become hard to load. Two causes, both measured on the live site:
+**In the `faster-load` pull request; the owner asked for it to go live on 2026-12-29.** The owner reported that Sportle, and SUNBOUND on a computer, had become hard to load. Two causes, both measured on the live site:
 
 - **The live Mac's connection drops packets in bursts** (45 to 50% lost in one sample, none a few minutes later). The Cloudflare tunnel then loses its connections: requests time out, and a visitor can get a 502 page. Nothing in the code can cure that.
 - **Every page was some 150 small files, all sent through that tunnel, uncompressed,** and asked for one layer of imports after another. The front page and the picker loaded every game's scene at once. The files' addresses changed at every restart, and a CDN was told to ask again each time.
