@@ -20,6 +20,7 @@ import { PRESETS, type Gfx } from "./sunboundquality.ts";
 export const SOLID_STRIDE = 14;
 /** `r`: how far its vertices reach from their own bone. */
 import { PLANET_FS, type Planet } from "./sunboundwarsky.ts";
+import { SKIN_GLSL, paintSkins } from "./sunboundskin.ts";
 import { OPEN, Resolve, type Carry } from "./sunboundresolve.ts";
 import { BREATH_FS, BREATH_VS, CLOUD_FS, ORBIT_FS, POOL_FS, POOL_VS, mirrored, type Breath, type Clouds, type Orbit, type Pool } from "./sunboundskies.ts";
 
@@ -249,7 +250,7 @@ const TERRAIN_FS = `
 precision highp int;
 in vec3 vRel; in vec3 vN; in float vMorph; out vec4 fragColor;
 uniform vec3 uEye; uniform vec4 uPit; uniform vec4 uSoil;
-${SKY}${TONE}${SHADOW}
+${SKY}${TONE}${SHADOW}${SKIN_GLSL}
 void main(){
   vec2 p = vRel.xz + uEye.xz; float dist = length(vRel); vec3 V = -vRel/dist;
   vec3 N = normalize(vN);
@@ -268,7 +269,7 @@ void main(){
   float peb = 0.0; vec3 pebC = vec3(0.0);
   if(uFine.x>0.5 && dist<(uFine.x>1.5?34.0:16.0) && slope<0.16){
     float scour = smoothstep(0.42,0.75,vn(p*0.075+21.0));
-    for(int k=0;k<2;k++){
+    for(int k=0;k<1;k++){
       float cs = k==0 ? 0.62 : 0.19; vec2 g=p/cs+float(k)*17.0, gi=floor(g), gf=fract(g)-0.5; float h=h21(gi+3.0);
       if(h < (k==0 ? 0.05+0.13*scour : 0.03+0.26*scour)){
         vec2 o=vec2(h21(gi+11.0),h21(gi+19.0))*0.4-0.2; float r=(0.05+0.11*h21(gi+29.0)*h21(gi+31.0)+(k==0?0.0:0.05)); vec2 q=(gf-o)/r; q.x*=0.75+0.5*h21(gi+5.0); float d=dot(q,q);
@@ -279,7 +280,7 @@ void main(){
     }
   }
   float grain = 0.0;
-  if(uFine.x>0.5 && dist<16.0){ vec2 gp=floor(mod(p,23.0)*(190.0/exp2(floor(log2(max(dist*0.55,1.0)))))+h21(gl_FragCoord.xy)*0.7); grain = (h21(gp)-0.5)*(1.0-dist/16.0); N = normalize(N+vec3(grain,0.0,h21(gp+7.0)-0.5)*0.16*(1.0-dist/16.0)); }
+  vec4 sk = uFine.x>0.5 ? skin(p,6) : vec4(0.0,0.0,1.0,0.0); N = normalize(N-vec3(sk.x,0.0,sk.y)*1.2); grain = (sk.z-1.0)*2.4;
   // Colour: burnt orange in the hollows, amber on the backs, pale where the wind sorts it.
   float broad = vh(p*0.0046)*0.6+vh(p*0.019)*0.4;
   vec3 base = mix(vec3(0.42,0.19,0.082), vec3(0.58,0.305,0.142), broad);
@@ -316,8 +317,6 @@ void main(){
   if(uBursts>0) lit += bursts(vRel,N);
   vec3 c = base*lit;
   c += base*back*0.55*(uColA*sa*pow(max(dot(-V,uSunA),0.0),4.0)+uColB*sb*pow(max(dot(-V,uSunB),0.0),4.0));
-  // Glints: single grains catching a sun.
-  if(uFine.x>1.5 && dist<60.0){ vec2 q=floor(mod(p,29.0)*150.0); float s=h21(q+floor(V.xz*9.0)); c += uColA*sa*step(0.9975,s)*0.8*smoothstep(1.0,4.0,dist)*(1.0-dist/60.0); }
   // Sand running over the surface on the wind.
   if(uFine.z>0.5){ vec2 w = vec2(dot(p,wd),dot(p,vec2(-wd.y,wd.x)));
   float run = fbm(vec2(w.x*0.06-uClock*uWind*0.55, w.y*0.42+vn(w*0.05)*3.0));
@@ -464,11 +463,68 @@ vec3 thrown(vec3 p, vec3 n){
  * the suns catch. `gone`: with the dissolve, kept apart because a `discard` stops the card skipping
  * hidden pixels. `worm`: the Sahrakai's hide and mouth instead of the other materials.
  */
+const KINDS = `
+  float fine = max(fwidth(q.x),fwidth(q.y)), lean = 0.0; vec2 sl = vec2(0.0); vec4 sk = vec4(0.0,0.0,1.0,0.0);
+  // Which of the painted surfaces it is, and at what size.
+  int which = kind==1 ? 0 : kind==14 ? 1 : (kind==2||kind==6) ? 2 : kind==3 ? 3 : kind==7 ? 5 : kind==0 ? (dist<9.0 && rough>0.5 ? 4 : 7) : -1;
+  if(which>=0 && uFine.x>0.5){ sk = skin(q,which); lean = 1.0; }
+  // The same material again, many times larger: its swells and hollows, and why no two places look alike.
+  vec4 br = which>=0 && uFine.x>0.5 ? skin(q.yx*0.19+0.37,which==0||which==5?which:7) : vec4(0.0,0.0,1.0,0.0);
+  if(kind==1){ // dressed stone: cut faces, crisp joints, each block its own tone, old rain down it
+    float row = floor(q.y/0.86), rr = h21(vec2(row,3.0)), wide = 1.5+1.5*rr; vec2 b = vec2((q.x+rr*7.0)/wide, q.y/0.86), id = floor(b), e = b-id; vec2 fw = fwidth(q)/vec2(wide,0.86);
+    vec2 m = min(e,1.0-e)*vec2(wide,0.86); float px = max(fw.x*wide,fw.y*0.86), d = min(m.x,m.y)+0.006*(br.z-1.0), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), seam = smoothstep(0.004,0.012+px*1.2,d), round = smoothstep(0.0,0.045+px,d);
+    float run = vn(vec2(q.x*1.7,q.y*0.13)), stain = smoothstep(0.50,0.85,run)*0.85;
+    vec2 way = m.x<m.y ? vec2(e.x<0.5?1.0:-1.0,0.0) : vec2(0.0,e.y<0.5?1.0:-1.0); float edge0 = max(px,0.004);
+    sl = way*min(0.012*climb(0.002,0.012+edge0*1.5,d)+0.016*climb(0.0,0.045+edge0,d),0.8)*smoothstep(0.0,edge0*1.6,d)*(1.0-far)+(vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.035*(1.0-far);
+    base *= mix(mix(0.36,1.0,seam)*(0.78+0.36*h21(id)),0.92,far)*(0.72+0.42*br.z*wear+0.10*wear)*mix(1.0,sk.z,0.95); base = mix(base,base*vec3(1.10,1.0,0.88),h21(id+13.0)*0.6);
+    base = mix(base,base*vec3(0.46,0.50,0.51),stain*mix(0.25,0.68,min(uWet,1.0))); rough = clamp(rough+sk.w-0.26*stain*step(0.01,uWet),0.22,1.0); ao *= mix(0.5,1.0,max(seam,far)); lean = 1.25*seam;
+  } else if(kind==2){ // plated hull: big plates with crisp edges, bolts, bare steel on the lips, rust where water stood
+    vec2 b = q*vec2(0.62,0.8), id = floor(b), e = b-id, fw = fwidth(b), m = min(e,1.0-e)*vec2(1.61,1.25); float px = max(fw.x*1.61,fw.y*1.25), d = min(m.x,m.y);
+    float far = smoothstep(0.2,0.6,max(fw.x,fw.y)), seam = mix(smoothstep(0.006,0.014+px*1.2,d),0.95,far), lip = smoothstep(0.045+px,0.014+px,d+0.10*(sk.z-1.0))*seam*(1.0-far);
+    vec2 rv = fract(q*7.0)-0.5; float bolt = smoothstep(0.20,0.20-min(0.12,px*7.0+0.02),length(rv))*step(0.03,d)*step(d,0.14)*smoothstep(0.02,0.006,px);
+    float rust = smoothstep(0.56,0.76,vn(q*0.35+5.0)*0.78+0.2*vn(q*1.9)+0.55*(sk.z-1.0));
+    vec2 way = m.x<m.y ? vec2(e.x<0.5?1.0:-1.0,0.0) : vec2(0.0,e.y<0.5?1.0:-1.0); float edge0 = max(px,0.004);
+    sl = way*min(0.012*climb(0.002,0.014+edge0*1.5,d),0.8)*smoothstep(0.0,edge0*1.6,d)*(1.0-far)+br.xy*0.5*(1.0-far)-rv/max(length(rv),1e-3)*climb(0.07,0.20,length(rv))*0.045*step(0.03,d)*step(d,0.14)*smoothstep(0.02,0.006,px); base *= mix(0.42,1.0,seam)*(0.82+0.26*h21(id+3.0))*(0.90+0.18*wear)*mix(1.0,sk.z,0.9);
+    rough = clamp(rough+sk.w*0.8+0.10*(wear-0.5),0.12,1.0); base = mix(base,vec3(0.36,0.34,0.32),lip*0.6); rough = mix(rough,0.25,lip*0.7); metal = mix(metal,1.0,lip*0.8);
+    base = mix(base,mix(vec3(0.075,0.032,0.018),vec3(0.25,0.105,0.042),clamp(sk.z-0.4,0.0,1.0)),rust*0.75); rough = mix(rough,0.95,rust); metal *= 1.0-0.9*rust; ao *= mix(0.6,1.0,seam); lean = 1.0+rust;
+  } else if(kind==3){ // cloth: broad folds, and threads when it is at your nose
+    float tug = vn(vec2(q.x*5.0-q.y*3.0,q.y*1.7+q.x)+7.0); sl = br.xy*2.2; base *= (0.84+0.24*(1.0-abs(tug*2.0-1.0)))*mix(1.0,sk.z,0.8)*(0.7+0.3*br.z); rough = 0.95; sheer = 1.0;
+  } else if(kind==4){ // shell
+    vec2 b = vec2(vO.x*0.16, vO.z*0.085); float ridge = abs(vn(b*3.0)-0.5)*2.0; base *= 0.7+0.5*ridge; rough = 0.45;
+    emit *= smoothstep(0.10,0.0,ridge)*(0.55+0.45*sin(uClock*1.1-vO.z*0.07));
+  } else if(kind==5){ // Mourning Star: folded steel, engraved channel
+    float grainy = vn(vec2(vO.x*70.0+vn(vO.zy*9.0)*2.0,vO.y*5.0)); base *= 0.88+0.24*grainy; rough = clamp(rough+0.08*(grainy-0.5),0.08,1.0);
+    emit *= 0.55+0.45*sin(uClock*2.1-vO.y*9.0);
+  } else if(kind==6){ // metal and lacquer: smooth, scratched, dull where dirt has dried on it
+    float grime = uWet>0.0 ? smoothstep(0.50,0.90,vn(q*3.1+3.0)*0.75+0.5*(sk.z-0.75)) : 0.0;
+    base *= (0.86+0.22*wear)*mix(1.0,sk.z,0.85); rough = clamp(rough+sk.w*0.9+0.14*(wear-0.5),0.09,1.0); lean = 0.7;
+    base = mix(base,base*vec3(0.36,0.33,0.30)+vec3(0.006,0.005,0.004),grime*0.65); rough = mix(rough,0.75,grime*0.65);
+  } else if(kind==7){ // living rock: beds and cracks
+    float warp = vq(q*0.33)*1.6, bed = vq(vec2(vO.y*1.1+warp,3.5)), thin = vn(vec2(vO.y*3.1+warp*3.0,q.x*0.25)), crack = smoothstep(0.0,0.06,abs(vn(q*0.62+9.0)-0.5));
+    h = 0.24*bed+0.07*thin+0.06*crack; base *= (0.68+0.42*bed+0.24*thin)*mix(0.45,1.0,crack)*(0.88+0.22*wear)*sk.z; ao *= mix(0.55,1.0,crack); lean = 1.2;
+  } else if(kind==8){ // wood
+    float g = vn(vec2(q.x*17.0+vn(q*1.7)*3.0,q.y*1.2)); base *= 0.80+0.34*g; rough = clamp(rough+0.12*(g-0.5),0.4,1.0);
+  } else if(kind==14){ // wet flats: trodden ground, stones pressed into it, and water lying where it is lowest
+    float lump = vn(q*0.35)*0.55+vn(q*1.13+5.0)*0.20+0.25*br.z+0.10*(sk.z-1.0), low = smoothstep(0.42,0.34,lump);
+    sl = br.xy*1.3*(1.0-low);
+    base *= (0.62+0.36*lump)*mix(sk.z*sk.z,0.55,low); rough = mix(clamp(rough+sk.w,0.2,1.0),0.06,low); lean = 1.6*(1.0-low);
+  } else if(kind==0 && uGlow*emit<0.05 && rough>0.2){ // leather, paint, earth
+    base *= (0.82+0.32*wear)*mix(1.0,sk.z,0.9); rough = clamp(rough+sk.w,0.14,1.0);
+  } else if(kind==13){ // skin
+    if(uWet>0.0) base = mix(vec3(dot(base,vec3(0.42,0.40,0.18))),base,0.62)*0.92;
+    rough = clamp(rough-0.02,0.4,0.9); soft = 1.0;
+  } else if(kind==10){ // water
+    vec2 w = vRel.xz+uDrift; float f = smoothstep(90.0,8.0,dist), t = uClock;
+    h = (0.050*vn(w*0.55+vec2(t*0.35,t*0.21))+0.022*vn(w*1.7-vec2(t*0.6,t*0.33)))*f+0.05*vn(w*0.13+t*0.1);
+    base *= 0.75+0.5*vn(w*0.09); rough = mix(0.16,0.05,f);
+  }
+`;
 const SOLID_FS = (gone: boolean, worm = false) => `
 in vec3 vRel; in vec3 vN; in vec3 vC; in vec4 vM; in vec3 vO; in float vCloth; out vec4 fragColor;
 uniform float uSand, uGlow, uGone, uEyeY, uSea, uWet; uniform vec4 uFlash;
-${SKY}${TONE}${SHADOW}${CAUSTIC}${CLOSE}${worm ? WRAP : WEATHER}
-vec2 face(vec3 p, vec3 n){ vec3 a = abs(n); return a.y>a.x&&a.y>a.z ? p.xz : a.x>a.z ? p.zy : p.xy; }
+${SKY}${TONE}${SHADOW}${CAUSTIC}${CLOSE}${worm ? WRAP : WEATHER}${SKIN_GLSL}
+// Which side of a thing its surface is laid on from. The sides are weighed a little unevenly: a corner cut at 45 degrees would otherwise change its mind from pixel to pixel.
+vec2 face(vec3 p, vec3 n){ vec3 a = abs(n)*vec3(1.0,1.09,0.92); return a.y>a.x&&a.y>a.z ? p.xz : a.x>a.z ? p.zy : p.xy; }
 float ggx(vec3 N, vec3 V, vec3 L, float r){ vec3 H=normalize(L+V); float a=r*r, a2=a*a, d=max(dot(N,H),0.0); d=d*d*(a2-1.0)+1.0;
   float k=(r+1.0)*(r+1.0)/8.0, nl=max(dot(N,L),0.0), nv=max(dot(N,V),0.001);
   return min(a2/(3.1416*d*d)*nl/((nl*(1.0-k)+k)*(nv*(1.0-k)+k))*0.25, 24.0); }
@@ -490,77 +546,9 @@ ${
   worm
     ? HIDE
     : `  vec3 on = normalize(cross(dFdx(vO),dFdy(vO))+1e-9); vec2 q = face(vO,on);
-  float wear = vn(q*2.3)*0.6+vn(q*9.1)*0.4;
-  if(kind==1){ // dressed stone, weathered
-    float row = floor(q.y/0.86), rr = h21(vec2(row,3.0)), wide = 1.5+1.5*rr; vec2 b = vec2((q.x+rr*7.0)/wide, q.y/0.86), id = floor(b), e = b-id; vec2 fw = fwidth(b)*1.2;
-    // Some of them are two stones.
-    float cut = h21(id+21.0); if(cut>0.62){ float s = 0.34+0.32*h21(id+5.0); if(e.x<s){ e.x /= s; id.x += 0.37; } else { e.x = (e.x-s)/(1.0-s); id.x += 0.71; } }
-    vec2 m = min(e,1.0-e)*vec2(wide*(cut>0.62?0.5:1.0),0.86); float px = max(fw.x*wide,fw.y*0.86), fineN = 0.5, chip = 0.0, pit = 0.0, grit = 0.5; if(px<0.10){ fineN = vn(q*7.3); chip = 0.05*smoothstep(0.55,0.95,vn(q*2.7+id*3.0)); } if(px<0.04){ float k = smoothstep(0.04,0.02,px); pit = smoothstep(0.62,0.9,vn(q*17.0))*k; grit = mix(0.5,vn(q*41.0),k); }
-    float d = min(m.x,m.y)-0.007*fineN-chip*smoothstep(0.16,0.0,max(m.x,m.y)*0.5+min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), seam = smoothstep(-0.002,0.012+px,d), round = smoothstep(0.0,0.06+px,d);
-    float run = vn(vec2(q.x*2.3,q.y*0.16))*0.62+vn(vec2(q.x*7.7,q.y*0.34))*0.38, stain = smoothstep(0.50,0.78,run)*(0.55+0.45*vn(q*0.23+11.0)), crack = smoothstep(0.045,0.0,abs(vn(q*0.9+31.0)-0.5))*smoothstep(0.52,0.7,vn(q*0.17+2.0));
-    h = (0.012*seam+0.016*round+dot(e-0.5,vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.045+0.011*wear+0.004*fineN+0.0016*grit-0.006*pit-0.012*crack)*(1.0-far);
-    float tone = 0.74+0.42*h21(id); base = mix(base,base*vec3(1.10,1.0,0.87),h21(id+13.0)*0.7);
-    base *= mix(mix(0.40,1.0,seam)*tone,0.92,far)*(0.62+0.60*wear)*(0.90+0.20*grit*(1.0-far))*(1.0-0.22*pit)*(1.0-0.45*crack); base = mix(base,base*vec3(0.42,0.46,0.47),stain*mix(0.26,0.75,min(uWet,1.0)));
-    rough = clamp(rough+0.12*wear-0.34*stain*step(0.01,uWet),0.2,1.0); ao *= mix(0.5,1.0,max(seam,far))*(1.0-0.3*crack);
-  } else if(kind==2){ // plated hull: paint, bare steel where it is knocked, rust where water stood
-    vec2 b = q*vec2(0.62,0.8), id = floor(b), e = b-id, fw = fwidth(b)*1.2, m = min(e,1.0-e)*vec2(1.61,1.25); float px = max(fw.x*1.61,fw.y*1.25), d = min(m.x,m.y);
-    float far = smoothstep(0.2,0.6,max(fw.x,fw.y)), seam = mix(smoothstep(0.004,0.022+px,d),0.95,far);
-    vec2 rv = fract(q*7.0)-0.5; float bolt = smoothstep(0.22,0.10,length(rv))*step(0.03,d)*step(d,0.14)*smoothstep(0.02,0.006,px);
-    float rust = smoothstep(0.52,0.74,vn(q*0.35+5.0)*0.72+0.30*vn(q*4.3)+0.10*(1.0-seam)), knock = smoothstep(0.09,0.02,d+0.10*vn(q*5.7)-0.03)*(1.0-far)*(1.0-rust), scr = smoothstep(0.62,0.95,vn(q*vec2(1.2,17.0)));
-    h = (0.012*seam+0.007*bolt+0.013*vn(q*0.9)+0.005*vn(q*3.3)+0.0012*vn(q*vec2(9.0,41.0))+0.004*rust*vn(q*31.0))*(1.0-far);
-    base *= mix(0.5,1.0,seam)*(0.80+0.28*h21(id+3.0)); base = mix(base,base*1.5+0.02,scr*0.3);
-    rough = clamp(rough+0.30*(wear-0.5)+0.06,0.14,1.0);
-    base = mix(base,vec3(0.30,0.275,0.25),knock*0.5); rough = mix(rough,0.24,knock*0.8); metal = mix(metal,1.0,knock);
-    base = mix(base,mix(vec3(0.055,0.026,0.016),vec3(0.24,0.095,0.035),vn(q*11.0)),rust*0.8); rough = mix(rough,0.97,rust); metal *= 1.0-0.9*rust; ao *= mix(0.6,1.0,seam);
-  } else if(kind==3){ // cloth
-    float w = sin(q.x*420.0)*sin(q.y*420.0), thin = 1.0-smoothstep(0.0008,0.0028,max(fwidth(q.x),fwidth(q.y)));
-    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); float tug = vn(vec2(q.x*9.0-q.y*5.0,q.y*3.0+q.x*2.0)+7.0); float px3 = fwidth(q.x)+fwidth(q.y); if(px3<0.06) h = 0.0005*w*thin+0.013*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.006*(1.0-abs(tug*2.0-1.0))+0.003*vn(q*19.0); base *= 0.80+0.34*(1.0-abs(tug*2.0-1.0))*0.6+0.10*(px3<0.012?mix(0.5,vn(q*61.0),smoothstep(0.012,0.006,px3)):0.5); rough = 0.95; sheer = 1.0;
-  } else if(kind==4){ // shell: black glass plates with mineral seams
-    vec2 b = vec2(vO.x*0.16, vO.z*0.085); float ridge = abs(vn(b*3.0)-0.5)*2.0; float fine = vn(vO.xz*vec2(1.3,0.5));
-    base *= 0.55+0.8*fine*ridge; rough = clamp(0.32+0.4*fine,0.2,0.9);
-    emit *= smoothstep(0.10,0.0,ridge)*(0.55+0.45*sin(uClock*1.1-vO.z*0.07));
-  } else if(kind==5){ // Mourning Star: folded steel, engraved channel
-    float grainy = vn(vec2(vO.x*260.0,vO.y*26.0)+vn(vO.zy*40.0)*2.0); base *= 0.72+0.5*grainy; rough = clamp(rough+0.14*(grainy-0.5),0.08,1.0);
-    emit *= 0.55+0.45*sin(uClock*2.1-vO.y*9.0);
-  } else if(kind==6){ // hammered metal, and lacquer worn dull on its high places
-    float beat = vn(q*46.0), dust = smoothstep(0.55,0.85,vn(q*7.0)*0.6+0.4*wear);
-    h = (metal>0.6?0.0011:0.0003)*beat*smoothstep(0.010,0.003,fwidth(q.x)+fwidth(q.y))+0.0015*vn(q*8.0);
-    base *= 0.78+0.32*wear+0.10*beat; rough = clamp(rough+0.30*(wear-0.5)+0.22*dust,0.09,1.0); metal *= 1.0-0.25*dust;
-    if(uWet>0.0){
-      float px6 = fwidth(q.x)+fwidth(q.y), chipd = 0.0, scr6 = 0.0, grime = smoothstep(0.34,0.92,vn(q*4.3+3.0)*0.52+vn(q*13.0+8.0)*0.30+vn(vec2(q.x*29.0,q.y*4.0))*0.20);
-      if(px6<0.02) chipd = smoothstep(0.80,0.83+px6*8.0,vn(q*31.0)*0.62+vn(q*83.0)*0.30+0.14*vn(q*3.1+40.0))*smoothstep(0.02,0.006,px6); if(px6<0.008) scr6 = smoothstep(0.80,0.93,vn(vec2(q.x*160.0+q.y*50.0,q.y*9.0)))*smoothstep(0.008,0.002,px6);
-      base = mix(base,base*vec3(0.30,0.27,0.24)+vec3(0.010,0.008,0.006),grime*0.72); rough = mix(rough,0.78,grime*0.7);
-      base = mix(base,vec3(0.10,0.095,0.09),chipd*0.9); metal = mix(metal,0.85,chipd); rough = mix(rough,0.42,chipd); base = mix(base,base*0.55,scr6*0.6); h -= 0.0009*chipd+0.0004*scr6;
-    }
-  } else if(kind==7){ // living rock: beds, cracks, dark varnish
-    float warp = vq(q*0.33)*1.6, bed = vq(vec2(vO.y*1.1+warp,3.5)), thin = vn(vec2(vO.y*4.7+warp*3.0,q.x*0.25)), crack = smoothstep(0.0,0.07,abs(vn(q*0.62+9.0)-0.5)), rub = vn(q*3.7)*0.6+vn(q*11.0)*0.4;
-    h = 0.24*bed+0.07*thin+0.07*crack+0.08*rub;
-    base *= (0.62+0.42*bed+0.26*thin)*(0.72+0.46*rub)*mix(0.45,1.0,crack); base = mix(base,base*vec3(0.52,0.46,0.46),smoothstep(0.5,0.8,vn(q*0.21+3.0))*0.6); ao *= mix(0.55,1.0,crack);
-  } else if(kind==8){ // wood: gentle, or it turns to stripes
-    float g = vn(vec2(q.x*31.0+vn(q*1.7)*3.0,q.y*1.9)); base *= 0.74+0.42*g; h = 0.0016*g; rough = clamp(rough+0.12*(g-0.5),0.4,1.0);
-  } else if(kind==14){ // wet flats: soft lumps, a tide's ripple, and water lying where it is lowest
-    float lump = vn(q*0.35)*0.6+vn(q*1.13+5.0)*0.4, grit = vn(q*9.0), low = smoothstep(0.42,0.27,lump), steepy = smoothstep(0.95,0.7,N.y);
-    float rip = 0.5+0.5*sin(q.y*8.0+vn(q*0.7)*7.0);
-    float px14 = fwidth(q.x)+fwidth(q.y), clod = vn(q*3.4)*0.6+vn(q*7.9+4.0)*0.4, sr = 0.0, stone14 = 0.0, sandy = px14<0.03 ? vn(q*47.0)*smoothstep(0.03,0.006,px14) : 0.0;
-    // Pebbles: one here and there, each a size of its own, half sunk.
-    if(px14<0.10){ vec2 sg = q*7.0, si = floor(sg); sr = h21(si+31.0); float r14 = 0.10+0.24*fract(sr*17.0), l14 = length((fract(sg)-0.5-(vec2(h21(si+2.0),h21(si+6.0))-0.5)*0.4)*vec2(1.0,1.0+0.6*fract(sr*7.0)))/r14; stone14 = step(0.74,sr)*sqrt(max(1.0-l14*l14,0.0))*smoothstep(0.10,0.02,px14); }
-    // Prints: heel and toe, every way at once.
-    vec2 pg = q*1.45, pi = floor(pg), pf = fract(pg)-0.5; float pa = h21(pi)*6.28, pr = 0.0; pf -= (vec2(h21(pi+3.0),h21(pi+9.0))-0.5)*0.4; pf = mat2(cos(pa),-sin(pa),sin(pa),cos(pa))*pf; pr = smoothstep(0.17,0.10,length(pf*vec2(1.7,0.75)))*step(0.42,h21(pi+17.0))*smoothstep(0.09,0.02,px14); low = max(low,pr*0.55*smoothstep(0.62,0.45,lump));
-    h = 0.16*max(lump,0.33)+(0.016*clod+0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y))+0.014*stone14+0.002*sandy)*(1.0-low)-0.022*pr+(steepy>0.0 ? 0.10*steepy*vn(q*2.1) : 0.0);
-    base *= (0.70+0.30*lump+0.26*clod*(1.0-low)+0.12*grit*(1.0-low)+0.10*sandy)*mix(1.0,0.50,low); base = mix(base,vec3(0.115,0.12,0.125)*(0.5+0.9*fract(sr*53.0)),smoothstep(0.0,0.4,stone14)*(1.0-low)*0.8);
-    rough = mix(clamp(rough+0.16*(clod-0.5)+0.1*(grit-0.5)+0.2*stone14,0.12,1.0),min(rough,0.07),low); ao *= 1.0-0.25*pr;
-  } else if(kind==0 && uGlow*emit<0.05 && rough>0.2){ // leather, paint, earth: a grain, creases, and dirt where hands and weather have been
-    float pq = fwidth(q.x)+fwidth(q.y), g0 = pq<0.012 ? vn(q*150.0)*smoothstep(0.012,0.003,pq) : 0.0, g1 = pq<0.06 ? mix(0.5,vn(q*37.0+vn(q*9.0)*2.0),smoothstep(0.06,0.03,pq)) : 0.5, cr = pq<0.05 ? smoothstep(0.10,0.0,abs(vn(q*13.0+5.0)-0.5))*smoothstep(0.05,0.01,pq) : 0.0;
-    h = (0.0007*g0+0.0012*g1-0.0012*cr)*smoothstep(0.03,0.008,pq)+0.004*vn(q*4.7)*smoothstep(0.2,0.05,pq); base *= (0.66+0.42*wear+0.22*g1+0.10*g0)*(1.0-0.32*cr); rough = clamp(rough+0.24*(g1-0.5)+0.1*cr,0.14,1.0);
-  } else if(kind==13){ // skin: small, and light gets a little way into it
-    if(uWet>0.0) base = mix(vec3(dot(base,vec3(0.42,0.40,0.18))),base,0.62)*0.92;
-    base *= 0.93+0.14*vn(q*70.0); rough = clamp(rough-0.12+0.2*vn(q*23.0),0.4,0.9); soft = 1.0;
-  } else if(kind==10){ // water: broken-up sky, deep where you look straight down
-    vec2 w = vRel.xz+uDrift; float f = smoothstep(90.0,8.0,dist), t = uClock;
-    h = (0.050*vn(w*0.55+vec2(t*0.35,t*0.21))+0.022*vn(w*1.7-vec2(t*0.6,t*0.33))+0.007*vn(w*5.3+vec2(t*0.9,-t*0.7)))*f+0.05*vn(w*0.13+t*0.1);
-    base *= 0.75+0.5*vn(w*0.09); rough = mix(0.16,0.05,f);
-  }
-  if(near>0.0 && h!=0.0) N = bent(N,h*near);`
+  float wear = vn(q*1.3);
+${KINDS}  if(near>0.0 && h!=0.0) N = bent(N,h*near);
+  if(uFine.x>0.5 && which>=0) N = leant(N,vRel,q,sk.xy*lean+sl);`
 }
   // Sand settles on top and is thrown against the foot of things.
   float settle = uSand*${worm ? "0.55*smoothstep(0.55,0.95,N.y-0.5*(worn-0.3)+0.4*(1.0-ao))" : "smoothstep(0.45,0.85,N.y+0.35*(wear-0.5))"};
@@ -758,8 +746,7 @@ void main(){
   band *= smoothstep(0.035,0.075,length(ba-be*clamp(dot(ba,be)/max(1e-5,dot(be,be)),0.0,1.0)));
   uv += band*vec2(sin(uv.y*190.0+uTime*5.1)+sin(uv.x*70.0-uTime*3.0), sin(uv.x*95.0+uTime*6.3)*0.8+sin(uv.y*240.0-uTime*8.0))*0.00075;
   vec2 d = uv-0.5; vec3 c;
-  float split = uSight*0.004+uHurt*0.003;
-  if(split>0.0) c = vec3(seen(uv+d*split).r,seen(uv).g,seen(uv-d*split).b); else c = seen(uv);
+  c = seen(uv);
   // The world smears when the head turns; the sword in the hand does not.
   if(dot(uMove,uMove)>1e-7){
     vec3 s = c; float n = 1.0, off = smoothstep(0.02,0.07,length(ba-be*clamp(dot(ba,be)/max(1e-5,dot(be,be)),0.0,1.0)));
@@ -767,7 +754,12 @@ void main(){
     c = s/n;
   }
   if(uBloomOn>0.5) c += texture(uBloom,uv).rgb*uBloomStrength;
-  c = aces(c*uExposure);
+  // Clarity: what differs from its wider surroundings differs a little more, so forms stand out without bright outlines.
+  if(uSight<0.5){ vec2 e = vec2(uAspect.y/uAspect.x,1.0)*0.011; float w = 0.0, me = dot(c,vec3(0.2126,0.7152,0.0722)); me = me/(1.0+me);
+    for(int i=0;i<4;i++){ float a = float(i)*1.5708+0.4; float q = dot(seen(uv+vec2(cos(a),sin(a))*e*(i%2==0?1.0:0.6)),vec3(0.2126,0.7152,0.0722)); w += q/(1.0+q); }
+    c *= clamp(1.0+(me-w*0.25)*1.2,0.72,1.4); }
+  // What the dark hides is brought up; what is already light stays as it was, so a bright sky keeps its clouds.
+  c *= uExposure; c *= mix(1.0+0.7*uCool,1.0,smoothstep(0.03,0.55,dot(c,vec3(0.2126,0.7152,0.0722)))); c = aces(c);
   float l = dot(c,vec3(0.2126,0.7152,0.0722));
   c = mix(vec3(l),c,uSat);
   c *= vec3(1.0+uWarm*0.16,1.0,1.0-uWarm*0.24);
@@ -787,6 +779,7 @@ void main(){
   c *= 1.0-uFade;
   float bar = uBars*0.115; c *= step(bar,vUv.y)*step(vUv.y,1.0-bar);
   c = pow(max(c*uTone.x,0.0),vec3(1.0/(2.2*uTone.y)));
+  c = mix(c,c*c*(3.0-2.0*c),mix(0.18,0.35,uCool)); c = max(mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,mix(0.93,1.06,uCool)),0.0);
   c += (h(vUv*vec2(1913.0,1177.0)+fract(uTime)*17.0)-0.5)*uGrain*step(bar,vUv.y)*step(vUv.y,1.0-bar);
   // What the edge smoothing goes by. Where many frames were gathered there is nothing left to smooth.
   o = vec4(c, mix(0.5,dot(c,vec3(0.299,0.587,0.114)),uPacked>0.5 ? smoothstep(0.02,0.25,texture(uScene,uv).a) : 1.0));
@@ -807,8 +800,8 @@ void main(){
 const CRISP_FS = FXAA_FS.replace("void main(){", "void smoothed(){") + `
 void main(){
   smoothed(); vec3 m = o.rgb, a = texture(uSrc,vUv+vec2(uTexel.x,0.0)).rgb, b = texture(uSrc,vUv-vec2(uTexel.x,0.0)).rgb, c = texture(uSrc,vUv+vec2(0.0,uTexel.y)).rgb, d = texture(uSrc,vUv-vec2(0.0,uTexel.y)).rgb;
-  vec3 lo = min(m,min(min(a,b),min(c,d))), hi = max(m,max(max(a,b),max(c,d))), k = sqrt(clamp(min(lo,1.0-hi)/max(hi,1e-3),0.0,1.0))*-0.155;
-  o = vec4(clamp((m+(a+b+c+d)*k)/(1.0+4.0*k),0.0,1.0),1.0);
+  vec3 lo = min(m,min(min(a,b),min(c,d))), hi = max(m,max(max(a,b),max(c,d))), k = sqrt(clamp(min(lo,1.0-hi)/max(hi,1e-3),0.0,1.0))*-0.15;
+  o = vec4(clamp((m+(a+b+c+d)*k)/(1.0+4.0*k),lo*0.95,min(hi*1.04,vec3(1.0))),1.0);
 }`;
 
 type Level = { tex: WebGLTexture; ox: number; oz: number; cell: number; /** Lowest and highest ground in each tile. */ lo: Float32Array; hi: Float32Array };
@@ -870,6 +863,7 @@ export class SunGfx {
   /** Tiles from the middle out, so near ground is drawn first and hides the rest. */
   private order: number[] = [];
   private noise: WebGLTexture;
+  private skins: WebGLTexture;
   private multi: { multiDrawArraysWEBGL(mode: number, first: Int32Array, fo: number, counts: Int32Array, co: number, n: number): void; multiDrawElementsWEBGL(mode: number, counts: Int32Array, co: number, type: number, offsets: Int32Array, oo: number, n: number): void } | null;
   private runCount = new Int32Array(TILES * TILES);
   private runFirst = new Int32Array(TILES * TILES);
@@ -946,6 +940,7 @@ export class SunGfx {
     this.depthTexture(this.dummy, 1);
     this.lasts = [r.program(QUAD_VS, CRISP_FS), r.program(QUAD_VS, LAST_FS)];
     this.resolve = new Resolve(r, () => this.drawQuad());
+    this.skins = paintSkins(r, () => this.drawQuad());
     this.hooks = {
       noReflection: true,
       settings: { shadow: 16, reflect: false, bloomLevels: 3, bloomStep: 4, post: true, scale: 1, soft: 1, aa: true },
@@ -1187,6 +1182,9 @@ export class SunGfx {
     gl.activeTexture(gl.TEXTURE8);
     gl.bindTexture(gl.TEXTURE_2D, this.noise);
     gl.uniform1i(r.u(p, "uNoise"), 8);
+    gl.activeTexture(gl.TEXTURE12);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.skins);
+    gl.uniform1i(r.u(p, "uSkin"), 12);
     gl.activeTexture(gl.TEXTURE0);
   }
   /** Where the water's surface is, and which way the world lies under the moving eye. */

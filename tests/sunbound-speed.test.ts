@@ -296,6 +296,40 @@ test("what is shown keeps an even beat while the clock under it steps", () => {
   assert.ok(Math.abs(at - (1000 + 399 * 16.667 + 3)) < 1, "and gets there");
   assert.equal(lean(0, 90000, 16), 90000, "a new clock is taken at once");
 });
+test("a fast display gets an even sixty with everything sharp, and more only with plain room for it", () => {
+  for (const [hz, refreshes] of [[60, 1], [90, 1], [120, 2], [144, 2], [165, 3], [240, 4]]) {
+    const g = at(hz);
+    assert.equal(g.pace, refreshes, hz + " Hz");
+    // 11 ms a picture: fine at sixty, far too much for every refresh.
+    assert.equal(play(g, 60, g.want(), 11), 0);
+    assert.equal(g.level, 0, "nothing given up");
+  }
+  const g = at(120);
+  for (let i = 0; i < 2400; i++) g.frame(g.want(), 2, 4);
+  assert.equal(g.pace, 1, "plenty of room: every refresh");
+  // Then a storm: it goes back to the even beat at once, and gives up no detail for it.
+  play(g, 1, 16.7, 11);
+  assert.equal(g.pace, 2);
+  assert.equal(g.level, 0);
+  const chosen = at(120);
+  chosen.limit = 120;
+  assert.equal(chosen.pace, 1, "somebody who asks for every refresh gets it");
+});
+test("a picture stays sharp while there is detail left to give up, whatever the card says of itself", () => {
+  const f = new Flex();
+  for (let i = 0; i < 900; i++) f.frame(33.4, 30 + i * 1e-6, 1000 / 60, Flex.SHARP);
+  assert.equal(f.share, 0.76);
+  // The storm is over, and the card still says it is busy: it comes back all the same.
+  for (let i = 0; i < 60 * 60 * 3; i++) f.frame(16.7, 18 + i * 1e-6, 1000 / 60, Flex.SHARP);
+  assert.equal(f.share, 1);
+  f.reset();
+  for (let i = 0; i < 900; i++) f.frame(16.7, 18 + i * 1e-6, 1000 / 60, Flex.SHARP);
+  assert.equal(f.share, 1, "no frame was late: nothing is wrong");
+  f.reset();
+  const g = at(60);
+  for (let i = 0; i < 900; i++) f.frame(33.4, 6 + i * 1e-6, 1000 / 60), g.frame(33.4, 2, 6);
+  assert.deepEqual([f.share, g.level], [1, 0], "late, but not for want of a faster card");
+});
 test("the picture's size gives way within a few frames, comes back when there is room, and does not hunt", () => {
   const f = new Flex();
   // What the card needs: `full` ms at the full size, less for a smaller one.

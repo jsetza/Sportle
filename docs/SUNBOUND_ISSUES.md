@@ -82,3 +82,9 @@ See `docs/SUNBOUND_PERFORMANCE.md`, "Stormspire".
 - **Cause:** once a blow was near, the plan was to stay wherever you stood, sheltered or not.
 - **Fix:** the nearest rib while there is time, "Raise your guard and hold it" while it blows, and no walk round a mast already in reach.
 - **Regression test:** `tests/sunbound-shakes.test.ts`.
+
+## 14. Grainy and soft on a fast screen
+- **Reproduce:** version of 2026-12-28 on a 120 Hz Retina screen, or `node scripts/dev/sunbound-play.mjs . 10 120`: 16% of the screen's pixels.
+- **Cause:** Auto asked for every refresh and paid for it with the picture's size; then film grain was sharpened on top.
+- **Fix:** an even 60 with every pixel first; the size comes back even when the card says it is busy; no film grain; painted surfaces instead of noise.
+- **Regression test:** `tests/sunbound-speed.test.ts`.

@@ -1,5 +1,16 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## SUNBOUND: no grain, and every pixel of the screen (2026-12-28)
+
+**Built, not yet on the live site.** The owner found the last look "still grainy" and soft. Both were real:
+
+- **Too few pixels.** On a 120 Hz Retina laptop, Auto chased 120 pictures a second by shrinking the picture to 1200×680, 16% of the screen. At 60 Hz it drew about 44%. Now a fast screen gets an even 60 with everything sharp, and more only when there is plain room; the picture is not made smaller than 76% a side while there is other detail to give up.
+- **Grain put there on purpose.** Film grain was added and then sharpened, and every material carried noise finer than a pixel. Both are gone. Surfaces are now eight painted, repeating pictures (`src/client/sunboundskin.ts`, made by the card at the start, nothing downloaded), read at the size they are seen.
+- **Seventeen versions** were drawn from the same places and compared ([table](SUNBOUND_PERFORMANCE.md#seventeen-looks-side-by-side-2026-12-28)); the last was kept. It also mends dashed joints between stones, speckle on cut corners, dark dots along edges and coloured fringes, gives the shields round edges and the far soldiers proper boots, and brings night scenes up out of the murk. The desert keeps its colours.
+- **Speed**, in the thick of the wall battle on Auto while turning: 60 pictures a second, 0 late of 600, at 100% of the screen's pixels ([numbers](SUNBOUND_PERFORMANCE.md#seventeen-looks-side-by-side-2026-12-28)). Each picture is dearer for the card than before, so a weaker one will give up detail sooner.
+- **Checks**: 886 tests, all 25 missions by scripted thumb on three levels and by stick, eight browser checks, no flicker found at the beach and wall, no model built late. Without a graphics card the page starts about 1.5 s later than before.
+- **Not tested**: a real 120 Hz screen (its beat was imitated), Safari, Firefox, other graphics cards. No real phone.
+
 ## SUNBOUND: sharper, heavier, and spoken aloud (2026-12-28)
 
 **Merged to main and live since 2026-12-28** ([pull request 16](https://github.com/jsetza/Sportle/pull/16)). Asked for by the owner after playing: a tower that unfolds and fires, a picture that does not look old or soft, armies that charge together, more bombing, more music, longer hints, no flicking, spoken dialogue, and better graphics and physics. **No person has played or listened to this version yet, and no real phone has been used.**

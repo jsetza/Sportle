@@ -204,6 +204,38 @@ A hundred ships overhead and two armies of a thousand on the ground. One Apple M
 - **The first version of the new look was much slower** (ground 22.7 median, four players 25.5). Causes: debris asked every wall on the map, soldiers were whole at every distance and in every pass, the sky was drawn under everything, and patterns were worked out finer than a pixel.
 - **Not measured:** a slower computer, a phone's own screen, a real network.
 
+## Seventeen looks, side by side (2026-12-28)
+
+Same four places, one M5 Mac, 1512×860 at two pixels to a point. "Calm" is how rough the quiet parts of the picture are (grain; less is better), "edges" how hard its edges are (sharpness; more is better), at the wall. The times wait for the card after every picture, so they only compare with each other. Drawn with `scripts/dev/sunbound-looks.mjs`.
+
+| | Version | ms | Calm | Edges | Verdict |
+|---|---|---|---|---|---|
+| 1 | The live one | 16.1 | 10.0 | 21 | grainy |
+| 2 | The live one as Auto left it at 120 Hz | 13.9 | 9.8 | 18.5 | grainy and soft: what the owner saw |
+| 3 | Every pixel, old surfaces | 19.6 | 10.1 | 24 | sharp grain |
+| 4 | Plain surfaces, no film grain | 20.1 | 1.6 | 20.8 | clean, but a toy |
+| 5 | Four samples a pixel | 81 | | | far too slow |
+| 6 | Painted surfaces | 19.1 | 2.6 | 23.5 | right idea; blobs in the mud |
+| 7 | Natural stones, round shields, boots | 19.1 | 2.6 | 24.0 | still murky |
+| 8, 9 | Contrast against the surroundings, a little and more | 20.2 | 2.4 | 25.7 | clearer |
+| 10 to 13 | Brighter; three strengths of sharpening; shaded corners | 20.1 | 3.5 | 35.2 | clear; bright skies burn out |
+| 14 | Slopes worked out exactly | 20.3 | 4.1 | 35.2 | solid; speckled corners |
+| 15, 16 | Only the dark brought up | 20.2 | 3.1 | 36.1 | good; dots along edges |
+| **17** | **Joints, corners and dots mended** | **19.9** | **3.9** | **32.9** | **kept** |
+
+Real play, nothing waiting for the card (`scripts/dev/sunbound-play.mjs`): the wall battle on Auto, turning, ten seconds.
+
+| Screen | Version | Pictures a second | Late | Worst in a hundred | Pixels drawn |
+|---|---|---|---|---|---|
+| 60 Hz | live | 60.0 | 0 of 600 | 18.6 ms | 44% |
+| 60 Hz | new | 60.0 | 0 of 600 | 18.0 ms | 100% |
+| 120 Hz, imitated | live | 72.9 | 0 of 729 | 17.3 ms | 16% |
+| 120 Hz, imitated | new | 60.0 | 0 of 600 | 18.9 ms | 100% |
+
+It is not free: at 2560×1440 on High the card needs 17.0 ms against 14.0 in the ground battle, 14.5 against 12.1 at the tower and 11.6 against 11.4 in flight, for 42% more pixels. The second sun's shadows are the dearest single thing left.
+
+What the automatic setting goes by has changed too: late pictures, not the card's own times, which read high whenever the card has time to spare; and a late picture counts only when the card or the page was busy.
+
 ## Still to test by hand
 
 - Any phone: hand-to-screen delay filmed in slow motion, on Wi-Fi and cellular; vibration; Safari's use of the WebSocket line and the worker.

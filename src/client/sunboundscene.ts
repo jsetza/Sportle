@@ -1086,7 +1086,7 @@ export class SunScene {
       f.vp = k.vp, f.handVP = k.hand, f.invVP = k.inv;
     }
     this.gfx.timer.begin();
-    this.r.frame(...this.drawnAt, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.55, focus: [0.5, 0.5] }, this.t);
+    this.r.frame(...this.drawnAt, light, [draw], { rgbSplit: 0, speedLines: 0, flash: 0, vignette: 0.28, focus: [0.5, 0.5] }, this.t);
     this.gfx.timer.end();
   }
   /** The next moment of a replay: its two snapshots, with what happened between them happening again. */
@@ -1152,7 +1152,7 @@ export class SunScene {
     this.h = h;
     this.whole = world;
     const quick = this.look0.auto && this.look0.autoScale && !document.hidden,
-      s = quick && !this.still ? this.flex.frame(gap, this.gfx.timer.last, this.governor.want()) : quick ? this.flex.share : 1;
+      s = quick && !this.still ? this.flex.frame(gap, this.gfx.timer.last, this.governor.want(), this.governor.level >= 6 ? undefined : Flex.SHARP) : quick ? this.flex.share : 1;
     this.drawnAt = s === 1 ? world : [Math.round((world[0] * s) / 8) * 8, Math.round((world[1] * s) / 8) * 8];
     this.gfx.hooks.out = [w, h];
   }
@@ -1247,7 +1247,7 @@ export class SunScene {
   private base(look: Look, yaw: number, pitch: number, fov: number): Omit<Frame, "vp" | "handVP" | "invVP" | "items"> {
     return {
       eye: this.eye, look, puffs: this.motes.data, puffCount: 0, trail: NONE, marks: NONE, wind: 0.42, storm: [-0.6, -0.8, 0.055, 0.45], bumps: NONE, terrain: true, soil: [0, 0, 0, 0],
-      grade: { sight: this.sharp, hurt: this.hurt, fade: 0, bars: 0, warm: 0, move: [0, 0], heat: this.gfx.q.air ? 0.75 : 0, horizon: 0.5 - Math.tan(pitch) / Math.tan((fov * RAD) / 2) / 2, grain: 0.009, sat: 1.04, blade: this.seg, flash: this.flash },
+      grade: { sight: this.sharp, hurt: this.hurt, fade: 0, bars: 0, warm: 0, move: [0, 0], heat: this.gfx.q.air ? 0.75 : 0, horizon: 0.5 - Math.tan(pitch) / Math.tan((fov * RAD) / 2) / 2, grain: 0.002, sat: 1.04, blade: this.seg, flash: this.flash },
     };
   }
   // ——— the opening ———
