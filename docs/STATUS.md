@@ -2,7 +2,7 @@
 
 ## SUNBOUND: sharper, heavier, and spoken aloud (2026-12-28)
 
-On the branch `sunbound-remaster`, **not merged and not live**. Asked for by the owner after playing: a tower that unfolds and fires, a picture that does not look old or soft, armies that charge together, more bombing, more music, longer hints, no flicking, spoken dialogue, and better graphics and physics. **No person has played or listened to this version yet, and no real phone has been used.**
+**Merged to main and live since 2026-12-28** ([pull request 16](https://github.com/jsetza/Sportle/pull/16)). Asked for by the owner after playing: a tower that unfolds and fires, a picture that does not look old or soft, armies that charge together, more bombing, more music, longer hints, no flicking, spoken dialogue, and better graphics and physics. **No person has played or listened to this version yet, and no real phone has been used.**
 
 - **Stormspire unfolds.** Fourteen arms slide out, bend upright and fire. It spares its own soldiers; its shots fall on the player and our side.
 - **Both armies charge at once.** Ours wait at the ramps and go when the player is out. Opponents are placed beforehand in ranks and step out of those ranks to fight. Our ships bomb the Crown's side, with more losses there.
