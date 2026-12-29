@@ -71,10 +71,10 @@ export class SpireShow {
     // Everything that was on top of it: dirt in columns, a wall of dust, whole rooms of basalt thrown over the port.
     const f = smooth(0, 1.4, t) * (1 - smooth(7.4, 11, t));
     for (let i = 0; i < k.dt * (k.low ? 16 : 44) * f; i++) this.dust(k, 1 + Math.random(), 12);
-    for (let i = 0; i < k.dt * (k.low ? 8 : 22) * f; i++) { const a = Math.random() * TAU, w = 14 + 26 * Math.random(); k.puff({ x: PIT.x + Math.cos(a) * 60, y: 8, z: PIT.z + Math.sin(a) * 60, vx: Math.cos(a) * w, vy: 45 + 75 * Math.random(), vz: Math.sin(a) * w, life: 4.4 + Math.random() * 2, s0: 8, s1: 34, r: 0.2, g: 0.115, b: 0.07, a: 0.9, drag: 0.3, fall: 14 }); }
+    for (let i = 0; i < k.dt * (k.low ? 8 : 22) * f; i++) { const a = Math.random() * TAU, w = 14 + 26 * Math.random(); k.puff({ x: PIT.x + Math.cos(a) * PIT.r * 0.91, y: 8, z: PIT.z + Math.sin(a) * PIT.r * 0.91, vx: Math.cos(a) * w, vy: 45 + 75 * Math.random(), vz: Math.sin(a) * w, life: 4.4 + Math.random() * 2, s0: 8, s1: 34, r: 0.2, g: 0.115, b: 0.07, a: 0.9, drag: 0.3, fall: 14 }); }
     // The fire it stands in down there, on the underside of everything it throws up.
-    for (let i = 0; i < k.dt * (k.low ? 10 : 26) * f; i++) { const a = Math.random() * TAU, q = 30 + 34 * Math.random(); k.puff({ x: PIT.x + Math.cos(a) * q, y: 4, z: PIT.z + Math.sin(a) * q, vx: Math.cos(a) * 9, vy: 34 + 46 * Math.random(), vz: Math.sin(a) * 9, life: 1.8 + Math.random(), s0: 16, s1: 40, r: 1, g: 1, b: 1, a: -0.9, drag: 0.7, seed: 1 + Math.random() }); }
-    for (let i = 0; i < k.dt * (k.low ? 60 : 190) * f; i++) { const a = Math.random() * TAU; k.puff({ x: PIT.x + Math.cos(a) * 50, y: 6, z: PIT.z + Math.sin(a) * 50, vx: Math.cos(a) * 26 * Math.random(), vy: 40 + 70 * Math.random(), vz: Math.sin(a) * 26 * Math.random(), life: 2 + 2 * Math.random(), s0: 0.5, s1: 0.2, r: 10, g: 4, b: 1.1, a: -1, drag: 0.4, stretch: 0.05, fall: 14 }); }
+    for (let i = 0; i < k.dt * (k.low ? 10 : 26) * f; i++) { const a = Math.random() * TAU, q = PIT.r * (0.45 + 0.52 * Math.random()); k.puff({ x: PIT.x + Math.cos(a) * q, y: 4, z: PIT.z + Math.sin(a) * q, vx: Math.cos(a) * 9, vy: 34 + 46 * Math.random(), vz: Math.sin(a) * 9, life: 1.8 + Math.random(), s0: 16, s1: 40, r: 1, g: 1, b: 1, a: -0.9, drag: 0.7, seed: 1 + Math.random() }); }
+    for (let i = 0; i < k.dt * (k.low ? 60 : 190) * f; i++) { const a = Math.random() * TAU; k.puff({ x: PIT.x + Math.cos(a) * PIT.r * 0.76, y: 6, z: PIT.z + Math.sin(a) * PIT.r * 0.76, vx: Math.cos(a) * 26 * Math.random(), vy: 40 + 70 * Math.random(), vz: Math.sin(a) * 26 * Math.random(), life: 2 + 2 * Math.random(), s0: 0.5, s1: 0.2, r: 10, g: 4, b: 1.1, a: -1, drag: 0.4, stretch: 0.05, fall: 14 }); }
     k.burst(PIT.x, 30, PIT.z + 70, 420 * f);
     this.wrath.blasts.flash = Math.max(this.wrath.blasts.flash, 0.16 * f * (0.7 + 0.3 * Math.sin(k.t * 23) * Math.sin(k.t * 7.3)));
     const n = Math.floor(t * 4);
@@ -154,8 +154,8 @@ export class SpireShow {
     }
     if (t > 1) return;
     // Dirt and water run off it while it comes up; afterwards smoke, from low down, and steam round its feet.
-    if (low > 1) for (let i = 0; i < k.dt * (k.low ? 20 : 60); i++) { const a = Math.random() * TAU, y = 20 + Math.random() * Math.max(10, rise * 300), w = 46 - y * 0.05; k.puff({ x: base[0] + Math.cos(a) * w, y, z: base[2] + Math.sin(a) * w * 0.86, vx: Math.cos(a) * 5, vy: 10 * (1 - rise), vz: Math.sin(a) * 5, life: 2.4 + Math.random(), s0: 1.6, s1: 7, r: 0.09, g: 0.085, b: 0.08, a: 0.6, drag: 0.3, fall: 16 }); }
-    if (k.vis(k.rel(...mid), 200) && Math.random() < k.dt * (k.low ? 1.2 : 3)) { const a = Math.random() * TAU, y = [0.46, 0.7, 1][Math.floor(Math.random() * 3)] * BODY.vents * BIG; k.puff({ x: base[0] + Math.cos(a) * 44, y, z: base[2] + Math.sin(a) * 38, vx: 5, vy: 5, vz: 2, life: 8 + Math.random() * 4, s0: 9, s1: 40, r: 0.05, g: 0.05, b: 0.055, a: 0.42, drag: 0.06 }); }
+    if (low > 1) for (let i = 0; i < k.dt * (k.low ? 20 : 60); i++) { const a = Math.random() * TAU, y = 20 + Math.random() * Math.max(10, rise * 58 * BIG), w = 8.8 * BIG - y * 0.05; k.puff({ x: base[0] + Math.cos(a) * w, y, z: base[2] + Math.sin(a) * w * 0.86, vx: Math.cos(a) * 5, vy: 10 * (1 - rise), vz: Math.sin(a) * 5, life: 2.4 + Math.random(), s0: 1.6, s1: 7, r: 0.09, g: 0.085, b: 0.08, a: 0.6, drag: 0.3, fall: 16 }); }
+    if (k.vis(k.rel(...mid), 200) && Math.random() < k.dt * (k.low ? 1.2 : 3)) { const a = Math.random() * TAU, y = [0.46, 0.7, 1][Math.floor(Math.random() * 3)] * BODY.vents * BIG; k.puff({ x: base[0] + Math.cos(a) * 8.5 * BIG, y, z: base[2] + Math.sin(a) * 7.3 * BIG, vx: 5, vy: 5, vz: 2, life: 8 + Math.random() * 4, s0: 9, s1: 40, r: 0.05, g: 0.05, b: 0.055, a: 0.42, drag: 0.06 }); }
     // Furnaces: what is under it stands in their light.
     if (!atPit) k.burst(SPIRE.x, 46, SPIRE.z + 12, 150 * (0.9 + 0.1 * Math.sin(k.t * 5)));
   }
