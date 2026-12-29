@@ -368,9 +368,11 @@ try {
   // Cameras, poses, a photograph and a look back.
   const view = () => tv.evaluate(() => document.getElementById("optView").value);
   await tv.keyboard.press("KeyY");
-  assert.equal(await view(), "shoulder", "Y changes the camera");
-  for (let i = 0; i < 3; i++) await tv.keyboard.press("KeyY");
-  assert.equal(await view(), "first");
+  assert.equal(await view(), "first", "Y changes the camera, from the one that chooses for itself");
+  const cameras = await tv.evaluate(() => document.getElementById("optView").options.length);
+  for (let i = 1; i < cameras; i++) await tv.keyboard.press("KeyY");
+  assert.equal(await view(), "auto", "and round to it again");
+  await until("in the open they are seen from behind", () => tv.evaluate(() => document.body.classList.contains("outside")), 6000);
   await settled();
   await until("the cut is over: nobody poses in the middle of one", async () => !(await state()).sw, 4000);
   await tv.keyboard.down("KeyB");

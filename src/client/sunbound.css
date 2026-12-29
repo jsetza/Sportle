@@ -898,6 +898,18 @@
 #tip {
   bottom: calc(18vh - var(--pad));
 }
+/* Seen from behind, the hero stands where the words were: they go lower, and beside. */
+.outside #subtitle {
+  bottom: calc(3.4vh - var(--pad));
+}
+.outside #tip {
+  left: auto;
+  right: 1.5vw;
+  bottom: calc(24vh - var(--pad));
+  transform: none;
+  max-width: min(34ch, 40vw);
+  text-align: right;
+}
 #freeMouse {
   top: 27%;
 }

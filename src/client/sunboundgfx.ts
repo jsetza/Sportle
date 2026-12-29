@@ -33,7 +33,7 @@ export type Item = {
   bones: Float32Array;
   /** Sand settling on upward faces (0..1). */
   sand?: number;
-  /** Multiplies colour; alpha > 0 adds a flash of that colour. */
+  /** Alpha > 0: a flash of this colour. Alpha < 0: that much light of this colour of their own, from where the camera is and round the edge. */
   flash?: [number, number, number, number];
   glow?: number;
   /** 0 = whole, 1 = gone (falls apart into sand). */
@@ -596,7 +596,8 @@ ${worm ? "" : `  // Wet air and a pale west: every outline has a thin line of th
 `}  float heat = emit*uGlow; vec3 fire = ${worm ? "burn" : "vC"};
   // The hottest things burn white at the middle and keep their colour at the rim.
   c += mix(fire,vec3(1.0,0.76,0.42)*max(fire.r,max(fire.g,fire.b)),smoothstep(2.6,7.0,heat)*nv*nv*0.5)*heat;
-  c = mix(c, uFlash.rgb, uFlash.a);
+  if(uFlash.a<0.0) c -= base*uFlash.rgb*uFlash.a*(0.35+0.65*nv+2.2*pow(1.0-nv,3.0))*ao;
+  c = mix(c, uFlash.rgb, max(uFlash.a,0.0));
   c = fogged(c, vRel, vRel.y+uEyeY);
   fragColor = finish(c);
 }`;

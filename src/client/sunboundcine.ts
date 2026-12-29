@@ -121,13 +121,13 @@ export function poseInHand(k: PoseKind | null, t: number, hand: 1 | -1): Hold | 
 }
 
 // ——— where the camera stands ———
-export type View = "first" | "shoulder" | "follow" | "wide";
-export const VIEWS: readonly { id: View; name: string }[] = [{ id: "first", name: "Your own eyes" }, { id: "shoulder", name: "Behind the shoulder" }, { id: "follow", name: "Following" }, { id: "wide", name: "Wide" }];
+export type View = "auto" | "first" | "shoulder" | "follow" | "wide";
+export const VIEWS: readonly { id: View; name: string }[] = [{ id: "auto", name: "Best for the moment" }, { id: "first", name: "Your own eyes" }, { id: "shoulder", name: "Behind the shoulder" }, { id: "follow", name: "Following" }, { id: "wide", name: "Wide" }];
 /** Right, up and back from the eye, turned with the view. */
 export function armOf(v: View, riding: boolean, sled: boolean): V3 {
   if (riding) return v === "shoulder" ? [1.6, 1.3, 6.5] : v === "follow" ? [0, 8, 27] : [30, 9, 12];
   if (sled) return v === "shoulder" ? [0.9, 1.5, 5] : v === "follow" ? [0, 2.6, 8.5] : [5, 4.5, 14];
-  return v === "shoulder" ? [0.92, 0.4, 3.1] : v === "follow" ? [0, 0.75, 4.3] : [1.2, 2, 7.2];
+  return v === "shoulder" ? [0.92, 0.4, 3.1] : v === "follow" ? [0.48, 0.56, 3.65] : [1.2, 2, 7.2];
 }
 export type Shot = { eye: V3; yaw: number; pitch: number; roll: number; fov: number };
 /** Look from one place at another. */

@@ -93,6 +93,10 @@ export type Body = {
   time: number;
   /** The slope underfoot, rise per metre to the right and behind: each foot finds its own height. */
   slope?: [number, number];
+  /** Running rather than walking (0..1): longer strides, heels up behind, both feet off the ground between them. */
+  run?: number;
+  /** Stepped into a blow, the right foot leading (0..1). */
+  feet?: number;
   /** Where the left hand goes when it isn't on the sword; a sword hung at the hip instead of held; and how far down they are sitting. */
   left?: V3;
   sheath?: { p: V3; q: Q4 };
@@ -107,7 +111,8 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
     root = qmul(ry(-b.h), b.tilt);
   const set = (i: number, q: Q4, p: V3) => matrix(out, i, qmul(root, q), add(b.p, mul(qrot(root, p), b.scale)), b.scale);
   const breath = Math.sin(b.time * 1.7) * 0.006,
-    bob = Math.abs(Math.sin(b.phase)) * 0.035 * b.pace;
+    run = b.run ?? 0,
+    bob = Math.abs(Math.sin(b.phase)) * (0.035 + 0.045 * run) * b.pace - 0.05 * run;
   // On a slope the lower foot decides how far the hips can stand up.
   const low = b.slope ? Math.min(0.16, (Math.abs(b.slope[0]) * S.width + Math.abs(b.slope[1]) * (0.13 * b.stance + 0.2 * b.pace)) * 0.7) : 0;
   const hips: V3 = [0, S.hip - low - b.crouch - 0.02 + bob + breath * 0.5, b.lean * -0.12 + b.crouch * 0.12];
@@ -141,9 +146,11 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
   for (const [sd, T, K, F] of [[1, BONE.legR, BONE.shinR, BONE.footR], [-1, BONE.legL, BONE.shinL, BONE.footL]] as const) {
     const top = add(hips, qrot(hq, [sd * S.width, -0.03, 0]));
     const f = b.phase + (sd > 0 ? 0 : Math.PI),
-      along = Math.sin(f) * 0.34 * b.pace,
-      up = Math.max(0, Math.cos(f)) * 0.15 * b.pace;
-    const foot: V3 = [sd * (S.width + 0.03 + b.stance * 0.07) + b.go[0] * along, 0.075 + up, b.go[1] * along + sd * -0.13 * b.stance + 0.02];
+      along = Math.sin(f) * (0.34 + 0.2 * run) * b.pace,
+      // A runner's heel comes up behind before the knee drives through.
+      up = Math.max(0, Math.cos(f)) * (0.15 + run * (0.08 + 0.36 * (0.5 - 0.5 * Math.sin(f)))) * b.pace,
+      into = (b.feet ?? 0) * (sd > 0 ? -0.36 : 0.3);
+    const foot: V3 = [sd * (S.width + 0.03 + b.stance * 0.07 - run * 0.06) + b.go[0] * along, 0.075 + up, b.go[1] * along + sd * -0.13 * b.stance + 0.02 + into];
     if (b.sit) {
       // Cross-legged: each foot tucked in front of the other knee.
       foot[0] = lerp(foot[0], sd * -0.1, b.sit);
@@ -154,7 +161,7 @@ export function poseBody(b: Body, out = new Float32Array(BONES * 16)) {
     const l = reach(top, foot, S.thigh, S.shin, [sd * (0.18 + 1.6 * (b.sit ?? 0)), 0, -1]);
     set(T, l.upper, top);
     set(K, l.lower, l.mid);
-    set(F, qmul(qmul(ry(sd * -0.14 - b.stance * (sd > 0 ? 0 : 0.35)), rx(-up * 2.2)), b.slope ? qmul(rx(-Math.atan(b.slope[1]) * (1 - Math.min(1, up * 6))), rz(Math.atan(b.slope[0]) * (1 - Math.min(1, up * 6)))) : LEVEL_FOOT), l.end);
+    set(F, qmul(qmul(ry(sd * -0.14 - b.stance * (sd > 0 ? 0 : 0.35)), rx(-up * 2.2 - (sd < 0 ? 0.5 * (b.feet ?? 0) : 0))), b.slope ? qmul(rx(-Math.atan(b.slope[1]) * (1 - Math.min(1, up * 6))), rz(Math.atan(b.slope[0]) * (1 - Math.min(1, up * 6)))) : LEVEL_FOOT), l.end);
   }
   // The cloak trails from the shoulders on two joints.
   const top = add(chest, qrot(cq, [0, 0.3, 0.045])),
