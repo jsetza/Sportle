@@ -1,8 +1,19 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## SUNBOUND: a landing half as long, in a cabin with its lights on (2026-12-28)
+
+**Built, not yet on the live site.** The owner: "make the ship land faster it takes way too long".
+
+- **From the storm to the green light and the freed bar: 125 seconds before, 73 now**, for a scripted player who does everything right. The storm goes from 38 to 28, the harbour guns from 39 to 26, the touchdown from 48 to 20. The whole mission goes from 182 to 131.
+- **How:** the flight's clock runs faster where nothing is asked of the player (`paceAt` in `src/shared/sunboundfleet.ts`) and eases between speeds. Ships, sounds and weather are told by that clock, so they stay together. It runs at its old speed for Forty's last words and the count of the capsules, which used to be hurried once the ship was level.
+- **The cabin was almost black, and its lamps showed the wrong colour**, since the mission was first built: the lamps' strength had a minus sign and took light away. It is now red until she is down and green after, and the soldiers in it can be seen.
+- **The army is in its lines when the hatch opens**; anybody still on the way is put there while the door is shut.
+- **Checks**: 887 tests, all 25 missions by scripted thumb on three levels and by stick, eight browser checks, no flicker in the storm, the guns or the touchdown.
+- **Not tested**: nobody has timed it by hand; no real phone.
+
 ## SUNBOUND: no grain, and every pixel of the screen (2026-12-28)
 
-**Built, not yet on the live site.** The owner found the last look "still grainy" and soft. Both were real:
+**Merged to main and live since 2026-12-28, 22:03** ([pull request 17](https://github.com/jsetza/Sportle/pull/17)). The owner found the last look "still grainy" and soft. Both were real:
 
 - **Too few pixels.** On a 120 Hz Retina laptop, Auto chased 120 pictures a second by shrinking the picture to 1200×680, 16% of the screen. At 60 Hz it drew about 44%. Now a fast screen gets an even 60 with everything sharp, and more only when there is plain room; the picture is not made smaller than 76% a side while there is other detail to give up.
 - **Grain put there on purpose.** Film grain was added and then sharpened, and every material carried noise finer than a pixel. Both are gone. Surfaces are now eight painted, repeating pictures (`src/client/sunboundskin.ts`, made by the card at the start, nothing downloaded), read at the size they are seen.

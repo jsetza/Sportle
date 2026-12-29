@@ -94,6 +94,27 @@ test("guns left alone cost ships, one at a time and never more than two", () => 
   assert.ok(p.run(90, () => p.follow(), () => g.stage === "land"), "and the way back in is still there");
   assert.equal(g.op!.x, EXTRA.length, "a ship that is gone stays gone");
 });
+test("from the storm to the open bay is short, the count is not hurried, and the shore is in its lines", () => {
+  const { g, p } = at("r_drop", "storm"), said: string[] = [], when: Record<string, number> = {};
+  const from = g.time;
+  let was = g.props.fly, stage = g.stage, step = 0, most = 0;
+  assert.ok(p.run(120, () => {
+    p.follow();
+    if (g.sub && said.at(-1) !== g.sub) said.push(g.sub), (when[g.sub.slice(0, 11)] = g.time);
+    if (g.stage !== stage) step = 0;
+    const now = g.stage === "exit" ? was : g.props.fly - was;
+    // How suddenly she speeds up or slows down, not how fast she is.
+    if (g.stage !== "exit" && g.props.fly < 186) (most = Math.max(most, step ? Math.abs(now - step) : 0)), (step = now), (was = g.props.fly);
+    if (g.stage !== stage) (stage = g.stage), (step = 0);
+  }, () => g.stage === "exit"), "stuck at " + g.stage);
+  assert.ok(g.time - from < 80, "took " + (g.time - from));
+  assert.ok(most < 0.008, "the clock jumped by " + most);
+  const i = said.findIndex((l) => l.startsWith("MARO: One, two"));
+  assert.match(said[i + 1], /^MARO: Five/, "nobody talks over the count");
+  assert.ok(when["MARO: Five."] - when["MARO: One, "] > 3, "four lights and a wait");
+  p.run(0.1);
+  for (const c of g.army!.cos) if (!c.side && c.no !== 7 && c.n && c.front <= 3) assert.ok(Math.hypot(c.dx, c.dz) < 3, "company " + c.no + " is still " + Math.hypot(c.dx, c.dz) + " m short");
+});
 test("The Drop is played from the first shot to the open hatch, and nothing is won for it", () => {
   const { g, p } = fresh(), said: string[] = [], stages: string[] = [];
   assert.ok(p.run(420, () => { p.follow(); heard(g, said); if (stages.at(-1) !== g.stage) stages.push(g.stage); }, () => g.mission === "r_shore"), "stuck at " + g.stage + " " + JSON.stringify(g.props));

@@ -680,7 +680,7 @@ export class FrontView {
     const landing = v.mission === "r_drop" && (st === "land" || st === "exit"), green = landing && (p.green !== undefined || st === "exit"), dark = v.mission === "r_drop" && st === "storm" && this.st > 1.2 ? 1 : 0;
     if (!(v.mission === "r_shore") && !hover && v.mission !== "r_line") {
       put(green ? "cabinlight:green" : "cabinlight:red", Q, at(0, 0, SEVEN.z), 1, { glow: dark ? 0.05 : 1, shadow: false });
-      if (!dark) for (const z of [140.6, 145, 149.4]) lamps.push(...at(0, SEVEN.deck + 2.45, z), -(green ? 1.5 : 0.95));
+      if (!dark) for (const z of [140.6, 145, 149.4]) lamps.push(...at(0, SEVEN.deck + 2.45, z), green ? 0.75 : 0.95);
     }
     lamps.push(...at(-0.4, SEVEN.gun.y + 0.7, SEVEN.gun.z - 0.2), 0.32);
     if (yard || v.mission === "r_shore" || (v.mission === "r_line" && !p.seat && !c) || hover || (up && !c)) return;

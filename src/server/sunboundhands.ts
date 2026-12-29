@@ -69,7 +69,7 @@ export function trimmed(g: Sun, dt: number, t: number, ready: number, helped: st
   p.waveAt = r3(g.st + (p.wave === 3 ? 0 : 5));
   delete p.help;
   delete p.tryAt;
-  if (p.wave === 3) say(g, done);
+  if (p.wave === 3 && done) say(g, done);
 }
 
 // ——— a wheel and a raised mark ———
