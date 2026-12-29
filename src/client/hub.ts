@@ -1,32 +1,10 @@
-import {HockeyScene} from "./hockeyscene.ts";
 import {TITLE as HOCKEY_TITLE} from "../shared/hockey.ts";
-import { RowScene } from "./rowscene.ts";
-import { SunScene } from "./sunboundscene.ts";
-import { TITLE as ROWING_TITLE, RACE_COURSES as ROW_COURSES } from "../shared/rowing.ts";
+import { TITLE as ROWING_TITLE } from "../shared/rowing.ts";
 // Sportle start screen (owner request): a short "Welcome to Sportle" intro, then a big
 // game picker: a strip of games along the bottom (swipe, scroll, arrow keys or ‹ ›; Enter plays),
 // with the chosen game's own 3D scene filling the screen above it.
 
-import { PulseScene } from "./pulsescene.ts";
 import type { Scene } from "./scene.ts";
-import { BowlScene } from "./bowlscene.ts";
-import { KartScene } from "./kartscene.ts";
-import { BoxScene } from "./boxscene.ts";
-import { RINGS } from "../shared/boxing.ts";
-import { GolfScene } from "./golfscene.ts";
-import { COURSES } from "../shared/golf.ts";
-import { FishScene } from "./fishscene.ts";
-import { SliceScene } from "./slicescene.ts";
-import { ENVS as SLICE_ENVS } from "../shared/slice.ts";
-import { DerbyScene } from "./derbyscene.ts";
-import { PokerScene } from "./pokerscene.ts";
-import { LANES } from "../shared/bowling.ts";
-import { TRACKS } from "../shared/kart.ts";
-import { GlideScene } from "./glidescene.ts";
-import { COURSES as GLIDE_COURSES } from "../shared/glide.ts";
-import { JetScene } from "./jetscene.ts";
-import { MAPS as JET_MAPS, TIMES as JET_TIMES } from "../shared/jets.ts";
-import { BomberScene } from "./bomberscene.ts";
 
 const PICKLE_ART = `<svg viewBox="0 0 320 200" aria-hidden="true">
   <defs><linearGradient id="hpFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a0d18"/><stop offset="1" stop-color="#b3213b"/></linearGradient></defs>
@@ -242,6 +220,118 @@ export interface Hub {
   readonly open: boolean;
 }
 
+type Shown = { scene: Pick<Scene, "raf" | "render">; next?: () => void };
+type Make = (canvas: HTMLCanvasElement) => Shown;
+/** Each pick shows the next of `list`. */
+const cycle = <T>(list: readonly T[], show: (x: T, i: number) => void) => {
+  let i = -1;
+  return () => show(list[(i = (i + 1) % list.length)], i);
+};
+/** Each game's own scene. Its code is fetched only when that game is on screen: together they are most of Sportle. */
+const SCENES = {
+  bowl: async (): Promise<Make> => {
+    const [{ BowlScene }, { LANES }] = await Promise.all([import("./bowlscene.ts"), import("../shared/bowling.ts")]);
+    return (canvas) => {
+      const scene = new BowlScene(canvas);
+      return { scene, next: cycle(LANES, (l) => scene.setLane(l.id)) };
+    };
+  },
+  kart: async (): Promise<Make> => {
+    const [{ KartScene }, { TRACKS }] = await Promise.all([import("./kartscene.ts"), import("../shared/kart.ts")]);
+    return (canvas) => {
+      const scene = new KartScene(canvas);
+      return { scene, next: cycle(TRACKS, (t) => scene.setTrack(t.id)) };
+    };
+  },
+  box: async (): Promise<Make> => {
+    const [{ BoxScene }, { RINGS }] = await Promise.all([import("./boxscene.ts"), import("../shared/boxing.ts")]);
+    return (canvas) => {
+      const scene = new BoxScene(canvas);
+      return { scene, next: cycle(RINGS, (r) => scene.setRing(r.id)) };
+    };
+  },
+  golf: async (): Promise<Make> => {
+    const [{ GolfScene }, { COURSES }] = await Promise.all([import("./golfscene.ts"), import("../shared/golf.ts")]);
+    return (canvas) => {
+      const scene = new GolfScene(canvas);
+      return { scene, next: cycle(COURSES, (c) => scene.setHole("course", c.id, 0)) };
+    };
+  },
+  derby: async (): Promise<Make> => {
+    const { DerbyScene } = await import("./derbyscene.ts");
+    return (canvas) => ({ scene: new DerbyScene(canvas) });
+  },
+  poker: async (): Promise<Make> => {
+    const { PokerScene } = await import("./pokerscene.ts");
+    return (canvas) => ({ scene: new PokerScene(canvas) });
+  },
+  glide: async (): Promise<Make> => {
+    const [{ GlideScene }, { COURSES }] = await Promise.all([import("./glidescene.ts"), import("../shared/glide.ts")]);
+    return (canvas) => {
+      const scene = new GlideScene(canvas);
+      return { scene, next: cycle(COURSES, (c) => scene.setCourse(c.id)) };
+    };
+  },
+  jets: async (): Promise<Make> => {
+    const [{ JetScene }, { MAPS, TIMES }] = await Promise.all([import("./jetscene.ts"), import("../shared/jets.ts")]);
+    return (canvas) => {
+      const scene = new JetScene(canvas);
+      scene.preview = true;
+      // Each map at its own time of day.
+      const looks = ["sunset", "noon", "dawn"] as const;
+      return { scene, next: cycle(MAPS, (m, i) => scene.setMap(m.id, TIMES.find((t) => t.id === looks[i % looks.length])!.id)) };
+    };
+  },
+  bomber: async (): Promise<Make> => {
+    const { BomberScene } = await import("./bomberscene.ts");
+    return (canvas) => {
+      const scene = new BomberScene(canvas);
+      scene.preview = true;
+      // Each pick shows the next mission's world with its era bomber.
+      return { scene, next: () => scene.nextPreview() };
+    };
+  },
+  pulse: async (): Promise<Make> => {
+    const { PulseScene } = await import("./pulsescene.ts");
+    return (canvas) => ({ scene: new PulseScene(canvas) });
+  },
+  fishing: async (): Promise<Make> => {
+    const { FishScene } = await import("./fishscene.ts");
+    return (canvas) => ({ scene: new FishScene(canvas) });
+  },
+  slice: async (): Promise<Make> => {
+    const [{ SliceScene }, { ENVS }] = await Promise.all([import("./slicescene.ts"), import("../shared/slice.ts")]);
+    return (canvas) => {
+      const scene = new SliceScene(canvas);
+      scene.preview = true;
+      // Each lab with a self-playing round.
+      return { scene, next: cycle(ENVS, (e) => scene.startDemo(e.id)) };
+    };
+  },
+  hockey: async (): Promise<Make> => {
+    const { HockeyScene } = await import("./hockeyscene.ts");
+    return (canvas) => ({ scene: new HockeyScene(canvas) });
+  },
+  rowing: async (): Promise<Make> => {
+    const [{ RowScene }, { RACE_COURSES }] = await Promise.all([import("./rowscene.ts"), import("../shared/rowing.ts")]);
+    return (canvas) => {
+      const scene = new RowScene(canvas);
+      return { scene, next: cycle(RACE_COURSES, (c) => void (scene.preview = { course: c.id, hour: -1, weather: -1 })) };
+    };
+  },
+  sunbound: async (): Promise<Make> => {
+    const { SunScene } = await import("./sunboundscene.ts");
+    return (canvas) => {
+      // The game's own menu scene: the samurai on the dune at sunset.
+      const sun = new SunScene(canvas);
+      sun.onLost = () => {};
+      const scene = { raf: 0, render: () => void ((scene.raf = requestAnimationFrame(scene.render)), sun.frame()) };
+      return { scene };
+    };
+  },
+};
+type Game = keyof typeof SCENES;
+
 /**
  * Builds the start screen into `root`. `intro` plays the welcome animation first (skipped
  * after the first time in a browser tab). `onPickleball` runs when Pickleball is chosen.
@@ -307,17 +397,15 @@ export function mountHub(root: HTMLElement, opts: {
   // Pickleball (and "More soon") show the arena that already runs behind the start screen.
   // Bowling, Kart and Boxing scenes are built the first time they are picked, on their own canvas;
   // only the one on screen keeps rendering. Each pick of Kart shows the next track.
-  type Preview = { wrap: HTMLElement; scene: Pick<Scene, "raf" | "render">; next?: () => void };
-  const previews: Partial<Record<"bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "pulse" | "fishing" | "slice" | "hockey" | "rowing" | "sunbound" | "bomber", Preview | null>> = {};
-  let shown: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "pulse" | "fishing" | "slice" | "hockey" | "rowing" | "sunbound" | "bomber" | null = null;
-  let golfNo = -1;
-  let ringNo = -1;
-  let kartTrack = -1;
-  let glideNo = -1;
-  let jetNo = -1;
-  let laneNo = -1;
+  type Preview = { wrap: HTMLElement } & Shown;
+  const previews: Partial<Record<Game, Preview | null>> = {};
+  let shown: Game | null = null;
   const pause = (p: Preview) => cancelAnimationFrame(p.scene.raf);
-  const preview = (game: "bowl" | "kart" | "box" | "golf" | "derby" | "poker" | "glide" | "jets" | "pulse" | "fishing" | "slice" | "hockey" | "rowing" | "sunbound" | "bomber"): Preview | null => {
+  /** The game's scene, fetched and built the first time; null if this browser can't show it. */
+  const preview = async (game: Game): Promise<Preview | null> => {
+    if (previews[game] !== undefined) return previews[game]!;
+    const make = await SCENES[game]();
+    // Asked for twice while the code was on its way: the first one built it.
     if (previews[game] !== undefined) return previews[game]!;
     const wrap = document.createElement("div");
     wrap.className = "hubscene";
@@ -325,78 +413,18 @@ export function mountHub(root: HTMLElement, opts: {
     wrap.appendChild(canvas);
     stage.appendChild(wrap);
     try {
-      if (game === "bomber") {
-        const scene = new BomberScene(canvas);
-        scene.preview = true;
-        // Each pick shows the next mission's world with its era bomber.
-        previews.bomber = { wrap, scene, next: () => scene.nextPreview() };
-      } else if (game === "jets") {
-        const scene = new JetScene(canvas);
-        scene.preview = true;
-        // Each pick shows the next map at its own time of day.
-        const looks = ["sunset", "noon", "dawn"] as const;
-        previews.jets = {
-          wrap,
-          scene,
-          next: () => {
-            jetNo = (jetNo + 1) % JET_MAPS.length;
-            scene.setMap(JET_MAPS[jetNo].id, JET_TIMES.find((t) => t.id === looks[jetNo % looks.length])!.id);
-          },
-        };
-      } else if (game === "glide") {
-        const scene = new GlideScene(canvas);
-        // Each pick flies the next course.
-        previews.glide = { wrap, scene, next: () => scene.setCourse(GLIDE_COURSES[(glideNo = (glideNo + 1) % GLIDE_COURSES.length)].id) };
-      } else if (game === "bowl") {
-        const scene = new BowlScene(canvas);
-        previews.bowl = { wrap, scene, next: () => scene.setLane(LANES[(laneNo = (laneNo + 1) % LANES.length)].id) };
-      } else if (game === "poker") {
-        previews.poker = { wrap, scene: new PokerScene(canvas) };
-      } else if(game==="pulse"){ previews.pulse={wrap,scene:new PulseScene(canvas)};
-      } else if(game==="hockey"){
-        previews.hockey={wrap,scene:new HockeyScene(canvas)};
-      } else if (game === "rowing") {
-        const scene = new RowScene(canvas);
-        let riverNo = -1;
-        // Each pick paddles the next river.
-        previews.rowing = { wrap, scene, next: () => (scene.preview = { course: ROW_COURSES[(riverNo = (riverNo + 1) % ROW_COURSES.length)].id, hour: -1, weather: -1 }) };
-      } else if (game === "sunbound") {
-        // The game's own menu scene: the samurai on the dune at sunset.
-        const sun = new SunScene(canvas);
-        sun.onLost = () => {};
-        const scene = { raf: 0, render: () => void ((scene.raf = requestAnimationFrame(scene.render)), sun.frame()) };
-        previews.sunbound = { wrap, scene };
-      } else if (game === "slice") {
-        const scene = new SliceScene(canvas);
-        scene.preview = true;
-        let envNo = -1;
-        // Each pick shows the next lab with a self-playing round.
-        previews.slice = { wrap, scene, next: () => scene.startDemo(SLICE_ENVS[(envNo = (envNo + 1) % SLICE_ENVS.length)].id) };
-      } else if(game==="fishing"){ previews.fishing={wrap,scene:new FishScene(canvas)}; } else if (game === "derby") {
-        previews.derby = { wrap, scene: new DerbyScene(canvas) };
-      } else if (game === "golf") {
-        const scene = new GolfScene(canvas);
-        // Each pick shows the first hole of the next course.
-        previews.golf = { wrap, scene, next: () => scene.setHole("course", COURSES[(golfNo = (golfNo + 1) % COURSES.length)].id, 0) };
-      } else if (game === "box") {
-        const scene = new BoxScene(canvas);
-        previews.box = { wrap, scene, next: () => scene.setRing(RINGS[(ringNo = (ringNo + 1) % RINGS.length)].id) };
-      } else {
-        const scene = new KartScene(canvas);
-        previews.kart = { wrap, scene, next: () => scene.setTrack(TRACKS[(kartTrack = (kartTrack + 1) % TRACKS.length)].id) };
-      }
+      return (previews[game] = { wrap, ...make(canvas) });
     } catch {
       // No WebGL for a second scene (old TV browser): keep the card art instead.
       wrap.remove();
-      previews[game] = null;
+      return (previews[game] = null);
     }
-    return previews[game]!;
   };
   const backdrop = (k: number) => {
     const cls = CARDS[k].cls;
-    const want = isOpen && (cls === "bowl" || cls === "kart" || cls === "box" || cls === "golf" || cls === "derby" || cls === "poker" || cls === "glide" || cls === "jets" || cls === "pulse" || cls === "fishing" || cls === "slice" || cls === "hockey" || cls === "rowing" || cls === "sunbound" || cls === "bomber") ? cls : null;
+    const want = isOpen && cls in SCENES ? (cls as Game) : null;
     if (want === shown && want) return;
-    for (const g of ["bowl", "kart", "box", "golf", "derby", "poker", "glide", "jets", "pulse", "fishing", "slice", "hockey", "rowing", "sunbound", "bomber"] as const) {
+    for (const g of Object.keys(previews) as Game[]) {
       const p = previews[g];
       if (p && g !== want) {
         pause(p);
@@ -410,9 +438,11 @@ export function mountHub(root: HTMLElement, opts: {
     if (!want) return;
     // Building a game's 3D scene is heavy (especially on a TV): wait until the player has
     // settled on this game, so flicking past cards doesn't build every scene on the way.
-    buildTimer = window.setTimeout(() => {
+    buildTimer = window.setTimeout(async () => {
       if (shown !== want) return;
-      const p = preview(want);
+      // The code didn't arrive: the card art stays, and the next pick asks again.
+      const p = await preview(want).catch(() => null);
+      if (shown !== want) return;
       if (!p) {
         el.dataset.game = cls + " noscene";
         return;

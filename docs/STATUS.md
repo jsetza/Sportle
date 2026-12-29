@@ -1,5 +1,28 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## Pages load faster (2026-12-29)
+
+**On the local `faster-load` branch, not pushed, not live.** The owner reported that Sportle, and SUNBOUND on a computer, had become hard to load. Two causes, both measured on the live site:
+
+- **The live Mac's connection drops packets in bursts** (45 to 50% lost in one sample, none a few minutes later). The Cloudflare tunnel then loses its connections: requests time out, and a visitor can get a 502 page. Nothing in the code can cure that.
+- **Every page was some 150 small files, all sent through that tunnel, uncompressed,** and asked for one layer of imports after another. The front page and the picker loaded every game's scene at once. The files' addresses changed at every restart, and a CDN was told to ask again each time.
+
+What changed (`src/server/assets.ts`, `src/client/hub.ts`, `scripts/build.mjs`):
+
+- An address carries a fingerprint of the build (`?v=`) and may be kept for good by browsers and Cloudflare. Pages themselves are still asked for every time.
+- A page names all of its modules (`modulepreload`). Files are sent compressed, from memory.
+- The picker fetches a game's scene when that game is on screen.
+- `node scripts/warm.mjs https://play.sportle.online` after a deploy fills Cloudflare's copies, trying again when the line drops.
+
+| Simulated line, 200 ms and 4 Mbit/s, one run each | before | after | after, second visit |
+| --- | --- | --- | --- |
+| Front page | 9.4 s | 1.0 s | 0.2 s |
+| Game picker | 10.0 s | 1.6 s | 0.3 s |
+| Kart | 2.7 s | 1.6 s | 0.4 s |
+| SUNBOUND | 7.6 s | 5.1 s | 0.4 s |
+
+Checked: type check, build, 899 unit tests, and the daily, Pickleball, restart, Bowling, Sky Glide, Kart and SUNBOUND phone browser checks. **Not measured yet:** the live site with Cloudflare keeping the files. **Not cured:** a game in progress still talks to this Mac all the time, so a bad moment on its line still shows as lag.
+
 ## SUNBOUND: seen from behind, when that is the better view (2026-12-29)
 
 **Built, not on the live site.** The owner asked for third person "like Elden Ring, where we can see the animations and movements in 3D", with the game choosing which view suits the moment.

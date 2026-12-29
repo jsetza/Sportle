@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, extname, dirname } from "node:path";
-import { stripTypeScriptTypes } from "node:module";
+import { Assets, pick } from "./assets.ts";
 import {
   createRoom,
   rooms,
@@ -228,8 +228,8 @@ import { MAPS, OUTFITS, cleanGear, cleanRules } from "../shared/types.ts";
 const source = dirname(fileURLToPath(import.meta.url));
 const built = source.includes("/dist/");
 const root = resolve(source, "../client");
-/** Changes on every server start (every deploy): appended to the URLs of our own .js/.css files. */
-const ASSET_VERSION = Date.now().toString(36);
+/** Pages, code, styles and pictures; their addresses carry a fingerprint of the build. */
+const assets = new Assets(root, resolve(source, "../shared"), built);
 const port = Number(process.env.PORT || 3000),
   host = process.env.HOST || "0.0.0.0";
 const origin = detectOrigin(process.env).replace(/\/$/, "");
@@ -1637,28 +1637,12 @@ const server = createServer(async (req, res) => {
       file.startsWith(resolve(source, "../shared") + "/");
     if (!allowed) throw Error("Invalid path");
     if (!built && file.endsWith(".js")) file = file.slice(0, -3) + ".ts";
-    if (!existsSync(file)) {
+    const asset = AUDIO[file.slice(file.lastIndexOf(".") + 1)] ? null : await assets.get(file).catch(() => null);
+    if (!asset && !existsSync(file)) {
       res.writeHead(404);
       return res.end("Not found");
     }
-    let content = await readFile(file);
-    if (file.endsWith(".ts"))
-      content = Buffer.from(
-        stripTypeScriptTypes(content.toString()).replaceAll(
-          /(from\s+['"][^'"]+)\.ts(['"])/g,
-          "$1.js$2",
-        ),
-      );
-    // Stamp every reference to our own code and styles with this server run's version, so a
-    // deploy reaches browsers at once even when a CDN gives .js/.css a long browser cache
-    // (Cloudflare turned our no-cache into max-age=14400, leaving players on old code for hours).
-    if (/\.(ts|js|html|css)$/.test(file))
-      content = Buffer.from(
-        content.toString().replaceAll(
-          /(['"(])((?:\.{1,2})?\/[\w./-]+\.(?:js|css))(['")])/g,
-          `$1$2?v=${ASSET_VERSION}$3`,
-        ),
-      );
+    const content = asset?.body ?? (await readFile(file));
     const type =
       file.endsWith(".ts") || file.endsWith(".js")
         ? "text/javascript"
@@ -1697,11 +1681,15 @@ const server = createServer(async (req, res) => {
         return res.end(req.method === "HEAD" ? undefined : content.subarray(start, end + 1));
       }
     }
-    // Game code and pages: always check for the current version, so a deploy never leaves a
-    // browser running a mix of old and new files (audio keeps its day-long cache above).
-    if (!AUDIO[file.slice(file.lastIndexOf(".") + 1)]) res.setHeader("Cache-Control", "no-cache");
-    res.writeHead(200, { "Content-Type": type, "Content-Length": content.length });
-    res.end(req.method === "HEAD" ? undefined : content);
+    // An address with this build's fingerprint always means the same bytes: keep it for good.
+    // Pages, and addresses from before a deploy, must ask every time (sound keeps its day above).
+    if (!AUDIO[file.slice(file.lastIndexOf(".") + 1)])
+      res.setHeader("Cache-Control", built && !file.endsWith(".html") && u.searchParams.get("v") === assets.version ? "public, max-age=31536000, immutable" : "no-cache");
+    const sent = asset ? pick(asset, String(req.headers["accept-encoding"] || "")) : { body: content, encoding: null };
+    if (asset) res.setHeader("Vary", "Accept-Encoding");
+    if (sent.encoding) res.setHeader("Content-Encoding", sent.encoding);
+    res.writeHead(200, { "Content-Type": type, "Content-Length": sent.body.length });
+    res.end(req.method === "HEAD" ? undefined : sent.body);
   } catch (e) {
     json(
       res,
@@ -1910,6 +1898,7 @@ for (const sig of ["SIGTERM", "SIGINT"] as const)
     saveAccounts();
     process.exit(0);
   });
+void assets.compress().catch((e) => console.error("[assets] not compressed:", e));
 server.listen(port, host, () =>
   console.log(
     `Sportle listening on http://localhost:${port} • host: ${platform} • phone origin: ${publicURL || "not configured (set PUBLIC_ORIGIN to HTTPS deployment)"}`,
