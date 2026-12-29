@@ -65,7 +65,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; spoken: boolean; sfx: number; music: number; talk: number; amb: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; hints: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
+type Options = { mode: string; level: string; view: string; /** The views have been a choice since this was saved. */ seen: number; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; spoken: boolean; sfx: number; music: number; talk: number; amb: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; hints: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -145,11 +145,14 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, spoken: true, sfx: 0.9, music: 0.7, talk: 0.9, amb: 0.8, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, hints: 2, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
+  const opt: Options = { mode: "full", level: "warrior", view: "auto", seen: 0, shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, spoken: true, sfx: 0.9, music: 0.7, talk: 0.9, amb: 0.8, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, hints: 2, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
   const usual = { ...opt };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
     for (const k of Object.keys(opt) as (keyof Options)[]) if (typeof o[k] === typeof opt[k]) (opt as Record<string, unknown>)[k] = o[k];
+    // Saved before there was a choice: "your own eyes" was only what everybody had.
+    if (!opt.seen && opt.view === "first") opt.view = "auto";
+    opt.seen = 1;
     opt.guide = firstMode(o);
   } catch {
     /* unreadable: use the defaults */
@@ -186,7 +189,7 @@ function display() {
     scene.opt.shake = clamp(opt.shake, 0, 1);
     scene.opt.flash = clamp(opt.flash, 0, 1);
     scene.opt.widen = opt.widen;
-    scene.opt.view = VIEWS.some((o) => o.id === opt.view) ? (opt.view as View) : "first";
+    scene.opt.view = VIEWS.some((o) => o.id === opt.view) ? (opt.view as View) : "auto";
     scene.opt.often = opt.often;
     scene.opt.blur = opt.calm ? 0 : clamp(opt.blur, 0, 1);
     scene.opt.warn = opt.warn;
@@ -1599,6 +1602,7 @@ function display() {
     // What was taught stays up a while after the world has picked up again.
     if (lesson) (taught = lesson), (taughtUntil = t + 4500);
     const still = !busyNow && !hold && t < taughtUntil ? taught : null;
+    document.body.classList.toggle("outside", scene.outside);
     speak("tip", still ? TAUGHT[still][phone ? "phone" : "keys"] : s && !busyNow && !hold && !s.choice && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
     if (tips.save() !== tipMark) store.set("sunbound-tips", (tipMark = tips.save()));
     $("freeMouse").hidden = busyNow || !controls.freeSince || !!phone;

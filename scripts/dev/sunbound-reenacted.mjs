@@ -1,6 +1,6 @@
 // The second campaign, stopped at the moments that matter, to be looked at by eye. Tests only
 // (SPORTLE_TEST=1). Usage:
-//   node scripts/dev/sunbound-reenacted.mjs <outDir> [name,name…] [quality]   (BARE=1 for the picture alone, W and H for its size, CAMPAIGN=original)
+//   node scripts/dev/sunbound-reenacted.mjs <outDir> [name,name…] [quality]   (BARE=1 for the picture alone, W and H for its size, VIEW=auto for the camera, CAMPAIGN=original)
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
@@ -37,7 +37,7 @@ try {
     const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify({ do: "test", ...o }) }).then(async (r) => r.ok || console.log("act", r.status, await r.text()));
     await sleep(700);
     for (const name of mine) {
-      const { m, stage, look, st = [], fly = [], x, z, y = 0.05, yaw, pitch, props, more, live, wait = live ? 0 : 1200, view = "first", done = [], picks = {} } = MOMENTS[name],
+      const { m, stage, look, st = [], fly = [], x, z, y = 0.05, yaw, pitch, props, more, live, wait = live ? 0 : 1200, view = process.env.VIEW || "first", done = [], picks = {} } = MOMENTS[name],
         p = standOf(m) ?? { x: 0, z: 0, gy: x === undefined ? 0 : height(x, z) };
       await page.evaluate((m) => window.sun.scene.load(m), m);
       await act({ campaign: process.env.CAMPAIGN || "reenacted", mission: m, stage, picks, done, ...(look ? { look: 0 } : {}), ...(live ? { props, look: 0 } : {}) });

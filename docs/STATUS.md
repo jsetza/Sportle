@@ -1,5 +1,17 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## SUNBOUND: seen from behind, when that is the better view (2026-12-29)
+
+**Built, not on the live site.** The owner asked for third person "like Elden Ring, where we can see the animations and movements in 3D", with the game choosing which view suits the moment.
+
+- **"Best for the moment"** is the new camera setting, and the one everybody starts with. Behind the hero for walking, fighting, riding and the sled; over the shoulder with a gun held; the hero's own eyes to aim it, at a ship's gun, with a tool in hand, bent over a letter or a table, and where there is no room for a camera (`bestView`, `Elbow`, `Closely` in `src/client/sunboundbody.ts`). Y still goes round all the views, and a view chosen by hand stays. Somebody whose saved setting was the old default, first person, is moved to the new one once.
+- **A whole body to look at** (`Fighter` in the same file): it faces the way it runs while the camera looks elsewhere, squares up when there is somebody to fight, runs with its heels up and leans into turns, cuts with hips, shoulders and feet in every direction, guards, flinches, rolls and falls. The blade's streak follows the drawn blade. Friends move by the same rules. A phone's katana still shows exactly where the phone points it.
+- **Pictures only**: where a cut reaches, when it lands and where anybody stands are the server's, as before. Moving the katana still never turns the camera.
+- **The camera** keeps out of walls, moving machines and seats, climbs over stairs, tries the other shoulder before it gives up, and pulls back from giants. Whoever stands between it and the hero is left out of the picture. The hero carries a little light, so as not to be lost in the dark. Tips move aside.
+- **Checked** by pictures of all 137 stages (`scripts/dev/sunbound-third-stages.mjs`), strips of every move (`sunbound-third.mjs`), and a sweep of every place for things in front of the camera (`sunbound-camera.ts`: under 1% of the views in every place). all 895 tests, all 25 missions by scripted thumb on three levels and by stick, eight browser checks. The fullscreen check failed once while others ran beside it ("the world went on") and passed the three times it was repeated.
+- **Speed**, against the live version on the same Mac, two rounds each: the same within the noise. Shore assault at 2560×1440 18.4 and 20.2 ms a picture against 26.2 and 19.4; shield wall 19.8 and 21.4 against 18.9 and 22.1. Turning with the mouse follows the hand as before (0.019 radians behind, both).
+- **Not tested**: nobody has played it by hand; no real phone. A corner or a prop may still get in front of the camera somewhere.
+
 ## SUNBOUND: a landing half as long, in a cabin with its lights on (2026-12-28)
 
 **Merged to main and live since 2026-12-28, 22:39** ([pull request 18](https://github.com/jsetza/Sportle/pull/18)). The owner: "make the ship land faster it takes way too long".
