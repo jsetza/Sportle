@@ -252,7 +252,7 @@ export const REVEALS: Readonly<Record<string, RevealDef>> = {
  */
 export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** Not at the start of its stage: the scene says when. */ mid?: boolean; /** The world goes on while it is shown: what it shows is really happening. */ live?: boolean; lines?: readonly CueLine[] }>> = {
   // The first soldiers are on the sand, and the ground behind the port begins to open.
-  "r_shore.rise": { mission: "r_drop", stage: "exit", time: 13, mid: true, live: true, lines: [[0.6, "TAVI: The ground. The ground's moving!"], [3.8, "MARO, radio: That is not a harbour light."], [7, "TAVI: It's looking at the ships."], [11.2, "COMMAND: All companies. That tower is the objective. Bring it down.", true]] },
+  "r_shore.rise": { mission: "r_drop", stage: "exit", time: 17, mid: true, live: true, lines: [[0.6, "TAVI: The ground. The ground's moving!"], [3.6, "MARO, radio: That is not a harbour light."], [6.6, "TAVI: Those aren't walls. Those are arms."], [10.2, "TAVI: It's looking at the ships."], [14.2, "COMMAND: All companies. That tower is the objective. Bring it down.", true]] },
   // The port is safe: along the wall, up the cliff, and out over everything they have taken, to the city climbing away from it.
   "r_shore.spire": { mission: "r_shore", stage: "spirewake", time: 8.4, lines: [[0.7, "TAVI: It's walking. Ren, it's walking!", true], [3.9, "MARO, radio: It's standing right over you. Do not look up.", true]] },
   "r_shore.victory": { mission: "r_shore", stage: "spirefall", time: 6, mid: true, lines: [[0.4, "MARO, radio: They're taking the whole city up."], [2.8, "TAVI: How high can you get us?"], [4.6, "MARO, radio: Get on.", true]] },
@@ -274,6 +274,8 @@ export const CUES: Readonly<Record<string, RevealDef & { mission: string; /** No
 export type CueLine = readonly [number, string, true?];
 export const cuesOf = (mission: string) => Object.keys(CUES).filter((c) => CUES[c].mission === mission);
 /** On its way: which one, which showing of it, how far it has got and how long it is (s). */
-export type Reveal = { id: string; n: number; t: number; of: number; over: boolean; /** The first thing there will be to reach, for the last picture to look at. */ to?: [number, number, number] };
+export type Reveal = { id: string; n: number; t: number; of: number; over: boolean; /** The first thing there will be to reach, for the last picture to look at. */ to?: [number, number, number]; /** How many times as long it takes as its own seconds say: a look at a place is given time. */ pace?: number };
+/** Openings that hold the world are shown this much slower than they were drawn up. Those that play over something that is really happening keep its time. */
+export const LINGER = 1.4;
 /** How far along a step is, in the words the display uses: "12 m / 30 m", or "2 of 3". */
 export const amount = (n: { n?: number; of?: number; unit?: "m" }) => (n.unit === "m" ? (n.n ?? 0) + " m / " + n.of + " m" : (n.n ?? 0) + " of " + n.of);

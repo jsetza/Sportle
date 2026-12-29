@@ -452,6 +452,7 @@ export class Player {
     if (s.k === "danger") {
       if (g.mode === "ride") return void (this.guard = true);
       if (g.stage === "throne" && !s.at) return void (this.guard = true);
+      if (s.t.startsWith("Raise your guard")) return void (this.guard = true);
       // With both hands on something, a dodge is what lets go of it.
       if (s.t.startsWith("Let go and dodge") && run(0.4) === false && this.mv[1] + Math.abs(this.mv[0]) !== 0) this.press("dodge");
       return void run(0.4);

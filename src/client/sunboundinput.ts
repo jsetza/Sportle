@@ -66,7 +66,7 @@ export class Doubt {
         return [h[0] + x, h[1] + y];
       }
     }
-    if (l > 140 && l > 5 * this.usual + 60) {
+    if (l > 340 && l > 6 * this.usual + 120) {
       this.held = [x, y, t];
       return null;
     }

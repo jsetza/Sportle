@@ -5,8 +5,9 @@
  * Every picture follows the server's numbers and clock. No rules here.
  */
 import { add, clamp, lerp, mul as times, qmul, qrot, smooth, sub, type Q4, type V3 } from "../shared/sunbound.ts";
-import { AWNING, BASIN, BIG, BLUE, BODY, BUTTRESS, FALL, GANTRY, HIT_SHIPS, LUCKY, MACHINE, PARAPETS, PIT, RAKE, RETREAT, SHELLS, SLED, SPIRE, SUNS, THROWN, VAULT, WALK, eyeAt, frontAt, isSpire, rakeAt, readSpire, risen, sledAt, strideAt, sunsOf, wokenFor, type Machine, type SpireAttack } from "../shared/sunboundspire.ts";
+import { ARMS, AWNING, BASIN, BIG, BLUE, BODY, BUTTRESS, FALL, GANTRY, HIT_SHIPS, LUCKY, MACHINE, PARAPETS, PIT, RAKE, RETREAT, SHELLS, SLED, SPIRE, SUNS, THROWN, VAULT, WALK, eyeAt, frontAt, isSpire, rakeAt, readSpire, risen, sledAt, strideAt, sunsOf, wokenFor, RISE, armBend, armOpen, type Machine, type SpireAttack } from "../shared/sunboundspire.ts";
 import { seeded } from "../shared/sunboundfleet.ts";
+import { lashOf } from "../shared/sunboundwrath.ts";
 import { landAt } from "../shared/sunboundshore.ts";
 import { matrix, rx, ry, rz } from "./sunboundpose.ts";
 import { HIPS, LENGTHS } from "./sunboundspiremesh.ts";
@@ -44,7 +45,7 @@ export class SpireShow {
     if (!SpireShow.here(v) && !year) {
       const t = wokenFor(p, v.stage, k.t);
       if (t === null || !(v.mission === "r_shore" || v.mission === "r_drop")) this.lids = [0.06, 0.06, 0.06], (this.planted = -1);
-      else this.pit(k, t), this.tower(k, risen(t), null, null);
+      else this.pit(k, t), this.tower(k, risen(t), null, null, t);
     }
     const near = k.vis(k.rel(0, 6, -110), 60, 1500);
     if (near) this.pieces(k, year);
@@ -87,7 +88,7 @@ export class SpireShow {
    * The four lengths of it and its legs. `rise`: how far out of the ground; `boom`: seconds since the
    * bomb; `walk`: seconds into its walk to the basin. It is drawn from the model's own metres, `BIG` times over.
    */
-  private tower(k: Kit, rise: number, boom: number | null, walk: number | null) {
+  private tower(k: Kit, rise: number, boom: number | null, walk: number | null, woken = 999) {
     const v = k.v, s = v.spire, t = boom ?? -1, atPit = !SpireShow.here(v), go = walk !== null ? strideAt(walk) : null, low = rise < 1 ? (1 - rise) * (BODY.high + 16) * BIG : 0, shake = low ? Math.min(1, low / 60) * 1.5 : 0;
     // It goes over inland, about its two far feet: slowly at first. The upper lengths hang back, and break when they arrive.
     const over = clamp((t - 0.75) / (FALL.over - 0.75), 0, 1), tip = 1.625 * over ** 2.7, lag = 0.13 * Math.sin(Math.PI * Math.min(1, over * 1.02)), gone = 0;
@@ -114,6 +115,7 @@ export class SpireShow {
     const on = (bone: number, p: V3): V3 => add(pose[bone].p, qrot(pose[bone].q, times(p, BIG))), mid = on(1, [0, 40, 0]);
     k.raw({ mesh: k.c.mesh("stormspire"), bones: m, glow: (t < 0 ? 1 : lerp(1.6, 0.12, smooth(1, 9, t))) * (0.9 + 0.1 * Math.sin(k.t * 2.1)), far: true, gone, shadow: t < 0 || t > FALL.over });
     if (t > FALL.over + 0.4) return;
+    this.arms(k, pose, boom, walk, woken);
     if (t < 3 && !atPit) this.war.weapons(k, pose, 1);
     // The small one it has let down over the basin.
     const down = atPit ? 0 : walk !== null ? smooth(WALK.over - 0.4, WALK.over + 1.4, walk) : 1, live = s?.a ?? [], hook = live.some((a) => a.k === "hook" && k.t < a.at + a.warn + 0.3), rake = live.some((a) => a.k === "rake" && k.t < a.at + a.warn + a.run), pin = boom !== null ? 1 : 0, hub = down > 0 && t < 1.2;
@@ -122,7 +124,7 @@ export class SpireShow {
     const me = sub([v.x, 0, v.z], k.at), watch = Math.atan2(me[0] - base[0], me[2] - base[2]), W2 = this.wrath;
     for (const i of [0, 1, 2] as const) {
       if (i === 1 && (!hub || down < 1)) continue;
-      const open0 = rise < (i === 2 ? 0.86 : 0.95) ? 0.06 : (i === 0 ? hook : i === 1 ? rake : W2.hot > 0.5) ? 0.34 : 0.86;
+      const open0 = woken < (i === 2 ? RISE.eye : RISE.up) ? 0.06 : (i === 0 ? hook : i === 1 ? rake : W2.hot > 0.5) ? 0.34 : 0.86;
       this.lids[i] += (open0 - this.lids[i]) * (1 - Math.exp(-k.dt * 5));
       const a = i === 0 ? (atPit ? 0.5 * Math.sin(k.t * 0.23) : (s?.hi ?? 0.4)) : i === 1 ? (s?.lo ?? -0.3) : atPit ? W2.look : watch + 0.1 * Math.sin(k.t * 0.7), heading = a + (go ? 0.4 * Math.sin(k.r * 1.4 + i * 2) : 0), e = i === 0 ? BODY.upper : BODY.mid;
       const part = i === 1 ? { q: QI, p: [0, 0, 0] as V3 } : pose[i ? 1 : 3], o = i === 1 ? eyeAt("lower", heading) : on(i ? 1 : 3, [Math.sin(heading) * e.r, e.y, Math.cos(heading) * e.r]), open = pin ? 0.06 : this.lids[i], far = Math.hypot(...k.rel(...o));
@@ -156,6 +158,45 @@ export class SpireShow {
     if (k.vis(k.rel(...mid), 200) && Math.random() < k.dt * (k.low ? 1.2 : 3)) { const a = Math.random() * TAU, y = [0.46, 0.7, 1][Math.floor(Math.random() * 3)] * BODY.vents * BIG; k.puff({ x: base[0] + Math.cos(a) * 44, y, z: base[2] + Math.sin(a) * 38, vx: 5, vy: 5, vz: 2, life: 8 + Math.random() * 4, s0: 9, s1: 40, r: 0.05, g: 0.05, b: 0.055, a: 0.42, drag: 0.06 }); }
     // Furnaces: what is under it stands in their light.
     if (!atPit) k.burst(SPIRE.x, 46, SPIRE.z + 12, 150 * (0.9 + 0.1 * Math.sin(k.t * 5)));
+  }
+  /**
+   * Its arms: folded to it while it comes up, then out, one storey after another, each bending upright
+   * again as it goes. Those the server has throw suns at the shore; the rest keep firing at the fleet.
+   */
+  private arms(k: Kit, pose: { q: Q4; p: V3 }[], boom: number | null, walk: number | null, woken: number) {
+    const t = boom ?? -1, strikes = k.v.wrath ?? [], sky = woken > RISE.fire && t < 0 && walk === null;
+    if (woken < RISE.arms - 1.5 && risen(woken) < 0.2) return;
+    ARMS.forEach((m, i) => {
+      const turn = 5.2 + 0.9 * seeded(i, 81), n = Math.floor((k.t + turn * seeded(i, 82)) / turn), u = k.t + turn * seeded(i, 82) - n * turn, thrown = lashOf(strikes, i, k.t), mine = sky && !thrown && u < 2.6;
+      // On the walk they are drawn in, so as not to be in its own way; when it is hit they let go.
+      const open = walk !== null ? lerp(0.42, 1, smooth(WALK.over - 0.5, WALK.over + 1.6, walk - 0.1 * (i % 5))) : armOpen(i, woken), lash = t >= 0 ? 0.5 * Math.sin(Math.min(t, 0.4) * 30 + i) * (1 - smooth(0.2, 0.8, t)) + 1.25 * smooth(0.5, 3.4 + (i % 4) * 0.5, t) : thrown || (mine ? (u < 1 ? -0.55 * smooth(0, 0.85, u) : 0.2 * (1 - smooth(1, 2.6, u))) : 0);
+      const b = armBend(i, open, k.t, lash), p = pose[m.bone], on = (q: V3): V3 => add(p.p, qrot(p.q, times(q, BIG))), o = k.rel(...on(b.at[0]));
+      if (!k.vis(o, 240, 5200)) return;
+      const e = new Float32Array(96), hot = t >= 0 ? Math.max(0.05, 1 - t * 0.4) : 0.7 + 0.12 * Math.sin(k.t * 3 + i) + 1.6 * Math.max(0, -lash) + 1.2 * Math.max(0, lash) + (woken < RISE.eye ? 0.9 * smooth(0.02, 0.4, open) * (1 - smooth(0.8, 1, open)) : 0), side = qmul(p.q, ry(b.a));
+      matrix(e, 0, side, o, BIG * m.s);
+      for (let j = 0; j < 5; j++) matrix(e, j + 1, qmul(side, rx(b.th[j])), k.rel(...on(b.at[j])), BIG * m.s);
+      k.raw({ mesh: k.c.mesh("spirearm"), bones: e, glow: hot, far: true, shadow: false });
+      if (t >= 0) return;
+      const tip = on(b.at[5]), far = Math.hypot(...k.rel(...tip)), draw = Math.max(0, -lash);
+      // Dust and scale off the hinge while it goes out.
+      if (open > 0.05 && open < 0.97 && Math.random() < k.dt * (k.low ? 6 : 16)) { const h = on(b.at[1]); k.puff({ x: h[0], y: h[1], z: h[2], vx: (Math.random() - 0.5) * 9, vy: -4, vz: (Math.random() - 0.5) * 9, life: 3, s0: 4, s1: 15, r: 0.11, g: 0.1, b: 0.095, a: 0.5, drag: 0.4, fall: 5 }); for (let q = 0; q < 3; q++) k.puff({ x: h[0], y: h[1], z: h[2], vx: (Math.random() - 0.5) * 26, vy: 4 * Math.random(), vz: (Math.random() - 0.5) * 26, life: 1.6, s0: 0.7, s1: 0.2, r: 9, g: 3.8, b: 1, a: -1, drag: 0.3, stretch: 0.06, fall: 14 }); }
+      if (draw > 0.05) { const g = (3 + 9 * draw) * m.s, w = 0.4 + 0.6 * draw; k.puff({ x: tip[0], y: tip[1], z: tip[2], life: Math.max(0.02, k.dt * 1.5), s0: Math.max(g, far * 0.008), s1: g, r: 6 * w, g: 2.7 * w, b: 0.8 * w, a: -0.8, drag: 0 }); }
+      if (!mine || u < 1 || u > 2.6) { if (lash > 0.9 && this.once("f" + i + "." + Math.floor(k.t))) this.muzzle(k, tip, m.s * 1.3); return; }
+      // Somewhere over the sea, where the fleet is.
+      const from = on(armBend(i, open, k.t - (u - 1), 0.2).at[5]), to: V3 = [lerp(-420, 420, seeded(n * 7 + i, 83)), lerp(170, 430, seeded(n * 7 + i, 84)), lerp(120, 560, seeded(n * 7 + i, 85))], w = (u - 1) / 1.25, at = (q: number): V3 => [lerp(from[0], to[0], q), lerp(from[1], to[1], q) + 60 * q * (1 - q), lerp(from[2], to[2], q)];
+      if (this.once("m" + i + "." + n)) this.muzzle(k, tip, m.s);
+      if (w < 1) { const a = at(w), wide = Math.max(1.1, Math.hypot(...k.rel(...a)) * 0.0035); k.line(at(Math.max(0, w - 0.09)), a, wide * 0.25, wide, k3([7, 2.6, 0.6], 0.05), [9, 3.6, 0.9]); }
+      else if (this.once("b" + i + "." + n)) {
+        for (let q = 0; q < (k.low ? 2 : 4); q++) k.puff({ x: to[0] + (Math.random() - 0.5) * 12, y: to[1] + (Math.random() - 0.5) * 12, z: to[2] + (Math.random() - 0.5) * 12, vx: (Math.random() - 0.5) * 16, vy: (Math.random() - 0.5) * 16, vz: (Math.random() - 0.5) * 16, life: 0.9 + 0.5 * Math.random(), s0: 7, s1: 19, r: 1, g: 1, b: 1, a: -1, drag: 1.4, seed: 1 + Math.random() });
+        k.puff({ x: to[0], y: to[1], z: to[2], vx: 3, vy: 1, life: 5, s0: 9, s1: 34, r: 0.05, g: 0.046, b: 0.05, a: 0.5, drag: 0.4 });
+      }
+    });
+  }
+  /** Fire out of a mouth as wide as a room. */
+  private muzzle(k: Kit, p: V3, s: number) {
+    k.puff({ x: p[0], y: p[1], z: p[2], life: 0.16, s0: 16 * s, s1: 34 * s, r: 9, g: 4.6, b: 1.5, a: -0.9, drag: 0 });
+    for (let i = 0; i < (k.low ? 2 : 5); i++) k.puff({ x: p[0], y: p[1], z: p[2], vx: (Math.random() - 0.5) * 34, vy: 6 + 18 * Math.random(), vz: 12 + 26 * Math.random(), life: 0.7 + 0.5 * Math.random(), s0: 5 * s, s1: 15 * s, r: 1, g: 1, b: 1, a: -1, drag: 1.7, seed: 1 + Math.random() });
+    k.puff({ x: p[0], y: p[1], z: p[2], vx: 4, vy: 5, vz: 6, life: 4.5, s0: 8 * s, s1: 30 * s, r: 0.06, g: 0.055, b: 0.055, a: 0.45, drag: 0.6 });
   }
   /** Each time a pair of feet is put down. */
   private tread(k: Kit, go: ReturnType<typeof strideAt>) {
@@ -472,4 +513,4 @@ export class SpireShow {
 /** Loose sheets on the roofs round about. */
 const SHEETS: readonly V3[] = [[13, 9.75, -89.6], [-19, 9.6, -89.4], [18.6, 9.75, -86], [-13.4, 9.6, -84], [15, 9.75, -80], [21, 9.75, -78], [-18, 9.6, -78.6], [6, 7.75, -76], [10.4, 7.75, -75]];
 /** Every model any of this shows. */
-export const SPIRE_WANT = ["stormspire", "spirehub", "spirepit", "spirestub", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "roofsheet", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded", "person:folk", "person:folk2"];
+export const SPIRE_WANT = ["stormspire", "spirearm", "spirehub", "spirepit", "spirestub", "spireeye", "spirevent", "spireshell", "spirestump", "bombsled", "spirecradle", "brakecatch", "suntrigger", "blastdoors", "spireparapet", "spirebuttress", "spiregantry", "spireawning", "railcar", "roofsheet", "latchcrab", "kitespotter", "breakram", "warnring", "person:free", "person:free2", "person:bareheaded", "person:folk", "person:folk2"];

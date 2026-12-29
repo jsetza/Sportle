@@ -84,6 +84,12 @@ function go(g: Sun, f: Foe, x: number, z: number, speed: number, dt: number, fac
       n = Math.hypot(dx, dz),
       m = SPECS[f.k].r + SPECS[o.k].r + 0.45;
     if (n < m && n > 0.001) {
+      // Our own who stand about make way for somebody with something to do: a ring of them once shut Tavi in for good.
+      if (f.route.length && f.tag !== "rank" && o.tag === "rank" && o.k === f.k && o.s === "idle") {
+        const s = Math.min(m - n, 1.8 * dt) / n, u = walkOn(o, { x: o.x - dx * s, z: o.z - dz * s }, o.y, SPECS[o.k].r, goneFrom(g));
+        if (!brink(g, o, u.x, u.z)) (o.x = u.x), (o.z = u.z);
+        if (n > m * 0.55) continue;
+      }
       deep = Math.max(deep, m - n);
       p.x += (dx / n) * (m - n) * 0.3;
       p.z += (dz / n) * (m - n) * 0.3;
@@ -441,7 +447,10 @@ export function stepFoes(w: Sun, dt: number) {
       continue;
     }
     if (f.k === "nahl" && f.phase >= 2 && veil(g, f, d, dt)) continue;
-    if (!f.mark && !lure && g.allies.length && !BOSSES[f.k] && random(g) < dt * 0.5) {
+    // Whoever the story sent for the player comes for the player: from far off, none of ours turns them aside for good.
+    const sent = !!g.army && f.tag === "cast" && Math.hypot(g.x - f.x, g.z - f.z) > 10;
+    if (sent && f.mark && !attacking(f)) f.mark = 0;
+    if (!f.mark && !sent && !lure && g.allies.length && !BOSSES[f.k] && random(g) < dt * 0.5) {
       // With you out of reach, it takes on whoever is nearer.
       const near = g.allies.filter((o) => foeAlive(o) && o.s !== "broken").sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0];
       if (near && Math.hypot(near.x - f.x, near.z - f.z) < d - 2) f.mark = near.id;
@@ -473,7 +482,7 @@ export function stepFoes(w: Sun, dt: number) {
     if (g.time > f.next && (facing || spun) && (f.mark || (alive.filter((o) => attacking(o) && !o.mark && o.k !== "marksman").length < tokens && g.time - g.tokenAt > (busy > 1 ? 0.65 : 0.2)))) wind(g, f, crowdBlow(g, f, spun) ?? choose(g, f));
   }
   // The dead lie a while, then the sand takes them.
-  w.foes = w.foes.filter((f) => f.s !== "dead" || f.a < 14 || !!BOSSES[f.k] || f.tag === "keep");
+  w.foes = w.foes.filter((f) => f.s !== "dead" || f.a < 22 || !!BOSSES[f.k] || f.tag === "keep");
   if (w.allies.length) stepAllies(w, dt);
 }
 /** A foe's blow meets an ally. They hold their own for a while; a downed one can be lifted. */

@@ -67,6 +67,20 @@ export class Motes {
     a[o + 16] = p.stretch ?? 0;
     a[o + 17] = p.seed ?? Math.random();
   }
+  /** Something goes off at (x, y, z): the smoke and dust round it are pushed out, up to `v` m/s, fading over `r` metres. Sparks have weight and don't care. */
+  gust(x: number, y: number, z: number, r: number, v: number) {
+    const a = this.a;
+    for (let i = 0; i < this.n; i++) {
+      const o = i * N;
+      if (a[o + 16] || a[o + 7] < 0.12) continue;
+      const dx = a[o] - x, dy = a[o + 1] - y, dz = a[o + 2] - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d >= r || d < 1e-3) continue;
+      const w = (v * (1 - d / r)) / d;
+      a[o + 3] += dx * w;
+      a[o + 4] += Math.max(dy * w, 0) + v * 0.12 * (1 - d / r);
+      a[o + 5] += dz * w;
+    }
+  }
   private move(from: number, to: number) {
     if (from !== to) this.a.copyWithin(to * N, from * N, from * N + N);
   }

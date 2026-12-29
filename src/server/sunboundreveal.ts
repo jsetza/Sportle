@@ -5,7 +5,7 @@
  * a frozen game can still finish it, and it ends by itself if nobody does.
  */
 import { TUNING as C } from "../shared/sunbound.ts";
-import { CUES, REVEALS, cuesOf } from "../shared/sunboundguide.ts";
+import { CUES, LINGER, REVEALS, cuesOf } from "../shared/sunboundguide.ts";
 import { leadOf, say, type Sun } from "./sunboundstate.ts";
 
 /** Keys held since before it began must be let go before they can end it; a deliberate push is this far and this long. */
@@ -22,14 +22,15 @@ export function offerReveal(g: Sun, resumed: boolean) {
   if (!r || resumed || !g.show || r.stage !== g.stage || g.reveal) return;
   // Once each time a mission is begun, whatever happens after.
   g.show = false;
-  g.reveal = { id: g.mission + "." + g.stage, n: ++g.reveals, t: 0, of: r.time, over: !!r.over, push: 0, free: false, rush: false };
+  g.reveal = { id: g.mission + "." + g.stage, n: ++g.reveals, t: 0, of: r.time, over: !!r.over, push: 0, free: false, rush: false, ...(r.over ? {} : { pace: LINGER }) };
 }
 /** Show one of the named ones, if the leader still wants it. True when it will be. */
 export function offerCue(g: Sun, id: string) {
   const c = CUES[id];
   if (!c || g.reveal || !g.cues.includes(id)) return false;
   g.cues = g.cues.filter((q) => q !== id);
-  g.reveal = { id, n: ++g.reveals, t: 0, of: c.time, over: !!c.over, push: 0, free: false, rush: false, ...(c.live ? { live: true } : {}) };
+  g.sub = "";
+  g.reveal = { id, n: ++g.reveals, t: 0, of: c.time, over: !!c.over, push: 0, free: false, rush: false, ...(c.live ? { live: true } : c.over ? {} : { pace: LINGER }) };
   return true;
 }
 /** What was to be said over a picture nobody watched to the end, if it matters. */
@@ -56,7 +57,7 @@ export function stepReveal(g: Sun): boolean {
     return false;
   }
   const was = r.t;
-  r.t += C.dt;
+  r.t += C.dt / (r.pace ?? 1);
   // The world's clock is stopped, so whatever is said stays up until the next thing is.
   for (const [at, s] of CUES[r.id]?.lines ?? []) if (at > was && at <= r.t) say(g, s);
   if (r.t < r.of) return !r.live;

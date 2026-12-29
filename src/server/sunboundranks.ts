@@ -6,8 +6,8 @@
  */
 import { CAPTURED, FIT, KNOWN, LOST, WOUNDED, idOf, whoIs } from "../shared/sunboundarmy.ts";
 import { CROWN, SHORE } from "../shared/sunboundshore.ts";
-import { sweepBlade, yawTo, type FoeKind, type V3 } from "../shared/sunbound.ts";
-import { freeSpot, goneFrom } from "../shared/sunboundworld.ts";
+import { sweepBlade, wrap, yawTo, type FoeKind, type V3 } from "../shared/sunbound.ts";
+import { freeSpot, goneFrom, ground, walled } from "../shared/sunboundworld.ts";
 import { around, companyOf, settle, shaken, whereIs } from "./sunboundbattle.ts";
 import { P } from "./sunboundsaga.ts";
 import { event, foeAlive, midOf, nearest, random, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
@@ -78,7 +78,56 @@ export function step(g: Sun, id: number, o: Partial<Foe> = {}): Foe {
   g.army!.held.set(id, 1);
   // Their place in the company may be in a doorway or half in a wall: they come out of it beside it.
   const [fx, fz] = freeSpot(w.x, w.z, w.y, 0.42, goneFrom(g)) ?? [w.x, w.z];
-  return spawn(g, kindOf(id), o.x ?? fx, o.z ?? fz, { h: side ? yawTo(w.x, w.z, near.x, near.z) : w.h, y: w.y + 0.5, seen: !!side, notice: 1, s: side ? "chase" : "idle", tag: "rank", man: id, next: g.time + 0.6 + random(g) * 1.2, ...o });
+  return spawn(g, o.k ?? kindOf(id), o.x ?? fx, o.z ?? fz, { h: side ? yawTo(w.x, w.z, near.x, near.z) : w.h, y: w.y + 0.5, seen: !!side, notice: 1, s: side ? "chase" : "idle", tag: "rank", man: id, next: g.time + 0.6 + random(g) * 1.2, ...o });
+}
+/** Can any player see somebody standing there? */
+function seen(g: Sun, x: number, y: number, z: number) {
+  return standing(g).some((q) => {
+    const d = Math.hypot(x - q.x, z - q.z), off = Math.abs(wrap(yawTo(q.x, q.z, x, z) - q.yaw));
+    return d < 9 || (off < 1.25 && [0.6, 1.7].some((h) => !walled(q.x, q.y + 1.6, q.z, x, y + h, z, goneFrom(g))));
+  });
+}
+/** Near a place, but where nobody is looking: round a corner, or behind them. */
+function hidden(g: Sun, x: number, y: number, z: number): [number, number] {
+  for (let d = 4; d < 40; d += 4) for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * 6.283 + d, u = x + Math.sin(a) * d, w = z + Math.cos(a) * d, h = ground(u, w, y + 1);
+    if (Math.abs(h - y) > 2.4 || seen(g, u, h, w)) continue;
+    const s = freeSpot(u, w, h, 0.42, goneFrom(g));
+    if (s) return s;
+  }
+  return [x, z];
+}
+/**
+ * People for a fight the story asks for. Nobody appears out of the air for it: whoever of theirs is
+ * standing nearest to where they are wanted steps out of the ranks and comes; if nobody is near, they
+ * come from somewhere no player can see. Everyone is somebody on the roll.
+ */
+export function call(g: Sun, from: readonly number[], wanted: readonly (readonly [number, number, FoeKind?, Partial<Foe>?])[]): Foe[] {
+  const a = g.army!, p = P(g), up = standing(g);
+  return wanted.map(([x, z, k = "infantry", o]) => {
+    const wx = p.x + x, wz = p.z + z, wy = o?.y !== undefined ? p.gy + o.y : ground(wx, wz, p.gy + 3);
+    let best = -1, least = 46;
+    for (const id of around(a, 1, wx - SHORE.x, wz - SHORE.z, 34)) {
+      const w = whereIs(a, id), near = Math.min(...up.map((q) => Math.hypot(q.x - w.x, q.z - w.z)));
+      if (id === KNOWN.valech || Math.abs(w.y - wy) > 2.6 || near < 5) continue;
+      const d = Math.hypot(w.x - wx, w.z - wz) + (kindOf(id) === k ? 0 : 14);
+      if (d < least) (least = d), (best = id);
+    }
+    if (best >= 0) return step(g, best, { tag: "cast", s: "chase", ...(k !== "infantry" ? { k } : {}), ...(o?.hp ? { hp: o.hp } : {}) });
+    const [hx, hz] = seen(g, wx, wy, wz) ? hidden(g, wx, wy, wz) : [wx, wz];
+    return draft(g, 1, from, [[hx - p.x, hz - p.z, k, o]])[0];
+  });
+}
+/** Guards who are at their post from the beginning, looking the other way until something begins. */
+export function post(g: Sun, name: string, from: readonly number[], at: Parameters<typeof call>[2]) {
+  if (g.foes.some((f) => f.tag === "post." + name)) return;
+  for (const f of draft(g, 1, from, at)) Object.assign(f, { s: "idle", seen: false, notice: 0, tag: "post." + name });
+}
+/** Now they are in it. */
+export function rouse(g: Sun, name: string): Foe[] {
+  const list = g.foes.filter((f) => f.tag === "post." + name && foeAlive(f));
+  for (const f of list) (f.tag = "cast"), (f.seen = true), (f.notice = 1), f.s === "idle" && ((f.s = "chase"), (f.a = 0));
+  return list;
 }
 /** People of these companies for a fight the story asks for: whoever is left, each from the roll, put where they are wanted. */
 export function draft(g: Sun, side: 0 | 1, from: readonly number[], cast: readonly (readonly [number, number, FoeKind?, Partial<Foe>?])[]): Foe[] {

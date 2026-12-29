@@ -12,7 +12,7 @@
  */
 import { HEIGHT_GLSL, height } from "../shared/sunboundworld.ts";
 import { PART } from "./sunboundparts.ts";
-import { FXAA_FS, QUAD_VS, type FrameCtx, type RenderHooks, type Renderer, type ViewDraw } from "./renderer.ts";
+import { FXAA_FS, QUAD_VS, type FrameCtx, type RenderHooks, type Renderer, type Target, type ViewDraw } from "./renderer.ts";
 import type { V3 } from "../shared/sunbound.ts";
 import { GpuTimer } from "./sunboundperf.ts";
 import { PRESETS, type Gfx } from "./sunboundquality.ts";
@@ -20,8 +20,11 @@ import { PRESETS, type Gfx } from "./sunboundquality.ts";
 export const SOLID_STRIDE = 14;
 /** `r`: how far its vertices reach from their own bone. */
 import { PLANET_FS, type Planet } from "./sunboundwarsky.ts";
+import { OPEN, Resolve, type Carry } from "./sunboundresolve.ts";
 import { BREATH_FS, BREATH_VS, CLOUD_FS, ORBIT_FS, POOL_FS, POOL_VS, mirrored, type Breath, type Clouds, type Orbit, type Pool } from "./sunboundskies.ts";
 
+/** Corners (three to a face). */
+const SMALL = 1500;
 export type Mesh = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; r: number; /** Its places, when it is wide and heavy: see sunboundparts.ts. */ parts?: Float32Array };
 export type Item = {
   mesh: Mesh;
@@ -35,6 +38,8 @@ export type Item = {
   /** 0 = whole, 1 = gone (falls apart into sand). */
   gone?: number;
   shadow?: boolean;
+  /** The same thing simpler, for its shadow and its reflection. */
+  low?: Mesh;
   view?: boolean;
   /** Seen only by the suns: the player's own shadow. */
   ghost?: boolean;
@@ -90,6 +95,8 @@ export type Frame = {
   shafts?: number;
   /** Height of open water above the eye, if there is any. */
   sea?: number;
+  /** What is carried along with the eye: a cabin, a sled. */
+  carry?: Carry | null;
   /** Reenacted's own: sheets of cloud, water that reflects, and the planet from outside. */
   clouds?: Clouds;
   pool?: Pool;
@@ -485,24 +492,29 @@ ${
     : `  vec3 on = normalize(cross(dFdx(vO),dFdy(vO))+1e-9); vec2 q = face(vO,on);
   float wear = vn(q*2.3)*0.6+vn(q*9.1)*0.4;
   if(kind==1){ // dressed stone, weathered
-    float row = floor(q.y/1.15); vec2 b = vec2((q.x+mod(row,2.0)*1.3)/2.6, q.y/1.15), id = floor(b), e = b-id; vec2 fw = fwidth(b)*1.2;
-    vec2 m = min(e,1.0-e)*vec2(2.6,1.15)-0.014*vn(q*3.1); float px = max(fw.x*2.6,fw.y*1.15);
-    float seam = smoothstep(0.0,0.03+px,min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), pit = smoothstep(0.66,0.9,vn(q*13.0));
-    h = (0.030*seam+dot(e-0.5,vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.05+0.008*wear-0.003*pit)*(1.0-far);
-    base *= mix(mix(0.58,1.0,seam)*(0.80+0.34*h21(id)),0.9,far)*(0.70+0.52*wear)*(1.0-0.13*pit); rough = min(1.0,rough+0.15*wear); ao *= mix(0.62,1.0,max(seam,far));
+    float row = floor(q.y/0.86), rr = h21(vec2(row,3.0)), wide = 1.5+1.5*rr; vec2 b = vec2((q.x+rr*7.0)/wide, q.y/0.86), id = floor(b), e = b-id; vec2 fw = fwidth(b)*1.2;
+    // Some of them are two stones.
+    float cut = h21(id+21.0); if(cut>0.62){ float s = 0.34+0.32*h21(id+5.0); if(e.x<s){ e.x /= s; id.x += 0.37; } else { e.x = (e.x-s)/(1.0-s); id.x += 0.71; } }
+    vec2 m = min(e,1.0-e)*vec2(wide*(cut>0.62?0.5:1.0),0.86); float px = max(fw.x*wide,fw.y*0.86), fineN = 0.5, chip = 0.0, pit = 0.0, grit = 0.5; if(px<0.10){ fineN = vn(q*7.3); chip = 0.05*smoothstep(0.55,0.95,vn(q*2.7+id*3.0)); } if(px<0.04){ float k = smoothstep(0.04,0.02,px); pit = smoothstep(0.62,0.9,vn(q*17.0))*k; grit = mix(0.5,vn(q*41.0),k); }
+    float d = min(m.x,m.y)-0.007*fineN-chip*smoothstep(0.16,0.0,max(m.x,m.y)*0.5+min(m.x,m.y)), far = smoothstep(0.25,0.7,max(fw.x,fw.y)), seam = smoothstep(-0.002,0.012+px,d), round = smoothstep(0.0,0.06+px,d);
+    float run = vn(vec2(q.x*2.3,q.y*0.16))*0.62+vn(vec2(q.x*7.7,q.y*0.34))*0.38, stain = smoothstep(0.50,0.78,run)*(0.55+0.45*vn(q*0.23+11.0)), crack = smoothstep(0.045,0.0,abs(vn(q*0.9+31.0)-0.5))*smoothstep(0.52,0.7,vn(q*0.17+2.0));
+    h = (0.012*seam+0.016*round+dot(e-0.5,vec2(h21(id+7.0),h21(id+9.0))-0.5)*0.045+0.011*wear+0.004*fineN+0.0016*grit-0.006*pit-0.012*crack)*(1.0-far);
+    float tone = 0.74+0.42*h21(id); base = mix(base,base*vec3(1.10,1.0,0.87),h21(id+13.0)*0.7);
+    base *= mix(mix(0.40,1.0,seam)*tone,0.92,far)*(0.62+0.60*wear)*(0.90+0.20*grit*(1.0-far))*(1.0-0.22*pit)*(1.0-0.45*crack); base = mix(base,base*vec3(0.42,0.46,0.47),stain*mix(0.26,0.75,min(uWet,1.0)));
+    rough = clamp(rough+0.12*wear-0.34*stain*step(0.01,uWet),0.2,1.0); ao *= mix(0.5,1.0,max(seam,far))*(1.0-0.3*crack);
   } else if(kind==2){ // plated hull: paint, bare steel where it is knocked, rust where water stood
     vec2 b = q*vec2(0.62,0.8), id = floor(b), e = b-id, fw = fwidth(b)*1.2, m = min(e,1.0-e)*vec2(1.61,1.25); float px = max(fw.x*1.61,fw.y*1.25), d = min(m.x,m.y);
     float far = smoothstep(0.2,0.6,max(fw.x,fw.y)), seam = mix(smoothstep(0.004,0.022+px,d),0.95,far);
     vec2 rv = fract(q*7.0)-0.5; float bolt = smoothstep(0.22,0.10,length(rv))*step(0.03,d)*step(d,0.14)*smoothstep(0.02,0.006,px);
     float rust = smoothstep(0.52,0.74,vn(q*0.35+5.0)*0.72+0.30*vn(q*4.3)+0.10*(1.0-seam)), knock = smoothstep(0.09,0.02,d+0.10*vn(q*5.7)-0.03)*(1.0-far)*(1.0-rust), scr = smoothstep(0.62,0.95,vn(q*vec2(1.2,17.0)));
-    h = (0.012*seam+0.007*bolt+0.030*vn(q*1.1)+0.010*vn(q*3.3)+0.004*rust*vn(q*31.0))*(1.0-far);
+    h = (0.012*seam+0.007*bolt+0.013*vn(q*0.9)+0.005*vn(q*3.3)+0.0012*vn(q*vec2(9.0,41.0))+0.004*rust*vn(q*31.0))*(1.0-far);
     base *= mix(0.5,1.0,seam)*(0.80+0.28*h21(id+3.0)); base = mix(base,base*1.5+0.02,scr*0.3);
     rough = clamp(rough+0.30*(wear-0.5)+0.06,0.14,1.0);
     base = mix(base,vec3(0.30,0.275,0.25),knock*0.5); rough = mix(rough,0.24,knock*0.8); metal = mix(metal,1.0,knock);
     base = mix(base,mix(vec3(0.055,0.026,0.016),vec3(0.24,0.095,0.035),vn(q*11.0)),rust*0.8); rough = mix(rough,0.97,rust); metal *= 1.0-0.9*rust; ao *= mix(0.6,1.0,seam);
   } else if(kind==3){ // cloth
     float w = sin(q.x*420.0)*sin(q.y*420.0), thin = 1.0-smoothstep(0.0008,0.0028,max(fwidth(q.x),fwidth(q.y)));
-    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); h = 0.0005*w*thin+0.016*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.003*vn(q*19.0); rough = 0.95; sheer = 1.0;
+    base *= 0.9+0.1*w*thin+0.18*(wear-0.5); float tug = vn(vec2(q.x*9.0-q.y*5.0,q.y*3.0+q.x*2.0)+7.0); float px3 = fwidth(q.x)+fwidth(q.y); if(px3<0.06) h = 0.0005*w*thin+0.013*vn(vec2(q.x*6.0+q.y*0.7,q.y*0.8))+0.006*(1.0-abs(tug*2.0-1.0))+0.003*vn(q*19.0); base *= 0.80+0.34*(1.0-abs(tug*2.0-1.0))*0.6+0.10*(px3<0.012?mix(0.5,vn(q*61.0),smoothstep(0.012,0.006,px3)):0.5); rough = 0.95; sheer = 1.0;
   } else if(kind==4){ // shell: black glass plates with mineral seams
     vec2 b = vec2(vO.x*0.16, vO.z*0.085); float ridge = abs(vn(b*3.0)-0.5)*2.0; float fine = vn(vO.xz*vec2(1.3,0.5));
     base *= 0.55+0.8*fine*ridge; rough = clamp(0.32+0.4*fine,0.2,0.9);
@@ -514,6 +526,12 @@ ${
     float beat = vn(q*46.0), dust = smoothstep(0.55,0.85,vn(q*7.0)*0.6+0.4*wear);
     h = (metal>0.6?0.0011:0.0003)*beat*smoothstep(0.010,0.003,fwidth(q.x)+fwidth(q.y))+0.0015*vn(q*8.0);
     base *= 0.78+0.32*wear+0.10*beat; rough = clamp(rough+0.30*(wear-0.5)+0.22*dust,0.09,1.0); metal *= 1.0-0.25*dust;
+    if(uWet>0.0){
+      float px6 = fwidth(q.x)+fwidth(q.y), chipd = 0.0, scr6 = 0.0, grime = smoothstep(0.34,0.92,vn(q*4.3+3.0)*0.52+vn(q*13.0+8.0)*0.30+vn(vec2(q.x*29.0,q.y*4.0))*0.20);
+      if(px6<0.02) chipd = smoothstep(0.80,0.83+px6*8.0,vn(q*31.0)*0.62+vn(q*83.0)*0.30+0.14*vn(q*3.1+40.0))*smoothstep(0.02,0.006,px6); if(px6<0.008) scr6 = smoothstep(0.80,0.93,vn(vec2(q.x*160.0+q.y*50.0,q.y*9.0)))*smoothstep(0.008,0.002,px6);
+      base = mix(base,base*vec3(0.30,0.27,0.24)+vec3(0.010,0.008,0.006),grime*0.72); rough = mix(rough,0.78,grime*0.7);
+      base = mix(base,vec3(0.10,0.095,0.09),chipd*0.9); metal = mix(metal,0.85,chipd); rough = mix(rough,0.42,chipd); base = mix(base,base*0.55,scr6*0.6); h -= 0.0009*chipd+0.0004*scr6;
+    }
   } else if(kind==7){ // living rock: beds, cracks, dark varnish
     float warp = vq(q*0.33)*1.6, bed = vq(vec2(vO.y*1.1+warp,3.5)), thin = vn(vec2(vO.y*4.7+warp*3.0,q.x*0.25)), crack = smoothstep(0.0,0.07,abs(vn(q*0.62+9.0)-0.5)), rub = vn(q*3.7)*0.6+vn(q*11.0)*0.4;
     h = 0.24*bed+0.07*thin+0.07*crack+0.08*rub;
@@ -523,9 +541,19 @@ ${
   } else if(kind==14){ // wet flats: soft lumps, a tide's ripple, and water lying where it is lowest
     float lump = vn(q*0.35)*0.6+vn(q*1.13+5.0)*0.4, grit = vn(q*9.0), low = smoothstep(0.42,0.27,lump), steepy = smoothstep(0.95,0.7,N.y);
     float rip = 0.5+0.5*sin(q.y*8.0+vn(q*0.7)*7.0);
-    h = 0.16*max(lump,0.33)+(0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y)))*(1.0-low)+0.10*steepy*vn(q*2.1);
-    base *= (0.80+0.30*lump+0.12*grit*(1.0-low))*mix(1.0,0.62,low); rough = mix(clamp(rough+0.12*(grit-0.5),0.1,1.0),min(rough,0.13),low);
+    float px14 = fwidth(q.x)+fwidth(q.y), clod = vn(q*3.4)*0.6+vn(q*7.9+4.0)*0.4, sr = 0.0, stone14 = 0.0, sandy = px14<0.03 ? vn(q*47.0)*smoothstep(0.03,0.006,px14) : 0.0;
+    // Pebbles: one here and there, each a size of its own, half sunk.
+    if(px14<0.10){ vec2 sg = q*7.0, si = floor(sg); sr = h21(si+31.0); float r14 = 0.10+0.24*fract(sr*17.0), l14 = length((fract(sg)-0.5-(vec2(h21(si+2.0),h21(si+6.0))-0.5)*0.4)*vec2(1.0,1.0+0.6*fract(sr*7.0)))/r14; stone14 = step(0.74,sr)*sqrt(max(1.0-l14*l14,0.0))*smoothstep(0.10,0.02,px14); }
+    // Prints: heel and toe, every way at once.
+    vec2 pg = q*1.45, pi = floor(pg), pf = fract(pg)-0.5; float pa = h21(pi)*6.28, pr = 0.0; pf -= (vec2(h21(pi+3.0),h21(pi+9.0))-0.5)*0.4; pf = mat2(cos(pa),-sin(pa),sin(pa),cos(pa))*pf; pr = smoothstep(0.17,0.10,length(pf*vec2(1.7,0.75)))*step(0.42,h21(pi+17.0))*smoothstep(0.09,0.02,px14); low = max(low,pr*0.55*smoothstep(0.62,0.45,lump));
+    h = 0.16*max(lump,0.33)+(0.016*clod+0.010*grit+0.012*rip*smoothstep(0.05,0.012,fwidth(q.y))+0.014*stone14+0.002*sandy)*(1.0-low)-0.022*pr+(steepy>0.0 ? 0.10*steepy*vn(q*2.1) : 0.0);
+    base *= (0.70+0.30*lump+0.26*clod*(1.0-low)+0.12*grit*(1.0-low)+0.10*sandy)*mix(1.0,0.50,low); base = mix(base,vec3(0.115,0.12,0.125)*(0.5+0.9*fract(sr*53.0)),smoothstep(0.0,0.4,stone14)*(1.0-low)*0.8);
+    rough = mix(clamp(rough+0.16*(clod-0.5)+0.1*(grit-0.5)+0.2*stone14,0.12,1.0),min(rough,0.07),low); ao *= 1.0-0.25*pr;
+  } else if(kind==0 && uGlow*emit<0.05 && rough>0.2){ // leather, paint, earth: a grain, creases, and dirt where hands and weather have been
+    float pq = fwidth(q.x)+fwidth(q.y), g0 = pq<0.012 ? vn(q*150.0)*smoothstep(0.012,0.003,pq) : 0.0, g1 = pq<0.06 ? mix(0.5,vn(q*37.0+vn(q*9.0)*2.0),smoothstep(0.06,0.03,pq)) : 0.5, cr = pq<0.05 ? smoothstep(0.10,0.0,abs(vn(q*13.0+5.0)-0.5))*smoothstep(0.05,0.01,pq) : 0.0;
+    h = (0.0007*g0+0.0012*g1-0.0012*cr)*smoothstep(0.03,0.008,pq)+0.004*vn(q*4.7)*smoothstep(0.2,0.05,pq); base *= (0.66+0.42*wear+0.22*g1+0.10*g0)*(1.0-0.32*cr); rough = clamp(rough+0.24*(g1-0.5)+0.1*cr,0.14,1.0);
   } else if(kind==13){ // skin: small, and light gets a little way into it
+    if(uWet>0.0) base = mix(vec3(dot(base,vec3(0.42,0.40,0.18))),base,0.62)*0.92;
     base *= 0.93+0.14*vn(q*70.0); rough = clamp(rough-0.12+0.2*vn(q*23.0),0.4,0.9); soft = 1.0;
   } else if(kind==10){ // water: broken-up sky, deep where you look straight down
     vec2 w = vRel.xz+uDrift; float f = smoothstep(90.0,8.0,dist), t = uClock;
@@ -562,19 +590,22 @@ ${worm ? "" : `  if(uVeil.z>0.0){ float w = veil(vRel); sa *= w; sb *= 0.5+0.5*w
   vec3 env = R.y>0.0 ? (uFine.y>1.5 || (uFine.y>0.5 && (metal>0.3 || rough<0.35)) ? air(normalize(vec3(R.x,R.y+rough*0.25,R.z))) : mix(uHorizon,uZenith,1.0-exp(-(R.y+rough*0.25)*3.4))) : mix(uHorizon,uAmbGround*0.9,min(1.0,-R.y*3.0+rough*0.5));
   float amb = (0.62+0.38*N.y)*ao, open = mix(1.0,ao,0.4);
   if(vRel.y<uSea){ float net = caustic(vRel.xz+uDrift,uSea-vRel.y); sa *= net; sb *= net; }
-  vec3 c = base*(1.0-metal)*((uColA*la*sa+uColB*lb*sb)*open+mix(uAmbGround,uAmbSky,N.y*0.5+0.5)*ao);
+  float side = dot(N,normalize(vec3(uSunA.x,0.25,uSunA.z))), shape = mix(0.50,1.36,smoothstep(-0.9,0.9,side)), deep = ao*mix(ao,1.0,0.45);
+  vec3 c = base*(1.0-metal)*((uColA*la*sa+uColB*lb*sb)*open+mix(uAmbGround,uAmbSky,N.y*0.5+0.5)*deep*shape); amb *= mix(0.7,1.15,smoothstep(-0.9,0.9,side));
   c += through;
 ${worm ? "" : "  if(uPoolLit.y>0.0) c += base*thrown(vRel,N)*ao;\n"}  if(uLamps>0) c += base*(1.0-metal*0.6)*lamps(vRel,N)*open;
   if(uBursts>0){
     vec3 l; float shine = 0.0, lit = 0.0, r = clamp(rough,0.20,1.0);
     for(int i=0;i<uBursts;i++){ float k = burstAt(i,vRel,l); lit += k*(max(dot(N,l),0.0)*0.9+0.1); shine += k*ggx(N,V,l,r); }
-    c += (base*(1.0-metal*0.6)*lit+F*shine*1.6)*vec3(1.0,0.43,0.13)*open;
+    lit = lit/(1.0+lit*0.11); c += (base*(1.0-metal*0.6)*lit*mix(vec3(1.0,0.40,0.11),vec3(1.0,0.56,0.24),smoothstep(1.0,6.0,lit))+F*shine*1.6*vec3(1.0,0.43,0.13))*open;
   }
   c += F*env*mix(0.95,0.32,rough)*amb;
   c += F*(uColA*sa*ggx(N,V,uSunA,max(rough,0.09))+uColB*sb*ggx(N,V,uSunB,max(rough,0.09)))*open;
   // Edges against a sun: a thin line of light, only where that sun reaches.
   c += (uColA*max(sa,0.25*sheer)*pow(max(dot(-V,uSunA),0.0),3.0)+uColB*max(sb,0.25*sheer)*pow(max(dot(-V,uSunB),0.0),3.0))*pow(1.0-nv,3.0)*0.22*(base+0.05);
-  float heat = emit*uGlow; vec3 fire = ${worm ? "burn" : "vC"};
+${worm ? "" : `  // Wet air and a pale west: every outline has a thin line of that light on it, so nobody is lost against the dark.
+  if(uWet>0.0){ float ed = 1.0-nv; ed *= ed*ed; c += (uHorizon*2.1+uColA*0.16)*ed*(0.35+0.65*smoothstep(-0.6,0.8,side))*(0.30+0.70*ao)*(0.16+base*0.9)*smoothstep(70.0,8.0,dist)*(N.y>-0.5?1.0:0.4); }
+`}  float heat = emit*uGlow; vec3 fire = ${worm ? "burn" : "vC"};
   // The hottest things burn white at the middle and keep their colour at the rim.
   c += mix(fire,vec3(1.0,0.76,0.42)*max(fire.r,max(fire.g,fire.b)),smoothstep(2.6,7.0,heat)*nv*nv*0.5)*heat;
   c = mix(c, uFlash.rgb, uFlash.a);
@@ -608,6 +639,12 @@ void main(){
   if(uStars<-0.5){
     // Under heavy weather, over water. The sun is only a paler place in it, and the sea takes over where the air stops.
     c += uColA*pow(max(dot(d,uSunA),0.0),40.0)*0.12;
+    if(d.y>0.004 && uFine.y>0.5){
+      vec2 q = d.xz/(d.y+0.11)*0.62, go = vec2(uClock*0.010,-uClock*0.006); float bend = vn(q*0.55+go*0.7)*1.5, big = fbm(q*0.85+go+bend*0.35), small = vn(q*3.7+go*2.1+bend)*0.6+vn(q*8.3-go*1.7)*0.4, body = big+(small-0.5)*0.24, thick = smoothstep(0.30,0.72,body);
+      // Which way each lump of it faces the light, from how it changes toward the west.
+      float toward = fbm((q+normalize(uSunA.xz)*0.22)*0.85+go+bend*0.35)-big, west = pow(max(dot(normalize(d.xz),normalize(uSunA.xz)),0.0),2.0), edge = clamp(0.5-toward*3.2,0.0,1.0);
+      vec3 dark = mix(uZenith*0.42,uHorizon*0.30,exp(-d.y*5.0)), lit = uHorizon*(0.62+1.05*west)+uColA*(0.035+0.13*west); vec3 cl = mix(dark,lit,edge*edge*(0.30+0.70*(1.0-thick)))+uColB*0.055*(1.0-edge)*smoothstep(0.55,0.1,d.y);
+      c = mix(c,cl,smoothstep(0.004,0.09,d.y)*mix(0.42,0.94,thick)); }
     c = mix(c,uHorizon*vec3(0.30,0.36,0.40),smoothstep(-0.004,-0.30,d.y)*smoothstep(0.0011,0.00062,uHaze));
     fragColor = finish(c); return; }
   float up = smoothstep(-0.01,0.12,d.y);
@@ -648,8 +685,8 @@ void main(){
   else if(vK>=1.0){
     // Fire with a body (a seed of one and over): eaten away at its edges, and cooling from white through orange to soot.
     float L = clamp(-vC.a,0.0,1.0), n = 0.63*vn(vQ*1.6+vK*41.0+vec2(0.0,L*0.6))+0.37*vn(vQ*4.1+vK*17.0), d = 1.0-r+(n-0.5)*1.7, q = smoothstep(0.12,0.5,d)*smoothstep(1.0,0.8,r); if(q<0.004) discard;
-    float heat = clamp(L*1.2-(1.0-d)*0.55+(n-0.5)*1.3,0.0,1.0); vec3 e = mix(vec3(0.035,0.032,0.032),vec3(1.5,0.3,0.045),smoothstep(0.12,0.42,heat));
-    e = mix(e,vec3(4.0,1.5,0.32),smoothstep(0.42,0.75,heat)); e = mix(e,vec3(6.4,3.3,1.0),smoothstep(0.80,1.0,heat)); e *= c; a = q*min(1.0,L*3.0)*0.94;
+    float vein = vn(vQ*7.3+vK*29.0-vec2(0.0,L*1.4)), heat = clamp(L*1.16-(1.0-d)*0.58+(n-0.5)*1.5+(vein-0.5)*0.42,0.0,1.0); vec3 e = mix(vec3(0.020,0.018,0.018),vec3(1.15,0.20,0.025),smoothstep(0.20,0.50,heat));
+    e = mix(e,vec3(3.2,1.02,0.17),smoothstep(0.48,0.80,heat)); e = mix(e,vec3(5.6,2.9,0.92),smoothstep(0.86,1.0,heat)); e *= c; a = q*min(1.0,L*3.0)*0.94;
     if(uDirect>0.5) e = pow(tone(e*uExpo),vec3(1.0/2.2)); fragColor = vec4(e*a,a);
   }
   else { float hot = max(c.r,max(c.g,c.b)); c = mix(c,vec3(1.0,0.86,0.62)*hot,smoothstep(0.55,1.0,a)*smoothstep(2.2,6.0,hot)*0.5); if(uDirect>0.5) c = min(c,vec3(1.0)); fragColor = vec4(c*a*-min(vC.a,-0.001),0.0); }
@@ -706,8 +743,10 @@ void main(){
 }`;
 const FINAL_FS = `
 in vec2 vUv; uniform sampler2D uScene, uBloom; uniform float uBloomOn, uBloomStrength, uExposure, uVignette, uTime; uniform vec2 uAspect;
-uniform float uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm, uCool; uniform vec2 uMove, uTone; uniform vec4 uFlashC, uBlade;
+uniform float uPacked, uSight, uHurt, uFade, uBars, uHeat, uHorizonY, uGrain, uSat, uWarm, uCool; uniform vec2 uMove, uTone; uniform vec4 uFlashC, uBlade;
 out vec4 o;
+${OPEN}
+vec3 seen(vec2 p){ vec3 c = texture(uScene,p).rgb; return uPacked>0.5 ? opened(c) : c; }
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
@@ -720,11 +759,11 @@ void main(){
   uv += band*vec2(sin(uv.y*190.0+uTime*5.1)+sin(uv.x*70.0-uTime*3.0), sin(uv.x*95.0+uTime*6.3)*0.8+sin(uv.y*240.0-uTime*8.0))*0.00075;
   vec2 d = uv-0.5; vec3 c;
   float split = uSight*0.004+uHurt*0.003;
-  if(split>0.0) c = vec3(texture(uScene,uv+d*split).r,texture(uScene,uv).g,texture(uScene,uv-d*split).b); else c = texture(uScene,uv).rgb;
+  if(split>0.0) c = vec3(seen(uv+d*split).r,seen(uv).g,seen(uv-d*split).b); else c = seen(uv);
   // The world smears when the head turns; the sword in the hand does not.
   if(dot(uMove,uMove)>1e-7){
     vec3 s = c; float n = 1.0, off = smoothstep(0.02,0.07,length(ba-be*clamp(dot(ba,be)/max(1e-5,dot(be,be)),0.0,1.0)));
-    for(int i=1;i<=4;i++){ vec2 q = uMove*float(i)*0.125*off; s += texture(uScene,clamp(uv+q,0.001,0.999)).rgb+texture(uScene,clamp(uv-q,0.001,0.999)).rgb; n += 2.0; }
+    for(int i=1;i<=4;i++){ vec2 q = uMove*float(i)*0.125*off; s += seen(clamp(uv+q,0.001,0.999))+seen(clamp(uv-q,0.001,0.999)); n += 2.0; }
     c = s/n;
   }
   if(uBloomOn>0.5) c += texture(uBloom,uv).rgb*uBloomStrength;
@@ -749,7 +788,8 @@ void main(){
   float bar = uBars*0.115; c *= step(bar,vUv.y)*step(vUv.y,1.0-bar);
   c = pow(max(c*uTone.x,0.0),vec3(1.0/(2.2*uTone.y)));
   c += (h(vUv*vec2(1913.0,1177.0)+fract(uTime)*17.0)-0.5)*uGrain*step(bar,vUv.y)*step(vUv.y,1.0-bar);
-  o = vec4(c, dot(c,vec3(0.299,0.587,0.114)));
+  // What the edge smoothing goes by. Where many frames were gathered there is nothing left to smooth.
+  o = vec4(c, mix(0.5,dot(c,vec3(0.299,0.587,0.114)),uPacked>0.5 ? smoothstep(0.02,0.25,texture(uScene,uv).a) : 1.0));
 }`;
 
 /** Edge smoothing, then a little crispness back: the picture is often drawn smaller than the screen. */
@@ -761,6 +801,14 @@ void main(){
   // Less where the edge is hard already, so nothing gets a bright outline.
   vec3 k = sqrt(clamp(min(lo,1.0-hi)/max(hi,1e-3),0.0,1.0));
   o.rgb = clamp(o.rgb+(o.rgb*4.0-a-b-c-d)*k*0.17,lo*0.9,min(vec3(1.0),hi*1.06));
+}`;
+
+/** For a picture gathered from many frames: its edges are smooth already, so only the crispness. Capped by its own neighbours, so nothing rings. */
+const CRISP_FS = FXAA_FS.replace("void main(){", "void smoothed(){") + `
+void main(){
+  smoothed(); vec3 m = o.rgb, a = texture(uSrc,vUv+vec2(uTexel.x,0.0)).rgb, b = texture(uSrc,vUv-vec2(uTexel.x,0.0)).rgb, c = texture(uSrc,vUv+vec2(0.0,uTexel.y)).rgb, d = texture(uSrc,vUv-vec2(0.0,uTexel.y)).rgb;
+  vec3 lo = min(m,min(min(a,b),min(c,d))), hi = max(m,max(max(a,b),max(c,d))), k = sqrt(clamp(min(lo,1.0-hi)/max(hi,1e-3),0.0,1.0))*-0.155;
+  o = vec4(clamp((m+(a+b+c+d)*k)/(1.0+4.0*k),0.0,1.0),1.0);
 }`;
 
 type Level = { tex: WebGLTexture; ox: number; oz: number; cell: number; /** Lowest and highest ground in each tile. */ lo: Float32Array; hi: Float32Array };
@@ -842,6 +890,8 @@ export class SunGfx {
   drawn = 0;
   readonly timer: GpuTimer;
   prepass = true;
+  readonly resolve: Resolve;
+  private lasts: WebGLProgram[];
   constructor(r: Renderer) {
     if (!r.webgl2 || !r.hdr) throw Error("SUNBOUND needs WebGL 2 with float textures. Try a current Chrome, Edge, Safari or Firefox.");
     this.r = r;
@@ -894,21 +944,25 @@ export class SunGfx {
     // A 1×1 depth texture stands in for shadow maps that are off: every sampler stays valid.
     this.dummy = gl.createTexture()!;
     this.depthTexture(this.dummy, 1);
+    this.lasts = [r.program(QUAD_VS, CRISP_FS), r.program(QUAD_VS, LAST_FS)];
+    this.resolve = new Resolve(r, () => this.drawQuad());
     this.hooks = {
       noReflection: true,
       settings: { shadow: 16, reflect: false, bloomLevels: 3, bloomStep: 4, post: true, scale: 1, soft: 1, aa: true },
       shadowBox: { r: 1, back: 1, far: 3, snap: false },
       composite: r.program(QUAD_VS, FINAL_FS),
-      last: r.program(QUAD_VS, LAST_FS),
+      last: this.lasts[0],
       shadow: () => this.shadows(),
       sky: (v, ctx) => {
+        // The sky itself comes after everything solid (`opaque`): only what is left of it is worked out.
         this.bake(ctx);
-        this.sky(ctx);
       },
       opaque: (v, ctx) => this.opaque(v, ctx),
       transparent: (_v, ctx) => this.transparent(ctx),
+      resolve: (from) => this.gather(from),
       compositeUniforms: (p) => {
         const g = this.frame.grade;
+        gl.uniform1f(r.u(p, "uPacked"), this.q.aa ? 1 : 0);
         gl.uniform1f(r.u(p, "uSight"), g.sight);
         gl.uniform1f(r.u(p, "uHurt"), g.hurt);
         gl.uniform1f(r.u(p, "uFade"), g.fade);
@@ -927,6 +981,19 @@ export class SunGfx {
     };
     r.hooks = this.hooks;
   }
+  /** The frame just drawn, gathered with those before it into one of the canvas's own size. */
+  private gather(from: Target) {
+    this.hooks.last = this.lasts[this.q.aa ? 0 : 1];
+    if (!this.q.aa) return null;
+    if (this.depth?.w !== from.w || this.depth.h !== from.h || !this.copied) this.copyDepth();
+    this.copied = false;
+    const gl = this.gl;
+    gl.bindVertexArray(this.r.vao!);
+    const out = this.resolve.run(from, this.depth!.tex, this.hooks.out ?? [from.w, from.h]);
+    gl.bindVertexArray(this.r.vao!);
+    return out;
+  }
+  private copied = false;
   /** The player's own screen: brightness and gamma, 1 as the pictures were made. */
   bright = 1;
   gamma = 1;
@@ -1216,13 +1283,13 @@ export class SunGfx {
     gl.viewport(0, 0, this.r.shadow!.size, this.r.shadow!.size);
     gl.useProgram(this.r.depthProg!);
   }
-  private mirror: { fb: WebGLFramebuffer; tex: WebGLTexture; depth: WebGLRenderbuffer; w: number; h: number; age: number } | null = null;
+  private mirror: { fb: WebGLFramebuffer; tex: WebGLTexture; depth: WebGLRenderbuffer; w: number; h: number; age: number; vp: number[]; eye: V3 } | null = null;
   /** The world upside down, for water to show. Small and now and then where the card is slow: a picture kept, not a live one. */
   private reflection(pool: Pool) {
     const gl = this.gl,
       f = this.frame;
     if (pool.y > -0.005) return;
-    const k = this.q.shadow > 3 ? 0.7 : [0.3, 0.42, 0.5][this.q.reflect],
+    const k = this.q.shadow > 3 ? 0.7 : [0.3, 0.38, 0.42][this.q.reflect],
       w = Math.max(64, Math.round(gl.drawingBufferWidth * k)),
       h = Math.max(36, Math.round(gl.drawingBufferHeight * k));
     if (!this.mirror || this.mirror.w !== w || this.mirror.h !== h) {
@@ -1238,12 +1305,17 @@ export class SunGfx {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      this.mirror = { fb, tex, depth, w, h, age: 1e9 };
+      this.mirror = { fb, tex, depth, w, h, age: 1e9, vp: [...f.vp], eye: [...f.eye] };
     }
     const m = this.mirror;
-    // On the frames the middle shadow map leaves free: the two dearest never fall together.
-    if (++m.age < 8 && this.q.shadow < 4 && this.beat % [4, 2, 2][this.q.reflect] !== 1) return;
+    // On the frames the shadow maps leave free: the two dearest never fall together. But a head that
+    // turns quickly sees round the edge of an old one, so then it is drawn every time.
+    let turned = 0;
+    for (let i = 0; i < 12; i++) turned = Math.max(turned, Math.abs(f.vp[i] - m.vp[i]));
+    if (++m.age < 8 && turned < 0.07 && this.q.shadow < 4 && this.beat % [4, 2, 2][this.q.reflect] !== 1) return;
     m.age = 0;
+    m.vp = [...f.vp];
+    m.eye = [...f.eye];
     gl.bindFramebuffer(gl.FRAMEBUFFER, m.fb);
     gl.viewport(0, 0, w, h);
     gl.colorMask(true, true, true, true);
@@ -1259,7 +1331,7 @@ export class SunGfx {
     gl.depthRange(0.04, 1);
     if (f.clouds) this.clouds(f.clouds, ctx, f.invVP, null);
     gl.frontFace(gl.CW);
-    this.solids(this.p.solid, this.p.worm, vp, "all", ctx);
+    this.solids(this.p.solid, this.p.worm, vp, "all", ctx, true);
     this.many(vp, "all", ctx, true);
     gl.frontFace(gl.CCW);
     gl.depthRange(0, 1);
@@ -1314,6 +1386,9 @@ export class SunGfx {
     gl.uniform1i(r.u(p, "uRings"), n);
     if (n) gl.uniform3fv(r.u(p, "uRing[0]"), o.rings);
     gl.uniform1f(r.u(p, "uHave"), this.mirror ? 1 : 0);
+    const w = this.mirror;
+    gl.uniformMatrix4fv(r.u(p, "uWas"), false, w?.vp ?? f.vp);
+    gl.uniform3f(r.u(p, "uWent"), f.eye[0] - (w?.eye[0] ?? f.eye[0]), f.eye[1] - (w?.eye[1] ?? f.eye[1]), f.eye[2] - (w?.eye[2] ?? f.eye[2]));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.mirror?.tex ?? this.noise);
     gl.uniform1i(r.u(p, "uMirror"), 0);
@@ -1454,13 +1529,14 @@ export class SunGfx {
     }
     gl.bindVertexArray(this.r.vao!);
   }
+  /** Things of a few hundred faces cover little: drawing them twice costs more than it saves. */
   private many(vp: number[], pass: "all" | "near" | "far" | "depth", ctx: FrameCtx | null, mirror = false) {
     const list = this.frame.hosts;
     if (!list?.length) return;
     const gl = this.gl, r = this.r, p = ctx ? this.p.host : this.p.hostDepth;
     let begun = false;
     for (const h of list) {
-      if (!h.n || (!ctx && pass !== "depth" && !h.shadow) || (pass === "far" && !h.far) || (mirror && h.still === false)) continue;
+      if (!h.n || (!ctx && pass !== "depth" && !h.shadow) || (pass === "far" && !h.far) || (mirror && h.still === false) || (pass === "depth" && h.mesh.count < SMALL)) continue;
       if (!begun) {
         begun = true;
         gl.useProgram(p);
@@ -1480,7 +1556,7 @@ export class SunGfx {
         gl.uniform1i(r.u(p, "uClips"), CLIP_UNIT);
         gl.activeTexture(gl.TEXTURE0);
       }
-      const c = this.crowds.get(h.mesh)!, cast = !ctx && pass !== "depth" && this.q.shadow < 4 ? c.cast : undefined, count = (cast?.of ?? h.mesh).count;
+      const c = this.crowds.get(h.mesh)!, cast = (mirror || (!ctx && pass !== "depth")) && this.q.shadow < 4 ? c.cast : undefined, count = (cast?.of ?? h.mesh).count;
       gl.bindVertexArray(cast?.vao ?? c.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, count, h.n);
       this.count.calls++;
@@ -1507,7 +1583,7 @@ export class SunGfx {
     if (this.multi) this.multi.multiDrawArraysWEBGL(gl.TRIANGLES, F, 0, C, 0, n);
     else for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, F[i], C[i]);
   }
-  private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands" | "depth", ctx: FrameCtx | null) {
+  private solids(solid: WebGLProgram, worm: WebGLProgram, vp: number[], pass: "all" | "near" | "far" | "hands" | "depth", ctx: FrameCtx | null, mirror = false) {
     const gl = this.gl,
       r = this.r;
     let bound: WebGLProgram | null = null;
@@ -1541,14 +1617,15 @@ export class SunGfx {
         gl.uniform4fv(r.u(p, "uFlash"), it.flash ?? [0, 0, 0, 0]);
         this.drawn++;
       }
-      gl.bindVertexArray(it.mesh.vao);
-      if (it.mesh.parts && pass !== "hands") this.inParts(it, planes);
-      else gl.drawArrays(gl.TRIANGLES, 0, it.mesh.count), (this.count.tris += it.mesh.count / 3);
+      const mesh = it.low && this.q.shadow < 4 && (mirror || (!ctx && pass !== "depth")) ? it.low : it.mesh;
+      gl.bindVertexArray(mesh.vao);
+      if (mesh.parts && pass !== "hands") this.inParts(it, planes);
+      else gl.drawArrays(gl.TRIANGLES, 0, mesh.count), (this.count.tris += mesh.count / 3);
       this.count.calls++;
     }
     gl.bindVertexArray(r.vao!);
   }
-  private sky(ctx: FrameCtx) {
+  private sky(ctx: FrameCtx, behind = false) {
     const gl = this.gl,
       o = this.frame.orbit,
       w = this.frame.planet,
@@ -1563,12 +1640,16 @@ export class SunGfx {
     this.air(p, ctx);
     gl.uniformMatrix4fv(this.r.u(p, "uInv"), false, this.frame.invVP);
     gl.uniform1f(this.r.u(p, "uEyeY"), this.frame.eye[1]);
-    gl.disable(gl.DEPTH_TEST);
+    // As far off as anything can be: whatever has been drawn already is in front of it.
+    if (behind) gl.depthRange(1, 1), gl.depthFunc(gl.LEQUAL);
+    else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     this.drawQuad();
     gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
+    if (behind) gl.depthRange(0, 1), gl.depthFunc(this.func);
+    else gl.enable(gl.DEPTH_TEST);
   }
+  private func = 0;
   private opaque(_v: ViewDraw, ctx: FrameCtx) {
     const gl = this.gl,
       r = this.r,
@@ -1600,17 +1681,17 @@ export class SunGfx {
       gl.uniform4f(r.u(p, "uSoil"), ...f.soil);
       this.terrain(p, f.vp, 0, this.levels.length);
     }
+    this.func ||= gl.getParameter(gl.DEPTH_FUNC) as number;
+    this.sky(ctx, true);
     gl.depthRange(0, 1);
   }
   private depth: { fb: WebGLFramebuffer; tex: WebGLTexture; half: WebGLTexture; halfFB: WebGLFramebuffer; w: number; h: number } | null = null;
   /** One for each size the picture is drawn at, so changing it makes nothing anew. */
   private depths = new Map<number, NonNullable<SunGfx["depth"]>>();
   /** The picture's depth, copied where a shader can read it, then the darkening and the dust it implies. */
-  private occlude(ao: boolean, shaft: number) {
+  private copyDepth() {
     const gl = this.gl,
-      r = this.r,
-      T = r.hdrT;
-    if (!T) return;
+      T = this.r.hdrT!;
     if (this.depths.size > 11) {
       for (const d of this.depths.values()) {
         for (const t of [d.tex, d.half]) gl.deleteTexture(t);
@@ -1641,6 +1722,18 @@ export class SunGfx {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, D.fb);
     gl.blitFramebuffer(0, 0, T.w, T.h, 0, 0, T.w, T.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
+    this.copied = true;
+  }
+  private occlude(ao: boolean, shaft: number) {
+    const gl = this.gl,
+      r = this.r,
+      T = r.hdrT;
+    if (!T) return;
+    this.copyDepth();
+    const D = this.depth!,
+      w = Math.ceil(T.w / 2),
+      h = Math.ceil(T.h / 2);
     gl.bindFramebuffer(gl.FRAMEBUFFER, D.halfFB);
     gl.viewport(0, 0, w, h);
     const sun = this.maps[1],

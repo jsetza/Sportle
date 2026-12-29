@@ -14,8 +14,8 @@ import { BONE, BONES, SKIN, STYLES, build, person, turnX, turnZ, type Builder, t
 import { foeHand, poseBody, restBody, rx, rz, type Body } from "./sunboundpose.ts";
 
 const CLOTH = (c: V3): Skin => ({ ...SKIN.umber, c });
-const INK = CLOTH([0.075, 0.085, 0.11]), COAT = CLOTH([0.16, 0.2, 0.25]),
-  PALE: Skin = { ...SKIN.ivory, c: [0.83, 0.84, 0.82], rough: 0.42 }, GREY: Skin = { ...SKIN.steel, c: [0.4, 0.43, 0.46], rough: 0.45 }, SEA = CLOTH([0.33, 0.4, 0.42]);
+const INK = CLOTH([0.062, 0.066, 0.074]), COAT = CLOTH([0.15, 0.158, 0.165]),
+  PALE: Skin = { ...SKIN.ivory, c: [0.66, 0.655, 0.62], rough: 0.46 }, GREY: Skin = { ...SKIN.steel, c: [0.34, 0.36, 0.38], rough: 0.45 }, SEA = CLOTH([0.2, 0.235, 0.24]);
 const FREE: Style = { plate: { ...SKIN.leather, c: [0.24, 0.19, 0.15] }, trim: SKIN.iron, under: SKIN.charcoal, cloth: COAT, bulk: 1, helm: "mask", coat: 0, cape: 0, shoulders: 0.8, weapon: "sabre", look: { skin: [0.5, 0.34, 0.24], hair: [0.1, 0.08, 0.07] } };
 const GUARD: Style = { plate: PALE, trim: GREY, under: { ...SKIN.charcoal, c: [0.2, 0.22, 0.25] }, cloth: SEA, bulk: 1.06, helm: "visor", coat: 0.5, cape: 0, shoulders: 1.05, weapon: "lance" };
 /** People of this campaign who are not soldiers of the line. */
@@ -34,13 +34,24 @@ function tails(b: Builder, k: number, fine: boolean) {
   b.use(COAT, BONE.skirt);
   b.cloth = (p) => Math.max(0, Math.min(0.8, -p[1] * 1.1));
   for (const s of [-1, 1]) {
+    if (fine) {
+      const at = (u: number, e: number): V3 => { const w = lerp(0.13, 0.19, Math.sin(Math.min(1, u * 1.25) * 1.57)) * k * (1 - 0.72 * Math.max(0, u - 0.72) / 0.28), fold = 0.018 * u * Math.sin(e * 9.5 + s * 1.3) + 0.008 * u * Math.sin(e * 21 + u * 4); return [s * (0.01 + e * (w + 0.02)), 0.1 - 0.88 * u + 0.018 * Math.sin(e * 17 + s) * u ** 6 * 2, lerp(0.128, 0.29, u ** 0.9) * k - 0.055 * e * e + fold]; };
+      for (const g of [0, 1]) b.loft(Array.from({ length: 11 }, (_, j) => { const l = Array.from({ length: 11 }, (_, i) => { const p = at(j / 10, i / 10); return [p[0], p[1], p[2] - g * 0.006] as V3; }); return g ? l.reverse() : l; }), { open: true });
+      continue;
+    }
     const row = (y: number, w: number, z: number): V3[] => [[s * 0.012, y, z], [s * (0.05 + w * 0.5), y - 0.01, z + 0.012], [s * (0.03 + w), y, z - 0.03]];
     b.loft([row(0.1, 0.13 * k, 0.118 * k), row(-0.25, 0.17 * k, 0.17 * k), row(-0.52, 0.15 * k, 0.24 * k), row(-0.78, 0.045 * k, 0.29 * k)], { open: true });
-    if (fine) b.loft([row(0.1, 0.13 * k, 0.112 * k), row(-0.25, 0.17 * k, 0.164 * k), row(-0.52, 0.15 * k, 0.234 * k), row(-0.78, 0.045 * k, 0.284 * k)].map((r) => r.reverse()), { open: true });
   }
   b.cloth = null;
   b.use(INK, BONE.chest);
-  const n = fine ? 9 : 5;
+  if (fine) {
+    // Heavy cloth pinned on the shoulder, falling across the breast in folds.
+    const row = (d: number): V3[] => Array.from({ length: 15 }, (_, i) => { const a = i / 14, u = lerp(-0.2, 0.17, a) * k, f = 0.011 * Math.sin(d * 9 + a * 2.2) * Math.sin(Math.PI * a); return [u - d * 0.02, 0.315 - 0.4 * a * a - d * lerp(0.05, 0.2, a), (-Math.sqrt(Math.max(0.05, 1 - (u / (0.205 * k)) ** 2)) * 0.157) * k - 0.006 + f] as V3; });
+    b.loft(Array.from({ length: 9 }, (_, j) => row(j / 8)), { open: true });
+    b.use(INK, BONE.armL).form([[-0.22, 0.094 * k, 0.098 * k], [-0.15, 0.1 * k, 0.103 * k], [-0.06, 0.099 * k, 0.102 * k], [0.03, 0.086 * k, 0.09 * k], [0.085, 0.05 * k, 0.052 * k], [0.1, 0.012]], 16, 9, { fold: 0.13, seed: 5, caps: [false, true] });
+    return;
+  }
+  const n = 5;
   const across = (d: number): V3[] => Array.from({ length: n }, (_, i) => { const a = i / (n - 1), u = lerp(-0.235, 0.17, a) * k; return [u, 0.3 - 0.42 * a * a + 0.02 * d, (-0.155 - 0.02 * Math.sin(a * 3.1)) * k - 0.004 + d * 0.0] as V3; });
   b.loft([across(0), across(-7)], { open: true });
   b.use(INK, BONE.armL).lathe([[-0.2, 0.082 * k, 0.085 * k], [-0.06, 0.092 * k, 0.095 * k], [0.06, 0.075 * k, 0.08 * k], [0.09, 0.02]], fine ? 12 : 6, !fine);
@@ -49,11 +60,15 @@ function tails(b: Builder, k: number, fine: boolean) {
 function crescent(b: Builder, n: number, thick: boolean) {
   const edge = (r: number, dy: number, bow: number): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = lerp(-2.42, 2.42, i / n), x = Math.sin(a) * r, y = -Math.cos(a) * r + dy; return [x, y, -0.16 - bow * (1 - (x / 0.46) ** 2)] as V3; });
   const o = edge(0.46, 0.02, 0.07), i = edge(0.27, 0.2, 0.09);
-  b.use(PALE, BONE.handL).loft([o, i], { open: true });
+  // Beaten out from behind: full in the middle of the horn, thin at both edges.
+  const part = (u: number): V3[] => o.map((p, j) => { const q = i[j]; return [lerp(p[0], q[0], u), lerp(p[1], q[1], u), lerp(p[2], q[2], u) - (thick ? 0.036 : 0) * Math.sin(u * Math.PI)] as V3; });
+  b.use(PALE, BONE.handL).loft(thick ? [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1].map(part) : [o, i], { open: true });
   b.loft([[...o].reverse().map((p) => [p[0], p[1], p[2] + 0.02] as V3), [...i].reverse().map((p) => [p[0], p[1], p[2] + 0.02] as V3)], { open: true });
   if (!thick) return;
   b.use(GREY, BONE.handL).tube(o, 0.012, 5).tube(i, 0.01, 5);
-  b.box([0, -0.16, -0.24], 0.07, 0.3, 0.03, 0.01);
+  for (let j = 1; j < 8; j++) { const p = part(0.5)[j * 2]; b.box([p[0], p[1], p[2] - 0.004], 0.024, 0.024, 0.014, 0.005); }
+  b.box([0, -0.16, -0.27], 0.07, 0.3, 0.03, 0.01);
+  b.use(SKIN.leather, BONE.handL).tube([[-0.2, -0.06, -0.13], [-0.08, -0.01, -0.03], [0.08, -0.01, -0.03], [0.2, -0.06, -0.13]], 0.014, 5);
 }
 /** A ridge from the brow to the nape. */
 const ridge = (b: Builder, fine: boolean) => {
@@ -156,6 +171,12 @@ export const standard = (v: string) =>
     b.cloth = null;
     b.use(v === "guard" ? GREY : SKIN.oldGold).lathe([[4.4, 0.03], [4.5, 0.05], [4.66, 0.002]], 5, true);
   });
+/** What people carried, by itself, lying flat at y = 0: 0 a sabre, 1 a lance broken short, 2 a shield, 3 a helmet. */
+export const loose = (k: number) => k === 2 ? laid() : build((b) => {
+  if (k === 0) b.at([0, 0.02, 0.4], turnX(-Math.PI / 2), () => { b.use(SKIN.steel).loft([[0.12, 0.019, 0], [0.5, 0.018, 0.02], [0.85, 0.013, 0.075], [1, 0.002, 0.12]].map(([y, w, x]) => [[x - w, y, 0], [x, y, 0.005], [x + w, y, 0], [x, y, -0.005]] as V3[]), { flat: true }); b.use(SKIN.leather).lathe([[-0.07, 0.014], [0.1, 0.013]], 7).use(SKIN.iron).box([0, 0.11, 0], 0.12, 0.014, 0.03, 0.004); });
+  else if (k === 1) b.at([0, 0.025, 0.7], turnX(-Math.PI / 2), () => { b.use(SKIN.darkHull).lathe([[-0.1, 0.004], [0, 0.017], [1.05, 0.016]], 7).use(GREY).lathe([[1.03, 0.022], [1.12, 0.02]], 7).use(SKIN.steel).loft([[1.1, 0.012], [1.2, 0.036], [1.52, 0.002]].map(([y, w]) => [[-w, y, 0], [0, y, 0.008], [w, y, 0], [0, y, -0.008]] as V3[]), { flat: true }); });
+  else b.at([0, 0.1, 0], turnZ(1.35), () => { b.use(PALE).form([[-0.1, 0.08, 0.1, 0.09], [-0.03, 0.098, 0.128, 0.112], [0.04, 0.1, 0.12, 0.118], [0.1, 0.076, 0.086, 0.09], [0.13, 0.01]], 14, 8, { caps: [false, true] }).use(SKIN.glass).form([[-0.03, 0.1, 0.13, 0.114], [0.0, 0.102, 0.128, 0.116]], 14, 1, { caps: false }).use(GREY).box([0, 0.09, 0], 0.014, 0.09, 0.19, 0.004); });
+});
 /** A shield laid down. */
 export const laid = () => build((b) => b.at([0, 0.06, 0], turnX(-Math.PI / 2), () => b.at([0, 0, 0.16], null, () => { crescent(b, 10, false); for (let i = 13; i < b.out.length; i += 14) b.out[i] = 0; })));
 

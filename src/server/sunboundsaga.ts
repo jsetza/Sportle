@@ -200,6 +200,8 @@ export function stepSaga(g: Sun, dt: number) {
     }
   }
 }
+/** The wind is on somebody this moment, with nothing in front of them. */
+export const blownAbout = (g: Sun) => { const p = standOf(g.mission)!; return gustAt(g.time) >= 1 && !sheltered(p, g.x, g.z) && Math.hypot(g.x - p.x - HOLLOW.x, g.z - p.z - HOLLOW.z) >= HOLLOW.r; };
 const tick = (s: Sun, dt: number, every: number) => {
   const t = (TICK.get(s) ?? 0) + dt;
   TICK.set(s, t > every ? 0 : t);
@@ -247,7 +249,12 @@ export function sagaWish(g: Sun, to: Spot | null = g.goal): Way | null {
       safe = sheltered(p, g.x, g.z),
       pace = g.sta > 30 ? 5 : 3.2;
     if (Math.hypot(g.x - p.x - HOLLOW.x, g.z - p.z - HOLLOW.z) < HOLLOW.r) return walk(to.x, to.z);
-    if (left <= 0) return stay;
+    if (left <= 0) {
+      if (safe) return stay;
+      // Caught in the open: whatever is closest, not where they happen to stand.
+      const q = RIBS.map((r) => lee(p, r)).sort((a, b) => Math.hypot(a.x - g.x, a.z - g.z) - Math.hypot(b.x - g.x, b.z - g.z))[0];
+      return walk(q.x, q.z);
+    }
     if (far < left * pace * 0.75) return walk(to.x, to.z);
     const spots = RIBS.map((r) => lee(p, r)).map((q) => ({ ...q, d: Math.hypot(q.x - g.x, q.z - g.z), e: Math.hypot(q.x - to.x, q.z - to.z) }));
     // As far on as this calm allows; out in the open with too little of it, whatever is closest.

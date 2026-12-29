@@ -26,7 +26,7 @@ import { BLUE, RETREAT, SLED, VAULT, handleAt, inVault, sledAt } from "../shared
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
-import { leapTo, sagaWish, shardAt } from "./sunboundsaga.ts";
+import { leapTo, blownAbout, sagaWish, shardAt } from "./sunboundsaga.ts";
 import { LESSON_NEED } from "./sunboundscenes.ts";
 import { SPECS, foeAlive, gapTo, leadOf, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
@@ -106,6 +106,8 @@ const casts = (g: Sun) => alive(g, (f) => f.tag === "cast");
 const circle = (g: Sun, q: Spot, r: number, need: number, hold: number, clear: number, name: string): Step => {
   const p = lead(g).props, spot = at(g, q), inside = gapTo(g, spot) < r, here = standing(g).some((s) => gapTo(s, spot) < r), left = Math.ceil(need - (p.hold ?? 0)), f = p.block ? g.foes.find((o) => o.id === p.block) : undefined;
   if (f && foeAlive(f)) return { ...fight(g, clear, (o) => o === f), ring: r, left, why: (f.k === "warden" ? "A shield-bearer" : f.k === "duelist" ? "A duelist" : "One of the Guard") + " is inside the circle" };
+  // Held long enough, and somebody still about: that is who it waits for.
+  if (!left && casts(g)) return fight(g, "Finish the last of them", (o) => o.tag === "cast");
   return { k: here ? "hold" : "route", t: hold, what: "ring", spot, ring: r, left, near: inside, name, ...(here ? {} : { why: "It slips while nobody is there" }) };
 };
 
@@ -179,6 +181,9 @@ function cross(g: Sun, to: Spot, t: number, name: string): Step | null {
 function storm(g: Sun, to: Spot, then: Step, waitT: number): Step {
   const w = sagaWish(g, at(g, to));
   if (!w) return then;
+  if (blownAbout(g)) return { k: "danger", t: "Raise your guard and hold it", what: "brace", spot: { x: w.x, z: w.z }, near: true, to: "to cover", why: "The wind has you" };
+  // Already within a blade's reach of it: nothing to walk round.
+  if (then.k === "cut" && then.spot && gapTo(g, then.spot) < 2.4) return then;
   if (w.hold && gapTo(g, at(g, to)) > 3) {
     // Until the wind has blown itself out and the next calm begins.
     const all = GUST.calm + GUST.warn + GUST.blow,

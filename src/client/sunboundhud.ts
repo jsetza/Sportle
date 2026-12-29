@@ -327,7 +327,7 @@ export class Tips {
     if (!next) return "";
     this.told.add(next.id);
     this.tip = next;
-    this.until = t + 7200;
+    this.until = t + 11500;
     this.free = this.until + 5200;
     return (phone ? next.phone : next.keys)!;
   }

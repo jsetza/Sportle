@@ -193,7 +193,7 @@ export const SHELLS = [{ t: 4.4, x: -20, z: -142, yaw: 0.5 }, { t: 5.3, x: 19, z
 /** Where it comes up out of the ground, the moment the landing's first soldiers are on the sand: behind the battery, in sight of the whole beach. */
 export const PIT = { x: 96, z: -238, r: 66 } as const;
 /** Seconds after the ground first shakes: when its head breaks through, when it stands at its full height, when the eye over the beach opens, and when it first fires. */
-export const RISE = { head: 1.1, up: 7.6, eye: 6, fire: 7.6 } as const;
+export const RISE = { head: 1.1, up: 7.6, arms: 5.9, eye: 9.3, fire: 10.7 } as const;
 /** How far out of the ground it has come, 0..1. It comes fast, and slows as the last of it is lifted. */
 export const risen = (t: number) => { const u = clamp((t - RISE.head * 0.4) / (RISE.up - RISE.head * 0.4), 0, 1); return 1 - (1 - u) ** 1.9; };
 /** Seconds since the ground first shook, by what the mission remembers: null before, 999 for long ago. */
@@ -219,5 +219,51 @@ export function strideAt(t: number): { x: number; y: number; z: number; roll: nu
 export const midEye = (a: number): V3 => [PIT.x + Math.sin(a) * BODY.mid.r * BIG, BASIN.floor + BODY.mid.y * BIG, PIT.z + Math.cos(a) * BODY.mid.r * BIG];
 /** And the mouths its burning suns come out of. */
 export const ventAt = (i: number): V3 => { const a = (i - 1) * 0.72; return [PIT.x + Math.sin(a) * 8.6 * BIG, BASIN.floor + BODY.vents * BIG, PIT.z + Math.cos(a) * 7.8 * BIG]; };
+// ——— its arms ———
+/**
+ * What looks like ribs laid one over another up its sides are arms, folded: three storeys of them,
+ * each five sleeves that slide out of one another, swing away from the wall and bend upright again
+ * further out, so that it stands there like a hand with too many fingers. Every one ends in a mouth.
+ * In the model's own metres: how high it is hung, which way it looks, how large it is, and which
+ * length of the tower carries it.
+ */
+export const ARM = { seg: [12, 11, 10, 8.6, 7.9], shut: 0.58, long: 1.07 } as const;
+export const ARMS: readonly { y: number; a: number; s: number; bone: 1 | 2 | 3 }[] = [
+  ...[0, 1, 2, 3, 4].map((i) => ({ y: 43, a: 0.63 + (i / 5) * 6.2832, s: 1, bone: 1 as const })),
+  ...[0, 1, 2, 3, 4].map((i) => ({ y: 78, a: 0.55 + (i / 5) * 6.2832, s: 0.78, bone: 2 as const })),
+  ...[0, 1, 2, 3].map((i) => ({ y: 122, a: 0.1 + (i / 4) * 6.2832, s: 0.56, bone: 3 as const })),
+];
+/** How thick the tower is at a height of the model. */
+export const girthAt = (y: number) => lerp(11.2, 1.1, clamp((y - BODY.skirt) / (BODY.high - BODY.skirt), 0, 1) ** 0.72);
+/** How far out one of them is, 0..1 and a little over, `t` seconds after the ground first shook: from the lowest storey up, one after another round it. */
+export function armOpen(i: number, t: number): number {
+  const u = clamp((t - RISE.arms - 0.75 * (ARMS[i].bone - 1) - 0.17 * (i % 5)) / 2.5, 0, 1);
+  return u >= 1 ? 1 : 1 - (1 - u) ** 2.4 * Math.cos(u * 5.4);
+}
+/** The bend of each joint from upright, open: out, and round, and up. */
+const BENDS = [1.2, 0.98, 0.5, 0.02, -0.36] as const;
+/**
+ * One arm: which way it looks, each sleeve's angle from upright, and where each begins, with the mouth
+ * as the last. `lash`: -1 drawn back to strike, 1 thrown forward. From the tower's foot, in the model's metres.
+ */
+export function armBend(i: number, open: number, time: number, lash = 0): { a: number; th: number[]; at: V3[] } {
+  const m = ARMS[i], o = Math.max(0, open), a = m.a + 0.07 * Math.min(1, o) * Math.sin(time * 0.37 + i * 2.1), c = Math.cos(a), s = Math.sin(a), r0 = girthAt(m.y) + 0.5 * m.s, th: number[] = [], at: V3[] = [];
+  let out = r0, y = m.y;
+  for (let j = 0; j < 5; j++) {
+    // The root goes first, and each sleeve after the one that carries it.
+    const f = o >= 1 ? o : clamp(o * 1.7 - j * 0.175, 0, 1.2), idle = 0.055 * Math.min(1, f) * j * Math.sin(time * 0.62 + i * 1.7 - j * 0.6), t = lerp(-0.07, BENDS[j], f) + idle + (lash > 0 ? (0.1 + 0.34 * j) * lash : (0.04 + 0.13 * j) * lash) * Math.min(1, f);
+    th.push(t);
+    at.push([s * out, y, c * out * 0.94]);
+    const l = ARM.seg[j] * m.s * (j < 4 ? lerp(ARM.shut, ARM.long, Math.min(1, f)) + 0.05 * Math.max(0, lash) : 1);
+    out += Math.sin(t) * l;
+    y += Math.cos(t) * l;
+  }
+  at.push([s * out, y, c * out * 0.94]);
+  return { a, th, at };
+}
+/** Those that can throw something at the shore. */
+export const FRONTS = ARMS.map((_, i) => i).filter((i) => Math.cos(ARMS[i].a) > -0.35);
+/** A mouth in the shore's own numbers, while it stands at the pit with everything open. */
+export const armTip = (i: number, time: number, lash = 0): V3 => { const p = armBend(i, 1, time, lash).at[5]; return [PIT.x + p[0] * BIG, BASIN.floor + p[1] * BIG, PIT.z + p[2] * BIG]; };
 /** Metres the blast's edge has run from the foot of it. */
 export const frontAt = (t: number) => (t < FALL.line ? 0 : 58 * clamp((t - FALL.line) / (FALL.front - FALL.line), 0, 1) + 90 * Math.max(0, t - FALL.front));

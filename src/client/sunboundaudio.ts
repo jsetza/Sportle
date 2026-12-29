@@ -9,6 +9,7 @@ import { clamp, type SunEvent, type SunView, type V3 } from "../shared/sunbound.
 import type { GunId } from "../shared/sunboundarms.ts";
 import { BASIN } from "../shared/sunboundspire.ts";
 import { SHORE } from "../shared/sunboundshore.ts";
+import { Score } from "./sunboundscore.ts";
 import { SpireBed, WARNINGS, shipSound, spireSound } from "./sunboundspiresound.ts";
 import { Dread, boom, fear, report, wrathSound } from "./sunbounddread.ts";
 
@@ -34,7 +35,7 @@ const THEMES: Record<string, { voice: "bow" | "horn" | "flute"; every: number; n
 };
 /** How hard the drums go in each part of the war when nobody has a line of their own. */
 const WAR: Record<string, number> = {
-  "r_drop.contact": 0.62, "r_drop.screen": 0.76, "r_drop.breach": 0.5, "r_drop.storm": 0.55, "r_drop.guns": 0.84, "r_drop.land": 0.5, "r_drop.exit": 0.2,
+  "r_drop.contact": 0.62, "r_drop.screen": 0.76, "r_drop.breach": 0.5, "r_drop.storm": 0.55, "r_drop.guns": 0.84, "r_drop.land": 0.5, "r_drop.exit": 0.34,
   "r_shore.beach": 0.6, "r_shore.wall": 0.76, "r_shore.port": 0.62, "r_shore.return": 0.78, "r_shore.spirewake": 0.7, "r_shore.spirebase": 0.76, "r_shore.spirepush": 0.88, "r_shore.spirelock": 0.7, "r_shore.spirerun": 0.9, "r_shore.spirefall": 0.12, "r_crown.climb": 0.6, "r_crown.bridge": 0.64, "r_crown.square": 0.72, "r_crown.claim": 0, "r_crown.record": 0, "r_crown.passage": 0.1,
   "r_line.inspect": 0, "r_line.vote": 0, "r_line.descent": 0.16, "r_line.after": 0,
 };
@@ -78,6 +79,8 @@ export class SunAudio {
   private feetAt = 0;
   /** The score of being hunted, and which of the tower's strikes it has already heard about. */
   private dread!: Dread;
+  private band!: Score;
+  private struckAt = -9;
   private boomAt = -9;
   private curve = new Map<number, Float32Array<ArrayBuffer>>();
   /** The Helion guns: when the last shot was, how many in this burst, which barrel, and the bed under them. */
@@ -242,6 +245,7 @@ export class SunAudio {
     this.beds = { rain: loop("highpass", 3400, 0.4, this.air, 1.15), sea: loop("bandpass", 420, 0.35, this.air, 0.55), crowd: loop("bandpass", 620, 0.7, this.air, 0.7) };
     this.ray = { g: rg, o: r1, o2: r2, hiss: sizzle.g, f: sizzle.f };
     this.dread = new Dread(c, this.score, this.hall, ROOT);
+    this.band = new Score(c, this.score, this.hall);
     this.beatAt = c.currentTime + 0.3;
     this.phraseAt = c.currentTime + 6;
     this.levels();
@@ -315,11 +319,13 @@ export class SunAudio {
     this.body.gain.cancelScheduledValues(now);
     this.body.gain.setTargetAtTime(t ? 0.015 : 1, now, 0.02);
   }
-  /** A line has begun: the radio opens before it, and what matters is not shouted over. Nobody's voice is recorded; there are only the words. */
-  line(words: string, radio: boolean) {
+  /** A line has begun: the radio opens before it, and what matters is not shouted over. Whoever has a recording is heard (sunboundtapes.ts). */
+  line(words: string, radio: boolean, aloud = 0) {
     const c = this.ctx;
     if (!c || c.state !== "running" || !words) return;
     if (/[!…]|\bRen\b/.test(words)) this.spokenTo = c.currentTime + Math.min(3.2, 0.8 + words.length * 0.045);
+    // Said out loud, everything else makes room for as long as it takes.
+    if (aloud) this.spokenTo = Math.max(this.spokenTo, c.currentTime + aloud);
     if (!radio) return;
     this.burst(this.speech, { f: 1900, q: 3, t: 0.05, g: 0.16 });
     this.burst(this.speech, { f: 2300, f1: 1700, q: 0.9, t: Math.min(2.4, 0.4 + words.length * 0.035), g: 0.022, rise: 0.05 });
@@ -656,7 +662,7 @@ export class SunAudio {
         if (e.t === "rayfire" || e.t === "shipburst" || e.t === "towerup") this.dread.chord(ROOT, e.t === "towerup" ? 0.85 : 0.5, e.t === "towerup" ? 5.5 : 3.2, e.t === "towerup" ? 0 : 5);
         if (e.t) {
           const now = this.ctx!.currentTime, many = now - this.boomAt < 0.2;
-          if (wrathSound(this, e.t, here, self, Math.hypot(e.x - this.ear.x, e.z - this.ear.z), many)) { if (!many) this.boomAt = now; break; }
+          if (wrathSound(this, e.t, here, self, Math.hypot(e.x - this.ear.x, e.z - this.ear.z), many)) { if (!many) this.boomAt = now; if (["shipburst", "towerset", "armsopen"].includes(e.t) && now > this.struckAt + 6) (this.struckAt = now), this.band.strike(0.8); break; }
         }
         if (e.t && (v.spire || /^(railtap|platetap|breakup|intake)$/.test(e.t)) && spireSound(this, e.t, here, this.vital ? this.clear : self, v, this.ear)) break;
         const to = here(30);
@@ -1055,6 +1061,9 @@ export class SunAudio {
     if (v?.stage === "sprint") want = 0.7;
     // The war has a shape of its own: it lets go when a front does.
     if (v && !boss && WAR[v.mission + "." + v.stage] !== undefined) want = v.props.won || v.props.took ? 0 : WAR[v.mission + "." + v.stage];
+    // The word has been given, or it is all coming down round your ears.
+    if (v?.stage === "exit" && v.props.word) want = 0.95;
+    if (want > 0.4 && v && v.mission.startsWith("r_")) want = Math.min(1, want + 0.05 * Math.min(4, near) + ((v.wrath?.length ?? 0) > 1 ? 0.06 : 0) + (v.hp < 35 ? 0.08 : 0));
     const ray = v?.beam && !quiet ? v.beam : null;
     if (ray && ray.k !== "dark") want = Math.max(want, v!.stage === "eye" ? 0.85 : v!.lit && ray.k === "hunt" ? 0.8 : 0.56);
     if (v?.stage === "dusk") want = 0;
@@ -1089,13 +1098,16 @@ export class SunAudio {
     this.ray.hiss.gain.setTargetAtTime(ray ? ray.on * rayNear * 0.24 + burn * 0.26 : 0, t, 0.07);
     this.ray.f.frequency.setTargetAtTime(760 + 700 * burn, t, 0.1);
     // Drums: patterns thicken with heat. Scheduled a little ahead so frames can't make them stumble.
-    const beat = 60 / (92 + this.heat * 26) / 2;
+    const beat = 60 / (94 + this.heat * 34) / 2;
     if (this.beatAt < t - 0.5) this.beatAt = t + 0.1;
     while (this.beatAt < t + 0.18) {
       const at = this.beatAt - t,
         s = this.step++ % 16,
         h = this.heat;
-      this.dread.bar(this, this.score, s, (this.step - 1) >> 4, at, beat, ROOT);
+      // Two steps of the orchestra to each of these: it has sixteen to a bar of four.
+      const alone = boss || (theme !== null && !war), q = (this.step - 1) * 2;
+      if (!hushed) for (const i of [0, 1]) this.band.step((q + i) % 16, (q + i) >> 4, at + (i * beat) / 2, beat / 2, h, alone);
+      if (!this.band.ready || this.dread.now > 0.75) this.dread.bar(this, this.score, s, (this.step - 1) >> 4, at, beat, ROOT);
       // Creeping about: a pulse, and nothing else.
       if (hushed && h < 0.18) {
         if (s === 0) this.drum(this.score, 38, 0.2, at, 0.1);
@@ -1112,7 +1124,7 @@ export class SunAudio {
         }
       }
       // In the war there is only the one score: nothing in it that could be marched to.
-      if (h > 0.18 && !war) {
+      if (h > 0.18 && !war && !this.band.ready) {
         if (s === 0 || (s === 10 && h > 0.4)) this.drum(this.score, 43, 0.42 + h * 0.4, at);
         if (h > 0.45 && (s === 6 || s === 3)) this.drum(this.score, 64, 0.2 + h * 0.2, at);
         if (h > 0.6 && s % 2 === 1 && s !== 9) this.burst(this.score, { f: 2100, q: 2.5, t: 0.045, g: 0.1 + (s % 4 === 1 ? 0.07 : 0), at });

@@ -527,6 +527,9 @@ export type Sun = {
   coach: Coach;
   stun: number;
   lock: number;
+  /** How far the view has been turned from whoever is locked, and when last. */
+  aside: number;
+  lookedAt: number;
   stop: number;
   slow: number;
   ab: number;
@@ -635,7 +638,7 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     hints: 1, coach: { tip: null, n: 0, tries: 0, teach: null, slow: 0, rest: 0 },
     guard: false, guardAt: -9, guardLine: null, pose: null, iai: 0, poseAsk: 0, auto: false, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
-    lock: 0, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, spire: null, wrath: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
+    lock: 0, aside: 0, lookedAt: -9, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, spire: null, wrath: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
     phone: newControl(), tv: newControl(), phoneSeen: false, press: {}, pick: 0, save: slots[first], slots, seed: seed >>> 0, foeId: 0, tod: 0.4, stepFoot: 0, buzz: null, saves: 0, show: false, cues: [], reveal: null, reveals: 0, opened: "",
@@ -650,7 +653,7 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
  */
 const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
   "tune", "ready", "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
-  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "hints", "coach", "stun", "lock", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "slots", "stepFoot", "buzz", "saves", "kit",
+  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "hints", "coach", "stun", "lock", "aside", "lookedAt", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "slots", "stepFoot", "buzz", "saves", "kit",
 ]);
 export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {
   const g = newSun(save, 0, campaignOf(lead.save));
@@ -690,7 +693,7 @@ export function event(g: Sun, k: SunEvent["k"], at: V3 | null = null, p = 1, t?:
 }
 export function say(g: Sun, s: string, hold = 0) {
   g.sub = s;
-  g.subUntil = g.time + (hold || 1.8 + s.length * 0.055);
+  g.subUntil = g.time + (hold ? hold * 1.25 : 2.7 + s.length * 0.07);
 }
 /** People talking: each line once the one before it has been read, and none over another. */
 export function converse(g: Sun, id: string, delay = 0) {
@@ -704,7 +707,8 @@ export function converse(g: Sun, id: string, delay = 0) {
 export const quiet = (g: Sun) => !g.sub && !g.queue.length;
 export function showCard(g: Sun, lines: string[], seconds = 5.5) {
   g.card = lines;
-  g.cardUntil = g.time + seconds;
+  // Long enough to be read twice.
+  g.cardUntil = g.time + seconds * 1.5;
 }
 export const eyeOf = (g: Sun): V3 => [g.x, g.y + (g.mode === "ride" ? 1.42 : g.mode === "still" && g.props.seat ? SEATED : C.eye), g.z];
 export const midOf = (f: Foe): V3 => [f.x, f.y + SPECS[f.k].h * 0.62, f.z];

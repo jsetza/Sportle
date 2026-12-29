@@ -17,7 +17,7 @@ import { askPose } from "./sunboundaura.ts";
 import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
 import { startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
-import { chosen, lookTo, looked, nearly } from "./sunboundthumb.ts";
+import { chosen, lookTo, looked, nearly, steered } from "./sunboundthumb.ts";
 import { guideFor } from "./sunboundguide.ts";
 import { announce, bring, smash, spireView } from "./sunboundspire.ts";
 import { wake, wrathView } from "./sunboundwrath.ts";
@@ -107,7 +107,13 @@ export function sunInput(g: Sun, from: "phone" | "tv", a: Record<string, unknown
   if (c.look && g.phase === "play" && !g.paused && !wait) {
     const dx = clamp(i.look[0] - c.look[0], -MOST_TURN, MOST_TURN),
       dy = clamp(i.look[1] - c.look[1], -3, 3);
-    if (from === "phone" && Math.hypot(dx, dy) > 0.002) looked(g);
+    if (Math.hypot(dx, dy) > 0.002) from === "phone" ? looked(g) : steered(g);
+    // Turned away from whoever was locked: that is letting go of them, not something to be pulled back from.
+    if (g.lock && from === "tv" && Math.abs(dx) + Math.abs(dy) > 0.001) {
+      g.aside = g.time - g.lookedAt > 0.5 ? dx : g.aside + dx;
+      g.lookedAt = g.time;
+      if (Math.abs(g.aside) > 0.55) (g.lock = 0), (g.aside = 0);
+    }
     g.yaw = wrap(g.yaw + dx);
     g.pitch = clamp(g.pitch + dy, PITCH[0], PITCH[1]);
   }
@@ -438,7 +444,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     dodge: dodgeOf(g), wait: r2(Math.max(0, g.dodgeAt - g.time)), evade: r2(g.evade), counter: r2(Math.max(0, g.counter - g.time)),
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
     foes: g.foes.map(foe), allies: g.allies.map(foe), choice: g.choice ? { id: g.choice.id, q: g.choice.q, a: g.choice.a, an: g.choice.an, b: g.choice.b, bn: g.choice.bn, on: g.choice.on } : null, level: g.level, blade: g.save.blade ?? "star", lag: Math.round(g.phone.lag),
-    props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + g.sled!.of } : g.goal, prompt: g.prompt, guide: held(g) ? null : guideFor(g), reveal: g.reveal ? { id: g.reveal.id, n: g.reveal.n, t: r3(g.reveal.t), of: g.reveal.of, over: g.reveal.over, ...(ahead(g) ?? {}) } : null, fade: r3(dimmed(leadOf(g))), bars: r3(g.bars), sub: held(g) ? "" : g.sub, card: g.card, events: g.events,
+    props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + g.sled!.of } : g.goal, prompt: g.prompt, guide: held(g) ? null : guideFor(g), reveal: g.reveal ? { id: g.reveal.id, n: g.reveal.n, t: r3(g.reveal.t), of: g.reveal.of, over: g.reveal.over, ...(g.reveal.pace ? { pace: g.reveal.pace } : {}), ...(ahead(g) ?? {}) } : null, fade: r3(dimmed(leadOf(g))), bars: r3(g.bars), sub: held(g) && !CUES[g.reveal!.id] ? "" : g.sub, card: g.card, events: g.events,
     worm: g.worm ? g.worm.flatMap((p) => p.map((v) => Math.round(v * 20) / 20)) : null,
     ride: ride ? (round({ s: ride.s, of: ride.of, steer: ride.steer, sp: ride.sp, trust: ride.trust, bal: ride.bal, off: ride.off, lane: ride.lane, bolt: ride.bolt, anchors: ride.anchors, beat: ride.beat, hits: ride.hits, warn: ride.warn }) as SunView["ride"]) : null,
     sled: g.sled ? (round({ ...g.sled }) as SunView["sled"]) : null,
@@ -466,7 +472,7 @@ export function sunPhone(g: Sun): SunPhone {
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
     seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), wait: r2(Math.max(0, g.dodgeAt - g.time)), breath: g.sta >= DODGE.cost * 0.5, counter: g.counter > g.time, focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
-    prompt: g.prompt?.t ?? "", ...(g.prompt?.act === "slash" ? { act: "slash" as const } : {}), ...(g.mode === "ride" || g.mode === "sled" || STEERS.has(g.mission + "." + g.stage) ? { steer: true as const } : {}), goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
+    prompt: g.prompt?.t ?? "", ...(g.prompt?.act === "slash" ? { act: "slash" as const } : {}), ...(g.mode === "ride" || g.mode === "sled" || STEERS.has(g.mission + "." + g.stage) ? { steer: true as const } : {}), goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) && !CUES[g.reveal!.id] ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
     arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0, ...(tip ? { tip: tip.k } : {}),
   };
 }

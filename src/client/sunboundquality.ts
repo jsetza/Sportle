@@ -7,6 +7,8 @@ export type Gfx = {
   /** Share of the display's own pixels, and the most pixels ever drawn. */
   scale: number;
   most: number;
+  /** The most pixels the finished picture ever has, whatever size the world was drawn at. */
+  glass: number;
   /** Ripples, pebbles, grains, the pattern of stone and plate: 0 plain, 1 near only, 2 all. */
   surface: 0 | 1 | 2;
   /** 0 none, 1 one small map, 2 two suns small, 3 full, 4 the finest. */
@@ -35,11 +37,11 @@ export type Gfx = {
 export type Preset = "performance" | "low" | "medium" | "high" | "ultra";
 export const PRESET_NAME: Record<Preset, string> = { performance: "Performance", low: "Low", medium: "Medium", high: "High", ultra: "Ultra" };
 export const PRESETS: Record<Preset, Gfx> = {
-  performance: { scale: 0.67, most: 1.1e6, surface: 1, shadow: 1, draw: 0.6, sand: 0.35, motes: 380, detail: 0, reflect: 0, aa: true, ao: false, bloom: 1, air: 0, cloth: 0, people: 0, vehicle: 0.4 },
-  low: { scale: 0.75, most: 1.5e6, surface: 1, shadow: 2, draw: 0.75, sand: 0.5, motes: 650, detail: 1, reflect: 0, aa: true, ao: false, bloom: 1, air: 1, cloth: 1, people: 0, vehicle: 0.6 },
-  medium: { scale: 0.85, most: 2.4e6, surface: 2, shadow: 2, draw: 0.9, sand: 0.8, motes: 1200, detail: 2, reflect: 1, aa: true, ao: false, bloom: 2, air: 1, cloth: 2, people: 1, vehicle: 0.8 },
-  high: { scale: 1, most: 3.9e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 2500, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
-  ultra: { scale: 1, most: 9e6, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 3600, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
+  performance: { scale: 0.67, most: 1.1e6, glass: 2.1e6, surface: 1, shadow: 1, draw: 0.6, sand: 0.35, motes: 380, detail: 0, reflect: 0, aa: true, ao: false, bloom: 1, air: 0, cloth: 0, people: 0, vehicle: 0.4 },
+  low: { scale: 0.75, most: 1.5e6, glass: 3.1e6, surface: 1, shadow: 2, draw: 0.75, sand: 0.5, motes: 650, detail: 1, reflect: 0, aa: true, ao: false, bloom: 1, air: 1, cloth: 1, people: 0, vehicle: 0.6 },
+  medium: { scale: 0.85, most: 2.4e6, glass: 5e6, surface: 2, shadow: 2, draw: 0.9, sand: 0.8, motes: 1200, detail: 2, reflect: 1, aa: true, ao: false, bloom: 2, air: 1, cloth: 2, people: 1, vehicle: 0.8 },
+  high: { scale: 1, most: 2.6e6, glass: 8.4e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 2500, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
+  ultra: { scale: 1, most: 9e6, glass: 1.5e7, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 3600, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
 };
 export const isPreset = (v: unknown): v is Preset => typeof v === "string" && Object.hasOwn(PRESETS, v);
 /** A stored or chosen override, made safe: unknown keys and wrong types are dropped. */
@@ -71,6 +73,15 @@ export function relieve(g: Gfx, n: number, resolution = true): Gfx {
 export function pixels(g: Gfx, w: number, h: number, dpr: number): [number, number] {
   const k = Math.min(g.scale * dpr, Math.sqrt(g.most / Math.max(1, w * h)));
   return [Math.max(8, Math.round((w * k) / 8) * 8), Math.max(8, Math.round((h * k) / 8) * 8)];
+}
+/**
+ * The canvas's own size: the display's, up to what a look allows. The world is drawn at `pixels` and
+ * gathered over several frames into this, so what is on the glass is always the glass's own pixels.
+ */
+export function canvasPixels(g: Gfx, w: number, h: number, dpr: number): [number, number] {
+  if (!g.aa) return pixels(g, w, h, dpr);
+  const own = pixels(g, w, h, dpr), k = Math.min(dpr, Math.sqrt(g.glass / Math.max(1, w * h)));
+  return [Math.max(own[0], Math.round((w * k) / 8) * 8), Math.max(own[1], Math.round((h * k) / 8) * 8)];
 }
 /** Shares of the picture's size it may be drawn at while the card is short of time. */
 export const SHARES = [1, 0.92, 0.84, 0.76, 0.69, 0.62, 0.56] as const;

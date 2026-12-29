@@ -10,7 +10,7 @@ import { clamp, qaxis, qmul, wrap, type Q4, type V3 } from "../shared/sunbound.t
 import { seeded } from "../shared/sunboundfleet.ts";
 
 export const GAIT = { run: 4.4, late: 6.4, gain: 13, turn: 7.5, /** Further off than this from where they should be, they were never seen to go there (m). */ lost: 22, apart: 0.62 } as const;
-export type Walker = { id: number; x: number; z: number; vx: number; vz: number; h: number; seen: number; /** Where they are wanted, and which way they would face there. */ tx: number; tz: number; th: number; fights: boolean; /** Whoever they are fighting, or -1. */ foe: number };
+export type Walker = { id: number; x: number; z: number; vx: number; vz: number; h: number; seen: number; /** Where they are wanted, and which way they would face there. */ tx: number; tz: number; th: number; fights: boolean; /** Whoever they are fighting, or -1. */ foe: number; /** Knocked back by a blast: seconds until they have their feet again. */ reel: number };
 export class Bodies {
   private all = new Map<number, Walker>();
   private tick = 0;
@@ -21,11 +21,22 @@ export class Bodies {
   /** Somebody near enough to be looked at, and where their company wants them. */
   want(id: number, x: number, z: number, h: number, fights: boolean): Walker {
     let b = this.all.get(id);
-    if (!b || this.tick - b.seen > 6 || Math.hypot(b.x - x, b.z - z) > GAIT.lost) this.all.set(id, (b = { id, x, z, vx: 0, vz: 0, h, seen: 0, tx: x, tz: z, th: h, fights, foe: -1 }));
+    if (!b || this.tick - b.seen > 6 || Math.hypot(b.x - x, b.z - z) > GAIT.lost) this.all.set(id, (b = { id, x, z, vx: 0, vz: 0, h, seen: 0, tx: x, tz: z, th: h, fights, foe: -1, reel: 0 }));
     b.seen = this.tick;
     b.tx = x; b.tz = z; b.th = h; b.fights = fights;
     if (!fights) b.foe = -1;
     return b;
+  }
+  /** Something went off, `s` metres across: whoever is near and still standing is pushed away from it. */
+  blast(x: number, z: number, s: number) {
+    const far = 4 + s * 3.4;
+    for (const b of this.all.values()) {
+      const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || 1;
+      if (d > far) continue;
+      const k = 1 - d / far, w = 7.5 * k * Math.min(1.5, Math.sqrt(s / 2.4));
+      b.vx += (dx / d) * w; b.vz += (dz / d) * w;
+      b.reel = Math.max(b.reel, 0.35 + 1.15 * k);
+    }
   }
   /** Everybody asked about since `begin`, moved on by `dt`. */
   step(dt: number) {
@@ -42,10 +53,11 @@ export class Bodies {
         x = mx + (dx / d) * 0.74; z = mz + (dz / d) * 0.74;
         face = Math.atan2(-dx, dz);
       }
-      const ex = x - b.x, ez = z - b.z, e = Math.hypot(ex, ez), top = Math.min(e > 7 ? GAIT.late : GAIT.run, e * 2.4), k = e > 0.02 ? top / e : 0, gx = ex * k - b.vx, gz = ez * k - b.vz, g = Math.hypot(gx, gz), a = g > GAIT.gain * t ? (GAIT.gain * t) / g : 1;
+      const ex = x - b.x, ez = z - b.z, e = Math.hypot(ex, ez), top = Math.min(e > 7 ? GAIT.late : GAIT.run, e * 2.4), k = b.reel > 0 ? 0 : e > 0.02 ? top / e : 0, gx = ex * k - b.vx, gz = ez * k - b.vz, g = Math.hypot(gx, gz), gain = b.reel > 0 ? 6.5 : GAIT.gain, a = g > gain * t ? (gain * t) / g : 1;
+      b.reel = Math.max(0, b.reel - t);
       b.vx += gx * a; b.vz += gz * a;
       b.x += b.vx * t; b.z += b.vz * t;
-      const v = Math.hypot(b.vx, b.vz), to = v > 1.25 ? Math.atan2(b.vx, -b.vz) : face;
+      const v = Math.hypot(b.vx, b.vz), to = b.reel > 0 ? b.h : v > 1.25 ? Math.atan2(b.vx, -b.vz) : face;
       b.h = wrap(b.h + clamp(wrap(to - b.h), -GAIT.turn * t, GAIT.turn * t));
     }
     this.apart(now);
@@ -87,23 +99,30 @@ export class Bodies {
 }
 
 /** Somebody off their feet. */
-export type Flung = { vx: number; vy: number; vz: number; axis: V3; spin: number; turn: number; up: number; down: boolean };
+export type Flung = { vx: number; vy: number; vz: number; axis: V3; spin: number; turn: number; up: number; down: boolean; /** Times they have struck the ground. */ hops: number };
 /** How a blast `d` metres off, `s` across, throws somebody at (dx, dz) from it. */
 export function flung(id: number, dx: number, dz: number, s: number): Flung {
-  const d = Math.hypot(dx, dz) || 1, k = clamp(1.25 - d / (3.4 + s * 2.4), 0.3, 1), out = (3 + 6 * seeded(id, 71)) * k * Math.sqrt(s / 2.4), a = Math.atan2(dx, dz) + (seeded(id, 72) - 0.5) * 0.7;
-  return { vx: Math.sin(a) * out, vy: (5.5 + 5 * seeded(id, 73)) * k * Math.sqrt(s / 2.4), vz: Math.cos(a) * out, axis: [Math.cos(a), 0.35 * (seeded(id, 74) - 0.5), -Math.sin(a)], spin: (5 + 5 * seeded(id, 75)) * (id % 3 ? 1 : -1), turn: 0, up: 0.02, down: false };
+  const d = Math.hypot(dx, dz) || 1, k = clamp(1.25 - d / (3.4 + s * 2.4), 0.3, 1), out = Math.min(10, (3 + 6 * seeded(id, 71)) * k * Math.sqrt(s / 2.4)), a = Math.atan2(dx, dz) + (seeded(id, 72) - 0.5) * 0.7;
+  return { vx: Math.sin(a) * out, vy: Math.min(11.5, (5.5 + 5 * seeded(id, 73)) * k * Math.sqrt(s / 2.4)), vz: Math.cos(a) * out, axis: [Math.cos(a), 0.35 * (seeded(id, 74) - 0.5), -Math.sin(a)], spin: (5 + 5 * seeded(id, 75)) * (id % 3 ? 1 : -1), turn: 0, up: 0.02, down: false, hops: 0 };
 }
-/** One frame of it. True in the frame they hit the ground. */
+/** One frame of it: through the air, off the ground once if they hit it hard, then along it until it stops them. True in a frame they strike it. */
 export function fly(f: Flung, p: { x: number; z: number }, dt: number): boolean {
-  if (f.down) return false;
   const t = Math.min(dt, 0.05);
+  if (f.down) {
+    const v = Math.hypot(f.vx, f.vz), g = v > 0.05 ? Math.max(0, 1 - (7 * t) / v) : 0;
+    f.vx *= g; f.vz *= g;
+    p.x += f.vx * t; p.z += f.vz * t;
+    return false;
+  }
   f.vy -= 9.8 * t;
   p.x += f.vx * t; p.z += f.vz * t;
   f.up += f.vy * t;
   f.turn += f.spin * t;
   if (f.up > 0) return false;
   f.up = 0;
+  if (!f.hops++ && f.vy < -4.5) { f.vy *= -0.27; f.vx *= 0.6; f.vz *= 0.6; f.spin *= 0.55; return true; }
   f.down = true;
+  f.vx *= 0.55; f.vz *= 0.55;
   return true;
 }
 /** How a body in the air is turned, and where its feet are for its middle to stay on its way. */

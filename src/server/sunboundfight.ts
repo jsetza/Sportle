@@ -17,7 +17,7 @@ import { fieldWish, lookHere } from "./sunboundlight.ts";
 import { caught, sagaCuts, sagaWish, wade } from "./sunboundsaga.ts";
 import { assaultCuts } from "./sunboundassault.ts";
 import { cutRanks } from "./sunboundranks.ts";
-import { eased, stepThumb, walkWish, walking } from "./sunboundthumb.ts";
+import { eased, ownEyes, stepThumb, walkWish, walking } from "./sunboundthumb.ts";
 import { MOON } from "../shared/sunboundplaces.ts";
 import { BOSSES, SPECS, byPhone, event, eyeOf, foeAlive, gapTo, leadOf, levelOf, midOf, phoneLive, pressed, random, say, shielded, skilled, standing, sword, together, YIELDS, type Attack, type Foe, type Sun } from "./sunboundstate.ts";
 
@@ -753,7 +753,7 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
       turnToward(g, locked.x, locked.z, 5);
       const d = gapTo(g, locked);
       g.pitch += clamp(Math.atan2(midOf(locked)[1] - g.y - C.eye + (gun ? 0 : 0.1), d) - g.pitch, -1, 1) * Math.min(1, dt * (gun ? 9 : 4));
-    } else if (g.cinema || phone) {
+    } else if (g.cinema || (phone && !ownEyes(g))) {
       // Phones have no fine pitch control: ease the view back to level.
       const e = lookHere(g),
         eye = e && (g.cinema || (forward(g.yaw)[0] * (e[0] - g.x) + forward(g.yaw)[2] * (e[2] - g.z)) / (Math.hypot(e[0] - g.x, e[2] - g.z) || 1) > 0.8) ? e : null;

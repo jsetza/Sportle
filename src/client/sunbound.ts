@@ -12,6 +12,8 @@ import { Line } from "./sunboundline.ts";
 import { Unpack } from "../shared/sunbounddelta.ts";
 import { drawQR } from "./qr.ts";
 import { SunAudio } from "./sunboundaudio.ts";
+import { Voices } from "./sunboundvoice.ts";
+import { Tapes } from "./sunboundtapes.ts";
 import { Warnings, sign, tellColour } from "./sunboundwarn.ts";
 import { FONT, KitHud, Tips, cap, yielded, type Pen } from "./sunboundhud.ts";
 import { OperationHud, heldOver, reportRows } from "./sunboundophud.ts";
@@ -26,7 +28,7 @@ import { Helion, caption, firstMode } from "./sunboundguide.ts";
 import { PRESETS, PRESET_NAME, cleanOver, isPreset, type Gfx, type Preset } from "./sunboundquality.ts";
 import { Studio } from "./sunboundstudio.ts";
 import { Coach } from "./sunboundcoach.ts";
-import { TAUGHT, lessonOf } from "../shared/sunboundadvice.ts";
+import { TAUGHT, lessonOf, type Lesson } from "../shared/sunboundadvice.ts";
 import { phonePage } from "./sunboundphone.ts";
 import { clock, spoils, warMap } from "./sunboundwarmap.ts";
 
@@ -63,7 +65,7 @@ export function fail(e: unknown) {
 if (location.pathname.startsWith("/sunbound/phone") || location.pathname === "/phone") phonePage();
 else display();
 
-type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; sfx: number; music: number; talk: number; amb: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; hints: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
+type Options = { mode: string; level: string; view: string; shake: number; flash: number; widen: boolean; hand: string; fov: number; mouse: number; invert: boolean; calm: boolean; full: boolean; autoFull: boolean; preset: string; ease: boolean; over: Record<string, unknown>; limit: number; bright: number; gamma: number; immersive: boolean; cine: number; smooth: number; steadyWorm: number; steadySled: number; hud: boolean; subs: boolean; spoken: boolean; sfx: number; music: number; talk: number; amb: number; diag: boolean; aimSpeed: number; raw: boolean; sprintTap: boolean; guardTap: boolean; draw: boolean; tips: boolean; warn: number; timing: boolean; palette: string; assist: number; hints: number; bob: number; breath: number; sway: number; landing: number; rush: number; tilt: number; often: number; blur: number; auto: boolean; guide: string; looks: string; caps: boolean };
 function display() {
   const canvas = $<HTMLCanvasElement>("view"),
     hud = $<HTMLCanvasElement>("hud"),
@@ -71,6 +73,8 @@ function display() {
   $("tv").hidden = false;
   canvas.hidden = hud.hidden = false;
   const audio = new SunAudio();
+  const voices = new Voices(), tapes = new Tapes();
+  void tapes.ready();
   let scene: SunScene;
   try {
     scene = new SunScene(canvas);
@@ -141,7 +145,7 @@ function display() {
 
   // ——— settings ———
   const gentle = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, sfx: 0.9, music: 0.7, talk: 0.9, amb: 0.8, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, hints: 2, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
+  const opt: Options = { mode: "full", level: "warrior", view: "first", shake: gentle ? 0.2 : 0.8, flash: gentle ? 0.35 : 1, widen: true, hand: "right", fov: 60, mouse: 1, invert: false, calm: gentle, full: false, autoFull: true, preset: "", ease: true, over: {}, limit: 0, bright: 1, gamma: 1, immersive: false, cine: gentle ? 0.3 : 1, smooth: 0, steadyWorm: 0.4, steadySled: 0.4, hud: false, subs: true, spoken: true, sfx: 0.9, music: 0.7, talk: 0.9, amb: 0.8, diag: false, aimSpeed: 1, raw: false, sprintTap: false, guardTap: false, draw: false, tips: true, warn: 2, timing: true, palette: "usual", assist: 1, hints: 2, bob: gentle ? 0.3 : 0.8, breath: 0.8, sway: 0.8, landing: gentle ? 0.3 : 0.8, rush: gentle ? 0 : 1, tilt: gentle ? 0.2 : 0.8, often: gentle ? 0 : 1, blur: 0, auto: false, guide: "guided", looks: "once", caps: false };
   const usual = { ...opt };
   try {
     const o = JSON.parse(store.get("sunbound-options") || "{}");
@@ -203,7 +207,7 @@ function display() {
   bind("optCine", "cine"), bind("optSmooth", "smooth"), bind("optSteadyWorm", "steadyWorm"), bind("optSteadySled", "steadySled"), bind("optAuto", "auto");
   bind("optMode", "mode"), bind("optHand", "hand"), bind("optFov", "fov"), bind("optMouse", "mouse"), bind("optInvert", "invert"), bind("optCalm", "calm");
   bind("optLevel", "level"), bind("optView", "view"), bind("optShake", "shake"), bind("optFlash", "flash"), bind("optWiden", "widen");
-  bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optTalk", "talk"), bind("optAmb", "amb"), bind("optDiag", "diag");
+  bind("optHud", "hud"), bind("optSubs", "subs"), bind("optSpoken", "spoken"), bind("optSfx", "sfx"), bind("optMusic", "music"), bind("optTalk", "talk"), bind("optAmb", "amb"), bind("optDiag", "diag");
   bind("optAim", "aimSpeed"), bind("optRaw", "raw"), bind("optSprint", "sprintTap"), bind("optGuard", "guardTap"), bind("optDraw", "draw"), bind("optTips", "tips");
   bind("optWarn", "warn"), bind("optTiming", "timing"), bind("optPalette", "palette"), bind("optAssist", "assist"), bind("optHints", "hints");
   bind("optBob", "bob"), bind("optBreath", "breath"), bind("optSway", "sway"), bind("optLanding", "landing"), bind("optRush", "rush"), bind("optTilt", "tilt");
@@ -937,6 +941,12 @@ function display() {
   /** The last few things said, for the map page. */
   let spoken: string[] = [];
   let heardLine = "";
+  /** Said by whoever recorded it. The second campaign has its own people and nobody else speaks for them; elsewhere the computer's own voices read what isn't recorded. */
+  function aloud(s: SunView) {
+    const c = audio.ctx, took = c ? tapes.say(c, audio.speech, s.sub) : 0;
+    if (took) return voices.hush(), took;
+    return s.campaign === "reenacted" ? 0 : voices.say(s.sub, opt.talk);
+  }
   function got(s: SunView, at: number, again = false) {
     const was = v;
     v = s;
@@ -952,6 +962,8 @@ function display() {
     if (s.phase === "play" && (was?.mission !== s.mission || was.phase !== "play") && s.campaign === "reenacted") {
       const on = FLOWS[s.mission];
       void scene.load(s.mission).then(() => (on ? scene.load(on) : undefined));
+      // Their voices are fetched while the first of it is played, a little at a time.
+      if (opt.spoken) setTimeout(() => void tapes.ahead(() => v?.phase === "play"), 2500);
     }
     tuneState(s, was);
     if (s.phase !== "play") aside = false;
@@ -976,7 +988,9 @@ function display() {
       store.set(SEEN[s.campaign], [...seen].join());
     }
     if (was?.mission !== s.mission) spoken = [];
-    if (s.sub !== heardLine) (heardLine = s.sub), s.sub && s.phase === "play" && audio.line(s.sub, /^[^a-z:{]{3,}, [a-z ]*radio/.test(s.sub));
+    if (s.sub !== heardLine) (heardLine = s.sub), s.sub && s.phase === "play" && audio.line(s.sub, /^[^a-z:{]{3,}, [a-z ]*radio/.test(s.sub), opt.spoken && !document.hidden ? aloud(s) : 0);
+    voices.hold(s.paused), tapes.hold(s.paused);
+    if (was && (was.mission !== s.mission || (s.phase !== "play" && was.phase === "play"))) voices.hush(), tapes.hush();
     if (s.sub && s.sub !== spoken.at(-1)) spoken = [...spoken.slice(-5), s.sub];
     // Which screen the state asks for, unless the player has something else open on top.
     const want = home();
@@ -1474,6 +1488,7 @@ function display() {
     }
   };
   const pencil: Pen = { c: pen, w: 1, h: 1, u: 1, label, bar };
+  let taught: Lesson | null = null, taughtUntil = 0;
   let tipMark = "",
     said = { t: "", at: -1e9 };
   /** The wheel of poses, round the middle of the screen. */
@@ -1581,7 +1596,10 @@ function display() {
     // The first of a danger has the world slowed for it, and the line to itself.
     const lesson = s?.advice?.first && !busyNow ? lessonOf(s.advice) : null;
     if (lesson) tips.wait(dt * 1000);
-    speak("tip", lesson ? TAUGHT[lesson][phone ? "phone" : "keys"] : s && !busyNow && !hold && !s.choice && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
+    // What was taught stays up a while after the world has picked up again.
+    if (lesson) (taught = lesson), (taughtUntil = t + 4500);
+    const still = !busyNow && !hold && t < taughtUntil ? taught : null;
+    speak("tip", still ? TAUGHT[still][phone ? "phone" : "keys"] : s && !busyNow && !hold && !s.choice && opt.tips && !opt.hud && !controls.wheelAsk ? tips.step(s, t, !!phone) : "", !!phone);
     if (tips.save() !== tipMark) store.set("sunbound-tips", (tipMark = tips.save()));
     $("freeMouse").hidden = busyNow || !controls.freeSince || !!phone;
     // How the katana is linked: always in sight while a phone is paired.
@@ -1634,7 +1652,7 @@ function display() {
     hud.style.opacity = busyNow ? "0" : "1";
     // While the place is being shown: how to get on with it, and nothing else.
     const mine = hold && scene.passed(s!.reveal!.n);
-    text("revealHint", !hold || (s!.reveal!.t < 0.6 && !mine) ? "" : mine ? "Begins in " + Math.max(1, Math.ceil(s!.reveal!.of - s!.reveal!.t)) : phone ? (s!.reveal!.id in CUES ? "Cut to go on" : "Cut to begin") : keys.label("Enter") + (guest() ? " for your own view" : s!.reveal!.id in CUES ? " to go on" : " to begin"));
+    text("revealHint", !hold || (s!.reveal!.t < 0.6 && !mine) ? "" : mine ? "Begins in " + Math.max(1, Math.ceil((s!.reveal!.of - s!.reveal!.t) * (s!.reveal!.pace ?? 1))) : phone ? (s!.reveal!.id in CUES ? "Cut to go on" : "Cut to begin") : keys.label("Enter") + (guest() ? " for your own view" : s!.reveal!.id in CUES ? " to go on" : " to begin"));
     $("revealHint").hidden = !hold || !$("revealHint").textContent;
     const heard2 = !busyNow && t - heardOf.at < 2200 ? heardOf.t : "";
     $("sound").hidden = !heard2;

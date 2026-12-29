@@ -66,6 +66,8 @@ export type Kit = {
   /** Something with parts of its own, already placed. */
   raw: (item: Item) => void;
   puff: (p: Parameters<OrrisCtx["puff"]>[0]) => void;
+  /** A blow through the air: smoke and dust within `r` metres go with it. */
+  gust?: (x: number, y: number, z: number, r: number, v: number) => void;
   line: (a: V3, b: V3, wa: number, wb: number, ca: V3, cb: V3) => void;
   person: (style: string, x: number, y: number, z: number, h: number, o?: Parameters<OrrisCtx["person"]>[5]) => void;
   /** Rings on the water: where, and when they began. */
@@ -74,12 +76,12 @@ export type Kit = {
   blow: (p: V3, s: number, /** How much black smoke comes of it, 0..1. */ soot?: number) => void;
   ranks: RanksView;
 };
-/** How often something bright happens in the cloud, 0..1: the same for everybody at the same moment. */
+/** How often something bright happens in the cloud, 0..1: the same for everybody at the same moment. It swells and dies away over several pictures, never a strobe. */
 export function lightning(t: number, rate = 1): number {
   let f = 0;
   for (let i = 0; i < 2; i++) {
     const w = (i ? 3.7 : 5.9) / rate, n = Math.floor(t / w + i * 0.37), at = seeded(n, 51 + i) * 0.7, u = t / w + i * 0.37 - n - at;
-    if (u > 0 && seeded(n, 61 + i) < 0.72) f = Math.max(f, Math.exp(-u * w * 9) * (0.55 + 0.45 * Math.sin(u * w * 70)) * (0.4 + 0.6 * seeded(n, 71 + i)));
+    if (u > 0 && seeded(n, 61 + i) < 0.72) f = Math.max(f, smooth(0, 0.11, u * w) * (Math.exp(-u * w * 3.4) + 0.35 * Math.exp(-(((u * w - 0.42) / 0.11) ** 2))) * (0.4 + 0.6 * seeded(n, 71 + i)));
   }
   return clamp(f, 0, 1);
 }
@@ -217,12 +219,12 @@ export class FrontView {
     look.sunA = norm(year ? [0.62, 0.3, 0.72] : [-0.72, 0.2 + 0.06 * high, -0.66]);
     look.sunB = norm(year ? [0.8, 0.16, -0.5] : [0.52, 0.5, 0.69]);
     const mixed = (a: V3, b: V3, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-    look.colA = mixed([0.5, 0.74, 0.84], [2.6, 1.95, 1.35], calm);
-    look.colB = mixed([0.2, 0.26, 0.34], [0.6, 0.62, 0.66], calm);
+    look.colA = mixed([0.74, 1.02, 1.12], [2.6, 1.95, 1.35], calm);
+    look.colB = mixed([0.3, 0.37, 0.46], [0.6, 0.62, 0.66], calm);
     look.zenith = mixed([0.010, 0.021, 0.028], [0.16, 0.2, 0.23], calm);
     look.horizon = mixed([0.044, 0.08, 0.094], [0.62, 0.56, 0.48], calm);
-    look.ambSky = mixed([0.066, 0.106, 0.128], [0.34, 0.36, 0.37], calm);
-    look.ambGround = mixed([0.034, 0.04, 0.047], [0.14, 0.125, 0.11], calm);
+    look.ambSky = mixed([0.092, 0.136, 0.158], [0.34, 0.36, 0.37], calm);
+    look.ambGround = mixed([0.044, 0.049, 0.055], [0.14, 0.125, 0.11], calm);
     look.haze = lerp(0.0006, 0.0004, calm) * lerp(1, 0.55, high);
     look.exposure = lerp(1.36, 0.86, calm);
     if (fly < DOWN && v.mission === "r_drop") {
@@ -299,6 +301,7 @@ export class FrontView {
       vis,
       lamp: (x, y, z, w) => { if (c) this.lampsOut.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); else lamps.push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w); },
       burst: (x, y, z, w) => void (c ? this.lampsOut : lamps).push(S[0] + x - out[0], S[1] + y - out[1], S[2] + z - out[2], w + BURSTS),
+      gust: (x, y, z, r, w) => { if (!c) ctx.gust?.(S[0] + x, S[1] + y, S[2] + z, r, w); },
       puff: (p) => { const q = { ...p, x: S[0] + p.x, y: S[1] + p.y, z: S[2] + p.z }; if (c) this.motes.add(q); else ctx.puff(q); },
       line: (a, b, wa, wb, ca, cb) => strips.line(add(S, a), add(S, b), wa, wb, ca, cb),
       person: (style, x, y, z, h, o) => { if (!c) ctx.person(style, S[0] + x, S[1] + y, S[2] + z, h, o); },
@@ -317,6 +320,8 @@ export class FrontView {
     }
     const hit = this.spire.wrath.blasts;
     this.ranks.threw = (x, z) => hit.threw(x, z, kit.t);
+    this.ranks.lost = (p, v, gear) => hit.toss(p, v, gear);
+    hit.push = (x, z, s) => this.ranks.bodies.blast(x, z, s);
     this.ranks.landed = (x, y, z, hard) => { for (let i = 0; i < 5; i++) { const a = Math.random() * 6.28; kit.puff({ x, y: y + 0.1, z, vx: Math.cos(a) * hard * 0.3, vy: 0.5, vz: Math.sin(a) * hard * 0.3, life: 0.9, s0: 0.25, s1: 1.2, r: 0.17, g: 0.16, b: 0.15, a: 0.3, drag: 2 }); } };
     // Whoever has picked somebody out: a small mark over them, so it is plain who the fight is with.
     if (v.army && !this.c) for (const f of v.foes) if (f.man !== undefined && f.s !== "dead") {
@@ -908,7 +913,7 @@ export class FrontView {
     puffs.set(this.motes.data.subarray(0, n * 12));
     puffs.set(f.puffs.subarray(0, f.puffCount * 12), n * 12);
     for (let i = n * 12; i < puffs.length; i += 12) spin(puffs, i), spin(puffs, i + 8);
-    return { ...f, ...cam(qmul(q, view)), eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all, trail, lamps, bursts, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
+    return { ...f, ...cam(qmul(q, view)), carry: { r: 8, q }, eye: this.out, items: items.concat(this.items), hosts: hosts.concat(aboard, f.hosts ?? []), marks: all, trail, lamps, bursts, puffs, puffCount: n + f.puffCount, bumps: new Float32Array(0) };
   }
 }
 const T01 = (x: number) => x - Math.floor(x), SKYBASE = 620;
@@ -918,7 +923,7 @@ const LANDS = ["shoreland", "farshore", "crater", "farsea", "highorris", "liftfi
 /** What of the terminus stands there before and after the tower. */
 const PIECES = ["spireparapet", "spirebuttress", "spiregantry", "spireawning", "blastdoors"];
 export const FRONT_WANT: Record<string, string[]> = {
-  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spireeye", "spirevent", "spirepit", "warnring", "gunkeep", ...BLAST_WANT, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
+  r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spirearm", "spireeye", "spirevent", "spirepit", "warnring", "gunkeep", ...BLAST_WANT, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
   r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore, ...SPIRE_WANT, ...BARRAGE_WANT, ...BLAST_WANT],
   r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", "gunkeep", "siegehalf:0", "siegehalf:1", ...RANKS_WANT, ...GROUND_WANT.r_crown],
   r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line, ...PIECES, "stormspire", "spirestub", "spirepit", "spirestump", "spireshell", "patchroof", "gunkeep"],

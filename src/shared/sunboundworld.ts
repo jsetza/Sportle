@@ -454,6 +454,33 @@ file(BOXES, "boxes", (b) => Math.hypot(b.w, b.d) / 2);
 file(POSTS, "posts", (p) => p.r);
 file(FLOORS, "floors", (f) => Math.hypot(f.w, f.d) / 2);
 const near = (x: number, z: number) => cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE;
+/**
+ * The nearest wall or pillar on a short line, or null: what `castWorld` finds, asked only of what
+ * is filed close by. For the hundreds of small things that fly about every moment.
+ */
+export function stoneOn(from: V3, dir: V3, far: number, gone: (id: string) => boolean): number | null {
+  let best = far, last: Near | null = null;
+  const flat = dir[0] * dir[0] + dir[2] * dir[2];
+  for (let s = 0; ; s = Math.min(far, s + CELL / 2)) {
+    const c = near(from[0] + dir[0] * s, from[2] + dir[2] * s);
+    if (c !== last) {
+      last = c;
+      for (const b of c.boxes) {
+        const r = Math.hypot(b.w, b.d) / 2 + best;
+        if (Math.abs(b.x - from[0]) > r || Math.abs(b.z - from[2]) > r || from[1] - best > b.y1 || from[1] + best < b.y0 || (b.id && gone(b.id))) continue;
+        const t = boxHit(b, from, dir);
+        if (t < best) best = t;
+      }
+      if (flat > 1e-6) for (const p of c.posts) {
+        const ox = from[0] - p.x, oz = from[2] - p.z, b = ox * dir[0] + oz * dir[2], q = b * b - flat * (ox * ox + oz * oz - p.r * p.r);
+        if (q < 0) continue;
+        const t = (-b - Math.sqrt(q)) / flat, y = from[1] + dir[1] * t;
+        if (t > 0 && t < best && y > p.y0 && y < p.y1 && !(p.id && gone(p.id))) best = t;
+      }
+    }
+    if (s >= far) return best < far ? best : null;
+  }
+}
 const local = (b: { x: number; z: number; yaw: number }, x: number, z: number): [number, number] => {
   const c = Math.cos(b.yaw),
     s = Math.sin(b.yaw),

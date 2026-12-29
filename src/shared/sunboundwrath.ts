@@ -8,15 +8,15 @@
  */
 import { clamp, lerp, smooth, type V3 } from "./sunbound.ts";
 import { BERTHS, RAZED, roleOf, seeded } from "./sunboundfleet.ts";
-import { PIT } from "./sunboundspire.ts";
+import { FRONTS, PIT, armTip } from "./sunboundspire.ts";
 
 export type Strike = {
   id: number;
-  /** ray: along the ground from here to there. rain: burning suns, one after another. down: an interceptor caught in the air. salvo: ours, on them. */
-  k: "ray" | "rain" | "down" | "salvo";
+  /** ray: along the ground from here to there. rain: burning suns, one after another. down: an interceptor caught in the air. salvo: ours, on them. run: one of our interceptors, low over their lines, letting go of everything she has. */
+  k: "ray" | "rain" | "down" | "salvo" | "run";
   /** The world's own time it is begun, how long it can be seen coming, and how long it lasts. */
   at: number; warn: number; run: number;
-  /** ray: x0, z0, x1, z1. rain and salvo: x, z of each. */
+  /** ray: x0, z0, x1, z1. rain, salvo and run: x, z of each. */
   p: number[];
   /** The ship it is the end of. */
   n?: number;
@@ -24,9 +24,18 @@ export type Strike = {
 export const RAY = { warn: 1.5, run: 1.5, half: 2.1, kill: 3.4, harm: 34 } as const;
 export const RAIN = { warn: 2.3, gap: 0.24, kill: 5, r: 2.9, harm: 30 } as const;
 export const SALVO = { warn: 1.9, gap: 0.16, kill: 5.4 } as const;
+/** A run over their lines: how long she can be heard coming, between one bomb and the next, how many, how far apart (m), how high and fast she is, and how long a bomb falls. */
+export const RUN = { warn: 3.4, gap: 0.13, n: 9, step: 5.2, kill: 5.8, high: 46, fall: 1.5 } as const;
 export const DOWN = { warn: 1.7, run: 4.6 } as const;
 /** When number `i` of a handful lands, seconds after it was begun. */
-export const lands = (s: Strike, i: number) => s.warn + i * (s.k === "salvo" ? SALVO.gap : RAIN.gap);
+export const lands = (s: Strike, i: number) => s.warn + i * (s.k === "salvo" ? SALVO.gap : s.k === "run" ? RUN.gap : RAIN.gap);
+/** The ship that makes a run, `t` seconds after it was announced: level along the line of her bombs, in from the sea side and away over the town. */
+export function bomberAt(s: Strike, t: number): { p: V3; yaw: number; roll: number; pitch: number } {
+  const n = s.p.length / 2, x0 = s.p[0], z0 = s.p[1], x1 = s.p[n * 2 - 2], z1 = s.p[n * 2 - 1], l = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / l, dz = (z1 - z0) / l, v = l / (Math.max(1, n - 1) * RUN.gap);
+  // She is over a place when she lets go, and her bombs keep her speed for a good part of the way.
+  const go = t - (RUN.warn - RUN.fall), far = go * v - RUN.fall * v * 0.55, up = RUN.high + 6.4 * Math.max(0, -go) ** 2 + 13 * Math.max(0, go - n * RUN.gap) ** 2;
+  return { p: [x0 + dx * far, up, z0 + dz * far], yaw: Math.atan2(dx, -dz), roll: 0.9 * smooth(n * RUN.gap + 0.1, n * RUN.gap + 1.4, go) * (s.id % 2 ? 1 : -1), pitch: go < 0 ? -0.12 : 0.3 * smooth(n * RUN.gap, n * RUN.gap + 1, go) };
+}
 /** Where the ray is on the ground: null before and after. */
 export function rayAt(s: Strike, time: number): { x: number; z: number; u: number } | null {
   const u = (time - s.at - s.warn) / s.run;
@@ -61,6 +70,22 @@ export const TOOTH = { w: 3.8, d: 1.1, h: 1.9, rest: 0.55 } as const;
 export const toothGone = (p: Readonly<Record<string, number>>, i: number) => !!((p.teeth ?? 0) & (1 << i));
 
 // ——— where things come from ———
+/** How long a sun is on its way. */
+export const SUN_FLIGHT = 1.9;
+/** Which arm throws number `i` of a handful. */
+export const armOf = (s: Strike, i: number) => FRONTS[(s.id * 3 + i) % FRONTS.length];
+/** The mouth it leaves by, at the moment it does. */
+export const mouthOf = (s: Strike, i: number): V3 => armTip(armOf(s, i), s.at + lands(s, i) - SUN_FLIGHT, 1);
+/** What one arm is doing about all this: drawn back, thrown forward, and slowly up again. */
+export function lashOf(list: readonly Strike[], arm: number, time: number): number {
+  let best = 0;
+  for (const s of list) if (s.k === "rain") for (let i = 0; i < s.p.length / 2; i++) {
+    if (armOf(s, i) !== arm) continue;
+    const u = time - s.at - lands(s, i) + SUN_FLIGHT, l = u < -1.3 || u > 1.5 ? 0 : u < -0.16 ? -smooth(-1.3, -0.35, u) : u < 0 ? lerp(-1, 1, smooth(-0.16, 0, u)) : 1 - smooth(0.12, 1.5, u);
+    if (Math.abs(l) > Math.abs(best)) best = l;
+  }
+  return best;
+}
 /** One of ours, over the sea behind everybody, fires on their lines: where a shell starts. */
 export const battery = (id: number, i: number): V3 => [lerp(-260, 260, seeded(id, 3)) + i * 7, 150 + 40 * seeded(id, 4), 520 + 60 * seeded(id, 5)];
 /** A shell's way there, 0..1: over, and down. */

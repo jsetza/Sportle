@@ -1,8 +1,25 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## SUNBOUND: sharper, heavier, and spoken aloud (2026-12-28)
+
+On the branch `sunbound-remaster`, **not merged and not live**. Asked for by the owner after playing: a tower that unfolds and fires, a picture that does not look old or soft, armies that charge together, more bombing, more music, longer hints, no flicking, spoken dialogue, and better graphics and physics. **No person has played or listened to this version yet, and no real phone has been used.**
+
+- **Stormspire unfolds.** Fourteen arms slide out, bend upright and fire. It spares its own soldiers; its shots fall on the player and our side.
+- **Both armies charge at once.** Ours wait at the ramps and go when the player is out. Opponents are placed beforehand in ranks and step out of those ranks to fight. Our ships bomb the Crown's side, with more losses there.
+- **The flick is gone.** The view was being pulled back from where the player looked. It no longer is.
+- **The picture** is gathered over several frames at the screen's own size. Stone, armour and mud are weathered, clouds roll, and soldiers have folds, plates, fingers and boots.
+- **Physics:** debris bounces, rolls and can be thrown again, gear is knocked loose, blasts push people back, and smoke moves with whoever walks through it.
+- **Voices:** 265 of the 489 fixed spoken lines in both campaigns are recorded with ElevenLabs' stock voices, by `scripts/dev/sunbound-record.mjs`: the whole invasion, the occupation, and some of the later Reenacted missions. The free account's monthly credits ran out there. In Reenacted a line without a recording shows only its words; Original keeps the computer's own voices. In a browser the recordings began within 20 ms of their words. The options screen says the voices are AI-made. **The account is on the Free plan, which has no commercial licence.**
+- **Music and hints:** a battle score that follows the fight; hints, lines, cards and openings stay longer.
+- **Speed** at 1440p on High: 60 frames a second, no frame over 33 ms, but 0.9 to 1.1 ms dearer in the ground fights than the live version, and the slowest twentieth of the busiest one is just over the limit ([numbers](SUNBOUND_PERFORMANCE.md)).
+- **Tests:** `npm run check` clean, **884 of 884**. All eight browser checks pass (synthetic phone). A scripted thumb finishes all 25 missions on Story, Warrior and Master using Walk, and on Warrior by stick alone. The view jumped 0 times in the flick check, storm included.
+- **Three ways to get stuck, found by that thumb and fixed** ([issue log](SUNBOUND_ISSUES.md), 11 to 13): Tavi shut in by our own soldiers at the bridge, a last shield-bearer who never came to the customs wall, and the storm mission saying "wait" to somebody the wind was carrying away.
+- **Not done:** 224 lines still to record; README.md and CLAUDE.md do not describe this yet.
+- **Next:** the owner plays it, listens to the voices, and tries a real phone.
+
 ## SUNBOUND: the invasion, after its owner played it (2026-12-28)
 
-On the branch `sunbound-invasion`, **not merged and not live**. The owner played the Hundred-Ship War and named what was wrong: lag and flicks, walking and shooting through solid things, opponents moving oddly, no word on what to do, a tower that came too late and too small, plain explosions, and thin, electronic sound. **No person has played or listened to this version yet, and no real phone has been used.** Faults, causes and tests: [issue log](SUNBOUND_ISSUES.md), 5 to 9.
+**Merged to main and live since 2026-12-28** ([pull request 15](https://github.com/jsetza/Sportle/pull/15)). The owner played the Hundred-Ship War and named what was wrong: lag and flicks, walking and shooting through solid things, opponents moving oddly, no word on what to do, a tower that came too late and too small, plain explosions, and thin, electronic sound. **No person has played or listened to this version yet, and no real phone has been used.** Faults, causes and tests: [issue log](SUNBOUND_ISSUES.md), 5 to 9.
 
 - **Stormspire is the landing's real objective.** It breaks out of the ground as the companies land, 5.2 times its old size, and draws its ray through soldiers, walls, grounded ships and ships in the air, on both sides of the player, while the missions go on. It walks to the harbour and goes over inland.
 - **Few opponents at a time.** Only a handful fight one player, more with more players; the companies and the ships kill the rest, with losses on both sides and the edge on ours. Any Crown soldier in reach can be cut or shot.

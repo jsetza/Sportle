@@ -21,19 +21,25 @@ export class Coach {
   /** Which move, and since when: a new one comes in with a small step forward. */
   private since = 0;
   private said = "";
+  /** Not taken away before it can be read: until when, and what comes next has to wait this long too. */
+  private until = 0;
   clear() {
     this.tip = null;
     this.vis = 0;
   }
   /** `y`: where the words stand. `keys` is null when a phone is in the hand. */
   draw(p: Pen, v: SunView, yaw: number, keys: Bindings | null, dt: number, t: number, calm: boolean) {
-    const now = v.advice ?? null;
+    const next = v.advice ?? null, fresh = !next || next.k + next.why !== this.said, stay = this.tip && fresh && this.vis > 0.3;
+    // A word that has only just come up is not pushed out by another, unless that one is urgent.
+    const now = stay && next && t < this.since + 700 && urgency(next) < 0.7 ? this.tip : next;
+    if (now) this.until = Math.max(this.since + 2800, t + 1500);
     if (now) {
       if (now.k + now.why !== this.said || this.vis < 0.05) (this.since = t), (this.said = now.k + now.why);
       this.tip = now;
     }
     const a = this.tip;
-    this.vis += ((now ? 1 : 0) - this.vis) * (1 - Math.exp(-dt * (now ? 16 : 7)));
+    const up = !!now || t < this.until;
+    this.vis += ((up ? 1 : 0) - this.vis) * (1 - Math.exp(-dt * (now ? 16 : 3.5)));
     if (!a || this.vis < 0.02) return;
     const { c, u, w, h } = p, strong = a.first ? 1 : urgency(a), al = this.vis * clamp(0.42 + 0.5 * strong, 0, 0.92), tone = TONE[a.k], pop = calm ? 0 : Math.max(0, 1 - (t - this.since) / 160);
     const x = w / 2, y = h * 0.695, big = a.first ? 1.3 : 1;
