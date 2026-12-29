@@ -14,8 +14,9 @@ async function build(dir) {
     if (p.endsWith(".ts")) {
       text = Buffer.from(
         stripTypeScriptTypes(text.toString()).replaceAll(
-          /(from\s+['"][^'"]+)\.ts(['"])/g,
-          "$1.js$2",
+          // The same as toBrowser in src/server/assets.ts.
+          /(\bfrom\s+|\bimport\s*\(\s*)(['"][^'"]+)\.ts(['"])/g,
+          "$1$2.js$3",
         ),
       );
       target = target.replace(/\.ts$/, ".js");
