@@ -12,11 +12,11 @@ export const isSpire = (stage: string) => (SPIRE_STAGES as readonly string[]).in
 /** The flooded basin: how far it reaches, the stone under the water and the water. */
 export const BASIN = { x: 34, z0: -150, z1: -99, floor: 3.45, water: 3.75 } as const;
 /** The tower's model is made in its own metres, and stands this many times as large. */
-export const BIG = 5.2;
+export const BIG = 3.8;
 /** The model's own numbers: how high, where its body begins, its four legs from its middle, the eye it watches the ground with, and its vents. */
 export const BODY = { high: 172, skirt: 13, legs: [[-9, 9], [9, 9], [-9, -9], [9, -9]] as readonly (readonly [number, number])[], leg: 3.6, upper: { y: 116, r: 5.6 }, mid: { y: 34, r: 9.4 }, vents: 62 } as const;
 export const SPIRE = {
-  /** Where it stands in the end, astride the basin, and how high it is: about nine hundred metres. */
+  /** Where it stands in the end, astride the basin, and how high it is: about six hundred and fifty metres. */
   x: 0, z: -134, high: BODY.high * BIG,
   /** Its body begins this high over the basin; four legs carry it. */
   skirt: BODY.skirt * BIG, legs: BODY.legs.map(([x, z]) => [x * BIG, -134 + z * BIG]) as readonly (readonly [number, number])[], leg: BODY.leg * BIG,
@@ -69,7 +69,7 @@ export const BUTTRESS = { x: -12.5, z: -119, w: 3, d: 5.4, h: 6.4 } as const;
 export const GANTRY = { x: 15, z: -104, w: 1.4, h: 9 } as const;
 export const AWNING = { x: 8, z: -78, w: 8, d: 7, y: 3.5, posts: [[4.4, -81.2], [11.6, -81.2], [4.4, -74.8], [11.6, -74.8]] as readonly (readonly [number, number])[] } as const;
 /** Where the empty train ends up: three carriages, thrown off the line. One lies across it, so there is a way round either side. Middle, turn. */
-export const THROWN = [{ x: 0.4, z: -86.5, yaw: Math.PI / 2 + 0.06 }, { x: -28, z: -104.4, yaw: 0.5 }, { x: 21, z: -113.4, yaw: -0.5 }] as const;
+export const THROWN = [{ x: 0.4, z: -86.5, yaw: Math.PI / 2 + 0.06 }, { x: -21.5, z: -107.5, yaw: 0.5 }, { x: 21, z: -113.4, yaw: -0.5 }] as const;
 const CAR = { w: 3.6, d: 12, h: 3.6 } as const;
 /** What is left where each thing stood: lower, wider, and still in the way. */
 const REST: Record<BreakId, readonly PBox[]> = {
@@ -191,7 +191,7 @@ export const FALL = { line: 0.18, front: 0.85, passed: 2.2, folds: 6.6, over: 9.
 /** Three great lengths of shell come down at different times: when, where, and how they lie. */
 export const SHELLS = [{ t: 4.4, x: -20, z: -142, yaw: 0.5 }, { t: 5.3, x: 19, z: -140, yaw: -0.62 }, { t: 6.2, x: 0, z: -168, yaw: 0.1 }] as const;
 /** Where it comes up out of the ground, the moment the landing's first soldiers are on the sand: behind the battery, in sight of the whole beach. */
-export const PIT = { x: 96, z: -238, r: 66 } as const;
+export const PIT = { x: 96, z: -238, r: 50 } as const;
 /** Seconds after the ground first shakes: when its head breaks through, when it stands at its full height, when the eye over the beach opens, and when it first fires. */
 export const RISE = { head: 1.1, up: 7.6, arms: 5.9, eye: 9.3, fire: 10.7 } as const;
 /** How far out of the ground it has come, 0..1. It comes fast, and slows as the last of it is lifted. */

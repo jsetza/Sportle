@@ -25,8 +25,8 @@ const shore = (stage: string, seed = 5, friends = 0) => {
 };
 const run = (g: Sun, s: number, each?: () => void) => { let now = T0 + g.time * 1000; for (let i = 0; i < s * 120; i++) { now += 1000 / 120; for (const q of g.party) q.viewed = now; stepSun(g, now); each?.(); } };
 
-test("it comes up once, all of it, and it is 5.2 times the size it was", () => {
-  assert.ok(Math.abs(SPIRE.high / 5.2 - 172) < 1);
+test("it comes up once, all of it, and it is 3.8 times the size it was", () => {
+  assert.ok(Math.abs(SPIRE.high / 3.8 - 172) < 1);
   assert.equal(risen(0), 0);
   assert.equal(risen(30), 1);
   let was = 0;

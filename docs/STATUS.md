@@ -2,7 +2,7 @@
 
 ## SUNBOUND: a landing half as long, in a cabin with its lights on (2026-12-28)
 
-**Built, not yet on the live site.** The owner: "make the ship land faster it takes way too long".
+**Merged to main and live since 2026-12-28, 22:39** ([pull request 18](https://github.com/jsetza/Sportle/pull/18)). The owner: "make the ship land faster it takes way too long".
 
 - **From the storm to the green light and the freed bar: 125 seconds before, 73 now**, for a scripted player who does everything right. The storm goes from 38 to 28, the harbour guns from 39 to 26, the touchdown from 48 to 20. The whole mission goes from 182 to 131.
 - **How:** the flight's clock runs faster where nothing is asked of the player (`paceAt` in `src/shared/sunboundfleet.ts`) and eases between speeds. Ships, sounds and weather are told by that clock, so they stay together. It runs at its old speed for Forty's last words and the count of the capsules, which used to be hurried once the ship was level.
