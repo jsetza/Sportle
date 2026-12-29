@@ -40,7 +40,7 @@ export const PRESETS: Record<Preset, Gfx> = {
   performance: { scale: 0.67, most: 1.1e6, glass: 2.1e6, surface: 1, shadow: 1, draw: 0.6, sand: 0.35, motes: 380, detail: 0, reflect: 0, aa: true, ao: false, bloom: 1, air: 0, cloth: 0, people: 0, vehicle: 0.4 },
   low: { scale: 0.75, most: 1.5e6, glass: 3.1e6, surface: 1, shadow: 2, draw: 0.75, sand: 0.5, motes: 650, detail: 1, reflect: 0, aa: true, ao: false, bloom: 1, air: 1, cloth: 1, people: 0, vehicle: 0.6 },
   medium: { scale: 0.85, most: 2.4e6, glass: 5e6, surface: 2, shadow: 2, draw: 0.9, sand: 0.8, motes: 1200, detail: 2, reflect: 1, aa: true, ao: false, bloom: 2, air: 1, cloth: 2, people: 1, vehicle: 0.8 },
-  high: { scale: 1, most: 2.6e6, glass: 8.4e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 2500, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
+  high: { scale: 1, most: 5.6e6, glass: 8.4e6, surface: 2, shadow: 3, draw: 1, sand: 1, motes: 2500, detail: 3, reflect: 2, aa: true, ao: false, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1 },
   ultra: { scale: 1, most: 9e6, glass: 1.5e7, surface: 2, shadow: 4, draw: 1.35, sand: 1.25, motes: 3600, detail: 3, reflect: 2, aa: true, ao: true, bloom: 2, air: 2, cloth: 2, people: 2, vehicle: 1.25 },
 };
 export const isPreset = (v: unknown): v is Preset => typeof v === "string" && Object.hasOwn(PRESETS, v);
@@ -83,6 +83,8 @@ export function canvasPixels(g: Gfx, w: number, h: number, dpr: number): [number
   const own = pixels(g, w, h, dpr), k = Math.min(dpr, Math.sqrt(g.glass / Math.max(1, w * h)));
   return [Math.max(own[0], Math.round((w * k) / 8) * 8), Math.max(own[1], Math.round((h * k) / 8) * 8)];
 }
+/** Below this share of its time, neither the card nor the page is what makes a picture late. */
+const IDLE = 0.55;
 /** Shares of the picture's size it may be drawn at while the card is short of time. */
 export const SHARES = [1, 0.92, 0.84, 0.76, 0.69, 0.62, 0.56] as const;
 /**
@@ -99,30 +101,34 @@ export class Flex {
   private rest = 30;
   private patience = 1.6;
   private since = 1e9;
+  /** How far down it goes while there is still detail to give up instead: below this a picture is plainly soft. */
+  static readonly SHARP = SHARES.indexOf(0.76);
   get share() {
     return SHARES[this.at];
   }
   /** One frame: the time since the last, what the card needed for its newest measured one (ms, or null), and what it may need. */
-  frame(gap: number, gpu: number | null, want: number): number {
+  frame(gap: number, gpu: number | null, want: number, least = SHARES.length - 1): number {
     if (gap > 250) return this.share;
     const dt = gap / 1000;
     this.since += dt;
     if (gpu !== null && gpu !== this.seen) this.costs.push((this.seen = gpu)), this.costs.length > 5 && this.costs.shift();
-    this.late = Math.max(0, this.late + (gap > want * 1.4 ? 1 : -0.16));
-    if (this.rest > 0) return this.rest--, this.share;
     // The middle one of the newest five: one long answer means nothing.
-    const c = this.costs.length ? [...this.costs].sort((a, b) => a - b)[this.costs.length >> 1] : null,
-      over = c !== null && c > want * 0.98;
-    if ((over || this.late >= 2.4) && this.at < SHARES.length - 1) {
-      this.set(this.at + (c !== null && c > want * 1.25 ? 2 : 1));
+    const c = this.costs.length ? [...this.costs].sort((a, b) => a - b)[this.costs.length >> 1] : null;
+    // Late, and the card had half its time to spare: something else was slow, and a softer picture would not help.
+    this.late = Math.max(0, this.late + (gap > want * 1.4 && !(c !== null && c < want * IDLE) ? 1 : -0.16));
+    if (this.rest > 0) return this.rest--, this.share;
+    // Late pictures decide, not the card's own word: with time to spare it runs slower and says it was busy.
+    if (this.late >= 2.4 && this.at < least) {
+      this.set(Math.min(least, this.at + (c !== null && c > want * 1.25 ? 2 : 1)));
       // Only just enlarged: that was too soon, so be slower about it next time.
       this.patience = this.since < 6 ? Math.min(30, this.patience * 2) : Math.max(1.6, this.patience * 0.8);
       return this.share;
     }
     if (!this.at) return 1;
     const next = c === null ? 0 : c * Flex.less(SHARES[this.at - 1]) / Flex.less(this.share);
-    this.calm = this.late < 0.5 && next < want * 0.88 ? this.calm + dt : 0;
-    if (this.calm > (c === null ? 5 : 1) * this.patience) this.set(this.at - 1), (this.since = 0);
+    this.calm = this.late < 0.5 ? this.calm + dt : 0;
+    // For the same reason it is tried now and then even when the card says it would not fit.
+    if (this.calm > (c === null || next > want * 0.94 ? 5 : 1) * this.patience) this.set(this.at - 1), (this.since = 0);
     return this.share;
   }
   private set(at: number) {
@@ -158,8 +164,16 @@ export function rateOf(gap: number) {
 export class Governor {
   /** Steps of relief in force, 0 for none. */
   level = 0;
-  /** 2: draw on every second refresh, because every one can't be held and an uneven mix stutters. */
-  pace: 1 | 2 = 1;
+  /** A fast display's every refresh is asked for only while there is plainly room for it. */
+  swift = false;
+  /**
+   * Refreshes to a picture. A fast display is given an even 60 or so with everything sharp, rather
+   * than twice the pictures at a quarter of the size.
+   */
+  get pace(): number {
+    const n = this.auto && !this.limit && this.rate >= 100 ? Math.round(this.rate / 60) : 1;
+    return this.swift ? Math.max(1, n >> 1) : n;
+  }
   auto = true;
   /** The picture's size is looked after by Flex: the steps that only change it are passed over. */
   quick = false;
@@ -172,6 +186,7 @@ export class Governor {
   private slot = 0;
   private bad = 0;
   private good = 0;
+  private fast = 0;
   private wait = 12;
   private raised = -1e9;
   private t = 0;
@@ -208,15 +223,18 @@ export class Governor {
     const dt = gap / 1000,
       want = this.want();
     this.t += dt;
-    const late = gap > want * 1.35,
+    const late = gap > want * 1.35 && !(gpu !== null && Math.max(cpu, gpu) < want * IDLE),
       // What it would come to at the full size: detail comes back only when that fits.
       work = gpu === null ? null : Math.max(cpu, gpu / Flex.less(share));
     // Drawn much smaller for seconds on end: then some detail is the better thing to give up.
-    this.bad = Math.max(0, this.bad + (late ? 1 : share < 0.72 ? 0.05 : -0.12));
+    this.bad = Math.max(0, this.bad + (late ? 1 : share < 0.8 ? 0.05 : -0.12));
     // Room to spare: known when the card's time is known, otherwise only that nothing is late.
-    this.good = late || share < 0.99 || (work !== null && work > want * 0.62) ? Math.max(0, this.good - dt * 3) : this.good + dt;
+    this.good = late || share < 0.99 || (work !== null && work > want * 0.8) ? Math.max(0, this.good - dt * 3) : this.good + dt;
     if (this.bad > 14) return this.ease();
-    if (this.good > this.wait && (this.level > 0 || this.pace === 2)) return this.restore();
+    if (this.good > this.wait && this.level > 0) return this.restore();
+    // Every refresh, then: only when the whole of it, everything on, would fit with room to spare.
+    this.fast = !this.swift && this.pace > 1 && !this.level && !late && share >= 0.99 && work !== null && work < (1000 / this.rate) * Math.max(1, this.pace >> 1) * 0.7 ? this.fast + dt : 0;
+    if (this.fast > this.wait) return (this.fast = this.bad = 0), (this.raised = this.t), (this.swift = true), (this.why = "room for more pictures a second"), true;
     return false;
   }
   private ease() {
@@ -224,10 +242,9 @@ export class Governor {
     // Slow again soon after getting something back: wait longer before the next try.
     if (this.t - this.raised < 20) this.wait = Math.min(240, this.wait * 2);
     this.raised = -1e9;
-    if (this.pace === 1 && this.rate >= 90 && !this.limit && this.level >= 3) {
-      this.pace = 2;
-      this.level = 0;
-      this.why = "every second refresh: steadier than missing some";
+    if (this.swift) {
+      this.swift = false;
+      this.why = "fewer refreshes: steadier than missing some";
       return true;
     }
     if (this.level >= LEVELS_OF_RELIEF) return false;
@@ -239,15 +256,15 @@ export class Governor {
   private restore() {
     this.good = 0;
     this.raised = this.t;
-    if (this.level > 0) this.level -= this.quick && [4, 6, 8].includes(this.level) ? 2 : 1;
-    else (this.pace = 1), (this.level = this.quick ? 4 : 3);
+    this.level -= this.quick && [4, 6, 8].includes(this.level) ? 2 : 1;
     this.why = "detail given back";
     return true;
   }
   /** Start again: a new preset, a new screen size. */
   reset() {
     this.level = this.bad = this.good = 0;
-    this.pace = 1;
+    this.swift = false;
+    this.fast = 0;
     this.wait = 12;
     this.raised = -1e9;
     this.why = "";

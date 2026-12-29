@@ -66,7 +66,7 @@ function crescent(b: Builder, n: number, thick: boolean) {
   b.loft([[...o].reverse().map((p) => [p[0], p[1], p[2] + 0.02] as V3), [...i].reverse().map((p) => [p[0], p[1], p[2] + 0.02] as V3)], { open: true });
   if (!thick) return;
   b.use(GREY, BONE.handL).tube(o, 0.012, 5).tube(i, 0.01, 5);
-  for (let j = 1; j < 8; j++) { const p = part(0.5)[j * 2]; b.box([p[0], p[1], p[2] - 0.004], 0.024, 0.024, 0.014, 0.005); }
+  for (let j = 1; j < 8; j++) { const p = part(0.5)[Math.round((j * n) / 8)]; b.box([p[0], p[1], p[2] - 0.004], 0.024, 0.024, 0.014, 0.005); }
   b.box([0, -0.16, -0.27], 0.07, 0.3, 0.03, 0.01);
   b.use(SKIN.leather, BONE.handL).tube([[-0.2, -0.06, -0.13], [-0.08, -0.01, -0.03], [0.08, -0.01, -0.03], [0.2, -0.06, -0.13]], 0.014, 5);
 }
@@ -95,7 +95,7 @@ function badge(b: Builder, guard: boolean, k: number, fine: boolean) {
 /** A whole soldier: "free", "free2", "bareheaded", "guard", "guard2", "captain". */
 export const trooper = (v: string, bare = false) => {
   const own = WAR_STYLES[v] ?? FREE, s: Style = bare ? { ...own, weapon: "away" } : own, guard = v.startsWith("guard") || v === "captain";
-  return join(person(s), build((b) => { guard ? (ridge(b, true), v !== "captain" && crescent(b, 16, true)) : tails(b, s.bulk, true); badge(b, guard, s.bulk, true); }));
+  return join(person(s), build((b) => { guard ? (ridge(b, true), v !== "captain" && crescent(b, 40, true)) : tails(b, s.bulk, true); badge(b, guard, s.bulk, true); }));
 };
 /** The one who holds it: a white ceramic guard on the right shoulder, big enough to know him by. A bone of its own, so it can come off. */
 export const valech = (v?: string) =>
@@ -114,20 +114,20 @@ export const shoulderguard = () => build((b) => b.use({ ...PALE, c: [0.96, 0.95,
 export const rank = (v: string) => {
   const guard = v === "guard", s = guard ? GUARD : FREE, k = s.bulk;
   return build((b) => {
-    b.use(s.under, BONE.hips).lathe([[-0.1, 0.14 * k, 0.11 * k], [0.2, 0.135 * k, 0.1 * k]], 6, true, false);
-    b.use(s.plate, BONE.chest).lathe([[-0.08, 0.15 * k, 0.115 * k], [0.18, 0.19 * k, 0.14 * k], [0.32, 0.1 * k, 0.09 * k]], 6, true);
-    b.use(guard ? PALE : INK, BONE.head).lathe([[-0.04, 0.075, 0.09], [0.1, 0.1, 0.12], [0.2, 0.085, 0.1], [0.25, 0.02, 0.02]], 6, true);
+    b.use(s.under, BONE.hips).lathe([[-0.1, 0.14 * k, 0.11 * k], [0.2, 0.135 * k, 0.1 * k]], 8, true, false);
+    b.use(s.plate, BONE.chest).lathe([[-0.08, 0.15 * k, 0.115 * k], [0.18, 0.19 * k, 0.14 * k], [0.3, 0.13 * k, 0.1 * k], [0.36, 0.06, 0.06]], 8, true);
+    b.use(guard ? PALE : INK, BONE.head).lathe([[-0.04, 0.072, 0.085], [0.08, 0.1, 0.12], [0.18, 0.092, 0.108], [0.24, 0.05, 0.06], [0.26, 0.008, 0.01]], 8, true);
     for (const sd of [1, -1]) {
-      b.use(s.under, sd > 0 ? BONE.armR : BONE.armL).lathe([[0.05, guard ? 0.1 : 0.075], [-0.3, 0.05]], 4, true, false);
-      b.use(s.plate, sd > 0 ? BONE.foreR : BONE.foreL).lathe([[0, 0.055], [-0.27, 0.04]], 4, true, false);
-      b.use(s.under, sd > 0 ? BONE.legR : BONE.legL).lathe([[0.04, 0.095 * k], [-0.44, 0.062 * k]], 4, true, false);
-      b.use(guard ? s.plate : s.under, sd > 0 ? BONE.shinR : BONE.shinL).lathe([[0, 0.07 * k], [-0.4, 0.045 * k]], 4, true, false);
-      b.use(SKIN.leather, sd > 0 ? BONE.footR : BONE.footL).box([0, -0.02, -0.05], 0.09, 0.08, 0.24, 0.01);
+      b.use(s.under, sd > 0 ? BONE.armR : BONE.armL).lathe([[0.07, 0.03], [0.04, guard ? 0.1 : 0.075], [-0.3, 0.05]], 6, true, false);
+      b.use(s.plate, sd > 0 ? BONE.foreR : BONE.foreL).lathe([[0, 0.055], [-0.27, 0.04]], 6, true, false);
+      b.use(s.under, sd > 0 ? BONE.legR : BONE.legL).lathe([[0.04, 0.095 * k], [-0.44, 0.062 * k]], 6, true, false);
+      b.use(guard ? s.plate : s.under, sd > 0 ? BONE.shinR : BONE.shinL).lathe([[0, 0.068 * k], [-0.14, 0.066 * k], [-0.4, 0.045 * k]], 6, true, false);
+      b.use(SKIN.leather, sd > 0 ? BONE.footR : BONE.footL).box([0, -0.02, -0.035], 0.078, 0.07, 0.19, 0.02);
     }
     badge(b, guard, k, false);
     if (guard) {
       ridge(b, false);
-      crescent(b, 8, false);
+      crescent(b, 16, false);
       b.use(s.cloth, BONE.skirt).lathe([[0.08, 0.16, 0.125], [-0.45, 0.27, 0.26]], 6, true, false);
       b.use(SKIN.darkHull, BONE.weapon).lathe([[-0.6, 0.016], [0.75, 0.016]], 3, true, false).use(SKIN.steel).loft([[[-0.03, 0.75, 0], [0, 0.75, 0.012], [0.03, 0.75, 0]], [[-0.004, 1.2, 0], [0, 1.2, 0.002], [0.004, 1.2, 0]]], { flat: true, caps: false });
     } else {
@@ -178,7 +178,7 @@ export const loose = (k: number) => k === 2 ? laid() : build((b) => {
   else b.at([0, 0.1, 0], turnZ(1.35), () => { b.use(PALE).form([[-0.1, 0.08, 0.1, 0.09], [-0.03, 0.098, 0.128, 0.112], [0.04, 0.1, 0.12, 0.118], [0.1, 0.076, 0.086, 0.09], [0.13, 0.01]], 14, 8, { caps: [false, true] }).use(SKIN.glass).form([[-0.03, 0.1, 0.13, 0.114], [0.0, 0.102, 0.128, 0.116]], 14, 1, { caps: false }).use(GREY).box([0, 0.09, 0], 0.014, 0.09, 0.19, 0.004); });
 });
 /** A shield laid down. */
-export const laid = () => build((b) => b.at([0, 0.06, 0], turnX(-Math.PI / 2), () => b.at([0, 0, 0.16], null, () => { crescent(b, 10, false); for (let i = 13; i < b.out.length; i += 14) b.out[i] = 0; })));
+export const laid = () => build((b) => b.at([0, 0.06, 0], turnX(-Math.PI / 2), () => b.at([0, 0, 0.16], null, () => { crescent(b, 32, false); for (let i = 13; i < b.out.length; i += 14) b.out[i] = 0; })));
 
 // ——— the movements they share ———
 export const CLIP_WIDE = BONES * 3;

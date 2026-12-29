@@ -59,9 +59,9 @@ const LOOKS = [["trooper:free", "trooper:free2", "trooper:bareheaded"], ["troope
 /** How many whole people at once, and where plain ones take over from outlines (m), by how much a machine can do. */
 const LIMITS = [[8, 18, 80], [14, 21, 120], [18, 22, 170]] as const;
 /** Beyond this (m) a whole soldier is made of fewer faces, and nobody can tell. */
-export const NEARBY = 8.5;
+export const NEARBY = 12;
 /** The same for somebody in the ranks, whom nobody is looking in the eye. */
-const CLOSEBY = 5.5;
+const CLOSEBY = 7;
 const whom = (side: number, n: number, d: number) => (d < CLOSEBY ? "" : "mid:") + LOOKS[side][n % LOOKS[side].length];
 type Near = { id: number; d: number; x: number; y: number; z: number; h: number; st: number; beat: number; /** Nearest first, in front of the glass before behind it. */ rate: number; own: Own | null };
 export type Ranked = { x: number; y: number; z: number; h: number; side: number; st: number; d: number };
