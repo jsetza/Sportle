@@ -1,8 +1,19 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## SUNBOUND's check on GitHub stops failing by chance, and a replay clip that was never saved (2026-12-29)
+
+**On the branch `sunbound-check`; not on the live site.** `browser (sunbound)` failed about every other time, at different steps. GitHub's machines have no graphics card, so a picture takes a second or more, and the check had many limits shorter than that needs.
+
+- **A real bug, found this way:** saving a replay clip began playing before the browser's recorder had begun. A short clip, or any clip on a slow computer, was over by then: no file came, and the page still said "Saved to your downloads". The clip now waits at its first picture for the recorder (`src/client/sunboundstudio.ts`), and an empty recording says so. Repeated with software drawing on this Mac's slow cores: 0 of 24 short clips saved before, 9 of 9 after.
+- **The check draws small** (`sunboundLook` in `scripts/patient.mjs`): about three times as fast, with the same things in the picture. `scripts/sunbound-screen-smoke.mjs` still tests the looks at full size.
+- **Pages are closed** once their part is over; the third page used to wait behind three others.
+- **Waits:** a mission may take four minutes to load on GitHub (60 to 85 s measured here, 80 allowed before). The 11 s victory picture is held until the page shows it, a message that goes away after 6 s is noted as it appears, Escape is pressed again only while the game is not paused, and a cut or a look that a slow phone page missed is made again.
+- **Each run takes a free port,** so two folders can run the same check at once.
+- Nothing the check looks for was taken out.
+
 ## Pages load faster (2026-12-29)
 
-**In the `faster-load` pull request; the owner asked for it to go live on 2026-12-29.** The owner reported that Sportle, and SUNBOUND on a computer, had become hard to load. Two causes, both measured on the live site:
+**Merged to main and live since 2026-12-29** ([pull request 21](https://github.com/jsetza/Sportle/pull/21)). The owner reported that Sportle, and SUNBOUND on a computer, had become hard to load. Two causes, both measured on the live site:
 
 - **The live Mac's connection drops packets in bursts** (45 to 50% lost in one sample, none a few minutes later). The Cloudflare tunnel then loses its connections: requests time out, and a visitor can get a 502 page. Nothing in the code can cure that.
 - **Every page was some 150 small files, all sent through that tunnel, uncompressed,** and asked for one layer of imports after another. The front page and the picker loaded every game's scene at once. The files' addresses changed at every restart, and a CDN was told to ask again each time.
@@ -21,7 +32,7 @@ What changed (`src/server/assets.ts`, `src/client/hub.ts`, `scripts/build.mjs`):
 | Kart | 2.7 s | 1.6 s | 0.4 s |
 | SUNBOUND | 7.6 s | 5.1 s | 0.4 s |
 
-Checked: type check, build, 899 unit tests, and the daily, Pickleball, restart, Bowling, Sky Glide, Kart and SUNBOUND phone browser checks. **Not measured yet:** the live site with Cloudflare keeping the files. **Not cured:** a game in progress still talks to this Mac all the time, so a bad moment on its line still shows as lag.
+Checked: type check, build, 899 unit tests, and the daily, Pickleball, restart, Bowling, Sky Glide, Kart and SUNBOUND phone browser checks. **On the live site,** from this Mac, before and after: front page 13.8 and 0.6 s, picker 14.3 and 0.6 s, Kart 3.4 and 0.9 s, SUNBOUND 10.6 and 0.6 to 0.8 s in five of six tries (one took 7.7 s). Cloudflare had its own copy of all 203 files. **Not cured:** a game in progress still talks to this Mac all the time, so a bad moment on its line still shows as lag.
 
 ## SUNBOUND: seen from behind, when that is the better view (2026-12-29)
 

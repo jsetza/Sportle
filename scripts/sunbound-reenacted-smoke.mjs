@@ -15,10 +15,10 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { patientBrowser, slow } from "./patient.mjs";
+import { LOAD, freePort, patientBrowser, slow, steadyFetch as fetch, sunboundLook } from "./patient.mjs";
 import { aim, cut, pairKatana } from "./sunbound-phone.mjs";
 const part = process.argv[2] || "both",
-  port = String(32600 + (process.pid % 300)),
+  port = await freePort(),
   base = "http://127.0.0.1:" + port,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const server = spawn(process.execPath, ["src/server/index.ts"], { env: { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "https://sand.example", PORT: port, DATA_DIR: await mkdtemp(join(tmpdir(), "sunbound-r-")), SPORTLE_TEST: "1" }, stdio: ["ignore", "ignore", "inherit"] });
@@ -35,7 +35,7 @@ let browser;
 const errors = [];
 async function display(name, at = "", viewport = { width: 960, height: 540 }) {
   const c = await browser.newContext({ viewport });
-  await c.addInitScript(() => localStorage.getItem("pov-quality") ?? localStorage.setItem("pov-quality", "low"));
+  await sunboundLook(c);
   const p = await c.newPage();
   p.on("pageerror", (e) => errors.push(name + ": " + (e.stack || e)));
   p.on("console", (m) => m.type() === "error" && !/favicon|Failed to load resource/.test(m.text()) && errors.push(name + ": " + m.text()));
@@ -49,11 +49,12 @@ const look = (p) => p.evaluate(() => {
   const q = v?.guide?.at && s.project(...v.guide.at);
   return v && { aim: q && [(q.x - 0.5) * 1.78, q.y - 0.5, q.d], heat: v.kit?.load ?? 0, vent: !!v.kit?.vent, army: !!v.army, m: v.mission, stage: v.stage, st: v.st, phase: v.phase, x: v.x, z: v.z, yaw: s.yaw, hp: v.hp, props: v.props, guide: v.guide, prompt: v.prompt, reveal: v.reveal && !v.reveal.over ? v.reveal.id ?? "a picture" : null, campaign: v.campaign, foes: v.foes.map((f) => ({ x: f.x, z: f.z, s: f.s, k: f.k })), sub: v.sub };
 });
-/** Start a campaign from the title, and the room it was given. */
-async function begin(p, slot) {
-  const made = p.waitForResponse((r) => r.url().endsWith("/api/create"), { timeout: 4000 }).then((r) => r.json(), () => null);
+/** Start a campaign from the title, and the room it was given: null if the page has a room already, and goes on in it. */
+async function begin(p, slot, fresh = true) {
   await p.click("#start");
   await p.waitForSelector("#campaigns:visible");
+  // From the press that asks for the room, not before: a slow page takes seconds to get this far.
+  const made = fresh ? p.waitForResponse((r) => r.url().endsWith("/api/create"), { timeout: slow(15_000) }).then((r) => r.json()) : null;
   await p.click("#slotGo_" + slot);
   return made;
 }
@@ -65,7 +66,7 @@ async function play() {
     for (const k of want) if (!down.has(k)) down.add(k), await p.keyboard.down(k);
   };
   const made = await begin(p, "reenacted");
-  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", LOAD);
   const live = Date.now();
   if (process.env.FROM) {
     // To look at one stage while writing this: not a test.
@@ -139,7 +140,7 @@ async function tower() {
     for (const k of want) if (!down.has(k)) down.add(k), await p.keyboard.down(k);
   };
   const made = await begin(p, "reenacted");
-  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", LOAD);
   await fetch(base + "/api/sunbound/act?room=" + made.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + made.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission: "r_shore", stage: "spirewake" }) });
   await until("the tower", async () => (await look(p)).stage === "spirewake", 25000);
   let falls = 0, last = 0, dodged = 0, traced = 0, reloaded = false, booms = 0, boom = false;
@@ -208,22 +209,37 @@ async function tower() {
 async function slots() {
   const p = await display("slots");
   const made = await begin(p, "reenacted");
-  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", LOAD);
   const { code, credential } = made;
   const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify(o) });
+  const ask = async () => (await (await fetch(base + "/api/state?room=" + code, { headers: { Authorization: "Bearer " + credential } })).json()).state;
   // A picture is passed over by itself, and what is left to do is the stage's own next step.
   const enter = (id) => until("Enter passes over " + id, async () => { const s = await look(p); if (s.reveal !== id) return true; await p.keyboard.press("Enter"); await sleep(slow(250)); return false; }, 9000);
   await act({ do: "test", campaign: "reenacted", mission: "r_crown", stage: "claim", props: { sealed: 1, slot: 1, push: 0.1, rises: 0.1, cities: 6, cityAt: 0, city5: -9 } });
-  await until("the picture from orbit", async () => (await look(p)).reveal === "r_crown.victory", 25000);
+  // It lasts eleven seconds, and a slow page can need longer to have the city ready: once the game has
+  // come to it, it is held at its first moment until the page shows it.
+  await until("the picture from orbit", async () => {
+    const r = (await ask()).reveal;
+    if (r?.id === "r_crown.victory" && !r.over) await act({ do: "test", look: 0 });
+    return (await look(p)).reveal === "r_crown.victory";
+  }, 25000);
   await enter("r_crown.victory");
   await until("the record is next", async () => { const s = await look(p); return s.stage === "record" && !s.reveal; }, 25000);
   assert.equal((await saved(p))[1].war?.o, 1, "Orris is written down as taken");
   await act({ do: "test", campaign: "reenacted", mission: "r_shore", stage: "wall" });
   await until("a checkpoint on the shore", async () => (await saved(p))[1]?.at?.s === "wall");
   const quit = async () => {
-    await until("the pause menu", async () => { if (await p.locator("#quit").isVisible()) return true; await p.keyboard.press("Escape"); return p.waitForSelector("#quit:visible", { timeout: slow(6000) }).then(() => true, () => false); }, 25000);
+    // Escape opens the menu and closes it too, and a slow page shows it late: pressed again only while the game itself is not paused.
+    await until("the pause menu", async () => {
+      if (await p.locator("#quit").isVisible()) return true;
+      if (!(await ask()).paused) {
+        await p.keyboard.press("Escape");
+        await until("the game pauses", async () => (await ask()).paused, 6000).catch(() => {});
+      }
+      return false;
+    }, 25000);
     await p.click("#quit");
-    // This hung on GitHub, most likely because Escape was pressed again before a slow page had drawn the menu: the second closes it, and the click on Quit is lost. If it hangs again, say what was on the screen.
+    // If it hangs, say what was on the screen.
     await p.waitForSelector("#title:visible").catch(async (e) => {
       console.log("no title:", JSON.stringify(await p.evaluate(() => { const v = window.sun.scene.view; return [v?.phase, v?.paused, v?.mission, v?.stage, [...document.querySelectorAll(".screen")].filter((q) => !q.hidden).map((q) => q.id), document.querySelector("#error")?.textContent]; })));
       throw e;
@@ -232,8 +248,8 @@ async function slots() {
   const reen = JSON.stringify((await saved(p))[1].at);
   await quit();
   for (let turn = 0; turn < 2; turn++) {
-    await begin(p, "original");
-    await until("the original fall", async () => { const s = await look(p); return s.m === "ashes" && s.campaign !== "reenacted"; }, 25000);
+    await begin(p, "original", false);
+    await until("the original fall", async () => { const s = await look(p); return s.m === "ashes" && s.campaign !== "reenacted"; }, LOAD);
     if (!turn) await act({ do: "test", campaign: "original", mission: "ashes", stage: "patrol" });
     await until("the original's checkpoint", async () => (await saved(p))[0]?.at?.s === "patrol");
     assert.equal(JSON.stringify((await saved(p))[1].at), reen, "the other slot is as it was");
@@ -244,8 +260,8 @@ async function slots() {
       assert.equal((await look(p)).stage, "patrol");
     }
     await quit();
-    await begin(p, "reenacted");
-    await until("the shore again", async () => { const s = await look(p); return s.m === "r_shore" && s.stage === "wall" && s.army; }, 25000);
+    await begin(p, "reenacted", false);
+    await until("the shore again", async () => { const s = await look(p); return s.m === "r_shore" && s.stage === "wall" && s.army; }, LOAD);
     assert.equal((await saved(p))[0].at.s, "patrol");
     if (!turn) await quit();
   }
@@ -260,7 +276,7 @@ async function slots() {
   await b.waitForSelector("#partyLook:visible");
   assert.match(await b.locator("#partyLook").innerText(), /Reenacted/);
   await b.click("#partyJoin");
-  await until("the friend is on the shore", async () => { const s = await look(b).catch(() => null); return s?.m === "r_shore" && s.campaign === "reenacted"; }, 25000);
+  await until("the friend is on the shore", async () => { const s = await look(b).catch(() => null); return s?.m === "r_shore" && s.campaign === "reenacted"; }, LOAD);
   assert.equal((await saved(b))[0], null, "the friend's original slot is untouched");
   // Two pages drawn in software share one thread, and the friend has nothing left to show.
   await b.context().close();
@@ -269,7 +285,7 @@ async function slots() {
   await p.goto(base + "/sunbound?debug=1", { timeout: slow(60_000) });
   await p.waitForSelector("#title:visible");
   await begin(p, "reenacted");
-  await until("the shore from the save", async () => { const s = await look(p); return s?.m === "r_shore" && s.stage === "wall"; }, 25000);
+  await until("the shore from the save", async () => { const s = await look(p); return s?.m === "r_shore" && s.stage === "wall"; }, LOAD);
   assert.equal((await saved(p))[0].at.s, "patrol");
   console.log("SUNBOUND Reenacted slots passed: a picture skipped, two campaigns alternated twice, refresh, friend, new room");
 }
@@ -278,7 +294,7 @@ async function odd() {
   const c = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: "reduce" });
   await c.addInitScript(() => {
     localStorage.setItem("pov-quality", "performance");
-    localStorage.getItem("sunbound-options") ?? localStorage.setItem("sunbound-options", JSON.stringify({ guide: "off", sfx: 0, music: 0, calm: true, shake: 0, flash: 0 }));
+    localStorage.getItem("sunbound-options") ?? localStorage.setItem("sunbound-options", JSON.stringify({ over: { scale: 0.5, aa: false }, guide: "off", sfx: 0, music: 0, calm: true, shake: 0, flash: 0 }));
   });
   const p = await c.newPage();
   p.on("pageerror", (e) => errors.push("quiet: " + (e.stack || e)));
@@ -286,13 +302,13 @@ async function odd() {
   await p.waitForSelector("#title:visible");
   const { code, credential } = await begin(p, "reenacted");
   const act = (o) => fetch(base + "/api/sunbound/act?room=" + code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + credential }, body: JSON.stringify(o) });
-  await until("the drop begins", async () => (await look(p))?.m === "r_drop", 25000);
+  await until("the drop begins", async () => (await look(p))?.m === "r_drop", LOAD);
   await until("the gun fires with everything turned down", async () => { await p.keyboard.press("Enter"); return (await look(p)).heat > 0.02; });
   await sleep(1500);
   assert.equal(await p.locator("#guide").isVisible(), false, "guidance is off");
   for (const [mission, stage] of [["r_shore", "wall"], ["r_crown", "square"]]) {
     await act({ do: "test", campaign: "reenacted", mission, stage });
-    await until(mission + " " + stage + " is drawn", async () => { const s = await look(p); return s.m === mission && s.stage === stage && s.army; }, 25000);
+    await until(mission + " " + stage + " is drawn", async () => { const s = await look(p); return s.m === mission && s.stage === stage && s.army; }, LOAD);
     await sleep(800);
     assert.equal(await p.locator("#guide").isVisible(), false, "guidance stays off in " + stage);
   }
@@ -324,7 +340,7 @@ async function odd() {
   await phone.click("#pTestDone");
   await phone.waitForSelector("#pPlay:visible");
   await fetch(base + "/api/sunbound/act?room=" + room.code, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + room.credential }, body: JSON.stringify({ do: "test", campaign: "reenacted", mission: "r_drop", stage: "contact" }) });
-  await until("the drop, with a phone", async () => (await look(tv))?.m === "r_drop", 25000);
+  await until("the drop, with a phone", async () => (await look(tv))?.m === "r_drop", LOAD);
   await phone.waitForSelector("#pFire:visible");
   // The menu looks another way. The mission's own direction is taken with its first picture, not before it.
   await until("the drop's first picture", async () => Math.abs((await look(tv)).yaw) < 0.01);
@@ -343,7 +359,7 @@ async function odd() {
   await tv.evaluate(() => void (window.old = true));
   await tv.evaluate(() => document.querySelector("#view").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
   await sleep(300);
-  await until("the same drop goes on after the page has fetched itself again", async () => { const s = await look(tv).catch(() => null); return s?.m === "r_drop" && !(await tv.evaluate(() => window.old)); }, 25000);
+  await until("the same drop goes on after the page has fetched itself again", async () => { const s = await look(tv).catch(() => null); return s?.m === "r_drop" && !(await tv.evaluate(() => window.old)); }, LOAD);
   if (process.env.SUNBOUND_SHOTS) await tv.screenshot({ path: join(process.env.SUNBOUND_SHOTS, "lost.png") });
   console.log("SUNBOUND Reenacted odd passed: everything turned down, the map of Orris, the gun by phone, a lost picture came back");
 }

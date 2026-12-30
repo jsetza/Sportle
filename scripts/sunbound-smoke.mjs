@@ -6,16 +6,16 @@
 // keys; the light in the Field of Mirrors burns; a mission checkpoint survives a refresh and
 // Continue; settings persist. No page errors.
 import { chromium } from "playwright";
-import { patientBrowser, slow } from "./patient.mjs";
+import { LOAD, freePort, patientBrowser, slow, steadyFetch as fetch, sunboundLook } from "./patient.mjs";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir } from "node:fs/promises";
+import { mkdtemp, mkdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { aim, calibrate, cut, pairKatana } from "./sunbound-phone.mjs";
 // "phone" or "keys" runs one half, so the two can run side by side; no argument runs both.
 const part = process.argv[2] || "both";
-const port = part === "keys" ? "31708" : "31707",
+const port = await freePort(),
   base = "http://127.0.0.1:" + port,
   shots = process.env.SUNBOUND_SHOTS;
 const server = spawn(process.execPath, ["src/server/index.ts"], {
@@ -37,7 +37,8 @@ const errors = [];
 const watch = (p, name) => {
   p.on("pageerror", (e) => errors.push(name + ": " + (e.stack || e)));
   p.on("console", (m) => {
-    if (m.type() !== "error" || /favicon|Failed to load resource/.test(m.text()) || /\/hub\.js/.test(m.location().url)) return;
+    // Offline is only ever this test's own doing: the browser notes each try to connect meanwhile.
+    if (m.type() !== "error" || /favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text()) || /\/hub\.js/.test(m.location().url)) return;
     errors.push(name + " console: " + m.text());
   });
 };
@@ -50,7 +51,7 @@ try {
   );
   // ——— Hub: the card sits after River Rowing ———
   const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
-  await context.addInitScript(() => localStorage.getItem("pov-quality") ?? localStorage.setItem("pov-quality", "low"));
+  await sunboundLook(context);
   const tv = await context.newPage();
   watch(tv, "tv");
   let code, credential;
@@ -106,9 +107,11 @@ try {
   await tv.waitForFunction(() => /match this blade/.test(document.querySelector("#pairStatus").textContent));
   await shot(tv, "pairing");
   // The motion test hears real cuts and names them.
-  await cut(phone, "down");
-  await cut(phone, "left");
-  await phone.waitForFunction(() => document.querySelectorAll("#pTestList .done").length === 3);
+  // One that a slow page misread is made again, as the list on the phone asks for.
+  await until("the motion test hears both cuts", async () => {
+    for (const [k, dir] of [["down", "down"], ["side", "left"]]) if (!(await phone.locator(`#pTestList [data-t="${k}"].done`).count())) await cut(phone, dir);
+    return (await phone.locator("#pTestList .done").count()) === 3;
+  });
   await shot(phone, "phone-test");
   await phone.click("#pTestDone");
   await phone.waitForSelector("#pPlay:visible");
@@ -123,7 +126,7 @@ try {
   // ——— Combat with the phone ———
   await tv.click("#pairing [data-back]");
   await tv.click("#training");
-  await until("training begins", async () => (await state()).stage === "ring");
+  await until("training begins", async () => (await state()).stage === "ring", LOAD);
   await sleep(600);
   await face();
   for (const dir of ["left", "down", "right"]) {
@@ -152,12 +155,18 @@ try {
   // Touch: the look pad turns the view, the stick walks.
   const pad = await phone.locator("#pLook").boundingBox(),
     stick = await phone.locator("#pStick").boundingBox();
-  const y0 = (await state()).yaw;
-  await phone.mouse.move(pad.x + 60, pad.y + 80);
-  await phone.mouse.down();
-  await phone.mouse.move(pad.x + 120, pad.y + 80, { steps: 4 });
-  await phone.mouse.up();
-  await until("look pad turns the view", async () => (await state()).yaw - y0 > 0.2, 4000);
+  // A drag made while the game waits for a slow phone turns nothing, as for a player, who drags again.
+  let turned = false;
+  for (let n = 0; n < 3 && !turned; n++) {
+    await until("playing before the look pad", async () => !(await state()).paused, 9000);
+    const y0 = (await state()).yaw;
+    await phone.mouse.move(pad.x + 60, pad.y + 80);
+    await phone.mouse.down();
+    await phone.mouse.move(pad.x + 120, pad.y + 80, { steps: 4 });
+    await phone.mouse.up();
+    turned = await until("look pad turns the view", async () => (await state()).yaw - y0 > 0.2, 4000).catch(() => false);
+  }
+  assert.ok(turned, "look pad turns the view");
   const p0 = await state();
   await phone.mouse.move(stick.x + 80, stick.y + 80);
   await phone.mouse.down();
@@ -306,7 +315,7 @@ try {
   const opened = tv.waitForResponse((r) => r.url().endsWith("/api/create"));
   await tv.click("#training");
   ({ code, credential } = await (await opened).json());
-  await until("training begins", async () => (await state()).stage === "ring");
+  await until("training begins", async () => (await state()).stage === "ring", LOAD);
   await tv.waitForSelector("#title", { state: "hidden" });
   assert.equal((await state()).level, "story", "difficulty reaches the server");
   const k0 = await state();
@@ -413,10 +422,12 @@ try {
   await sleep(slow(3600));
   assert.ok(await tv.isVisible("#replay"), "a late answer never closes the replay");
   await tv.selectOption("#rpAngle", "orbit");
-  await tv.fill("#rpAt", "0.9");
+  await tv.fill("#rpAt", "0.98");
   await shot(tv, "replay");
-  const [clip] = await Promise.all([tv.waitForEvent("download", { timeout: slow(30000) }), tv.click("#rpSave")]);
+  const [clip] = await Promise.all([tv.waitForEvent("download", { timeout: slow(60000) }), tv.click("#rpSave")]);
   assert.match(clip.suggestedFilename(), /^sunbound\.(webm|mp4)$/);
+  // From so near the end it lasts a moment: it was over before the recorder had begun, and no file came.
+  assert.ok((await stat(await clip.path())).size > 1000, "even a very short clip has a picture in it");
   await tv.keyboard.press("Escape");
   await tv.waitForSelector("#pauseScreen:visible");
   await tv.click("#resume");
@@ -475,7 +486,7 @@ try {
 
   // ——— Lessons: they open, and any of them can be passed over ———
   await tv.click("#lessons");
-  await until("the first lesson", async () => (await state()).stage === "walk", 20000);
+  await until("the first lesson", async () => (await state()).stage === "walk", LOAD);
   await tv.waitForSelector("#title", { state: "hidden" });
   await until("Enter passes it over", async () => { await tv.keyboard.press("Enter"); await sleep(slow(250)); return (await state()).stage !== "walk"; }, 9000);
   await tv.keyboard.press("Escape");
@@ -487,7 +498,7 @@ try {
   // ——— The campaign, a fight, and a save that survives a refresh ———
   await tv.click("#start");
   await tv.click("#slotGo_original");
-  await until("the campaign starts", async () => (await state()).stage === "fall", 20000);
+  await until("the campaign starts", async () => (await state()).stage === "fall", LOAD);
   await act({ do: "test", mission: "ashes", stage: "patrol" });
   await until("a checkpoint", async () => (await state()).stage === "patrol");
   await until("a search party", async () => (await state()).foes.length >= 3, 15000);
@@ -536,7 +547,7 @@ try {
   await tv.click("#continue");
   const fresh = await (await next).json();
   const other = async () => (await (await fetch(base + "/api/state?room=" + fresh.code, { headers: { Authorization: "Bearer " + fresh.credential } })).json()).state;
-  await until("Continue restores the checkpoint", async () => { const s = await other(); return s.mission === "ashes" && s.stage === saved.at.s; }, 20000);
+  await until("Continue restores the checkpoint", async () => { const s = await other(); return s.mission === "ashes" && s.stage === saved.at.s; }, LOAD);
   assert.ok(await tv.locator("#diag").isVisible(), "settings persist: diagnostics still on");
   await until("diagnostics read out", async () => /ms/.test(await tv.locator("#diag").innerText()));
   assert.deepEqual(errors, []);

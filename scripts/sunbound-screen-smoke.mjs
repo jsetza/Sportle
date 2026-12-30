@@ -5,14 +5,14 @@
 // phone and back; the F3 display shows measured numbers; nothing has to be built once play has begun;
 // long play leaves nothing behind.
 import { chromium } from "playwright";
-import { patientBrowser, slow } from "./patient.mjs";
+import { LOAD, freePort, patientBrowser, slow, steadyFetch as fetch } from "./patient.mjs";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cut, pairKatana } from "./sunbound-phone.mjs";
-const port = "31712",
+const port = await freePort(),
   base = "http://127.0.0.1:" + port,
   shots = process.env.SUNBOUND_SHOTS;
 const server = spawn(process.execPath, ["src/server/index.ts"], {
@@ -44,7 +44,6 @@ try {
   );
   const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
   const tv = await context.newPage();
-  tv.setDefaultTimeout(slow(9000));
   watch(tv, "tv");
   await tv.goto(base + "/sunbound?debug");
   await tv.waitForFunction(() => window.sun?.scene);
@@ -115,7 +114,7 @@ try {
   await tv.click("#training");
   const cover = await tv.evaluate(() => { const e = document.querySelector("#loading"), r = e.getBoundingClientRect(); return [e.hidden, r.x, r.y, r.width - innerWidth, r.height - innerHeight]; });
   assert.deepEqual(cover, [false, 0, 0, 0, 0], "the loading screen covers everything, at once");
-  await until("play", () => tv.evaluate(() => window.sun.scene.view?.phase === "play"), 40000);
+  await until("play", () => tv.evaluate(() => window.sun.scene.view?.phase === "play"), LOAD);
   const bar = await tv.evaluate(() => window.loads);
   assert.ok(bar.length > 4 && bar.every((n, i) => !i || n >= bar[i - 1]) && bar.at(-1) === 100, "the bar only goes forward, to the end: " + bar);
   await until("the cover lifts", async () => !(await tv.locator("#loading").isVisible()));
