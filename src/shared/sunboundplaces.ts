@@ -102,6 +102,8 @@ const obol = place("obol", 1500, -1990, 84, 60, {
     box(-14, 58, 9, 1.5, 1.6, { k: "stone" }), box(13, 52, 9, 1.5, 1.6, { k: "stone" }), box(-2, 42, 8, 1.5, 1.6, { k: "stone" }), box(-26, 40, 8, 1.5, 1.6, { k: "stone" }), box(25, 38, 8, 1.5, 1.6, { k: "stone" }), box(-12, 29, 7, 1.5, 1.6, { k: "stone" }), box(12, 29, 7, 1.5, 1.6, { k: "stone" }),
     // Inside.
     box(-24, 0, 7, 3, 1.8, { k: "crate" }), box(24, -2, 7, 3, 1.8, { k: "crate" }), box(-33, -24, 3, 8, 2, { k: "crate" }), box(33, -24, 3, 8, 2, { k: "crate" }),
+    // The two winches the gate hangs from.
+    ...WINCHES.map((w) => box(w.x, w.z, 2.7, 1.6, 2, { k: "none" })),
   ],
   floors: [deck(-24.5, 14, 35, 3, 9, "none"), deck(24.5, 14, 35, 3, 9, "none")],
   posts: [post(-19, -46, 1.2, 12, "black"), post(19, -46, 1.2, 12, "black"), post(-28, -38, 1.2, 12, "black"), post(28, -38, 1.2, 12, "black")],
@@ -246,7 +248,7 @@ const moon = place("moon", -4000, 10500, 190, 260, {
 });
 
 // ——— The Golden Descent: the foot of the palace steps, where the run ends ———
-export const STEPS = { x: 0, z: -34 };
+export const STEPS = { x: 0, z: -34, /** The face of the palace wall, where its door is. */ door: -44.42 };
 const steps = place("steps", 7760, -8530, 62, 110, {
   hw: 34, hd: 48,
   boxes: [

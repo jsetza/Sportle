@@ -611,6 +611,7 @@ test("a gun asked for in the middle of a cut comes up as the cut ends, with the 
   // Another cut while it waits, and the sword stays.
   Object.assign(g.swing!, { t: g.swing!.dur * 0.55 });
   g.swingAt -= 1;
+  g.readyAt = 0;
   assert.ok(startSwing(g, { id: 99, dx: 1, dy: 0, p: 0.7, k: "slash" }, p.now));
   p.run(0.8);
   assert.deepEqual([g.kit.arm, g.kit.want], ["blade", null]);

@@ -273,6 +273,8 @@ export function drawCity(k: Kit, P: V3) {
   CITY.standards.forEach((s) => {
     const age = p[s.id] ? (after ? 99 : k.c.age(s.id)) : -1, f = age < 0 ? 0 : Math.min(1, (age / 1.5) ** 2), o = rel(s.x, 0, s.z);
     k.two("laststandard", QI, o, qmul(ry(s.x < 0 ? 0.5 : -0.4), rx(f * 1.5)), add(o, qrot(rx(f * 1.5), [0, 0, 0])), { shadow: true });
+    // A red lamp on top and a warm one at the cut, until it is cut.
+    if (age < 0) k.lamp(s.x, Y + 1.3, s.z + 0.5 + Z, 1.1 + 0.3 * Math.sin(T * 4));
     if (age > 1.3 && age < 1.6) for (let i = 0; i < 6; i++) puff({ x: s.x, y: 0.1, z: s.z + 3 + Math.random() * 4, vx: (Math.random() - 0.5) * 6, vy: 3, vz: (Math.random() - 0.5) * 6, life: 0.7, s0: 0.2, s1: 0.8, r: 0.6, g: 0.66, b: 0.7, a: 0.5, drag: 0.8, fall: 8 });
   });
   // Six streams running to the middle as the square empties.

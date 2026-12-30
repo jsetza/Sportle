@@ -105,7 +105,7 @@ What each key starts as is in README.md and `src/client/sunboundkeys.ts`.
 - Swept blade collision. One hit per target per swing. Directional enemy guards, clashes, guard break, stamina, dodge, stagger, counters, charged strikes. Damage depends on speed, direction, armour, contact point, stamina and timing.
 - **Parry:** metallic hit, sparks, brief hit-stop, small camera impulse, vulnerability window, vibration. Blocking heavy attacks drains stamina and can break guard.
 - **Vector Armor** reinforces where it was last hit. Players must change line, chain directions, or strike weak points.
-- Shaking the phone must not win fights: stamina, a minimum gap between swings, falling damage for repeated same-line swings, enemy guards that learn the line, and skilled foes who turn aside a flurry with no pause in it and answer.
+- Shaking the phone must not win fights: stamina, a wait of 0.6 seconds before the blade is ready again (a parry or a perfect dodge ends it at once; the ring by the reticle shows it), falling damage for repeated same-line swings, and enemy guards that learn the line.
 
 | Enemy | Role |
 | --- | --- |

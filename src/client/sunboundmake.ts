@@ -26,7 +26,7 @@ Object.assign(BODIES.STYLES, ORRIS.ORRIS_STYLES, RANKS.WAR_STYLES);
 const M = { ...BODIES, ...FORTS, ...GUNS, ...FIELDS, ...PLACED, ...LIVED, ...ORRIS, ...ON_QUAY, ...IN_ARCHIVE, ...AGAIN, ...AFTER, ...FLEET, ...SHORE, ...SPIRED, ...BARRAGE, ...BLASTED, ...CAPITAL, ...RANKS, sahrakai };
 const make = M as unknown as Record<string, (a?: unknown) => Float32Array>;
 /** Those whose second name is a word, or is read as one. */
-const WORDS = new Set(["beachwall", "icblade", "brakevane", "heronleaf", "hull", "cabinlight", "hatchcatch", "wreckage", "slunghull", "rank", "dot", "standard", "valech"]);
+const WORDS = new Set(["doorleaf", "beachwall", "icblade", "brakevane", "heronleaf", "hull", "cabinlight", "hatchcatch", "wreckage", "slunghull", "rank", "dot", "standard", "valech"]);
 function made(name: string): Float32Array {
   if (name.startsWith("mid:")) return BODIES.coarsely(() => made(name.slice(4)));
   const [k, v, w] = name.split(":");

@@ -15,7 +15,7 @@ import { stepFoes } from "./sunboundai.ts";
 import { BLAST, WARD } from "./sunboundcrowd.ts";
 import { askPose } from "./sunboundaura.ts";
 import { danger, inPath, landsIn, spread } from "./sunbounddodge.ts";
-import { startSwing, stepPlayer } from "./sunboundfight.ts";
+import { readyIn, startSwing, stepPlayer } from "./sunboundfight.ts";
 import { hasFlask, kitView } from "./sunboundguns.ts";
 import { chosen, lookTo, looked, nearly, steered } from "./sunboundthumb.ts";
 import { guideFor } from "./sunboundguide.ts";
@@ -442,6 +442,7 @@ export function sunView(g: Sun, now = Date.now()): SunView {
     pose: poseOf(g), iai: r2(g.iai), hp: r2(Math.max(0, g.hp)), sta: r2(g.sta), focus: r2(g.focus), guard: g.guard, drawn: g.drawn,
     sw: s ? { id: s.id, f: r3(s.t / s.dur), dx: r3(s.dx), dy: r3(s.dy), k: s.k, p: r2(s.p), c: s.charged >= 1, s: s.style } : null,
     dodge: dodgeOf(g), wait: r2(Math.max(0, g.dodgeAt - g.time)), evade: r2(g.evade), counter: r2(Math.max(0, g.counter - g.time)),
+    edge: g.readyAt > g.time ? [r2(g.readyAt - g.time), r2(readyIn(g))] : null,
     lock: g.lock, slow: r2(g.slow), ab: g.ab, cool: g.cool.map(r2),
     foes: g.foes.map(foe), allies: g.allies.map(foe), choice: g.choice ? { id: g.choice.id, q: g.choice.q, a: g.choice.a, an: g.choice.an, b: g.choice.b, bn: g.choice.bn, on: g.choice.on } : null, level: g.level, blade: g.save.blade ?? "star", lag: Math.round(g.phone.lag),
     props: g.props, goal: gate ? { t: g.goal!.t, x: gate.x, z: gate.z, n: g.sled!.gate + " of " + g.sled!.of } : g.goal, prompt: g.prompt, guide: held(g) ? null : guideFor(g), reveal: g.reveal ? { id: g.reveal.id, n: g.reveal.n, t: r3(g.reveal.t), of: g.reveal.of, over: g.reveal.over, ...(g.reveal.pace ? { pace: g.reveal.pace } : {}), ...(ahead(g) ?? {}) } : null, fade: r3(dimmed(leadOf(g))), bars: r3(g.bars), sub: held(g) && !CUES[g.reveal!.id] ? "" : g.sub, card: g.card, events: g.events,
@@ -471,8 +472,9 @@ export function sunPhone(g: Sun): SunPhone {
   const k = kitView(g), tip = adviceView(g);
   const mode = g.mode === "ride" ? "ride" : g.mode === "sled" ? "sled" : "blade";
   return {
+    ...(g.readyAt > g.time ? { edge: r2(g.readyAt - g.time) } : {}),
     seat: g.seat, down: g.down > 0, phase: g.phase, paused: g.paused, mission: missionOf(g.mission)?.name ?? "", stage: g.stage, hp: Math.round(g.hp), sta: Math.round(g.sta), wait: r2(Math.max(0, g.dodgeAt - g.time)), breath: g.sta >= DODGE.cost * 0.5, counter: g.counter > g.time, focus: r2(g.focus), ab: g.ab, cool: g.cool.map((c) => Math.ceil(c)),
-    prompt: g.prompt?.t ?? "", ...(g.prompt?.act === "slash" ? { act: "slash" as const } : {}), ...(g.mode === "ride" || g.mode === "sled" || STEERS.has(g.mission + "." + g.stage) ? { steer: true as const } : {}), goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) && !CUES[g.reveal!.id] ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
+    prompt: g.prompt?.t ?? "", ...(g.prompt?.act === "slash" ? { act: "slash" as const } : {}), ...(g.mode === "ride" || g.mode === "sled" || STEERS.has(g.mission + "." + g.stage) || guideFor(g)?.k === "steer" ? { steer: true as const } : {}), goal: said(g) ? "" : (g.goal?.t ?? ""), guide: said(g), reveal: !!g.reveal, near: near(g), buzz: g.buzz, lock: !!g.lock, drawn: g.drawn, cinema: g.cinema, mode, sub: held(g) && !CUES[g.reveal!.id] ? "" : g.sub, choice: g.choice && !g.seat ? [g.choice.a, g.choice.b] : null, handSet: g.hand, tune: g.tune,
     arm: k.arm, guns: k.has, n: k.n, load: isGun(k.arm) ? r2(k.arm === "glass" ? k.load || k.n / GUN.glass.mag : k.next) : 0, gear: k.gear, gears: k.gears.length, flask: hasFlask(g), left: k.left, sips: k.sips, drink: k.drink > 0, ...(tip ? { tip: tip.k } : {}),
   };
 }

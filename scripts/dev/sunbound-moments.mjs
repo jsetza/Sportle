@@ -2,6 +2,7 @@
 // by eye. Tests only (SPORTLE_TEST=1). Usage:
 //   node scripts/dev/sunbound-moments.mjs <outDir> [name,name…] [quality]
 import { chromium } from "playwright";
+import { DOORWAYS } from "../../src/shared/sunbounddoors.ts";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,9 +29,14 @@ const MOMENTS = {
   surface: { m: "tide", stage: "surface", done: all, st: [3, 7] },
   debt: { m: "blades", stage: "debt", done: all, st: [3, 7] },
   answer: { m: "moon", stage: "answer", done: all, picks: { names: "release" }, st: [6, 12, 15] },
+  // The top of the way out of the cisterns, from the foot of its stair and from the landing.
+  stairfoot: { m: "sleeping", stage: "stair", done: all, at: [-7080, -734.4, -8], yaw: 0, st: [3] },
+  stairtop: { m: "sleeping", stage: "stair", done: all, at: [-7080, -738.2, -7.35], yaw: 0, props: { landing: 1 }, st: [4] },
   threshold: { m: "descent", stage: "threshold", done: all, picks: { oath: "return" }, st: [3, 7, 11] },
   plain: { ...end("take", "bind"), done: [], st: [14.8, 17.4] },
 };
+// Every door there is to open, from two and a half metres in front of its button: `door:cell0`, and so on.
+for (const d of DOORWAYS) MOMENTS["door:" + d.id] = { m: d.at.split(".")[0], stage: d.at.split(".")[1], done: all, at: [d.x + Math.sin(d.h) * 2.3, d.z - Math.cos(d.h) * 2.3, d.y - 1.35], yaw: d.h + Math.PI, pitch: 0, props: { landing: 1, ...(d.id === "kdoor" ? { bellows0: 1, bellows1: 1, bellows2: 1, bellows3: 1 } : {}) }, st: [4] };
 const list = Object.keys(MOMENTS).filter((k) => !only || only.split(",").includes(k));
 await mkdir(out, { recursive: true });
 const port = process.env.PORT || String(32800 + (process.pid % 900)),
@@ -40,7 +46,7 @@ const server = spawn(process.execPath, ["src/server/index.ts"], { env: { ...proc
 let browser;
 try {
   for (let i = 0; i < 80 && !(await fetch(base + "/healthz").then((r) => r.ok, () => false)); i++) await sleep(100);
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--mute-audio", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
   const lanes = Math.min(4, list.length);
   await Promise.all(Array.from({ length: lanes }, (_, i) => lane(list.filter((_, k) => k % lanes === i))));
   async function lane(mine) {

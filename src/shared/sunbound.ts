@@ -41,11 +41,21 @@ export const TUNING = {
   blade: 1.04,
   hilt: 0.13,
   assist: 0.26,
-  /** A slash: its length, shortest gap to the next one, base damage and stamina. */
+  /** A slash: its length, base damage, what it does to a stance, and its stamina. */
   swing: 0.36,
-  gap: 0.2,
-  damage: 24,
-  swingCost: 7,
+  damage: 36,
+  stagger: 38,
+  /** How long an ordinary foe flinches from a clean cut, and the damage that feels like a full blow in the hands. */
+  flinch: 0.5,
+  solid: 66,
+  swingCost: 10,
+  /**
+   * From the start of one cut until the blade is ready for the next (times the blade's own `gap`),
+   * however fast somebody clicks. A cut asked for up to `early` before that waits and is made then;
+   * anything sooner is nothing. A parry, a clash or a perfect dodge makes the blade ready at once.
+   */
+  ready: 0.6,
+  early: 0.14,
   lunge: 3.4,
   /** Raising a guard this long before the blow lands is a parry. */
   parry: 0.26,
@@ -303,7 +313,7 @@ export function damageOf(c: Cut, d: Defence) {
   if (d.weak) k *= 1.6;
   if (d.reinforced) k *= 0.12;
   if (c.tired) k *= 0.45;
-  const stagger = 26 * k * (d.reinforced ? 0.5 : 1);
+  const stagger = TUNING.stagger * k * (d.reinforced ? 0.5 : 1);
   return { damage: TUNING.damage * k * (1 - (d.weak ? d.armour * 0.3 : d.armour)), stagger };
 }
 /** Shortest distance between segments p0→p1 and q0→q1. */
@@ -537,7 +547,7 @@ export type FriendView = {
   arm: ArmId; aim: number; off: [number, number];
   dodge: SunView["dodge"];
 };
-export type Prompt = { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | "" } | null;
+export type Prompt = { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | ""; /** A door with nobody to fight beside it: a click presses its button too. */ door?: boolean } | null;
 /** The tower's light in the Field of Mirrors: where it falls, how bright, how far the eye is open, and how many lenses are broken. */
 export type BeamView = { x: number; z: number; on: number; open: number; k: string; t: number; lens: number; chips: number };
 export type SunView = {
@@ -593,6 +603,8 @@ export type SunView = {
   /** The next step and where it is, and the look at the place that is playing (sunboundguide.ts). */
   guide: Guide | null;
   reveal: Reveal | null;
+  /** The katana on its way back from a cut: seconds until it is ready, and out of how many. Null when it is. */
+  edge: [number, number] | null;
   /** The one thing most worth doing now (sunboundadvice.ts). */
   advice?: Advice;
   /** Fraction of the view closed by black (fades), and letterbox bars. */
@@ -654,6 +666,8 @@ export type SunView = {
 export type RideView = { s: number; of: number; steer: number; sp: number; trust: number; bal: number; off: number; lane: number; bolt: number; anchors: number; beat: number; hits: number };
 export type SledView = { h: number; pit: number; rol: number; sp: number; gate: number; of: number; left: number; drift: number; air: boolean; boost: number; hull: number };
 export type SunPhone = {
+  /** Seconds until the katana is ready again; not there when it is. */
+  edge?: number;
   /** 0 leads the party; only they can pause the world. */
   seat: number;
   down: boolean;

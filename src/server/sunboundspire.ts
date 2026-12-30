@@ -12,6 +12,7 @@ import {
   eyeAt, handleAt, inStrip, inVault, marked, readSpire, roofed, sledAt, sunsOf, writeSpire, type Machine, type MachineKind, type SpireAttack, type SpireView,
 } from "../shared/sunboundspire.ts";
 import { clearWay, collide, embedded, freeSpot, goneFrom, ground, walled } from "../shared/sunboundworld.ts";
+import { doorButtons } from "./sunbounddoors.ts";
 import { ashore, follow, secured } from "./sunboundassault.ts";
 import { stepArmy } from "./sunboundbattle.ts";
 import { hurt, rise } from "./sunboundfight.ts";
@@ -707,13 +708,15 @@ export const SPIRE_SCENES: Record<string, Scene> = {
       if (at(FALL.folds)) (p.fell = 1), clearRuin(g), keep(g);
       if (at(6.4)) heard(g, "twotaps", VAULT.x, 5, VAULT.z), speak(g, [[1, "Eska? Do that again."], [2.4, "ESKA, radio: Still here."], [4.4, "TAVI: You want this back?"], [6.6, "MARO, radio: Depends where you found it."]]);
       if (at(8.3)) heard(g, "twotaps", VAULT.x, 5, VAULT.z);
-      if (at(FALL.doors)) (p.blastdoor = 1), heard(g, "dooropen", VAULT.door.x, 5, VAULT.door.z);
-      if (t >= FALL.won) secured(g);
+      // It is quiet enough to go out: the button by the doors is live, and outside is whatever is left.
+      if (!p.blastdoor) { if (t >= FALL.doors) aim(g, VAULT.door); return; }
+      if (t >= FALL.won && g.st > (p.doorAt ?? 0) + (FALL.won - FALL.doors) * 0.6) secured(g);
     },
     things: (g) => {
       const p = g.props;
       if (p.won) return g.st > p.won + 1 ? [need(-64, 14, "Run aboard Seven", 3.4, () => next(g))(g)] : [];
-      if (p.boom !== undefined || g.st < 1.2) return [];
+      if (p.boom !== undefined) return g.st - p.boom < FALL.doors ? [] : doorButtons(g, undefined, undefined, () => ((g.props.doorAt = r3(g.st)), heard(g, "dooropen", VAULT.door.x, 5, VAULT.door.z)));
+      if (g.st < 1.2) return [];
       return [need(VAULT.trigger.x, VAULT.trigger.z, "Trigger the sun bomb", 2.6, () => {
         // One trigger, one press: whoever is second finds it already pressed.
         if (g.props.boom !== undefined) return;

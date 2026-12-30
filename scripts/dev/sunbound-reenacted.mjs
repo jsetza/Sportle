@@ -20,7 +20,7 @@ const server = spawn(process.execPath, ["src/server/index.ts"], { env: { ...proc
 let browser;
 try {
   for (let i = 0; i < 80 && !(await fetch(base + "/healthz").then((r) => r.ok, () => false)); i++) await sleep(100);
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--mute-audio", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
   const lanes = Math.min(4, list.length);
   await Promise.all(Array.from({ length: lanes }, (_, i) => lane(list.filter((_, k) => k % lanes === i))));
   async function lane(mine) {
