@@ -5562,6 +5562,35 @@ body.derby.playing .message {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* Colors come from poker.ts (--seat0…7). */
+.poker [data-seat="0"] {
+  --c: var(--seat0);
+}
+.poker [data-seat="1"] {
+  --c: var(--seat1);
+}
+.poker [data-seat="2"] {
+  --c: var(--seat2);
+}
+.poker [data-seat="3"] {
+  --c: var(--seat3);
+}
+.poker [data-seat="4"] {
+  --c: var(--seat4);
+}
+.poker [data-seat="5"] {
+  --c: var(--seat5);
+}
+.poker [data-seat="6"] {
+  --c: var(--seat6);
+}
+.poker [data-seat="7"] {
+  --c: var(--seat7);
+}
+/* The top bar already links to All games; the floating box covered Fullscreen. */
+.poker .daily-nav {
+  display: none;
+}
 .pkseats .num {
   background: var(--c, #555);
   color: #0b0b12;
@@ -5724,6 +5753,7 @@ body.derby.playing .message {
   white-space: nowrap;
 }
 .pkname i {
+  background: var(--c, #555);
   width: 9px;
   height: 9px;
   border-radius: 50%;
@@ -6244,6 +6274,7 @@ body.pkme .pkboard .pkcard {
   background: rgba(0, 0, 0, 0.25);
 }
 .pkminiseats li i {
+  background: var(--c, #555);
   width: 8px;
   height: 8px;
   border-radius: 50%;
