@@ -618,6 +618,10 @@ Shields and mirrors stop glass. Skilled fighters turn shots aside until they are
 | Recentre, sheathe, map, pause | **Recentre**, **More** then **Sheathe**, –, **Pause** | R with the sword out, X, M or Tab, Esc |
 | Poses, camera, photo mode | **More**, then **Poses** | Hold B, Y, P |
 
+**The blade needs a moment.** After a cut it takes about 0.6 seconds to be ready again; each cut is worth the wait. A ring beside the aiming mark closes and glints when it is ready, and the phone's Cut button dims until then. Clicking faster gains nothing. A parry, a clash of blades or a perfect dodge makes it ready at once.
+
+**Doors** have a button beside them with a lamp over it: walk up and press **E**, click, or tap **Act** on the phone. One player opens a door for everybody.
+
 **What a wind-up tells you.** Every attack shows its answer before it lands, in a colour and a shape of its own, so nothing depends on colour alone: guard it, parry it, step to a side, or get back from it. A dodge at the last moment slows the world and opens the attacker. Sheathe with someone in front of you, wait, and the next cut is a quick draw.
 
 **Pictures.** Photo mode (P) frees the camera; **Replay** on the pause page plays the last twenty seconds from any side at any speed and saves a wide or tall clip without sound. Both are saved by your browser as downloads. Nothing is uploaded.

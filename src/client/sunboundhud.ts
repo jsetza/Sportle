@@ -141,6 +141,28 @@ export class KitHud {
     }
     p.label(!v.lit ? "In shade" : v.burn >= 1 ? "Burning" : hot ? "It has you" : "In the open", x, y + R * 3, 16 * u, a * 0.95, "center", v.lit && hot ? "#ffe6cf" : colour);
   }
+  private edge = { left: 0, all: 1, seen: null as SunView["edge"], ready: -1e9 };
+  /**
+   * The katana on its way back from a cut: a thin ring round the middle of the view that closes, and
+   * a glint when the blade is ready. A click too soon shakes it. Nothing at all while it is ready.
+   */
+  blade(p: Pen, v: SunView, x: number, y: number, dt: number, t: number, tooSoon: number) {
+    const e = this.edge, { c, u } = p, was = e.left;
+    e.left = Math.max(0, e.left - dt);
+    if (v.edge !== e.seen) {
+      e.seen = v.edge;
+      if (v.edge) [e.left, e.all] = v.edge;
+      else e.left = 0;
+    }
+    if (was > 0 && e.left <= 0) e.ready = t;
+    const no = Math.max(0, 1 - (t - tooSoon) / 220), glint = 1 - (t - e.ready) / 170, R = 19 * u;
+    if (e.left > 0) {
+      const f = 1 - e.left / e.all, sx = x + Math.sin(t / 14) * 3 * u * no;
+      stroke(p, 0.3, "#0b0705", 5, () => c.arc(sx, y, R, 0, 7));
+      stroke(p, 0.35, "#fff3d9", 1.5, () => c.arc(sx, y, R, 0, 7));
+      stroke(p, 0.95, no > 0 ? "#ff8a5c" : "#ffbf66", 3, () => c.arc(sx, y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f));
+    } else if (glint > 0 && glint <= 1) stroke(p, 0.9 * glint, "#fff3d9", 2.5, () => c.arc(x, y, R + (1 - glint) * 7 * u, 0, 7));
+  }
   /** The reticle, at `x`,`y` in pixels; `per` is how many pixels a radian is there. */
   reticle(p: Pen, v: SunView, x: number, y: number, per: number, dt: number, t: number) {
     const k = v.kit,

@@ -1521,56 +1521,73 @@ function display() {
     pen.stroke();
   };
   let chipUntil = 0;
-  /** The two needles again, as two shapes on one scale: an open notch for the load, a solid mark for the trim. */
-  function trimMarks(s: SunView, w: number, h: number, u: number) {
+  /**
+   * The two needles again, as a game with one rule: keep the arrow in the box. The box goes where the
+   * load pulls; the arrow is yours, and the key at each end pushes it that way.
+   */
+  function trimMarks(s: SunView, w: number, h: number, u: number, phone: boolean) {
     const { pull = 0, mark = 0, band = 0.2, hold = 0, wave = 0 } = s.props,
       x = w / 2,
-      y = h * 0.8,
-      r = 190 * u,
-      on = Math.abs(pull - mark) < band,
-      c = pen;
+      y = h * 0.74,
+      r = 290 * u,
+      gap = pull - mark,
+      on = Math.abs(gap) < band,
+      c = pen,
+      at = (k: number) => x + clamp(k, -1.1, 1.1) * r * 0.86,
+      p = at(pull),
+      b = band * r * 0.86,
+      m = at(mark),
+      top = y - 17 * u,
+      tall = 34 * u,
+      colour = on ? "#8df0a8" : "#ffbf66";
     c.save();
-    c.globalAlpha = 0.95;
-    c.lineWidth = 2 * u;
     c.shadowColor = "#1a0a04";
     c.shadowBlur = 8 * u;
-    c.strokeStyle = "#f7e8cb90";
-    c.beginPath();
-    c.moveTo(x - r, y);
-    c.lineTo(x + r, y);
-    c.moveTo(x, y - 5 * u);
-    c.lineTo(x, y + 5 * u);
-    c.stroke();
-    // Where the solid mark is near enough: a bracket that travels with the load.
-    const p = x + clamp(pull, -1.1, 1.1) * r * 0.9,
-      b = band * r * 0.9,
-      m = x + clamp(mark, -1.1, 1.1) * r * 0.9;
-    c.strokeStyle = on ? "#fff8e6" : "#f7e8cb";
+    // A dark groove for it to run in, so it reads over sand, sea and sky.
+    c.globalAlpha = 0.55;
+    c.fillStyle = "#120a06";
+    c.fillRect(x - r, top, r * 2, tall);
+    c.globalAlpha = 1;
+    // The box, filled as it is held.
+    c.fillStyle = colour + "38";
+    c.fillRect(p - b, top, b * 2, tall);
+    c.fillStyle = colour + "a0";
+    c.fillRect(p - b, top, b * 2 * clamp(hold / 1.5, 0, 1), tall);
+    c.strokeStyle = colour;
     c.lineWidth = 3 * u;
+    c.strokeRect(p - b, top, b * 2, tall);
+    // Yours.
+    c.fillStyle = "#fffaf0";
     c.beginPath();
-    c.moveTo(p - b, y - 15 * u);
-    c.lineTo(p - b, y - 22 * u);
-    c.lineTo(p - 7 * u, y - 22 * u);
-    c.lineTo(p, y - 13 * u);
-    c.lineTo(p + 7 * u, y - 22 * u);
-    c.lineTo(p + b, y - 22 * u);
-    c.lineTo(p + b, y - 15 * u);
-    c.stroke();
-    c.fillStyle = on ? "#fff8e6" : "#f7e8cb";
-    c.beginPath();
-    c.moveTo(m, y + 6 * u);
-    c.lineTo(m - 10 * u, y + 23 * u);
-    c.lineTo(m + 10 * u, y + 23 * u);
+    c.moveTo(m, y - 5 * u);
+    c.lineTo(m - 13 * u, y + 25 * u);
+    c.lineTo(m + 13 * u, y + 25 * u);
     c.fill();
-    // How long it has been held, and which of the three this is.
-    if (hold > 0) c.fillRect(m - 22 * u, y + 29 * u, 44 * u * clamp(hold / 1.5, 0, 1), 4 * u);
+    c.fillRect(m - 1.5 * u, top, 3 * u, tall);
+    // Which end to push toward, and with what.
+    for (const i of [0, 1] as const) {
+      const d = i ? 1 : -1, want = !on && Math.sign(gap) === d, X = x + d * (r + 34 * u);
+      c.globalAlpha = want ? 1 : 0.35;
+      c.fillStyle = want ? "#ffbf66" : "#fffaf0";
+      c.beginPath();
+      c.moveTo(X + d * 11 * u, y);
+      c.lineTo(X - d * 6 * u, y - 12 * u);
+      c.lineTo(X - d * 6 * u, y + 12 * u);
+      c.fill();
+      if (!phone) cap(pencil, keys.label(keys.key(i ? "right" : "left")), X + d * 38 * u, y + 7 * u, 22 * u, want ? 1 : 0.5);
+    }
+    // How many of the three are behind you.
+    c.globalAlpha = 0.95;
+    c.fillStyle = c.strokeStyle = "#fffaf0";
+    c.lineWidth = 1.5 * u;
     for (let i = 0; i < 3; i++) {
       c.beginPath();
-      c.arc(x + (i - 1) * 18 * u, y + 47 * u, 4 * u, 0, 7);
+      c.arc(x + (i - 1) * 20 * u, y + 46 * u, 5 * u, 0, 7);
       if (i < wave) c.fill();
-      else c.lineWidth = 1.5 * u, c.stroke();
+      else c.stroke();
     }
     c.restore();
+    label((s.props.waveAt ?? 0) > s.st ? "Wait for the pull" : on ? "Hold it there" : phone ? (gap < 0 ? "Tilt left" : "Tilt right") : gap < 0 ? "Push left" : "Push right", x, top - 14 * u, 22 * u, 1);
   }
   function paint(dt: number) {
     const w = innerWidth,
@@ -1683,7 +1700,7 @@ function display() {
       label(s.prompt.t, x, y, 20 * u, 1);
       if (s.prompt.act === "interact" || s.prompt.act === "hold") {
         if (phone) label(s.prompt.act === "hold" ? "RECENTRE" : "ACT", x, y + 27 * u, 16 * u, 1, "center", "#ffbf66");
-        else cap(pencil, keys.key("interact") ? keys.label(keys.key("interact")) : "no key", x, y + 30 * u, 17 * u);
+        else cap(pencil, (keys.key("interact") ? keys.label(keys.key("interact")) : s.prompt.door ? "" : "no key") + (s.prompt.door && keys.key("attack") ? (keys.key("interact") ? "  or  " : "") + keys.label(keys.key("attack")) : ""), x, y + 30 * u, 17 * u);
       } else if (s.prompt.act === "slash" && !phone) cap(pencil, keys.label(keys.key("attack")), x, y + 30 * u, 17 * u);
     }
     const beat = s.ride && (s.stage === "call" || s.stage === "board") && s.prompt ? s.ride.beat : 0;
@@ -1717,6 +1734,7 @@ function display() {
       pen.lineTo(w / 2 + dx * lead, h / 2 + dy * lead);
       pen.stroke();
     }
+    if (s.kit.arm === "blade" && s.phase === "play" && !s.sled && !s.choice) kitHud.blade(pencil, s, w / 2, h / 2, dt, t, controls.tooSoon);
     // Where a shot would go, and what the last one did.
     const at = scene.aimAt(s);
     if (at) kitHud.reticle(pencil, s, at.x * w, at.y * h, at.per * h, dt, t), opHud.heat(pencil, s, at.x * w, at.y * h, t);
@@ -1765,10 +1783,10 @@ function display() {
       tag("A friend can lift you, or you rise when the fighting stops", w / 2, h * 0.44 + 32 * u, 18 * u, "#ffe0bd");
     }
     const danger = s.guide?.k === "danger";
-    if (!opt.hud || danger) helion.draw(pencil, s, scene.sight(s, opt.calm, foes.length > 0), t, foes.some((f) => BOSS_BAR[f.k] && s.guide?.k !== "danger" && s.guide?.k !== "cut" && s.guide?.k !== "aim"));
+    if (!opt.hud || danger) helion.draw(pencil, s, { ...scene.sight(s, opt.calm, foes.length > 0), sides: phone ? null : [keys.label(keys.key("left")), keys.label(keys.key("right"))] }, t, foes.some((f) => BOSS_BAR[f.k] && s.guide?.k !== "danger" && s.guide?.k !== "cut" && s.guide?.k !== "aim"));
     if (opt.hud) return;
     if (!hold && s.mission === "r_drop" && s.stage === "storm") opHud.needles(pencil, s, opt.calm);
-    if (!hold && ((s.mission === "r_shore" && !!s.props.spinBy) || (s.mission === "r_crown" && s.stage === "climb" && s.props.waveAt !== undefined && (s.props.wave ?? 0) < 3) || (s.stage === "tow" && s.props.atBay && (s.props.wave ?? 0) < 3) || (s.mission === "r_line" && s.stage === "descent" && !s.props.level))) trimMarks(s, w, h, u);
+    if (!hold && ((s.mission === "r_shore" && !!s.props.spinBy) || (s.mission === "r_crown" && s.stage === "climb" && s.props.waveAt !== undefined && (s.props.wave ?? 0) < 3) || (s.stage === "tow" && s.props.atBay && (s.props.wave ?? 0) < 3) || (s.mission === "r_line" && s.stage === "descent" && !s.props.level))) trimMarks(s, w, h, u, !!phone);
     // ——— body: shown only while it matters ———
     shown.hp += (s.hp - shown.hp) * (1 - Math.exp(-dt * 9));
     shown.sta += (s.sta - shown.sta) * (1 - Math.exp(-dt * 14));

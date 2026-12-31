@@ -6,7 +6,8 @@
 import { BUTTONS, lineGap, wrap, yawTo, crosses, type V3 } from "../src/shared/sunbound.ts";
 import { ARMS, GUN, type GunId } from "../src/shared/sunboundarms.ts";
 import { FIELD, RIDGE } from "../src/shared/sunboundfield.ts";
-import { BANNERS, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, TEMPLE, TOLL, TOLL_CELLS, EYE_AT, SHADES, castWorld, ground, gunshipAt, inLight, roundTo, siteAt, wayTo, skirt, goneFrom, clearWay, courseOf, pathTo, standOf } from "../src/shared/sunboundworld.ts";
+import { BANNERS, GUNS, JUGS, LINE, OBSTACLES, PYLONS, RAVINE, RIDE_ROCKS, SLABS, TEMPLE, TOLL, EYE_AT, SHADES, castWorld, ground, gunshipAt, inLight, roundTo, siteAt, wayTo, skirt, goneFrom, clearWay, courseOf, pathTo, standOf } from "../src/shared/sunboundworld.ts";
+import { doorsOf } from "../src/shared/sunbounddoors.ts";
 import { NAMES } from "../src/shared/sunboundplaces.ts";
 import { sagaCuts, sagaWish } from "../src/server/sunboundsaga.ts";
 import { sunInput, stepSun, type Sun } from "../src/server/sunbound.ts";
@@ -97,6 +98,7 @@ export class Player {
     this.press("fire");
     return true;
   }
+  private before: [number, number] = [0, 0];
   /** Something it would rather shoot than walk to: far off, in the open, and not behind a shield. */
   private mark() {
     const g = this.g;
@@ -120,6 +122,7 @@ export class Player {
     this.guard = false;
     const f = threat ?? foes[0];
     const d = Math.hypot(f.x - g.x, f.z - g.z);
+    this.before = [...this.look];
     this.faceTo(f.x, f.z);
     this.look[1] += (Math.max(-0.4, Math.min(0.2, Math.atan2(f.y + SPECS[f.k].h * 0.6 - g.y - 1.66, d))) - g.pitch) * 0.3;
     if (threat) {
@@ -143,6 +146,8 @@ export class Player {
     }
     const aim = this.mark();
     if (aim && d > 4) {
+      // One turn towards it, not two: turned twice, the sights swing past it and back for ever.
+      if (!(this instanceof Thumb)) this.look = this.before;
       this.mv = [0, d < 9 ? -1 : 0];
       this.shoot([aim.x, aim.y + SPECS[aim.k].h * 0.55, aim.z], g.kit.mags.noon && hasGun(g, "noon") && Math.hypot(aim.x - g.x, aim.z - g.z) > 20 ? "noon" : "glass", 0.03);
       return true;
@@ -156,9 +161,10 @@ export class Player {
     else if (d < 1.4) this.mv = [0, -1];
     else this.mv = [0, 0];
     this.sprint = d > 9;
-    if (d < 2.9 && g.time - this.last > 0.42 && g.sta > 14 && f.s !== "under") {
+    if (d < 2.9 && g.time - this.last > 0.42 && g.time >= g.readyAt && g.sta > 14 && f.s !== "under") {
       this.last = g.time;
-      const n = Math.floor(g.time * 7) % 4;
+      // A different way each time, as a click has it.
+      const n = this.slash % 4;
       const lines: [number, number][] = [[1, 0], [0, -1], [-1, -1], [1, -1]];
       // Along its guard, not across it, and off any line its armour has hardened on.
       let pick = lines.findIndex((l) => {
@@ -225,13 +231,8 @@ export class Player {
     if (down && !g.foes.some((f) => f.s === "wind" && !f.mark && Math.hypot(f.x - g.x, f.z - g.z) < 5)) return void this.walkTo(down.x, down.z, 1.5);
     if (this.fight()) return;
     if (g.stage === "cells") {
-      const c = TOLL_CELLS.filter((q) => !g.props[q.id])[0];
-      const [x, z] = wayTo(g.x, g.y, g.z, c.x - 2.4, g.y, c.z);
-      if (x === c.x - 2.4 && Math.hypot(x - g.x, z - g.z) < 0.3) {
-        this.faceTo(c.x, c.z);
-        if (Math.abs(wrap(g.yaw - Math.PI / 2)) < 0.3) this.chop(0, -1);
-      } else this.walkTo(x, z, 0.2);
-      return;
+      const d = doorsOf(g.mission, g.stage).find((q) => !g.props[q.id])!, [x, z] = wayTo(g.x, g.y, g.z, d.sx, g.y, d.sz);
+      return void this.walkTo(x, z, 0.4);
     }
     if (g.mission === "banners" && g.props.standard) {
       const b = BANNERS[g.props.standard - 1];
@@ -506,7 +507,7 @@ export class Player {
   }
   /** Which way it answers the game's questions: -1 left, 1 right. */
   answer = -1;
-  private chop(dx: number, dy: number) {
+  chop(dx: number, dy: number) {
     if (this.g.time - this.last < 0.7) return;
     this.last = this.g.time;
     this.cut(dx, dy);

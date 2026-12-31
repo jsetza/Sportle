@@ -275,7 +275,7 @@ Two squads engage across the bridge. Hold off the first guard while Tavi lifts a
 
 ### r_crown.square • Capture the last stronghold
 
-**HUD** — Raise the command seal at the Hall of Tides
+**HUD** — Cut down the two red flags
 
 Build a flooded ceremonial plaza with a market balcony, two sunken galleries and a central black column. Six city emblems appear in the water below. Beneath the arches civilians have gathered with bundles and woven sleeping mats. Armed guards withdraw toward the high dais. Maro moves Seven into the gap above the plaza. Its shadow swallows the whole court.
 

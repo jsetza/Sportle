@@ -7,7 +7,7 @@
  */
 import { clamp, smooth, wrap, type SunView, type V3 } from "../shared/sunbound.ts";
 import { NUDGE, amount, type Guide, type GuideMode } from "../shared/sunboundguide.ts";
-import type { Pen } from "./sunboundhud.ts";
+import { cap, type Pen } from "./sunboundhud.ts";
 
 const LIT = "#5fd8cc",
   DEEP = "#1f8f8a",
@@ -31,6 +31,8 @@ export type Look = {
   /** Nothing moves by itself. */
   calm: boolean;
   foes: boolean;
+  /** What the keys that lean left and right are called; null with a phone in the hand. */
+  sides?: readonly [string, string] | null;
   /** From a gun in the air: what is in sight has a sight of its own round it, and only what isn't is pointed at. */
   flown?: boolean;
 };
@@ -125,6 +127,7 @@ export class Helion {
     if (!n || s.choice || bossy || n.k === "choice" || n.k === "auto" || n.k === "duel") return;
     const asked = t - this.asked < NUDGE.asked * 1000;
     if (this.mode === "off" && !asked && !vital(n)) return;
+    if (n.k === "steer" && /:ring\d/.test(n.id)) this.turn(p, l);
     const riddle = n.clue && this.mode === "subtle" && !asked && this.nudge < 2;
     if (!n.at || riddle) return this.lean(p, n, l);
     const [x, y, z] = n.at,
@@ -227,15 +230,24 @@ export class Helion {
       c.stroke();
     }
   }
+  /** Both hands on a wheel or a dial: what turns it. Which way is for the ticks to say. */
+  private turn(p: Pen, l: Look) {
+    const x = p.w / 2, y = p.h * 0.7, u = p.u;
+    if (l.sides) for (const i of [0, 1] as const) cap(p, l.sides[i], x + (i ? 1 : -1) * 64 * u, y, 24 * u);
+    for (const i of [-1, 1]) this.head(p, x + i * (l.sides ? 106 : 90) * u, y - 7 * u, i > 0 ? 0 : Math.PI, 13 * u, LIT);
+    p.label(l.sides ? "turn" : "Tilt to turn", x, y, 20 * u, 0.95);
+  }
   /** Lean this way: for the ride and the sled, and for a wind. */
-  private lean(p: Pen, n: Guide, _l: Look) {
-    if (n.k !== "steer" || !n.lean || Math.abs(n.lean) < 4) return;
+  private lean(p: Pen, n: Guide, l: Look) {
+    // The strip with the arrow and the box says it for itself.
+    if (n.k !== "steer" || !n.lean || Math.abs(n.lean) < 4 || (/:trim\d/.test(n.id) && !n.id.startsWith("r_drop"))) return;
     const s = Math.sign(n.lean),
       k = clamp(Math.abs(n.lean) / 40, 0.35, 1),
       x = p.w / 2 + s * 150 * p.u,
       y = p.h * 0.62;
     for (let i = 0; i < (k > 0.6 ? 3 : 2); i++) this.head(p, x + s * i * 22 * p.u, y, s > 0 ? 0 : Math.PI, 15 * p.u, i ? LIT : EDGE);
     p.label(s > 0 ? "Lean right" : "Lean left", x + s * 20 * p.u, y + 34 * p.u, 16 * p.u, 0.95);
+    if (l.sides) cap(p, l.sides[s > 0 ? 1 : 0], x + s * 20 * p.u, y + 62 * p.u, 17 * p.u);
   }
   private head(p: Pen, x: number, y: number, a: number, r: number, colour: string, alpha = 1) {
     const c = p.c;

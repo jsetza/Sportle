@@ -6,6 +6,7 @@
  */
 import { clamp, forward, smooth, yawTo, type V3 } from "../shared/sunbound.ts";
 import { FRONT, KNOWN, customsAt } from "../shared/sunboundarmy.ts";
+import { doorButtons } from "./sunbounddoors.ts";
 import { CITIES, CITY, GATE, PORT, SEVEN, skimmerAt } from "../shared/sunboundshore.ts";
 import { CLIMBING, DOWN, DRUM, DRUMS, EXTRA, FLY, FORTY, LAST_PASS, LOCK, MOUNTS, RAIDER, SEATED, SHARD, aboard, carried, faceOf, jointAt, ledgerOf, paceAt, raiderAt, shardAt, showing, turnOf, type FlightStage } from "../shared/sunboundfleet.ts";
 import { counted, shipsLeft } from "../shared/sunboundoperation.ts";
@@ -351,18 +352,19 @@ const AIR: Record<string, Scene> = {
       stepArmy(a, dt);
       aim(g, p.hatch ? PORT.arch : SEVEN.hatch);
       const tavi = beside(g, KNOWN.tavi, "tavi", 0, SEVEN.tavi.z);
-      if (!p.hatch) {
-        const c = SEVEN.catches.find((q) => !p[q.id]), o = out(g, SEVEN.hatch);
+      if (p.hatchAt === undefined) {
+        const o = out(g, SEVEN.hatch);
         tavi.route = [[o.x - 1.7, o.z + 2.6]];
-        if (!c) {
-          p.hatch = 1;
+        if (p.hatch) {
+          // The button lets both catches go, and she drops.
+          for (const q of SEVEN.catches) p[q.id] = 1;
           p.hatchAt = r3(g.st);
           heard(g, "hatch", SEVEN.hatch.x, 2, SEVEN.hatch.z);
           event(g, "quake", null, 0.4);
           // The army has one more company in it from here on.
           landed(a, { twelve: 1, forty: true, extra: 0, free: 999, felled: 0 }, 999);
           disembark(g);
-        } else if (close(g, SEVEN.hatch) < 3) g.prompt = { ...o, y: g.y + 1.3, t: c.line ? "Cut straight down through the catch" : "Cut straight across the catch", act: "slash" };
+        }
         return;
       }
       const t = g.st - p.hatchAt;
@@ -387,6 +389,7 @@ const AIR: Record<string, Scene> = {
         next(g);
       }
     },
+    things: (g) => doorButtons(g),
   },
 };
 /** Company Seven, on its feet in the shallows beside her. */
@@ -812,7 +815,8 @@ const HIGH: Record<string, Scene> = {
     step(g, dt) {
       const p = g.props, t = g.st;
       stepArmy(g.army!, dt);
-      stepRanks(g, p.barrier ? 3 : 1);
+      // Packed in under the gatehouse, whoever is touched is a fight already: nobody else need be fetched.
+      stepRanks(g, p.barrier ? 0 : 1);
       const tavi = beside(g, KNOWN.tavi, "tavi", 0, 80);
       if (!p.barrier) {
         aim(g, CITY.barrier);
@@ -845,7 +849,7 @@ const HIGH: Record<string, Scene> = {
     enter(g, resumed) {
       crowned(g, resumed, 0, 20, 0);
       Object.assign(g.props, { barrier: 1, arch: 1, archAt: g.props.archAt ?? -9 });
-      drop(g, "std0", "std1", "drain", "guard0", "guard1", "voice");
+      drop(g, "std0", "std1", "drain", "guard0", "guard1", "voice", "flags", "oneflag");
       beside(g, KNOWN.tavi, "tavi", 2, 19);
     },
     step(g, dt) {
@@ -855,7 +859,10 @@ const HIGH: Record<string, Scene> = {
       beside(g, KNOWN.tavi, "tavi", 2, 16).route = [];
       const left = CITY.standards.filter((s) => !p[s.id]);
       aim(g, left[0] ?? CITY.seal);
-      once(g, "voice", t > 5, () => { heard(g, "relayvoice", CITY.relay.x, 3, CITY.relay.z); speak(g, [[0.4, "YOUR VOICE, from the guard relay: I stood before the six councils. Each asked us to come."], [6.4, "Tavi. When was I supposed to have done that?"], [10.4, "TAVI: …Before we sailed."]]); });
+      once(g, "flags", t > 0.6 && t < 5, () => say(g, "TAVI: Now the iron. Bring it down!", 4));
+      left.forEach((s) => { if (close(g, s) < 3.4) { const o = out(g, s); g.prompt = { x: o.x, y: P(g).gy + 1.5, z: o.z, t: "Cut the flagpole", act: "slash" }; } });
+      if (left.length === 1) once(g, "oneflag", true, () => say(g, "TAVI: That one's done. Who's next?", 4));
+      once(g, "voice", t > 7, () => { heard(g, "relayvoice", CITY.relay.x, 3, CITY.relay.z); speak(g, [[0.4, "YOUR VOICE, from the guard relay: I stood before the six councils. Each asked us to come."], [6.4, "Tavi. When was I supposed to have done that?"], [10.4, "TAVI: …Before we sailed."]]); });
       CITY.standards.forEach((s, i) => once(g, "guard" + i, close(g, s) < 14, () => call(g, [33, 34, 35, 36], [[s.x - 2.4, s.z - 2, i ? "warden" : "infantry"], [s.x + 2.2, s.z - 1.4, "infantry"], ...(together(g) ? [[s.x, s.z - 3.6, "infantry"] as const] : [])])));
       if (left.length || p.drain) {
         if (p.drain && t > p.drain + 6 && quiet(g)) next(g);
@@ -1057,7 +1064,6 @@ function conquered(g: Sun) {
 export function assaultCuts(g: Sun): Cut[] {
   if (g.spire && g.stage.startsWith("spire")) return machineCuts(g);
   const p = P(g), at = (q: Spot & { id: string }, y: number, r: number, line: number | null = null, half = 0): Cut => ({ id: q.id, x: p.x + q.x, z: p.z + q.z, y: p.gy + y, half, r, line });
-  if (g.stage === "exit" && !g.props.hatch) return SEVEN.catches.filter((c, i) => !g.props[c.id] && (i === 0 || g.props.catch0)).map((c) => at(c, SEVEN.deck, 1.2, c.line));
   if (g.mission === "r_shore" && g.stage === "wall" && g.props.shield && !g.props.standard) return [at({ id: "standard", x: PORT.standard.x + 3.4, z: PORT.standard.z }, ground(p.x + 3.4, p.z + PORT.standard.z, 9) - p.gy, 1.3)];
   if (g.stage === "square") return CITY.standards.filter((s) => !g.props[s.id]).map((s) => at(s, 0, 1.3));
   return [];

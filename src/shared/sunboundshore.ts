@@ -226,7 +226,10 @@ const shore = place("shore", SHORE.x, SHORE.z, 0, 1, {
 // ——— High Orris ———
 export const CITY = {
   /** Seven alongside, the bridge she locks onto, and the two wheels in the gatehouse. */
-  dock: { x: 0, z: 104 }, bridge: { z0: 92, z1: 40, w: 9 }, barrier: { x: 0, z: 58 }, gate: { x: 0, z: 26 },
+  dock: { x: 0, z: 104 }, bridge: { z0: 92, z1: 40, w: 9 },
+  /** Seven's boarding ramp, from under her hatch to the bridge: the floor, its rails and the picture of it (`boardramp`) are all made from this. `gate`: the two posts it bites, and how far out the bridge's own end rail goes. */
+  ramp: { z0: 105.4, z1: 91.8, w: 5.2, rail: 1.1, gate: { x: 3.2, z: 91.6, w: 0.8, h: 2.65 } },
+  barrier: { x: 0, z: 58 }, gate: { x: 0, z: 26 },
   wheels: [{ x: -8.6, z: 33.4 }, { x: 8.6, z: 33.4 }],
   /** The plaza, its two last standards, the column, and the dais Valech keeps. */
   plaza: { x: 0, z: -16, hw: 33, hd: 38 }, standards: [{ id: "std0", x: -21, z: -8 }, { id: "std1", x: 21, z: -22 }],
@@ -240,12 +243,16 @@ export const GATE = { start: [0, 3], meet: [3, 1], stops: 5 } as const;
 export const CITIES = [
   { name: "Brine", a: -2.5, bell: 196 }, { name: "Leth", a: -1.5, bell: 233 }, { name: "Old Stair", a: -0.55, bell: 262 }, { name: "Coil", a: 0.5, bell: 294 }, { name: "Varo", a: 1.45, bell: 349 }, { name: "Breakwater", a: Math.PI, bell: 147 },
 ] as const;
-const PL = CITY.plaza;
+const PL = CITY.plaza, RW = CITY.ramp, LONG = RW.z0 - RW.z1;
 const crown = place("crown", SHORE.x + CROWN.x, SHORE.z + CROWN.z, 0, 1, {
   up: CROWN.up, gy: CROWN.up, hw: 44, hd: 126,
   boxes: [
     // Seven lies side on to the bridge with her hatch let down on it: her plates behind you, a rail to each side.
-    none(0, 105.4, 12, 0.4, 3), none(-2.7, 98.6, 0.4, 13.4, 1.2), none(2.7, 98.6, 0.4, 13.4, 1.2),
+    none(0, 105.4, 12, 0.4, 3), ...[-1, 1].flatMap((s) => [
+      none((s * (RW.w + 0.2)) / 2, RW.z1 + LONG / 2, 0.4, LONG, RW.rail + 0.1),
+      // The bridge is wider than the ramp: a post and a rail close the corner either side, so nobody walks off the end of it.
+      none(s * RW.gate.x, RW.gate.z, RW.gate.w, RW.gate.w, RW.gate.h), none((s * (RW.gate.x + CITY.bridge.w / 2)) / 2, CITY.bridge.z0, CITY.bridge.w / 2 - RW.gate.x + 0.4, 0.4, RW.rail + 0.1),
+    ]),
     // Bridge rails, and the barrier across the middle that has to be lifted.
     none(-CITY.bridge.w / 2, 66, 0.4, 52, 1.2), none(CITY.bridge.w / 2, 66, 0.4, 52, 1.2), none(0, CITY.barrier.z, 8.6, 0.6, 2.6, 0, "barrier"),
     // The gatehouse: two rooms with a wheel each, and the arch that folds into the street.
@@ -257,9 +264,11 @@ const crown = place("crown", SHORE.x + CROWN.x, SHORE.z + CROWN.z, 0, 1, {
     none(-26, 12, 1, 12, 1.1), none(26, 6, 1, 12, 1.1), none(CITY.relay.x, CITY.relay.z, 2.6, 2.6, 3.4),
     // Under the dais and its steps is stone: nobody walks in beneath it.
     none(CITY.dais.x, -50.1, 24, 10.6, 0.9),
+    // The lectern broken off at the front of it.
+    none(CITY.dais.x + 6, -47, 1.1, 0.9, 2.5),
   ],
   floors: [
-    deck(0, 98.4, 5, 14, 0, "none"), deck(0, 66, CITY.bridge.w, 52.4, 0, "none"), deck(0, 33, 29, 14.6, 0, "none"), deck(PL.x, PL.z, 70, 82, 0, "none"),
+    deck(0, RW.z1 + LONG / 2, RW.w, LONG + 0.4, 0, "none"), deck(0, 66, CITY.bridge.w, 52.4, 0, "none"), deck(0, 33, 29, 14.6, 0, "none"), deck(PL.x, PL.z, 70, 82, 0, "none"),
     deck(CITY.dais.x, -50, 24, 10.4, 1.2, "none"), deck(CITY.dais.x, -43.4, 12, 3, 1.2, "none", 0), deck(37, -50, 6, 7, 0, "none"),
   ],
   posts: [post(CITY.column.x, CITY.column.z, 1.3, 9, "none"), ...[-24, -8, 8].flatMap((z) => [post(-28, z, 0.8, 9, "none"), post(28, z, 0.8, 9, "none")])],

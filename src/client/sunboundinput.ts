@@ -5,7 +5,7 @@
  *
  * Two promises: a click always does something at once, and the mouse never needs to be dragged.
  */
-import { BUTTONS, clamp, lerp, type Button, type Slash, type SunView, POSE_LIST } from "../shared/sunbound.ts";
+import { TUNING, BUTTONS, clamp, lerp, type Button, type Slash, type SunView, POSE_LIST } from "../shared/sunbound.ts";
 import { ARMS, GUN, HELD, SWAP, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
 import { CLICK, CUTS, Hand, clickCut, type Action, type Bindings, type Click } from "./sunboundkeys.ts";
 
@@ -111,6 +111,8 @@ export class Controls {
   private pending: { t: number; choice: boolean } | null = null;
   private struck = 0;
   private attackAt = 0;
+  /** The attack button is down on a door's button: it fires and gathers nothing until it is let go. */
+  private knock = false;
   private doubt = new Doubt();
   private sprintOn = false;
   private guardOn = false;
@@ -119,6 +121,8 @@ export class Controls {
   private wheelAt = 0;
   /** The last cut sent, and an oath waiting for the breath it needs after one (0: none). */
   private cutAt = -1e9;
+  /** When a cut was last asked for with the blade not ready. */
+  tooSoon = -1e9;
   private vow = 0;
   private asked = -1e9;
   private fired = -1e9;
@@ -164,6 +168,7 @@ export class Controls {
     this.drag = this.pending = null;
     this.throwing = this.sprintOn = this.guardOn = false;
     this.attackAt = this.vow = 0;
+    this.knock = false;
     this.hand.clear();
   }
 
@@ -176,7 +181,10 @@ export class Controls {
     this.slashSeq = 0;
     this.cutAt = t;
     this.vow = 0;
-    this.line = k === "thrust" ? null : { dx: dx / l, dy: dy / l, t };
+    // The server says whether it counts; this is only what the picture shows of the asking.
+    const v = this.host.view(), left = v?.edge && !v.choice ? v.edge[0] : 0;
+    if (left > TUNING.early) this.tooSoon = t;
+    this.line = k === "thrust" || left > TUNING.early ? null : { dx: dx / l, dy: dy / l, t };
     this.arm = null;
     this.host.send();
   }
@@ -256,7 +264,7 @@ export class Controls {
     if (!v || !isGun(id) || v.kit.arm !== id || !this.host.playing()) return null;
     const k = v.kit,
       asked = t - this.asked < 200;
-    if ((!asked && !this.on("attack")) || k.swap > 0.05 || k.drink || k.n - this.shots.length <= 0 || t - this.fired < GUN[id].every * 1000 * (asked ? 1 : HELD)) return null;
+    if ((!asked && (this.knock || !this.on("attack"))) || k.swap > 0.05 || k.drink || k.n - this.shots.length <= 0 || t - this.fired < GUN[id].every * 1000 * (asked ? 1 : HELD)) return null;
     this.fired = t;
     this.asked = -1e9;
     this.shots.push(t);
@@ -275,7 +283,9 @@ export class Controls {
     if (cut) return this.cut(cut[0], cut[1], 0.65);
     switch (a) {
       case "attack":
-        if (gun) {
+        // Beside a shut door with nobody to fight, the click is a hand on its button.
+        if (v.prompt?.door && !v.choice) (this.knock = true), this.tap("interact");
+        else if (gun) {
           this.tap("fire");
           this.asked = t + v.kit.swap * SWAP * 1000;
           this.throwing = false;
@@ -324,6 +334,7 @@ export class Controls {
       this.tap("throw");
     }
     if (a !== "attack") return;
+    this.knock = false;
     if (this.drag) {
       const d = this.drag;
       // A plain click cuts too, so it never does nothing.
@@ -543,7 +554,7 @@ export class Controls {
       sprint: live && (o.sprintTap ? this.sprintOn : this.on("sprint")),
       guard: live && (o.guardTap ? this.guardOn : this.on("guard")),
       still: live && (this.on("focus") || (!gun && !!this.attackAt && t - this.attackAt > CLICK.hold && t - this.struck > CLICK.hold)),
-      hold: live && gun && this.on("attack"),
+      hold: live && gun && !this.knock && this.on("attack"),
       ...(this.pick && t < this.pickUntil ? { pick: this.pick } : {}),
       ...(live && arm ? { arm } : {}),
       ...(slash ? { slash } : {}),

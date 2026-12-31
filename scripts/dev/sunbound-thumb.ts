@@ -16,7 +16,7 @@ const args = process.argv.slice(2), one = args.indexOf("--one"), all = [...new S
 /** `keys`: the same player on a keyboard, to tell a hard stage from one a thumb is stuck in. */
 const HOW = ["stick", "go", "keys"] as const, how = HOW.find((h) => args.includes(h)) ?? "stick";
 function play(id: string, level: string, how: string, loud: boolean) {
-  const c = routeOf("reenacted").some((m) => m.id === id) ? "reenacted" : "original", g = newSun({ ...emptySave(c), all: true }, 7), m = routeOf(c).find((q) => q.id === id)!;
+  const c = routeOf("reenacted").some((m) => m.id === id) ? "reenacted" : "original", g = newSun({ ...emptySave(c), all: true }, +(process.env.SEED ?? 7)), m = routeOf(c).find((q) => q.id === id)!;
   // Everything a player would be carrying by now.
   sunAct(g, { do: "test", campaign: c, done: routeOf(c).slice(0, routeOf(c).indexOf(m)).map((q) => q.id), mission: id });
   if (isLevel(level)) g.level = level;
