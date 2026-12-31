@@ -58,7 +58,8 @@ export class Voices {
     u.lang = u.voice.lang;
     u.pitch = clamp(how.pitch + (shout ? 0.08 : 0), 0.1, 2);
     u.rate = clamp(how.rate * (shout ? 1.1 : 1), 0.5, 1.6);
-    u.volume = clamp(loud * (far ? 0.85 : 1), 0, 1);
+    // A browser run by a test says it without a sound: the system's own voice isn't covered by the browser's mute.
+    u.volume = navigator.webdriver ? 0 : clamp(loud * (far ? 0.85 : 1), 0, 1);
     const took = 0.35 + (words.length * 0.066) / u.rate, me = { u, until: performance.now() + took * 1500 };
     const over = () => { if (this.now !== me) return; this.now = null; const n = this.next; this.next = null; if (n) this.say(n.sub, n.loud); };
     u.onend = u.onerror = over;

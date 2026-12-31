@@ -3,7 +3,7 @@
 // link, pair the friend's own phone, play in one world, see each other, pause rules, a refresh, a
 // wrong code, a closed door, removal; and the game's own web address. No page errors.
 import { chromium } from "playwright";
-import { patientBrowser, slow } from "./patient.mjs";
+import { LOAD, freePort, patientBrowser, slow, steadyFetch as fetch, sunboundLook } from "./patient.mjs";
 import { spawn } from "node:child_process";
 import { request } from "node:http";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { mkdtemp, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cut, pairKatana } from "./sunbound-phone.mjs";
-const port = "31709",
+const port = await freePort(),
   base = "http://127.0.0.1:" + port,
   own = "https://sun.example",
   shots = process.env.SUNBOUND_SHOTS;
@@ -72,7 +72,7 @@ try {
   );
   const display = async (name) => {
     const c = await browser.newContext({ viewport: { width: 960, height: 540 }, permissions: ["clipboard-read", "clipboard-write"] });
-    await c.addInitScript(() => localStorage.getItem("pov-quality") ?? localStorage.setItem("pov-quality", "low"));
+    await sunboundLook(c);
     const p = await c.newPage();
     watch(p, name);
     return p;
@@ -141,7 +141,7 @@ try {
   // ——— One world ———
   await a.click("#party [data-back]");
   await a.click("#training");
-  await until("both are in it", async () => (await ask(credential)).phase === "play" && (await ask(friend.credential)).phase === "play");
+  await until("both are in it", async () => (await ask(credential)).phase === "play" && (await ask(friend.credential)).phase === "play", LOAD);
   await b.waitForFunction(() => [...document.querySelectorAll(".screen")].every((e) => e.hidden));
   const [s, t] = [await ask(credential), await ask(friend.credential)];
   assert.equal(s.friends[0].n, "Ash b");
@@ -151,8 +151,18 @@ try {
   // The friend's cut from their phone is seen in the host's world, as the friend's.
   const from = Math.max(0, ...s.events.map((e) => e.id));
   await until("the friend's cut", async () => {
-    await cut(phone, "left");
-    return (await ask(credential)).events.some((e) => e.id > from && ["swing", "draw"].includes(e.k) && e.w === 1);
+    // Looked for while the cut is made: the server keeps an event for about a second, and a slow phone page can take longer to come to rest.
+    let made = false,
+      over = false;
+    const moving = cut(phone, "left").finally(() => (over = true));
+    do {
+      const last = over;
+      made ||= (await ask(credential)).events.some((e) => e.id > from && ["swing", "draw"].includes(e.k) && e.w === 1);
+      if (last) break;
+      await sleep(60);
+    } while (!made);
+    await moving;
+    return made;
   });
   // The host walks by keyboard; the friend stays put.
   const p0 = await ask(credential);
@@ -196,14 +206,22 @@ try {
   await until("closed", async () => !(await ask(credential)).open);
   const late = await fetch(base + "/api/join?room=" + code, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "display", name: "Late" }) });
   assert.ok(!late.ok && /isn’t open/.test((await late.json()).error));
+  // The message goes away by itself after six seconds, less than a slow page can need to show the title: noted as it is put up.
+  await b.evaluate(() => {
+    const e = document.querySelector("#error");
+    window.said = [];
+    new MutationObserver(() => window.said.push(e.checkVisibility() ? e.innerText : "")).observe(e, { childList: true, characterData: true, subtree: true });
+  });
   await a.click('#crew button[aria-label^="Remove"]');
   await b.waitForSelector("#title:visible");
-  assert.match(await b.locator("#error").innerText(), /over for you/);
+  assert.match((await b.evaluate(() => window.said)).join("\n"), /over for you/);
   await phone.waitForSelector("#pJoin:visible");
   await until("alone again", async () => (await ask(credential)).crew.length < 2);
   assert.equal((await fetch(base + "/api/state?room=" + code, { headers: { Authorization: "Bearer " + friend.credential } })).status, 401);
 
   // ——— The campaign can move to the new address ———
+  // The party is over. Its pages would go on drawing, and a new page waits behind them for its turn.
+  await Promise.all([a, b, phone].map((p) => p.context().close()));
   const c = await display("own address");
   await c.route(own + "/**", async (route) => {
     const q = route.request(),
@@ -212,7 +230,6 @@ try {
     const { "transfer-encoding": _, connection: __, ...headers } = r.headers;
     await route.fulfill({ status: r.status, headers, body: r.body });
   });
-  // The third page drawn in software at once, all on one thread: 24 to 30 s here, so not the usual 30.
   await c.goto(own + "/?transport=poll#save=" + encodeURIComponent(JSON.stringify({ v: 1, done: { ashes: { t: 400, d: 0 } }, at: null, echoes: [] })), { timeout: slow(60_000) });
   await c.waitForSelector("#title:visible");
   assert.equal(await c.locator("#start").innerText(), "Campaigns", "the campaign came along");

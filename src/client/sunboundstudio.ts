@@ -220,10 +220,22 @@ export class Studio {
     rec.onstop = () => {
       this.copy = null;
       this.rec = null;
-      if (parts.length && this.mode === "reel") keep(new Blob(parts, { type }), type.includes("mp4") ? "sunbound.mp4" : "sunbound.webm");
-      $("rpSaid").textContent = this.mode === "reel" ? "Saved to your downloads." : "";
+      const film = new Blob(parts, { type }),
+        any = film.size > 1000;
+      if (any && this.mode === "reel") keep(film, type.includes("mp4") ? "sunbound.mp4" : "sunbound.webm");
+      $("rpSaid").textContent = this.mode !== "reel" ? "" : any ? "Saved to your downloads." : "Nothing was recorded. Try again.";
     };
-    r.playing = true;
+    // Held at its first picture until the recorder has really begun, which can take seconds on a slow
+    // computer: a short clip was over by then, and nothing was saved.
+    r.playing = false;
+    // Once only: whoever holds the clip later on keeps it held.
+    let begun = false;
+    const go = () => {
+      if (begun || this.rec !== rec || this.scene.reel !== r) return;
+      begun = r.playing = true;
+    };
+    rec.onstart = go;
+    setTimeout(go, 20000);
     const end = r.to,
       begin = r.at;
     let last = r.at;
