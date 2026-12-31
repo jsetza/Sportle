@@ -1,8 +1,17 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## Poker: seat colors and the covered Fullscreen link (2026-12-31)
+
+On the `poker-display-fixes` branch, not live yet.
+
+- **Seat colors never showed** on the site: they were written as `style="…"` in HTML, which the site's security policy (`style-src 'self'`) refuses. They are now set from code (`--seat0`…`--seat7`, `[data-seat]`), on the table, in the seat list and on the phone. The policy is unchanged.
+- **The floating "Daily / Unlimited" box** covered Fullscreen; Poker hides it, as five other games do. "All games" is in the top bar.
+- **Tests:** `npm run check` 933 of 933; `scripts/poker-smoke.mjs` passes and now fails on a refused style, a missing color or a covered Fullscreen link.
+- **Same two causes elsewhere, not changed:** the box covers Fullscreen in Bowling, Kart, Boxing, Golf, Derby, Sky Glide, Sky Aces, Bomber and on the games page, and "Sound on" and "Mix" in Slice. Golf turns its wind and slope arrows with `style="…"` too, so they most likely never turn (read in the code, not seen on screen), and the games page has 24 refused styles.
+
 ## Poker without a phone (2026-12-31)
 
-**On the `poker-no-phone` branch, not merged and not live.** The owner asked: "can u make it so i can play sportle poker without a phone".
+**Live since 2026-12-31 (pull request 24).** The owner asked: "can u make it so i can play sportle poker without a phone".
 
 - **Start:** the first choice on `/poker` is now **Play on this computer** (no phone needed, 1–7 bots). It seats you and deals. The phone choices are as they were.
 - **Playing:** your two cards, the amounts and the buttons are along the bottom. Fold, check or call, bet or raise with a chosen amount, all-in, check/fold or call any in advance, sit out, next hand and new game, by mouse, touch or key. Only legal moves can be pressed. They are the phone's own controls, taken out into two shared pieces (`cardsPanel` and `betting` in `src/client/poker.ts`), so a phone and a computer can't drift apart. No turn timer unless you choose one.
@@ -15,7 +24,7 @@
 
 ## SUNBOUND's check on GitHub stops failing by chance, and a replay clip that was never saved (2026-12-29)
 
-**In the `sunbound-check` pull request; the owner asked for it to go live on 2026-12-30.** `browser (sunbound)` failed about every other time, at different steps. GitHub's machines have no graphics card, so a picture takes a second or more, and the check had many limits shorter than that needs.
+**Live since 2026-12-30 (pull request 23).** `browser (sunbound)` failed about every other time, at different steps. GitHub's machines have no graphics card, so a picture takes a second or more, and the check had many limits shorter than that needs.
 
 - **A real bug, found this way:** saving a replay clip began playing before the browser's recorder had begun. A short clip, or any clip on a slow computer, was over by then: no file came, and the page still said "Saved to your downloads". The clip now waits at its first picture for the recorder (`src/client/sunboundstudio.ts`), and an empty recording says so. Repeated with software drawing on this Mac's slow cores: 0 of 24 short clips saved before, 9 of 9 after.
 - **The check draws small** (`sunboundLook` in `scripts/patient.mjs`): about three times as fast, with the same things in the picture. `scripts/sunbound-screen-smoke.mjs` still tests the looks at full size.

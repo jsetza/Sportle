@@ -36,6 +36,8 @@ const put = (id: string, html: string) => {
   if (el) el.innerHTML = html;
 };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** Seat colors for style.css (`[data-seat]`). The site's security policy blocks style="…" in HTML, so they are set from here. */
+for (let i = 0; i < 8; i++) document.documentElement.style.setProperty("--seat" + i, `rgb(${seatColor(i).map((c) => Math.round(c * 255)).join(",")})`);
 const net = new Connection();
 const params = new URLSearchParams(location.search),
   hash = new URLSearchParams(location.hash.slice(1));
@@ -739,7 +741,7 @@ ${CONFIRM_HTML}
         ? seated
             .map(
               (s) =>
-                `<li><span class="num" style="--c:rgb(${seatColor(s.seat).map((c) => Math.round(c * 255)).join(",")})">${s.seat + 1}</span><b>${esc(s.name)}</b><small>${s.bot ? `bot · ${s.level} · ${STYLE_NAME[s.style!] ?? ""}` : s.id === v.me?.id ? "you · this computer" : s.screen ? (s.away ? "away" : "on a computer") : s.away ? "phone away" : "phone ✓"}${playing ? ` · ${money(s.stack)}` : ""}</small>${host && s.bot && v.phase === "lobby" ? `<span class="pkbotbtns"><button class="ghost" data-bot="${s.id}" data-do="style">Style</button><button class="ghost" data-bot="${s.id}" data-do="remove" aria-label="Remove ${esc(s.name)}">✕</button></span>` : ""}</li>`,
+                `<li><span class="num" data-seat="${s.seat}">${s.seat + 1}</span><b>${esc(s.name)}</b><small>${s.bot ? `bot · ${s.level} · ${STYLE_NAME[s.style!] ?? ""}` : s.id === v.me?.id ? "you · this computer" : s.screen ? (s.away ? "away" : "on a computer") : s.away ? "phone away" : "phone ✓"}${playing ? ` · ${money(s.stack)}` : ""}</small>${host && s.bot && v.phase === "lobby" ? `<span class="pkbotbtns"><button class="ghost" data-bot="${s.id}" data-do="style">Style</button><button class="ghost" data-bot="${s.id}" data-do="remove" aria-label="Remove ${esc(s.name)}">✕</button></span>` : ""}</li>`,
             )
             .join("")
         : `<li class="empty">No one yet: scan the QR, or play on this computer.</li>`,
@@ -776,7 +778,7 @@ ${CONFIRM_HTML}
       el.className = `pkseat${v.toAct === i ? " turn" : ""}${s.folded || s.sittingOut || s.busted ? " out" : ""}${won && v.street === "done" ? " won" : ""}`;
       put(
         "pkSeat" + i,
-        `${call ? `<div class="pkcall k-${s.last!.kind}">${esc(call)}</div>` : ""}<div class="pkname"><i style="background:rgb(${seatColor(i).map((c) => Math.round(c * 255)).join(",")})"></i><b>${esc(s.name)}</b>${badges}</div><div class="pkstack">${money(s.stack)}${s.bet ? ` <small>bet ${money(s.bet)}</small>` : ""}</div>${st ? `<div class="pkst">${st}</div>` : ""}${v.toAct === i && v.deadline ? `<div class="pktimer"><i></i><b></b></div>` : ""}${s.shown ? `<div class="pkshown">${s.shown.map((c) => cardHtml(c, wins.has(c) && hand?.win ? "win" : "")).join("")}</div>` : ""}${hand ? `<div class="pklabel${hand.win ? " win" : ""}">${esc(hand.label)}</div>` : ""}${won && v.street === "done" ? `<div class="pkwon">+${money(won)}</div>` : ""}`,
+        `${call ? `<div class="pkcall k-${s.last!.kind}">${esc(call)}</div>` : ""}<div class="pkname"><i data-seat="${i}"></i><b>${esc(s.name)}</b>${badges}</div><div class="pkstack">${money(s.stack)}${s.bet ? ` <small>bet ${money(s.bet)}</small>` : ""}</div>${st ? `<div class="pkst">${st}</div>` : ""}${v.toAct === i && v.deadline ? `<div class="pktimer"><i></i><b></b></div>` : ""}${s.shown ? `<div class="pkshown">${s.shown.map((c) => cardHtml(c, wins.has(c) && hand?.win ? "win" : "")).join("")}</div>` : ""}${hand ? `<div class="pklabel${hand.win ? " win" : ""}">${esc(hand.label)}</div>` : ""}${won && v.street === "done" ? `<div class="pkwon">+${money(won)}</div>` : ""}`,
       );
     }
     // ——— Banner: the winner and the winning hand ———
@@ -1004,7 +1006,7 @@ ${CONFIRM_HTML}
       "pTable",
       `<div class="pkhead"><span>${v.phase === "lobby" ? "Waiting for the host to deal" : v.phase === "over" ? "Game over" : `Hand ${v.handNo} · ${STREET[v.street]}`}</span><span>Blinds ${v.sb || v.options.sb}/${v.bb || v.options.bb}</span></div><div class="pkmini">${[0, 1, 2, 3, 4].map((i) => (v.board[i] ? cardHtml(v.board[i], "mini" + (wins.has(v.board[i]) ? " win" : "")) : `<span class="pkcard slot mini"></span>`)).join("")}</div><div class="pkpotline">${v.pots.length > 1 ? v.pots.map((p, i) => `${i ? "Side " + i : "Main"} ${money(p.amount)}`).join(" · ") : `Pot ${money(v.potTotal)}`}</div><ul class="pkminiseats">${v.seats
         .filter((s): s is SeatView => !!s)
-        .map((s) => `<li class="${v.toAct === s.seat ? "turn" : ""}${s.seat === me.seat ? " me" : ""}${s.folded || s.sittingOut || s.busted ? " out" : ""}"><i style="background:rgb(${seatColor(s.seat).map((c) => Math.round(c * 255)).join(",")})"></i><b>${esc(s.name)}</b>${v.button === s.seat ? "<em>D</em>" : ""}<span>${money(s.stack)}</span>${s.bet ? `<small>bet ${money(s.bet)}</small>` : ""}<small>${s.shown ? s.shown.map((c) => cardText(c)).join(" ") : status(s, v) === "TO ACT" ? "…" : status(s, v).toLowerCase()}</small></li>`)
+        .map((s) => `<li class="${v.toAct === s.seat ? "turn" : ""}${s.seat === me.seat ? " me" : ""}${s.folded || s.sittingOut || s.busted ? " out" : ""}"><i data-seat="${s.seat}"></i><b>${esc(s.name)}</b>${v.button === s.seat ? "<em>D</em>" : ""}<span>${money(s.stack)}</span>${s.bet ? `<small>bet ${money(s.bet)}</small>` : ""}<small>${s.shown ? s.shown.map((c) => cardText(c)).join(" ") : status(s, v) === "TO ACT" ? "…" : status(s, v).toLowerCase()}</small></li>`)
         .join("")}</ul>`,
     );
     cards.draw();

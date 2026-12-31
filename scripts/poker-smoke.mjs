@@ -78,6 +78,15 @@ try {
   child.kill();
 }
 
+/** Styles the site's security policy refuses show only in the console, as colors that never appear. */
+function watchStyles(page, name, errors) {
+  page.on("console", (m) => /inline style/i.test(m.text()) && errors.push(name + ": " + m.text().slice(0, 120)));
+}
+/** The color of each player's marker. */
+function markers(page, where) {
+  return page.locator(where).evaluateAll((els) => els.filter((e) => e.checkVisibility()).map((e) => getComputedStyle(e).backgroundColor));
+}
+
 async function withPhones(errors) {
   const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   tv.on("pageerror", (e) => errors.push("tv: " + e.message));
@@ -273,6 +282,7 @@ async function withNoPhone(errors) {
   const face = { ...FACE, Tc: "10♣", Td: "10♦" };
   const pc = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   pc.on("pageerror", (e) => errors.push("computer: " + e.message));
+  watchStyles(pc, "computer", errors);
   const st = (page = pc) => page.evaluate(() => window.__pokerTv.state);
   const api = (a, d) => pc.evaluate(([a, d]) => window.__pokerTv.api(a, d), [a, d]);
   const faces = (page = pc) => page.locator("#pCards .pkcard:not(.back)").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
@@ -295,6 +305,9 @@ async function withNoPhone(errors) {
   assert.ok(s.seats[ME].screen);
   assert.equal((await faces()).length, 2, "alone with bots, the cards lie open");
   assert.ok(!(await pc.locator("#pHidden").isVisible()));
+  // Bots at 3 and 4, the computer's player at 7: each has its own color on the table.
+  assert.deepEqual((await until("three name tags", async () => { const m = await markers(pc, ".pkname i"); return m.length === 3 ? m : null; })).sort(), ["rgb(102, 217, 140)", "rgb(184, 122, 250)", "rgb(235, 235, 242)"]);
+  assert.ok(await pc.locator("#fullscreen").evaluate((e) => { const r = e.getBoundingClientRect(); return e === document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); }), "nothing covers Fullscreen");
 
   // ——— Hand 1 by keys: raise a chosen amount, then stay in only while it's free ———
   s = await myTurn();
@@ -350,11 +363,13 @@ async function withNoPhone(errors) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const ph = await ctx.newPage();
   ph.on("pageerror", (e) => errors.push("phone: " + e.message));
+  watchStyles(ph, "phone", errors);
   await ph.goto(`${BASE}/poker/phone?room=${room}#test`);
   await ph.locator("#nickname").fill("Dee");
   await ph.locator("#connect").click();
   await ph.waitForURL(/test=1/);
   await until("the phone has a seat", async () => (await st()).seats.some((x) => x?.name === "Dee"));
+  await until("four colors on the phone", async () => new Set(await markers(ph, ".pkminiseats li i")).size === 4);
   // A fresh game, so that everybody has chips again.
   await api("poker/end", {});
   await until("game over", async () => (await st()).phase === "over");
