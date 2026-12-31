@@ -89,7 +89,7 @@ const games: Record<
   },
   poker: {
     name: "Poker",
-    hint: "Use your phone to play your hand. Play chips only.",
+    hint: "Play your hand on your phone, or on this computer. Play chips only.",
     setup: {
       mode: "bots",
       bots: 3,

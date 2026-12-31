@@ -1,5 +1,18 @@
 # Handoff status — 2026-12-28 (Claude session)
 
+## Poker without a phone (2026-12-31)
+
+**On the `poker-no-phone` branch, not merged and not live.** The owner asked: "can u make it so i can play sportle poker without a phone".
+
+- **Start:** the first choice on `/poker` is now **Play on this computer** (no phone needed, 1–7 bots). It seats you and deals. The phone choices are as they were.
+- **Playing:** your two cards, the amounts and the buttons are along the bottom. Fold, check or call, bet or raise with a chosen amount, all-in, check/fold or call any in advance, sit out, next hand and new game, by mouse, touch or key. Only legal moves can be pressed. They are the phone's own controls, taken out into two shared pieces (`cardsPanel` and `betting` in `src/client/poker.ts`), so a phone and a computer can't drift apart. No turn timer unless you choose one.
+- **The seat is real:** `poker/seat` ties a seat to that screen's session (`sitAtScreen` in `src/server/rooms.ts`), and `pokerSeatOf` decides whose cards any session is sent. A screen with no seat still gets nobody's. The computer's moves go through the same checks of turn, order, time and amount as a phone's. The host's screen or a watching one can also sit down at an open table from the Room panel.
+- **With other people at the table** the computer player's cards lie face down until held (or `P` is held); alone with bots they lie open. The faces are not in the page at all while they are down.
+- **Refresh:** same seat, chips and cards. "Next hand" skips the wait only when no other person is at the table.
+- **Also changed on the phone:** a question such as "Go all in?" now goes away when its turn has passed (before, a late Yes would have answered the next turn), the far end of the raise slider is always the whole stack, and "to call" is 0 once a hand is over.
+- **Tests:** `npm run check` 933 of 933 on this Mac, seven of them new (`tests/poker-screen.test.ts`: the seat, its legal moves, reload, next hand, whose cards go where on the room and over real HTTP and SSE, and Daily's one-player rule). `scripts/poker-smoke.mjs` passed in headless Chrome both with the graphics card and drawn in software as on GitHub: the phone half as before, and a new half with no phone (a hand by keys, one by mouse, a reload, a synthetic phone sitting down, a second screen, and a 390-pixel window by made-up touches). A one-off run also covered two computers at an online table, sitting out and coming back, giving the seat up, and New game after going broke. Screenshots were looked at: start, options, a turn, a raise, showdown and the Room panel, on wide, tablet and phone sizes. The browser is started muted.
+- **Not tested:** no real tablet or phone browser by touch, and no real phone at a table with a computer player. Nobody has played it by hand yet.
+
 ## SUNBOUND's check on GitHub stops failing by chance, and a replay clip that was never saved (2026-12-29)
 
 **In the `sunbound-check` pull request; the owner asked for it to go live on 2026-12-30.** `browser (sunbound)` failed about every other time, at different steps. GitHub's machines have no graphics card, so a picture takes a second or more, and the check had many limits shorter than that needs.

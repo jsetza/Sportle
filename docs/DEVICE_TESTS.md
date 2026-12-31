@@ -210,6 +210,7 @@ Use `npm run tunnel`, pick **Poker** on the TV, then Friends here (and later Onl
 8. **Online:** a phone in another household (cellular) joins with the room code and plays from the compact table view only. Is the board, pot and every seat readable? Action delay: ____ ms.
 9. **Optional:** tilt-to-peek (tilt the phone toward you) and the motion gestures (double tap face down = check, flick = fold, push = all-in, each confirmed): any false triggers while holding the phone normally? ____
 10. From the couch: are the seat panels, board, pots and the win banner readable on the TV?
+11. **No phone (added 2026-12-31):** open `/poker` on a real tablet and in a phone's own browser, pick **Play on this computer** and play a few hands by touch, upright and sideways. Is every button reachable, does the raise slider follow the finger, and does holding the cards peek without the browser's own long-press menu? ____
 
 ## Sportle Bomber Missions phone checks (added 2026-12-10, not yet tried on a real phone)
 

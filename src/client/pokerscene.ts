@@ -94,6 +94,8 @@ export class PokerScene extends Scene {
   resultAt = 0;
   prevTurn = -1;
   prevActionN = new Map<number, number>();
+  /** Someone's hand lies along the bottom of the screen: the table sits lower and closer in what is left. */
+  low = false;
   /** Seat on this screen to keep at the front (the phone's compact view does not use the scene). */
   onTurn: (seat: number) => void = () => {};
   build() {
@@ -374,13 +376,14 @@ export class PokerScene extends Scene {
       this.with([0.2, 0.9 + pulse * 0.6], () => this.ring(x, z, 0.55, NEON_CYAN, 0.015, 0.05, 28));
     }
     // ——— Camera: high, from the open front of the table ———
-    const want = { eye: [0, 5.6, 5.9], target: [0, 0.75, 0.15], fov: 42 };
+    const want = this.low ? { eye: [0, 5.6, 5.9], target: [0, 1.2, 0.15], fov: 38 } : { eye: [0, 5.6, 5.9], target: [0, 0.75, 0.15], fov: 42 };
     if (!this.cam) this.cam = { eye: [...want.eye], target: [...want.target], fov: want.fov };
     const k = 1 - Math.exp(-dt * 3);
     for (let i = 0; i < 3; i++) {
       this.cam.eye[i] += (want.eye[i] - this.cam.eye[i]) * k;
       this.cam.target[i] += (want.target[i] - this.cam.target[i]) * k;
     }
+    this.cam.fov += (want.fov - this.cam.fov) * k;
     const aspect = w / Math.max(1, h);
     // Narrow screens pull back so the whole table fits.
     const fov = aspect < 1.2 ? 60 : aspect < 1.5 ? 48 : this.cam.fov;

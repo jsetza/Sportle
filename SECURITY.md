@@ -35,7 +35,8 @@ Other protections:
   table, never on the table object that is turned into snapshots.
 - Each viewer gets its own snapshot built by `pokerView(table, seat)`: a phone gets its own two
   cards; the TV, spectator screens and other phones get only a card count until the rules show a
-  hand (showdown or an all-in runout). Mucked hands are never sent. The same rule applies to
+  hand (showdown or an all-in runout). A screen gets hole cards only when its own person took a seat
+  there (no phone), and then only that seat's; giving the seat up ends it at once. Mucked hands are never sent. The same rule applies to
   `/api/state`, the event stream, polling and the reconnect/join response.
 - Hole cards never appear in logs, error messages or URLs; bots decide from their own seat's view.
 - The deck is shuffled with `crypto.randomInt` (Fisher–Yates). Forcing cards and seeds exist only

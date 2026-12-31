@@ -10,7 +10,7 @@ An experimental browser-based hub of sixteen 3D phone-controlled games. A TV or 
 - **Boxing**: your phone is the glove ([details](#sportle-boxing)).
 - **Golf**: your phone is the club ([details](#sportle-golf)).
 - **Home Run Derby**: your phone is the bat ([details](#sportle-home-run-derby)).
-- **Poker**: your phone is your hand ([details](#sportle-poker)). No-limit Hold'em with play chips only.
+- **Poker**: your phone is your hand, or play on the computer with no phone ([details](#sportle-poker)). No-limit Hold'em with play chips only.
 - **Sky Glide**: your phone is the flight yoke ([details](#sportle-sky-glide)).
 - **Sky Aces**: your phone is the flight stick ([details](#sportle-sky-aces)). A family-friendly jet battle royale: jets burst into smoke and every pilot ejects under a parachute.
 - **Bomber Missions**: your phone is the yoke and the bomb bay ([details](#sportle-bomber-missions)). A 12-mission story campaign through aviation history for 1–3 crew phones (pilot, gunner, navigator), with fictional sides and military targets only; crews always parachute out.
@@ -201,13 +201,15 @@ Simplifications (honest list): distances are the game's own feet on an imaginary
 
 Pick **Poker** on the start screen (or open `/poker`). No-limit Texas Hold'em for 2–8 seats, **play chips only**: no real money, no buying chips, no prizes; chips reset every game. The lounge and cards are original (no casino or brand names).
 
-- **Tables:** **Friends here** (phones scan the QR), **You vs bots**, **Online table** (other households join with the room code or invite link on their phones, no TV needed: the phone shows a compact table with the board, pots and every seat) and **Watch a table** (a second TV joins someone's online table as a spectator). Options: starting stack, blinds, blinds going up every N hands, time to act (or none), bot level and filling empty seats with bots.
+- **No phone?** **Play on this computer** seats you against 1–7 bots with nothing to scan. Your cards and buttons are along the bottom of the screen: mouse or touch, or the keys shown on the buttons (`F` fold, `C` check or call, `R` bet or raise with the arrows and `Enter`, `A` all-in, `N` next hand or new game). There is no turn timer unless you pick one. Refreshing the page keeps your seat, chips and cards. In any other table, the host or a watching screen can sit down the same way from the **Room** panel.
+- **Whose eyes are on the screen:** alone with bots, your cards lie open. As soon as another person has a seat they stay face down on the computer until you hold them, or hold `P`.
+- **Tables:** **Friends here** (phones scan the QR), **You vs bots** (with your phone), **Online table** (other households join with the room code or invite link on their phones, no TV needed: the phone shows a compact table with the board, pots and every seat) and **Watch a table** (a second TV joins someone's online table as a spectator). Options: starting stack, blinds, blinds going up every N hands, time to act (or none), bot level and filling empty seats with bots.
 - **Your phone is your hand.** Your two cards stay face down: **press and hold** to peek (an optional tilt-to-peek is in the phone menu). On your turn the phone buzzes or flashes and offers **Fold**, **Check/Call**, **Bet/Raise** (slider with Min, ½ pot, Pot, All-in, then confirm) and **All-in** (confirm). Illegal moves are greyed out with the reason ("Can't check, the bet is $40"). Pre-actions (check/fold, call any), sit out next hand, leave seat and optional motion gestures (off by default, each needs a confirm) are in the menu.
 - **Rules on the server:** blinds and the button (heads-up the button posts the small blind and acts first preflop), minimum raises, short all-ins that don't reopen betting, uncalled bets returned, side pots, split pots (odd chips left of the button), the showdown order and mucking, an all-in runout, and a timer that checks or folds and then sits the player out.
 - **Bots** at three levels (Rookie, Club, Pro) with styles (Tight, Loose, Aggressive, Calling station). They decide from their own seat's view only (estimated hand strength against random hands, pot odds, position).
-- **Hidden cards:** each phone's snapshot carries only its own hole cards; the TV, spectators and other phones get only public state until the rules show a hand. See [SECURITY.md](SECURITY.md).
+- **Hidden cards:** each phone's snapshot carries only its own hole cards, and a computer whose player took a seat gets only that seat's. A TV with no seat, spectators and other phones get only public state until the rules show a hand. See [SECURITY.md](SECURITY.md).
 
-Signed-in players keep light stats (hands played, hands won, biggest pot), never a chip balance. **Tested only with synthetic phones in headless Chrome; not tried on a real phone yet** (see docs/DEVICE_TESTS.md).
+Signed-in players keep light stats (hands played, hands won, biggest pot), never a chip balance. **Phones are tested only with synthetic ones in headless Chrome; not tried on a real phone yet** (see docs/DEVICE_TESTS.md). Playing with no phone is tested in headless Chrome with keys, mouse and made-up touches, not on a real tablet.
 
 ## Sportle Sky Glide
 
