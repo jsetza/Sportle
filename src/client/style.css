@@ -5925,6 +5925,265 @@ body.pkwatch .bcontrols {
     display: none;
   }
 }
+/* ——— Poker at the computer, with no phone: your hand along the bottom ——— */
+.pkmyname.hidden,
+.pkhere.hidden,
+.pkdock.hidden {
+  display: none;
+}
+input.pkmyname,
+.pkhere input {
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font-size: 16px;
+}
+/* The way in is always in sight, however short the window. */
+#stepOptions #create {
+  position: sticky;
+  bottom: 0;
+}
+.pkhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.pkhere input {
+  flex: 1 1 120px;
+  width: auto;
+}
+.pkhere span {
+  flex: 1 1 100%;
+  font-size: 14px;
+}
+.pkhere .ghost {
+  width: auto;
+  margin: 0;
+}
+.pkkey {
+  display: none;
+}
+body.pkseat .pkkey {
+  display: inline-block;
+}
+.pkdock {
+  position: fixed;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 560px);
+  justify-content: center;
+  align-items: center;
+  gap: 8px 28px;
+  padding: 8px 16px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(14, 9, 22, 0.94), rgba(8, 6, 14, 0.98));
+  border-top: 1px solid var(--line);
+}
+body.pkme #court {
+  height: calc(100vh - var(--dock, 0px));
+  height: calc(100dvh - var(--dock, 0px));
+}
+body.pkme .message,
+body.pkme .pklog {
+  display: none;
+}
+body.pkme .pkbanner {
+  bottom: calc(var(--dock, 0px) + 16px);
+}
+body.pkme .paneltab {
+  z-index: 2;
+  bottom: calc(var(--dock, 0px) + 14px);
+}
+body.pkme .panel {
+  bottom: var(--dock, 0px);
+}
+.pkdcards {
+  width: 236px;
+  text-align: center;
+}
+.pkdock .pkcards {
+  min-height: 124px;
+  padding: 2px 8px;
+  gap: 10px;
+}
+.pkdock .pkcard.big {
+  width: 84px;
+  height: 118px;
+}
+.pkdock .pkcard.big b {
+  font-size: 42px;
+}
+.pkdock .pkcard.big i {
+  font-size: 37px;
+}
+.pkdock .pkhidden,
+.pkdock .pkmine {
+  margin: 0;
+  font-size: 13px;
+}
+.pkdock .pkmine:empty,
+.pkdock .pkhidden:not(.hidden) + .pkmine {
+  display: none;
+}
+.pkdmain {
+  position: relative;
+  min-height: 158px;
+}
+.pkdock .pktimerbar {
+  margin-top: 6px;
+}
+.pkdock .pkbtns {
+  grid-template-columns: repeat(4, 1fr);
+  margin-top: 8px;
+}
+.pkdock .pkb {
+  padding: 14px 6px;
+  font-size: 17px;
+}
+.pkdock kbd,
+.pkconfirm kbd,
+.pkover2 kbd {
+  margin: 0 0 0 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: inherit;
+  border-color: currentColor;
+  background: transparent;
+  opacity: 0.75;
+}
+/* The amount opens above the hand, so nothing on the table moves. */
+.pkdock .pkraise {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 14px);
+  margin: 0;
+  background: rgba(24, 10, 28, 0.97);
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.6);
+}
+.pkdock .pkraise .cta {
+  margin: 0;
+}
+/* Less room above a hand: the cards people show stay clear of the five on the table. */
+body.pkme .pkshown .pkcard {
+  width: 30px;
+  height: 42px;
+}
+body.pkme .pkshown .pkcard b {
+  font-size: 15px;
+}
+body.pkme .pkshown .pkcard i {
+  font-size: 13px;
+}
+body.pkme .pkboard .pkcard {
+  width: clamp(38px, 4vw, 70px);
+  height: clamp(53px, 5.6vw, 98px);
+}
+.pkdock .pkpre {
+  justify-content: center;
+  gap: 36px;
+  margin-top: 14px;
+}
+.pkdock .pkpre label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 0;
+  font-size: 15px;
+  cursor: pointer;
+}
+.pkdock .pkpre input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.pkdwait {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 17px;
+}
+.pkdwait:empty {
+  display: none;
+}
+.pkdrow {
+  justify-content: center;
+  margin: 10px 0 0;
+}
+.pkdrow .cta {
+  width: auto;
+  margin: 0;
+  padding: 12px 24px;
+  font-size: 18px;
+}
+/* Tablets held upright, narrow windows and phone browsers: no keys to show, bigger places to press. */
+@media (max-width: 760px) {
+  .pkdock {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .pkdcards {
+    width: auto;
+  }
+  .pkdock .pkcards {
+    min-height: 92px;
+  }
+  .pkdock .pkcard.big {
+    width: 62px;
+    height: 88px;
+  }
+  .pkdock .pkcard.big b {
+    font-size: 32px;
+  }
+  .pkdock .pkcard.big i {
+    font-size: 28px;
+  }
+  .pkdock .pkbtns {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pkdmain {
+    min-height: 208px;
+  }
+  /* Above your cards, not over them. */
+  .pkdock .pkraise {
+    bottom: calc(100% + 126px);
+  }
+  body.pkme .pkinfo {
+    top: 76px;
+    gap: 12px;
+  }
+  /* The five shared cards stay on top, and the winner's line says what the hands were. */
+  body.pkme .pkboard {
+    z-index: 1;
+  }
+  body.pkme .pklabel,
+  body.pkme .pkseat.won .pkst {
+    display: none;
+  }
+  .pkdock {
+    background: #0b0814;
+  }
+  body.pkme .panel {
+    padding-bottom: calc(var(--dock, 0px) + 28px);
+  }
+}
+@media (hover: none) {
+  .pkbykey,
+  .pkdock kbd,
+  .pkconfirm kbd,
+  .pkover2 kbd {
+    display: none !important;
+  }
+}
 /* ——— Poker phone ——— */
 .pkphone section {
   margin: 12px 0;

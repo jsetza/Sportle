@@ -7,17 +7,21 @@
  * sees only its own cards (DOM and network snapshots), hidden until press-and-hold; a raise
  * (with its confirm tap), calls and checks from the phones; showdown pays the right player; a fold
  * from a phone; the host ends the game; Play again keeps the same seats.
- * Optional: SHOTS=<dir> saves screenshots.
+ * Then the same game with no phone at all: "Play on this computer", a hand by keys and one by
+ * mouse, a reload in the middle of it, cards face down once a phone sits down too, a spectator
+ * screen that gets nobody's cards, and a narrow window played by touch.
+ * Optional: SHOTS=<dir> saves screenshots. `node scripts/poker-smoke.mjs phone` or `computer` runs one half.
  */
 import { chromium } from "playwright";
-import { patientBrowser, slow } from "./patient.mjs";
+import { freePort, patientBrowser, slow } from "./patient.mjs";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const PORT = 31522;
+const PORT = await freePort();
+const ONLY = process.argv[2] || "";
 const SHOTS = process.env.SHOTS || "";
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "poker-smoke-"));
@@ -62,10 +66,19 @@ try {
     await chromium.launch({
       headless: true,
       ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
-      args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+      // GPU=1: draw with this Mac's graphics card (quicker, and the look a player gets).
+      args: ["--mute-audio", "--use-gl=angle", ...(process.env.GPU ? ["--use-angle=metal"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])],
     }),
   );
   const errors = [];
+  if (ONLY !== "computer") await withPhones(errors);
+  if (ONLY !== "phone") await withNoPhone(errors);
+} finally {
+  await browser?.close();
+  child.kill();
+}
+
+async function withPhones(errors) {
   const tv = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   tv.on("pageerror", (e) => errors.push("tv: " + e.message));
 
@@ -250,7 +263,173 @@ try {
 
   assert.deepEqual(errors, []);
   console.log("Poker smoke passed: hub card, local table with a bot, two phones by room code, own cards only (DOM + snapshots), hold to peek, raise/call/check/fold from phones, showdown pays the best hand, standings, play again keeps seats.");
-} finally {
-  await browser?.close();
-  child.kill();
+  await Promise.all([tv.context().close(), ...phones.map((ph) => ph.context().close())]);
+}
+
+async function withNoPhone(errors) {
+  /** The two bots sit at 3 and 4; whoever plays at the screen sits nearest to it, at 7. */
+  const ME = 7;
+  const cards = { [ME]: ["As", "Ah"], 3: ["Kc", "Kd"], 4: ["Tc", "Td"] };
+  const face = { ...FACE, Tc: "10♣", Td: "10♦" };
+  const pc = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  pc.on("pageerror", (e) => errors.push("computer: " + e.message));
+  const st = (page = pc) => page.evaluate(() => window.__pokerTv.state);
+  const api = (a, d) => pc.evaluate(([a, d]) => window.__pokerTv.api(a, d), [a, d]);
+  const faces = (page = pc) => page.locator("#pCards .pkcard:not(.back)").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  const myTurn = (page = pc) => until("the computer's turn", async () => { const s = await st(page); return s.me?.legal || s.street === "done" ? s : null; }, 40000);
+  const moved = (turn, page = pc) => until("turn moved on", async () => { const s = await st(page); return s.turnNo !== turn || s.street === "done"; });
+
+  // ——— Start: no code, no scanning ———
+  await pc.goto(BASE + "/poker#test&seed=5");
+  assert.equal(await pc.locator("#stepMode .choice").first().getAttribute("id"), "goHere", "the choice with no phone comes first");
+  await shot(pc, "computer-start", 1200);
+  await pc.locator("#goHere").click();
+  await pc.locator("#myName").fill("Cam");
+  await pc.locator("#optBots").selectOption("2");
+  await shot(pc, "computer-options", 200);
+  await pc.locator("#create").click();
+  await until("dealt in", async () => (await st())?.me?.cards.length === 2);
+  let s = await st();
+  assert.equal(s.me.seat, ME);
+  assert.equal(s.seats[ME].name, "Cam");
+  assert.ok(s.seats[ME].screen);
+  assert.equal((await faces()).length, 2, "alone with bots, the cards lie open");
+  assert.ok(!(await pc.locator("#pHidden").isVisible()));
+
+  // ——— Hand 1 by keys: raise a chosen amount, then stay in only while it's free ———
+  s = await myTurn();
+  assert.ok(s.me.legal, "it came to the computer's turn");
+  // The next hand's cards, set now: the next hand may be dealt before a slow page gets round to it.
+  await api("poker/force", { bySeat: cards, board: BOARD });
+  await shot(pc, "computer-turn", 1500);
+  const callText = await pc.locator("#aCall").textContent();
+  assert.match(callText, s.me.legal.check ? /^Check C$/ : new RegExp("^Call \\$" + s.me.legal.call + " C$"));
+  await pc.keyboard.press("r");
+  await pc.locator("#pRaise").waitFor({ state: "visible" });
+  await pc.keyboard.press("2");
+  await pc.keyboard.press("ArrowRight");
+  await shot(pc, "computer-raise", 200);
+  const to = Number((await pc.locator("#rAmt").textContent()).replace(/\D/g, ""));
+  assert.ok(to > s.me.legal.minTo, "more than the least raise");
+  await pc.keyboard.press("Enter");
+  await until("the raise is on the table", async () => (await st()).log.some((l) => l === `Cam raises to $${to}` || l === `Cam bets $${to}`));
+  for (;;) {
+    s = await myTurn();
+    if (s.street === "done" || s.handNo !== 1) break;
+    await pc.keyboard.press(s.me.legal.check ? "c" : "f");
+    await moved(s.turnNo);
+  }
+
+  // ——— Hand 2 with known cards: a reload keeps the seat, and the mouse goes all in ———
+  await until("hand 2", async () => {
+    if (await pc.locator("#nextHand").isVisible()) await pc.keyboard.press("n");
+    return (await st()).handNo === 2;
+  });
+  s = await myTurn();
+  const hidden = (snap, seats, label) => { for (const k of seats) for (const c of cards[k]) assert.ok(!snap.includes(`"${c}"`), `${label}: ${c}`); };
+  const page = () => pc.evaluate(() => document.body.innerText + [...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label")).join(" "));
+  assert.deepEqual(s.me.cards, cards[ME]);
+  hidden(JSON.stringify(s), [3, 4], "a bot's card reached the screen");
+  for (const k of [3, 4]) for (const c of cards[k]) assert.ok(!(await page()).includes(face[c]), "a bot's card is on the page");
+  const before = s.seats[ME];
+  await pc.reload();
+  await until("back at the table", async () => (await st())?.me?.cards.length === 2);
+  s = await st();
+  assert.deepEqual([s.me.seat, s.me.id, s.seats[ME].stack, s.me.cards], [ME, before.id, before.stack, cards[ME]], "same seat, chips and cards after a reload");
+  assert.equal(s.seats.filter((x) => x && !x.bot).length, 1);
+  assert.deepEqual(await faces(), ["A♠", "A♥"]);
+  await pc.locator("#aAllin").click();
+  await pc.locator("#cYes").click();
+  await until("all in", async () => (await st()).seats[ME].last?.kind === "allin" || (await st()).street === "done");
+  s = await until("hand 2 over", async () => { const v = await st(); return v.street === "done" && v.result ? v : null; }, 40000);
+  assert.ok(s.result.awards.some((a) => a.seat === ME), "the aces win");
+  await shot(pc, "computer-result", 800);
+
+  // ——— A phone sits down too: the computer's cards turn face down ———
+  const room = s && (await pc.locator("#roomcode").textContent()).trim();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ph = await ctx.newPage();
+  ph.on("pageerror", (e) => errors.push("phone: " + e.message));
+  await ph.goto(`${BASE}/poker/phone?room=${room}#test`);
+  await ph.locator("#nickname").fill("Dee");
+  await ph.locator("#connect").click();
+  await ph.waitForURL(/test=1/);
+  await until("the phone has a seat", async () => (await st()).seats.some((x) => x?.name === "Dee"));
+  // A fresh game, so that everybody has chips again.
+  await api("poker/end", {});
+  await until("game over", async () => (await st()).phase === "over");
+  await api("poker/force", { bySeat: cards, board: BOARD });
+  await pc.keyboard.press("n");
+  await until("new game", async () => (await st()).phase === "playing" && (await st()).me.cards.length === 2);
+  assert.deepEqual((await st()).me.cards, cards[ME]);
+  assert.deepEqual(await faces(), [], "face down with someone else at the table");
+  assert.ok(!(await page()).includes("A♠") && !(await page()).includes("Pair of Aces"), "nothing on the page tells them");
+  assert.ok(await pc.locator("#pHidden").isVisible());
+  await shot(pc, "computer-hidden", 1200);
+  await pc.keyboard.down("p");
+  await until("peek by key", async () => (await faces()).join() === "A♠,A♥");
+  await pc.keyboard.up("p");
+  await until("down again", async () => (await faces()).length === 0);
+  const box = await pc.locator("#pCards").boundingBox();
+  await pc.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await pc.mouse.down();
+  await until("peek by holding the cards", async () => (await faces()).join() === "A♠,A♥");
+  await pc.mouse.up();
+  await until("down once more", async () => (await faces()).length === 0);
+  // The phone and a second screen never get the computer's cards.
+  const others = await ph.evaluate(async (room) => {
+    const get = async (key) => JSON.stringify(await (await fetch("/api/state?room=" + room, { headers: { authorization: "Bearer " + key } })).json());
+    const d = await (await fetch("/api/join?room=" + room, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "display" }) })).json();
+    return { phone: (await get(localStorage.getItem("poker-controller-" + room))) + JSON.stringify(window.__pokerPhone.state), display: JSON.stringify(d) + (await get(d.credential)) };
+  }, room);
+  hidden(others.phone, [ME, 3, 4], "on the phone");
+  hidden(others.display, [ME, 3, 4], "on another screen");
+  assert.match(others.display, /"me":null/);
+
+  // ——— Fold by key (a free check asks first), and nobody skips the result for the phone ———
+  let folded = false;
+  for (let guard = 0; guard < 40 && !folded; guard++) {
+    s = await st();
+    if (s.street === "done") break;
+    if (s.me.legal) {
+      await pc.keyboard.press("f");
+      if (s.me.legal.check) await pc.locator("#cYes").click();
+      await until("folded", async () => (await st()).seats[ME].folded);
+      folded = true;
+    } else if ((await ph.evaluate(() => !!window.__pokerPhone.state?.me?.legal))) await ph.locator("#aCall").click();
+    await sleep(120);
+  }
+  assert.ok(folded, "the computer folded");
+  await assert.rejects(api("poker/next", {}), "no skipping while someone else is at the table");
+  await ctx.close();
+
+  // ——— A narrow window, by touch ———
+  const small = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const t = await small.newPage();
+  t.on("pageerror", (e) => errors.push("narrow: " + e.message));
+  await t.goto(BASE + "/poker#test&seed=9");
+  await t.locator("#goHere").tap();
+  await shot(t, "computer-narrow-options", 300);
+  await t.locator("#create").tap();
+  await until("dealt in on the narrow window", async () => (await st(t))?.me?.cards.length === 2);
+  s = await myTurn(t);
+  await shot(t, "computer-narrow", 1500);
+  const inside = async (id) => {
+    const b = await t.locator(id).boundingBox();
+    assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= 390 && b.y + b.height <= 844 && b.height >= 40, id + " fits on the narrow window: " + JSON.stringify(b));
+  };
+  if (s.me.legal) {
+    for (const id of ["#aFold", "#aCall", "#aRaise", "#aAllin"]) await inside(id);
+    await t.locator("#aRaise").tap();
+    await t.locator('#pRaise [data-q="half"]').tap();
+    await inside("#rGo");
+    await shot(t, "computer-narrow-raise", 200);
+    await t.locator("#rCancel").tap();
+    await t.locator("#aCall").tap();
+    await moved(s.turnNo, t);
+  }
+  await small.close();
+  await pc.context().close();
+  assert.deepEqual(errors, []);
+  console.log("Poker with no phone passed: start choice, a hand by keys and one by mouse, a chosen raise, reload keeps seat and cards, only its own cards, face down beside a phone, hold to peek, nothing for another screen, a narrow window by touch.");
 }

@@ -1,4 +1,5 @@
 import {dailyStorageKey} from "./net.ts";
+import {dailyDate} from "./daily-game.ts";
 /**
  * Sportle Poker: the TV table (/poker) and the phone hand (/poker/phone).
  * Same transport as the other games (authenticated HTTP + SSE snapshots with reconnect) and the
@@ -6,6 +7,11 @@ import {dailyStorageKey} from "./net.ts";
  * what it may see: the TV (and a spectator screen) gets public state, a phone gets public state
  * plus its own two cards. The phone shows them only while you hold to peek (or tilt to peek, if
  * turned on). Actions carry an id that only goes up, the turn number and a timestamp.
+ *
+ * With no phone, the person at the computer takes a seat at the screen itself (dock() below): the
+ * same cards, buttons and checks as a phone's, with keys as well. The server then sends that screen
+ * that one seat's cards. Alone with bots they lie open; with anyone else at the table they stay
+ * face down until held, because others can see the screen too.
  *
  * Play chips only: no real money, no purchases, no prizes.
  */
@@ -47,8 +53,243 @@ const cardHtml = (c: Card | null, cls = "") =>
 const STREET: Record<string, string> = { waiting: "Waiting", preflop: "Pre-flop", flop: "Flop", turn: "Turn", river: "River", showdown: "Showdown", done: "Hand over" };
 const STYLE_NAME: Record<string, string> = { tight: "tight", loose: "loose", aggressive: "aggressive", station: "calling station" };
 const status = (s: SeatView, v: PokerView) =>
-  s.busted ? "OUT" : s.leaving ? "LEAVING" : s.folded ? "FOLDED" : s.allIn ? "ALL IN" : s.sittingOut ? "SITTING OUT" : s.away ? "PHONE AWAY" : v.toAct === s.seat ? "TO ACT" : !s.inHand && v.phase === "playing" ? "NEXT HAND" : "";
+  s.busted ? "OUT" : s.leaving ? "LEAVING" : s.folded ? "FOLDED" : s.allIn ? "ALL IN" : s.sittingOut ? "SITTING OUT" : s.away ? (s.screen ? "AWAY" : "PHONE AWAY") : v.toAct === s.seat ? "TO ACT" : !s.inHand && v.phase === "playing" ? "NEXT HAND" : "";
 const winningCards = (v: PokerView) => new Set((v.result?.hands ?? []).filter((h) => h.win).flatMap((h) => h.best));
+
+// ——————————————————————— A hand: the same on a phone and at the computer ———————————————————————
+const TIMER_HTML = `<div class="pktimerbar hidden" id="pTimer"><i></i></div>`;
+const ACTS_HTML = `<section class="pkacts hidden" id="pActs">
+    <div class="pkbtns"><button class="pkb fold" id="aFold">Fold</button><button class="pkb call" id="aCall">Check</button><button class="pkb raise" id="aRaise">Bet</button><button class="pkb allin" id="aAllin">All-in</button></div>
+    <p class="pkwhy" id="pWhy"></p>
+    <div class="pkraise hidden" id="pRaise"><div class="pkamt"><button class="ghost" id="rMinus" aria-label="Less">−</button><b id="rAmt">$0</b><button class="ghost" id="rPlus" aria-label="More">+</button></div><input type="range" id="rRange" aria-label="Raise to"><div class="pkquick"><button class="ghost" data-q="min">Min</button><button class="ghost" data-q="half">½ pot</button><button class="ghost" data-q="pot">Pot</button><button class="ghost" data-q="max">All-in</button></div><div class="row"><button class="ghost" id="rCancel">Cancel</button><button class="cta" id="rGo">Raise to $0</button></div></div>
+  </section>
+  <section class="pkpre hidden" id="pPre"><label class="check"><input type="checkbox" id="preCF"> Check/Fold</label><label class="check"><input type="checkbox" id="preCA"> Call any</label></section>`;
+const CONFIRM_HTML = `<div class="pkconfirm hidden" id="pConfirm" role="dialog" aria-modal="true" aria-labelledby="cText"><p id="cText"></p><div class="row"><button class="ghost" id="cNo">Cancel</button><button class="cta" id="cYes">Yes</button></div></div>`;
+const shown = (id: string) => !$(id).classList.contains("hidden");
+
+/** Your two cards: face down until you press and hold, or until `open()` says they may lie open. */
+function cardsPanel(get: () => PokerView | null, open: () => boolean) {
+  let peeking = false;
+  const el = $("pCards");
+  const draw = () => {
+    const v = get(),
+      me = v?.me;
+    const cards = me?.cards ?? [];
+    const show = (peeking || open()) && cards.length === 2;
+    // The faces are only in the page while they may be seen.
+    put("pCards", cards.length === 2 ? (show ? cards.map((c) => cardHtml(c, "big")).join("") : cardHtml(null, "big") + cardHtml(null, "big")) : `<p class="fine">${v?.phase === "playing" ? "Not in this hand" : "Cards come when the hand is dealt"}</p>`);
+    $("pHidden").classList.toggle("hidden", cards.length !== 2 || show);
+    put("pMine", show && me?.hand ? esc(me.hand) : "");
+    el.classList.toggle("peek", show);
+  };
+  const setPeek = (on: boolean) => {
+    if (peeking === on) return;
+    peeking = on;
+    draw();
+  };
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    el.setPointerCapture?.(e.pointerId);
+    setPeek(true);
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, () => setPeek(false));
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+  el.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") setPeek(true);
+  });
+  el.addEventListener("keyup", () => setPeek(false));
+  return {
+    draw,
+    setPeek,
+    get peeking() {
+      return peeking;
+    },
+  };
+}
+
+/** The buttons of a turn: fold, check or call, bet or raise, all in, and what to do in advance. */
+function betting(get: () => PokerView | null, o: { onTurn: () => void; keys?: boolean }) {
+  let actId = Date.now(),
+    raiseTo = 0,
+    lastTurn = -1;
+  /** The server's last refusal on this turn (shown instead of the usual reasons). */
+  let serverMsg = "";
+  const label = (id: string, text: string, key = "") => put(id, esc(text) + (o.keys && key ? ` <kbd>${key}</kbd>` : ""));
+  const say = (msg: string) => put("pWhy", esc(msg));
+  label("aFold", "Fold", "F");
+  label("aAllin", "All-in", "A");
+  label("rCancel", "Cancel", "Esc");
+  // ——— Confirm sheet ———
+  let onYes: (() => void) | null = null,
+    askedAt = -1;
+  /** `turn`: the question is about this turn only, and goes away with it. */
+  const ask = (text: string, yes: string, fn: () => void, turn = -1) => {
+    put("cText", esc(text));
+    label("cYes", yes, "Enter");
+    label("cNo", "Cancel", "Esc");
+    onYes = fn;
+    askedAt = turn;
+    $("pConfirm").classList.remove("hidden");
+    if (o.keys) $("cYes").focus();
+  };
+  const closeAsk = () => {
+    onYes = null;
+    $("pConfirm").classList.add("hidden");
+  };
+  $("cNo").onclick = closeAsk;
+  $("cYes").onclick = () => {
+    const f = onYes;
+    closeAsk();
+    f?.();
+  };
+  // ——— Actions ———
+  async function send(type: string, amount?: number) {
+    const v = get();
+    if (!v?.me?.legal) return;
+    error("");
+    const id = ++actId;
+    $("pRaise").classList.add("hidden");
+    try {
+      const r = await net.api("poker/act", { id, turn: v.turnNo, type, amount, t: Date.now() + net.offset });
+      if (!r.accepted && r.error && r.error !== "Already applied") say((serverMsg = r.error));
+    } catch (e) {
+      error(e);
+    }
+  }
+  $("aFold").onclick = () => {
+    const v = get(),
+      L = v?.me?.legal;
+    if (!L) return;
+    if (L.check) ask("Fold? You could check for free.", "Fold anyway", () => send("fold"), v!.turnNo);
+    else send("fold");
+  };
+  $("aCall").onclick = () => {
+    const L = get()?.me?.legal;
+    if (!L) return;
+    send(L.check ? "check" : "call");
+  };
+  $("aAllin").onclick = () => {
+    const v = get(),
+      L = v?.me?.legal;
+    const s = v?.me ? v.seats[v.me.seat] : null;
+    if (!L?.allIn || !s) return;
+    ask(`Go all in for ${money(s.stack + s.bet)}?`, "All in", () => send("allin"), v!.turnNo);
+  };
+  const range = $<HTMLInputElement>("rRange");
+  const setRaise = (to: number) => {
+    const v = get(),
+      L = v?.me?.legal;
+    if (!L?.raise) return;
+    const stepSz = v!.sb || 1;
+    raiseTo = Math.max(L.minTo, Math.min(L.maxTo, to === L.maxTo ? to : Math.round(to / stepSz) * stepSz));
+    range.value = String(raiseTo);
+    put("rAmt", money(raiseTo));
+    label("rGo", raiseTo >= L.maxTo ? `All in ${money(raiseTo)}` : `${L.isBet ? "Bet" : "Raise to"} ${money(raiseTo)}`, "Enter");
+  };
+  $("aRaise").onclick = () => {
+    const v = get(),
+      L = v?.me?.legal;
+    if (!L?.raise) return;
+    range.min = String(L.minTo);
+    range.max = String(L.maxTo);
+    range.step = String(v!.sb || 1);
+    $("pRaise").classList.remove("hidden");
+    setRaise(L.minTo);
+    // The arrow keys then change the amount and Enter confirms it.
+    if (o.keys) range.focus();
+  };
+  // The slider's steps may stop short of the whole stack: its far end means all of it.
+  range.oninput = () => setRaise(Number(range.value) + Number(range.step) > Number(range.max) ? Number(range.max) : Number(range.value));
+  const nudge = (d: number) => setRaise(raiseTo + d * (get()?.bb ?? 10));
+  $("rMinus").onclick = () => nudge(-1);
+  $("rPlus").onclick = () => nudge(1);
+  $("rCancel").onclick = () => $("pRaise").classList.add("hidden");
+  const quick = (k: string) => {
+    const v = get(),
+      L = v?.me?.legal;
+    if (!v || !L) return;
+    const call = L.call,
+      pot = v.potTotal,
+      mine = v.seats[v.me!.seat]!.bet;
+    setRaise(k === "min" ? L.minTo : k === "max" ? L.maxTo : mine + call + Math.round((pot + call) * (k === "half" ? 0.5 : 1)));
+    if (o.keys) range.focus();
+  };
+  document.querySelectorAll<HTMLButtonElement>("#pRaise [data-q]").forEach((b, i) => {
+    if (o.keys) b.insertAdjacentHTML("beforeend", ` <kbd>${i + 1}</kbd>`);
+    b.onclick = () => quick(b.dataset.q!);
+  });
+  // Raising needs this one confirm tap.
+  $("rGo").onclick = () => {
+    const L = get()?.me?.legal;
+    if (!L?.raise) return;
+    if (raiseTo >= L.maxTo) send("allin");
+    else send("raise", raiseTo);
+  };
+  // Pre-actions while waiting.
+  const preSync = () => net.api("poker/pre", { checkFold: $<HTMLInputElement>("preCF").checked, callAny: $<HTMLInputElement>("preCA").checked }).catch(error);
+  $("preCF").onchange = () => {
+    if ($<HTMLInputElement>("preCF").checked) $<HTMLInputElement>("preCA").checked = false;
+    preSync();
+  };
+  $("preCA").onchange = () => {
+    if ($<HTMLInputElement>("preCA").checked) $<HTMLInputElement>("preCF").checked = false;
+    preSync();
+  };
+  // Timer bar.
+  setInterval(() => {
+    const v = get();
+    if (!v?.me?.legal || !v.deadline) return;
+    const left = Math.max(0, v.deadline - (Date.now() + net.offset));
+    const bar = document.querySelector<HTMLElement>("#pTimer i");
+    if (bar) bar.style.width = ((left / (v.options.timer * 1000)) * 100).toFixed(1) + "%";
+    $("pTimer").classList.toggle("low", left < 6000);
+  }, 200);
+  /** A new snapshot: only the legal moves, with the right amounts. */
+  function update(v: PokerView) {
+    const me = v.me!,
+      mine = v.seats[me.seat]!;
+    const L = me.legal;
+    const bet = v.street === "done" ? 0 : v.currentBet;
+    put("pStats", `<span><small>STACK</small><b>${money(mine.stack)}</b></span><span><small>TO CALL</small><b>${money(Math.max(0, Math.min(mine.stack, bet - mine.bet)))}</b></span><span><small>POT</small><b>${money(v.potTotal)}</b></span><span><small>BET</small><b>${money(bet)}</b></span>`);
+    $("pTimer").classList.toggle("hidden", !(L && v.deadline));
+    const myTurn = !!L;
+    $("pActs").classList.toggle("hidden", !myTurn);
+    document.body.classList.toggle("myturn", myTurn);
+    // A question about a turn that has gone must not be answered on the next one.
+    if (onYes && askedAt >= 0 && (!L || askedAt !== v.turnNo)) closeAsk();
+    if (myTurn && v.turnNo !== lastTurn) {
+      lastTurn = v.turnNo;
+      o.onTurn();
+      $("pRaise").classList.add("hidden");
+      serverMsg = "";
+    }
+    if (L) {
+      label("aCall", L.check ? "Check" : L.callAllIn ? `Call ${money(L.call)} (all in)` : `Call ${money(L.call)}`, "C");
+      label("aRaise", L.isBet ? "Bet" : "Raise", "R");
+      $<HTMLButtonElement>("aRaise").disabled = !L.raise;
+      $<HTMLButtonElement>("aAllin").disabled = !L.allIn;
+      const reasons = [!L.check && L.why.check, !L.raise && L.why.raise].filter(Boolean) as string[];
+      say(serverMsg || reasons.join(" · "));
+    }
+    // ——— Pre-actions while waiting ———
+    const waiting = v.phase === "playing" && mine.inHand && !mine.folded && !mine.allIn && !L && v.street !== "done" && v.street !== "showdown";
+    $("pPre").classList.toggle("hidden", !waiting);
+    if (waiting) {
+      $<HTMLInputElement>("preCF").checked = me.pre.checkFold;
+      $<HTMLInputElement>("preCA").checked = me.pre.callAny;
+    }
+  }
+  return { ask, closeAsk, send, update, quick, nudge, refuse: (m: string) => say((serverMsg = m)) };
+}
+/** How the hand ended, for one seat ("" while it's still going). */
+function outcome(v: PokerView, seat: number): string {
+  if (!v.result || v.street !== "done") return "";
+  const won = v.result.awards.filter((a) => a.seat === seat).reduce((a, x) => a + x.amount, 0);
+  const h = v.result.hands.find((x) => x.seat === seat);
+  const winners = [...new Set(v.result.awards.map((a) => a.seat))].map((k) => v.seats[k]?.name ?? "?");
+  const best = v.result.hands.find((x) => x.win);
+  return won ? `<b>You win ${money(won)}</b>${h ? ` · ${esc(h.label)}` : v.result.byFold ? " · everyone folded" : ""}` : `${esc(winners.join(" & "))} ${winners.length > 1 ? "win" : "wins"}${best ? " · " + esc(best.label) : ""}`;
+}
 
 if (location.pathname === "/poker/phone") phone();
 else tv();
@@ -61,14 +302,15 @@ function tv() {
 <header class="topbar"><span></span><nav><a class="link" href="/unlimited" id="allGames">All games</a><button class="link" id="music">Music: Chill pop</button><button class="link" id="settingsOpen">Music &amp; sound</button><button class="link" id="sound">Sound on</button><button class="link" id="howtoOpen">How to play</button><button class="link" id="fullscreen">Fullscreen</button></nav></header>
 <aside class="panel" id="panel">
   <div class="wordmark" aria-label="Sportle"><span><b>SPORT</b>LE</span><i></i></div>
-  <p class="tagline">Poker. <b>Your phone is your hand.</b></p>
+  <p class="tagline">Poker. <b>On your phone, or right here.</b></p>
   <p class="pkfun" id="pkFun">♠ Play chips · just for fun. No real money, nothing to buy, no prizes.</p>
   <div id="setup">
     <div class="step" id="stepMode">
       <a class="link back" href="/unlimited">← All games</a>
       <h2 class="stephead">Who's playing?</h2>
+      <button class="choice" id="goHere"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20M9 16v4M15 16v4"/></svg><span><b>Play on this computer</b><small>no phone needed · you against 1–7 bots</small></span><i>→</i></button>
       <button class="choice" id="goLocal"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/><circle cx="16.5" cy="8.5" r="3"/><path d="M2 21c1-3.6 3.4-5.4 6-5.4s5 1.8 6 5.4M14 15.8c2.6-.4 5.6 1 7 5.2"/></svg><span><b>Friends here</b><small>everyone scans this QR · 2–8 seats · bots optional</small></span><i>→</i></button>
-      <button class="choice" id="goBots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/></svg><span><b>You vs bots</b><small>1–7 bots · Rookie, Club or Pro</small></span><i>→</i></button>
+      <button class="choice" id="goBots"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/></svg><span><b>You vs bots</b><small>with your phone · 1–7 bots · Rookie, Club or Pro</small></span><i>→</i></button>
       <button class="choice" id="goOnline"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span><b>Online table</b><small>other households join with the room code on their phones</small></span><i>→</i></button>
       <button class="choice" id="goWatch"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/></svg><span><b>Watch a table</b><small>this screen joins someone's online table as a spectator</small></span><i>→</i></button>
     </div>
@@ -76,6 +318,7 @@ function tv() {
       <button class="link back" id="backMode">← Who's playing</button>
       <h2 class="stephead" id="optHead">Table</h2>
       <div class="pkopts">
+        <label for="myName" class="pkmyname hidden">Your name</label><input id="myName" class="pkmyname hidden" maxlength="16" autocomplete="off" placeholder="Player">
         <label for="optBots">Bots</label>${sel("optBots", [0, 1, 2, 3, 4, 5, 6, 7], (n) => (n ? String(n) : "None"), 2)}
         <label for="optLevel">Bot level</label><select id="optLevel"><option value="rookie">Rookie</option><option value="club" selected>Club</option><option value="pro">Pro</option></select>
         <label for="optStack">Starting chips</label>${sel("optStack", STACKS, money, 1000)}
@@ -97,6 +340,8 @@ function tv() {
     <div class="eyebrow" id="connection">Connecting</div>
     <div id="pairing" class="pairing"><div class="qrtile"><canvas id="qr" class="qr"></canvas></div><div><small>Room code</small><div class="roomcode" id="roomcode"></div><p class="fine" id="pairHint">Scan with your phone camera.</p><button class="link" id="refreshPair">Refresh pairing link</button></div></div>
     <p class="fine pkinvite hidden" id="invite"></p>
+    <div class="pkhere hidden" id="hereRow"><input id="hereName" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name"><button class="ghost" id="sitHere">Play on this computer</button></div>
+    <div class="pkhere hidden" id="hereSeat"><span id="hereWho"></span><button class="ghost" id="sitOut">Sit out next hand</button><button class="ghost" id="standUp">Give up my seat</button></div>
     <p class="fine" id="lobbyMode"></p>
     <h3 class="bhead">Seats <small id="seatCount"></small></h3>
     <ol id="seats" class="border pkseats"></ol>
@@ -110,9 +355,14 @@ function tv() {
 <div class="pkbanner hidden" id="pkBanner" aria-live="assertive"></div>
 <div class="pkinfo hidden" id="pkInfo"></div>
 <div class="pklog hidden" id="pkLog"></div>
+<section class="pkdock hidden" id="pkDock" aria-label="Your hand">
+  <div class="pkdcards"><div class="pkcards" id="pCards" role="button" tabindex="0" aria-label="Your cards. Hold to peek when others are at the table."></div><p class="pkhidden hidden" id="pHidden">🔒 <b>Hold the cards<span class="pkbykey"> or <kbd>P</kbd></span> to peek</b></p><p class="pkmine" id="pMine"></p></div>
+  <div class="pkdmain"><section class="pkstats" id="pStats"></section>${TIMER_HTML}${ACTS_HTML}<p class="pkdwait" id="pkWait" aria-live="polite"></p><div class="row pkdrow"><button class="cta hidden" id="nextHand"></button><button class="cta hidden" id="newGame"></button><button class="cta hidden" id="imBack">I'm back</button></div></div>
+</section>
+${CONFIRM_HTML}
 <div class="message" id="message">Pick who's playing to open a table.</div>
-<div class="gameover pkover2 hidden" id="gameover" role="dialog" aria-labelledby="goTitle"><small>FINAL STANDINGS</small><h2 id="goTitle">Game over</h2><div id="goBody"></div><button class="cta" id="again">Play again <span>↻</span></button><p class="fine">Play chips · the chips reset every game.</p><p class="fine goerr" id="goErr" role="alert"></p><a class="link" href="/unlimited" id="backGames">Back to Games</a></div>
-<dialog id="howto"><h2>How to play</h2><ol><li><b>Open a table</b> and scan the QR with each phone (up to 8 seats). Add bots if you like. Online: other households open the invite link or enter the room code on their phones.</li><li><b>Your phone is your hand.</b> Your two cards stay hidden: press and hold on them to peek. Nobody else's phone or this TV ever gets your cards.</li><li><b>On your turn</b> the phone buzzes (or flashes): Fold, Check or Call, Bet/Raise (pick an amount, then confirm) or All-in.</li><li><b>No-limit Texas Hold'em</b>: two cards each, five shared cards (flop, turn, river), the best five-card hand wins. Blinds and the dealer button move round each hand. All-ins make side pots; ties split the pot.</li><li><b>Time to act</b>: when the timer runs out, the phone checks if it can, otherwise folds, and sits out until it acts again.</li><li>The game ends when one player has all the chips, or when the host ends it (standings by chips).</li></ol><p class="fine">Play chips only, just for fun: no real money, no buying chips, no prizes. Chips reset every game; signed-in players keep light stats (hands played and won, biggest pot).</p><button class="cta" id="howtoClose">Got it</button></dialog>`;
+<div class="gameover pkover2 hidden" id="gameover" role="dialog" aria-labelledby="goTitle"><small>FINAL STANDINGS</small><h2 id="goTitle">Game over</h2><div id="goBody"></div><button class="cta" id="again">Play again <kbd class="pkkey">N</kbd> <span>↻</span></button><p class="fine">Play chips · the chips reset every game.</p><p class="fine goerr" id="goErr" role="alert"></p><a class="link" href="/unlimited" id="backGames">Back to Games</a></div>
+<dialog id="howto"><h2>How to play</h2><ol><li><b>Open a table</b> and scan the QR with each phone (up to 8 seats). Add bots if you like. Online: other households open the invite link or enter the room code on their phones.</li><li><b>Your phone is your hand.</b> Your two cards stay hidden: press and hold on them to peek. Nobody else's phone ever gets your cards, and neither does the TV.</li><li><b>No phone?</b> Pick <i>Play on this computer</i>. Use the buttons or the keys: <kbd>F</kbd> fold, <kbd>C</kbd> check or call, <kbd>R</kbd> bet or raise (arrows change the amount, <kbd>Enter</kbd> confirms), <kbd>A</kbd> all-in, <kbd>N</kbd> next hand. Alone with bots your cards lie open. When another person is at the table they stay face down: hold the cards, or hold <kbd>P</kbd>, to peek.</li><li><b>On your turn</b> the phone buzzes (or flashes): Fold, Check or Call, Bet/Raise (pick an amount, then confirm) or All-in.</li><li><b>No-limit Texas Hold'em</b>: two cards each, five shared cards (flop, turn, river), the best five-card hand wins. Blinds and the dealer button move round each hand. All-ins make side pots; ties split the pot.</li><li><b>Time to act</b>: when the timer runs out, the phone checks if it can, otherwise folds, and sits out until it acts again.</li><li>The game ends when one player has all the chips, or when the host ends it (standings by chips).</li></ol><p class="fine">Play chips only, just for fun: no real money, no buying chips, no prizes. Chips reset every game; signed-in players keep light stats (hands played and won, biggest pot).</p><button class="cta" id="howtoClose">Got it</button></dialog>`;
   let scene: PokerScene;
   try {
     scene = new PokerScene($<HTMLCanvasElement>("court"));
@@ -125,14 +375,23 @@ function tv() {
     watching = false,
     pair = "",
     publicOrigin: string | null = null,
-    mode: "local" | "bots" | "online" = "local";
+    mode: "local" | "bots" | "online" = "local",
+    here = false,
+    back = false;
   const step = (id: string) => document.querySelectorAll(".step").forEach((el) => el.classList.toggle("hidden", el.id !== id));
-  const opts = (m: typeof mode) => {
+  const opts = (m: typeof mode, onThis = false) => {
     mode = m;
-    $("optHead").textContent = m === "bots" ? "You vs bots" : m === "online" ? "Online table" : "Friends here";
+    here = onThis;
+    document.querySelectorAll(".pkmyname").forEach((el) => el.classList.toggle("hidden", !here));
+    // Alone with bots nobody is waiting, so there is no clock unless you ask for one.
+    $<HTMLSelectElement>("optTimer").value = here ? "0" : "30";
+    ($<HTMLSelectElement>("optBots").options[0] as HTMLOptionElement).disabled = here;
+    $("create").innerHTML = (here ? "Deal me in" : "Open the table") + " <span>→</span>";
+    $("optHead").textContent = here ? "Play on this computer" : m === "bots" ? "You vs bots" : m === "online" ? "Online table" : "Friends here";
     $<HTMLSelectElement>("optBots").value = m === "bots" ? "3" : m === "online" ? "0" : "0";
     step("stepOptions");
   };
+  $("goHere").onclick = () => opts("bots", true);
   $("goLocal").onclick = () => opts("local");
   $("goBots").onclick = () => opts("bots");
   $("goOnline").onclick = () => opts("online");
@@ -220,7 +479,27 @@ function tv() {
     publicOrigin = r.publicOrigin;
     sessionStorage.setItem(dailyStorageKey("poker-host"), JSON.stringify({ room: r.code, credential: r.credential, pair: r.pair }));
     render(r.state);
-    entered();
+    try {
+      if (here) {
+        await sit($<HTMLInputElement>("myName").value);
+        await net.api("start", {});
+      }
+    } finally {
+      entered();
+    }
+  }
+  /** Take a seat at this screen, with no phone. After a reload it gives the same seat back. */
+  async function sit(name: string) {
+    name = name.trim().slice(0, 16);
+    if (name) localStorage.setItem("poker-name", name);
+    await net.api("poker/seat", { name: name || "Player", outfit: localStorage.getItem("pov-outfit") || "classic" });
+  }
+  {
+    const fill = (name: string) => {
+      for (const id of ["myName", "hereName"]) if (!$<HTMLInputElement>(id).value) $<HTMLInputElement>(id).value = name.slice(0, 16);
+    };
+    fill(localStorage.getItem("poker-name") ?? "");
+    getAccount().then((a) => a && fill(a.name));
   }
   async function watch(code: string) {
     const room = code.trim().toUpperCase();
@@ -242,6 +521,7 @@ function tv() {
       pair = saved.pair;
       host = !!sessionStorage.getItem(dailyStorageKey("poker-host"));
       watching = !host;
+      back = true;
       entered();
     } else if (params.get("watch")) watch(params.get("watch")!).catch(error);
   } catch {
@@ -287,6 +567,117 @@ function tv() {
       },
       api: (a: string, d: unknown) => net.api(a, d),
     };
+  // ——— Playing at this computer, with no phone ———
+  /** Someone else is at the table, so this screen isn't yours alone. */
+  const company = (v: PokerView) => v.seats.some((s) => s && !s.bot && s.id !== v.me?.id);
+  const cards = cardsPanel(
+    () => cur,
+    () => !!cur?.me && !company(cur),
+  );
+  const bet = betting(() => cur, { keys: true, onTurn: () => scene.tone(620, 830, 0.16, 0.05, "triangle") });
+  const dock = $("pkDock");
+  // The table keeps the part of the screen above your hand.
+  new ResizeObserver(() => document.body.style.setProperty("--dock", dock.offsetHeight + "px")).observe(dock);
+  $("nextHand").innerHTML = "Next hand <kbd>N</kbd>";
+  $("newGame").innerHTML = "New game <kbd>N</kbd>";
+  act("sitHere", () => sit($<HTMLInputElement>("hereName").value));
+  act("sitOut", () => net.api("poker/sitout", { on: true }));
+  act("imBack", () => net.api("poker/sitout", { on: false }));
+  act("standUp", () => bet.ask("Give up your seat? Your chips leave with you (they're play chips).", "Give up my seat", () => net.api("poker/leave", {}).catch(error)));
+  act("nextHand", () => net.api("poker/next", {}));
+  act("newGame", async () => {
+    if (cur?.phase === "playing") await net.api("poker/end", {});
+    await net.api("rematch", {});
+  });
+  function mine(v: PokerView) {
+    const me = v.me,
+      seat = me ? v.seats[me.seat]! : null;
+    const playing = v.phase === "playing";
+    const others = company(v);
+    $("hereRow").classList.toggle("hidden", !!me || v.seats.every(Boolean));
+    $("hereSeat").classList.toggle("hidden", !me);
+    dock.classList.toggle("hidden", !me || !playing);
+    document.body.classList.toggle("pkme", !!me && playing);
+    document.body.classList.toggle("pkseat", !!me);
+    scene.low = !!me && playing;
+    if (!me || !seat) {
+      bet.closeAsk();
+      document.body.classList.remove("myturn");
+      return;
+    }
+    // The page was reloaded: say you're here again, so a seat that timed out is dealt in.
+    if (back) sit("").catch(error);
+    back = false;
+    put("hereWho", `You're in seat ${me.seat + 1}, on this computer.`);
+    $("sitOut").classList.toggle("hidden", !playing || seat.sitOutNext || seat.sittingOut);
+    cards.draw();
+    bet.update(v);
+    const over = v.street === "done" && !!v.result;
+    $("nextHand").classList.toggle("hidden", !(playing && over && !others && seat.stack > 0 && !v.paused));
+    $("newGame").classList.toggle("hidden", !(playing && host && seat.busted && !others && !dailyDate));
+    $("imBack").classList.toggle("hidden", !(playing && (seat.sitOutNext || seat.sittingOut)));
+    const act = v.toAct >= 0 ? v.seats[v.toAct] : null;
+    put(
+      "pkWait",
+      v.paused
+        ? "Paused"
+        : seat.busted
+          ? `<b>You're out of chips.</b>${over ? " " + outcome(v, me.seat) : ""}`
+          : over
+            ? outcome(v, me.seat)
+            : seat.sittingOut
+              ? "<b>Sitting out.</b> You'll be dealt in when you're back."
+              : me.legal
+                ? ""
+                : !seat.inHand
+                  ? "You're in from the next hand."
+                  : `${seat.folded ? "You folded. " : seat.allIn ? "You're all in. " : ""}${act ? `${esc(act.name)} is thinking…` : ""}`,
+    );
+  }
+  /** Keys do what the buttons on the screen do, and only while those can be pressed. */
+  const press = (id: string) => {
+    const b = $<HTMLButtonElement>(id);
+    if (b.offsetParent && !b.disabled) b.click();
+  };
+  addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (!cur?.me || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+    if (t.closest("select, textarea, input:not([type=range]):not([type=checkbox])")) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (key === "p") return cards.setPeek(true);
+    const onButton = !!t.closest("button, a, summary");
+    if (shown("pConfirm")) {
+      if (key === "Escape") bet.closeAsk();
+      else if (key === "Enter" && !onButton && !e.repeat) press("cYes");
+      return;
+    }
+    if (shown("pActs") && shown("pRaise")) {
+      const way = key === "ArrowRight" || key === "ArrowUp" ? 1 : key === "ArrowLeft" || key === "ArrowDown" ? -1 : 0;
+      if (way) {
+        e.preventDefault();
+        return bet.nudge(way);
+      }
+      if (key === "Escape") return press("rCancel");
+      if (key === "Enter" && !onButton && !e.repeat) return press("rGo");
+      const q = ["min", "half", "pot", "max"][Number(key) - 1];
+      if (q) return bet.quick(q);
+    }
+    if (e.repeat) return;
+    if (key === "f") press("aFold");
+    else if (key === "c") press("aCall");
+    else if (key === "r") press("aRaise");
+    else if (key === "a") press("aAllin");
+    else if (key === "n") press(shown("gameover") ? "again" : shown("newGame") ? "newGame" : "nextHand");
+  });
+  addEventListener("keyup", (e) => e.key.toLowerCase() === "p" && cards.setPeek(false));
+  addEventListener("blur", () => cards.setPeek(false));
+  // Heartbeat: keeps the seat "connected". A phone does this with its input packets.
+  setInterval(() => {
+    if (cur?.me && net.credential && !net.gone) net.api("poker/here", {}).catch(() => {});
+  }, 2000);
+  setInterval(() => {
+    if (cur?.me && net.credential && !net.gone) net.clock().catch(() => {});
+  }, 15000);
   // ——— Overlays follow the 3D table every frame ———
   const place = (el: HTMLElement, p: [number, number] | null, keep = false) => {
     if (!p) return void (el.style.display = "none");
@@ -297,7 +688,7 @@ function tv() {
       const hw = el.offsetWidth / 2 + 8,
         hh = el.offsetHeight / 2 + 8;
       x = Math.max(hw, Math.min(innerWidth - hw, x));
-      y = Math.max(hh + 84, Math.min(innerHeight - hh - 70, y));
+      y = Math.max(hh + 84, Math.min(scene.canvas.clientHeight - hh - (cur?.me ? 0 : 70), y));
     }
     el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
   };
@@ -327,6 +718,7 @@ function tv() {
   // ——— Rendering ———
   function render(v: PokerView) {
     cur = v;
+    mine(v);
     scene.update(v);
     const playing = v.phase !== "lobby";
     const live = v.phase === "playing";
@@ -347,10 +739,10 @@ function tv() {
         ? seated
             .map(
               (s) =>
-                `<li><span class="num" style="--c:rgb(${seatColor(s.seat).map((c) => Math.round(c * 255)).join(",")})">${s.seat + 1}</span><b>${esc(s.name)}</b><small>${s.bot ? `bot · ${s.level} · ${STYLE_NAME[s.style!] ?? ""}` : s.away ? "phone away" : "phone ✓"}${playing ? ` · ${money(s.stack)}` : ""}</small>${host && s.bot && v.phase === "lobby" ? `<span class="pkbotbtns"><button class="ghost" data-bot="${s.id}" data-do="style">Style</button><button class="ghost" data-bot="${s.id}" data-do="remove" aria-label="Remove ${esc(s.name)}">✕</button></span>` : ""}</li>`,
+                `<li><span class="num" style="--c:rgb(${seatColor(s.seat).map((c) => Math.round(c * 255)).join(",")})">${s.seat + 1}</span><b>${esc(s.name)}</b><small>${s.bot ? `bot · ${s.level} · ${STYLE_NAME[s.style!] ?? ""}` : s.id === v.me?.id ? "you · this computer" : s.screen ? (s.away ? "away" : "on a computer") : s.away ? "phone away" : "phone ✓"}${playing ? ` · ${money(s.stack)}` : ""}</small>${host && s.bot && v.phase === "lobby" ? `<span class="pkbotbtns"><button class="ghost" data-bot="${s.id}" data-do="style">Style</button><button class="ghost" data-bot="${s.id}" data-do="remove" aria-label="Remove ${esc(s.name)}">✕</button></span>` : ""}</li>`,
             )
             .join("")
-        : `<li class="empty">No one yet: scan the QR to take a seat.</li>`,
+        : `<li class="empty">No one yet: scan the QR, or play on this computer.</li>`,
     );
     const humans = seated.filter((s) => !s.bot).length;
     $("start").innerHTML = (seated.length >= 2 ? "Deal" : "Need 2 players") + " <span>→</span>";
@@ -429,13 +821,8 @@ function phone() {
     <p class="pkmine" id="pMine"></p>
   </section>
   <section class="pkstats" id="pStats"></section>
-  <div class="pktimerbar hidden" id="pTimer"><i></i></div>
-  <section class="pkacts hidden" id="pActs">
-    <div class="pkbtns"><button class="pkb fold" id="aFold">Fold</button><button class="pkb call" id="aCall">Check</button><button class="pkb raise" id="aRaise">Bet</button><button class="pkb allin" id="aAllin">All-in</button></div>
-    <p class="pkwhy" id="pWhy"></p>
-    <div class="pkraise hidden" id="pRaise"><div class="pkamt"><button class="ghost" id="rMinus" aria-label="Less">−</button><b id="rAmt">$0</b><button class="ghost" id="rPlus" aria-label="More">+</button></div><input type="range" id="rRange" aria-label="Raise to"><div class="pkquick"><button class="ghost" data-q="min">Min</button><button class="ghost" data-q="half">½ pot</button><button class="ghost" data-q="pot">Pot</button><button class="ghost" data-q="max">All-in</button></div><div class="row"><button class="ghost" id="rCancel">Cancel</button><button class="cta" id="rGo">Raise to $0</button></div></div>
-  </section>
-  <section class="pkpre hidden" id="pPre"><label class="check"><input type="checkbox" id="preCF"> Check/Fold</label><label class="check"><input type="checkbox" id="preCA"> Call any</label></section>
+  ${TIMER_HTML}
+  ${ACTS_HTML}
   <section class="pkres hidden" id="pRes"></section>
   <section class="pkhist" id="pHist" aria-label="This hand"></section>
   <details class="pkmenu" id="pMenu"><summary>Seat &amp; settings</summary>
@@ -445,7 +832,7 @@ function phone() {
     <p class="fine" id="pAcct"></p>
   </details>
 </div>
-<div class="pkconfirm hidden" id="pConfirm" role="dialog" aria-modal="true"><p id="cText"></p><div class="row"><button class="ghost" id="cNo">Cancel</button><button class="cta" id="cYes">Yes</button></div></div>
+${CONFIRM_HTML}
 <div id="error" role="alert"></div><div class="gflash" id="flash"></div></div>`;
   document.body.classList.add("controller");
   $<HTMLInputElement>("code").value = params.get("room") || "";
@@ -463,22 +850,15 @@ function phone() {
   let state: PokerView | null = null;
   let seq = 0,
     inflight = 0,
-    actId = Date.now(),
-    peeking = false,
     tiltPeek = false,
     gestures = localStorage.getItem("poker-gestures") === "1",
     tiltOn = localStorage.getItem("poker-tilt") === "1",
-    raiseTo = 0,
-    lastTurn = -1,
     wake: any = null,
     sensorsOn = false;
   const tilt = new PeekTilt();
   const reader = new GestureReader();
   $<HTMLInputElement>("optTilt").checked = tiltOn;
   $<HTMLInputElement>("optGest").checked = gestures;
-  const say = (msg: string) => put("pWhy", esc(msg));
-  /** The server's last refusal on this turn (shown instead of the usual reasons). */
-  let serverMsg = "";
   /** Turn: a buzz on Android; iPhone has no web vibration, so the screen flashes instead. */
   const flash = () => {
     navigator.vibrate?.([120, 60, 120]);
@@ -487,34 +867,8 @@ function phone() {
     void f.offsetWidth;
     f.classList.add("on");
   };
-  // ——— Peeking: press and hold (or tilt, if turned on) ———
-  const setPeek = (on: boolean) => {
-    if (peeking === on) return;
-    peeking = on;
-    drawHand();
-  };
-  const cardsEl = $("pCards");
-  cardsEl.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    cardsEl.setPointerCapture?.(e.pointerId);
-    setPeek(true);
-  });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) cardsEl.addEventListener(ev, () => setPeek(false));
-  cardsEl.addEventListener("contextmenu", (e) => e.preventDefault());
-  cardsEl.addEventListener("keydown", (e) => {
-    if (e.key === " " || e.key === "Enter") setPeek(true);
-  });
-  cardsEl.addEventListener("keyup", () => setPeek(false));
-  function drawHand() {
-    const me = state?.me;
-    const cards = me?.cards ?? [];
-    const show = (peeking || tiltPeek) && cards.length === 2;
-    // The faces are only in the page while you peek.
-    put("pCards", cards.length === 2 ? (show ? cards.map((c) => cardHtml(c, "big")).join("") : cardHtml(null, "big") + cardHtml(null, "big")) : `<p class="fine">${state?.phase === "playing" ? "Not in this hand" : "Cards come when the hand is dealt"}</p>`);
-    $("pHidden").classList.toggle("hidden", cards.length !== 2 || show);
-    put("pMine", show && me?.hand ? esc(me.hand) : "");
-    cardsEl.classList.toggle("peek", show);
-  }
+  const cards = cardsPanel(() => state, () => tiltPeek);
+  const bet = betting(() => state, { onTurn: flash });
   // ——— Sensors (only for tilt-to-peek and gestures, both optional) ———
   const enableSensors = async () => {
     if (sensorsOn) return true;
@@ -533,7 +887,7 @@ function phone() {
         const on = tiltOn && tilt.feed(e.beta, e.gamma);
         if (on !== tiltPeek) {
           tiltPeek = on;
-          drawHand();
+          cards.draw();
         }
       });
       addEventListener("devicemotion", (e) => {
@@ -558,7 +912,7 @@ function phone() {
     tiltOn = on;
     tiltPeek = false;
     localStorage.setItem("poker-tilt", on ? "1" : "0");
-    drawHand();
+    cards.draw();
   };
   $<HTMLInputElement>("optGest").onchange = async (e) => {
     const on = (e.target as HTMLInputElement).checked;
@@ -567,124 +921,23 @@ function phone() {
     reader.reset();
     localStorage.setItem("poker-gestures", on ? "1" : "0");
   };
-  // ——— Confirm sheet ———
-  let onYes: (() => void) | null = null;
-  const ask = (text: string, yes: string, fn: () => void) => {
-    put("cText", esc(text));
-    $("cYes").textContent = yes;
-    onYes = fn;
-    $("pConfirm").classList.remove("hidden");
-  };
-  const closeAsk = () => {
-    onYes = null;
-    $("pConfirm").classList.add("hidden");
-  };
-  $("cNo").onclick = closeAsk;
-  $("cYes").onclick = () => {
-    const f = onYes;
-    closeAsk();
-    f?.();
-  };
-  // ——— Actions ———
-  async function send(type: string, amount?: number) {
-    if (!state?.me?.legal) return;
-    error("");
-    const id = ++actId;
-    $("pRaise").classList.add("hidden");
-    try {
-      const r = await net.api("poker/act", { id, turn: state.turnNo, type, amount, t: Date.now() + net.offset });
-      if (!r.accepted && r.error && r.error !== "Already applied") say((serverMsg = r.error));
-    } catch (e) {
-      error(e);
-    }
-  }
   function gesture(g: Gesture) {
     const L = state?.me?.legal;
     if (!L) return;
     navigator.vibrate?.(40);
     if (g === "check") {
-      if (L.check) send("check");
+      if (L.check) bet.send("check");
       else {
         navigator.vibrate?.([60, 60, 60]);
-        say((serverMsg = L.why.check ?? "Can't check"));
+        bet.refuse(L.why.check ?? "Can't check");
       }
-    } else if (g === "fold") ask("Fold this hand?", "Fold", () => send("fold"));
-    else if (g === "allin" && L.allIn) ask(`Go all in for ${money((state!.me ? state!.seats[state!.me.seat]?.stack : 0) ?? 0)}?`, "All in", () => send("allin"));
+    } else if (g === "fold") bet.ask("Fold this hand?", "Fold", () => bet.send("fold"), state!.turnNo);
+    else if (g === "allin" && L.allIn) bet.ask(`Go all in for ${money((state!.me ? state!.seats[state!.me.seat]?.stack : 0) ?? 0)}?`, "All in", () => bet.send("allin"), state!.turnNo);
   }
-  $("aFold").onclick = () => {
-    const L = state?.me?.legal;
-    if (!L) return;
-    if (L.check) ask("Fold? You could check for free.", "Fold anyway", () => send("fold"));
-    else send("fold");
-  };
-  $("aCall").onclick = () => {
-    const L = state?.me?.legal;
-    if (!L) return;
-    send(L.check ? "check" : "call");
-  };
-  $("aAllin").onclick = () => {
-    const L = state?.me?.legal;
-    const s = state?.me ? state.seats[state.me.seat] : null;
-    if (!L?.allIn || !s) return;
-    ask(`Go all in for ${money(s.stack + s.bet)}?`, "All in", () => send("allin"));
-  };
-  const range = $<HTMLInputElement>("rRange");
-  const setRaise = (to: number) => {
-    const L = state?.me?.legal;
-    if (!L?.raise) return;
-    const stepSz = state!.sb || 1;
-    raiseTo = Math.max(L.minTo, Math.min(L.maxTo, to === L.maxTo ? to : Math.round(to / stepSz) * stepSz));
-    range.value = String(raiseTo);
-    put("rAmt", money(raiseTo));
-    $("rGo").textContent = raiseTo >= L.maxTo ? `All in ${money(raiseTo)}` : `${L.isBet ? "Bet" : "Raise to"} ${money(raiseTo)}`;
-  };
-  $("aRaise").onclick = () => {
-    const L = state?.me?.legal;
-    if (!L?.raise) return;
-    range.min = String(L.minTo);
-    range.max = String(L.maxTo);
-    range.step = String(state!.sb || 1);
-    $("pRaise").classList.remove("hidden");
-    setRaise(L.minTo);
-  };
-  range.oninput = () => setRaise(Number(range.value));
-  $("rMinus").onclick = () => setRaise(raiseTo - (state?.bb ?? 10));
-  $("rPlus").onclick = () => setRaise(raiseTo + (state?.bb ?? 10));
-  $("rCancel").onclick = () => $("pRaise").classList.add("hidden");
-  document.querySelectorAll<HTMLButtonElement>("#pRaise [data-q]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        const v = state,
-          L = v?.me?.legal;
-        if (!v || !L) return;
-        const call = L.call,
-          pot = v.potTotal,
-          mine = v.seats[v.me!.seat]!.bet;
-        const k = b.dataset.q;
-        setRaise(k === "min" ? L.minTo : k === "max" ? L.maxTo : mine + call + Math.round((pot + call) * (k === "half" ? 0.5 : 1)));
-      }),
-  );
-  // Raising needs this one confirm tap.
-  $("rGo").onclick = () => {
-    const L = state?.me?.legal;
-    if (!L?.raise) return;
-    if (raiseTo >= L.maxTo) send("allin");
-    else send("raise", raiseTo);
-  };
-  // Pre-actions while waiting.
-  const preSync = () => net.api("poker/pre", { checkFold: $<HTMLInputElement>("preCF").checked, callAny: $<HTMLInputElement>("preCA").checked }).catch(error);
-  $("preCF").onchange = () => {
-    if ($<HTMLInputElement>("preCF").checked) $<HTMLInputElement>("preCA").checked = false;
-    preSync();
-  };
-  $("preCA").onchange = () => {
-    if ($<HTMLInputElement>("preCA").checked) $<HTMLInputElement>("preCF").checked = false;
-    preSync();
-  };
   $("sitOut").onclick = () => net.api("poker/sitout", { on: true }).catch(error);
   $("imBack").onclick = () => net.api("poker/sitout", { on: false }).catch(error);
   $("leaveSeat").onclick = () =>
-    ask("Leave your seat? Your chips leave with you (they're play chips).", "Leave seat", async () => {
+    bet.ask("Leave your seat? Your chips leave with you (they're play chips).", "Leave seat", async () => {
       await net.api("poker/leave", {}).catch(() => {});
       localStorage.removeItem("poker-controller-" + net.room);
       net.stop();
@@ -754,47 +1007,10 @@ function phone() {
         .map((s) => `<li class="${v.toAct === s.seat ? "turn" : ""}${s.seat === me.seat ? " me" : ""}${s.folded || s.sittingOut || s.busted ? " out" : ""}"><i style="background:rgb(${seatColor(s.seat).map((c) => Math.round(c * 255)).join(",")})"></i><b>${esc(s.name)}</b>${v.button === s.seat ? "<em>D</em>" : ""}<span>${money(s.stack)}</span>${s.bet ? `<small>bet ${money(s.bet)}</small>` : ""}<small>${s.shown ? s.shown.map((c) => cardText(c)).join(" ") : status(s, v) === "TO ACT" ? "…" : status(s, v).toLowerCase()}</small></li>`)
         .join("")}</ul>`,
     );
-    drawHand();
-    // ——— Numbers ———
-    const L = me.legal;
-    put("pStats", `<span><small>STACK</small><b>${money(mine.stack)}</b></span><span><small>TO CALL</small><b>${money(Math.max(0, Math.min(mine.stack, v.currentBet - mine.bet)))}</b></span><span><small>POT</small><b>${money(v.potTotal)}</b></span><span><small>BET</small><b>${money(v.currentBet)}</b></span>`);
-    $("pTimer").classList.toggle("hidden", !(L && v.deadline));
-    // ——— My turn ———
-    const myTurn = !!L;
-    $("pActs").classList.toggle("hidden", !myTurn);
-    document.body.classList.toggle("myturn", myTurn);
-    if (myTurn && v.turnNo !== lastTurn) {
-      lastTurn = v.turnNo;
-      flash();
-      $("pRaise").classList.add("hidden");
-      serverMsg = "";
-    }
-    if (L) {
-      const call = $<HTMLButtonElement>("aCall"),
-        raise = $<HTMLButtonElement>("aRaise"),
-        allin = $<HTMLButtonElement>("aAllin");
-      call.textContent = L.check ? "Check" : L.callAllIn ? `Call ${money(L.call)} (all in)` : `Call ${money(L.call)}`;
-      raise.textContent = L.isBet ? "Bet" : "Raise";
-      raise.disabled = !L.raise;
-      allin.disabled = !L.allIn;
-      const reasons = [!L.check && L.why.check, !L.raise && L.why.raise].filter(Boolean) as string[];
-      say(serverMsg || reasons.join(" · "));
-    }
-    // ——— Pre-actions while waiting ———
-    const waiting = v.phase === "playing" && mine.inHand && !mine.folded && !mine.allIn && !L && v.street !== "done" && v.street !== "showdown";
-    $("pPre").classList.toggle("hidden", !waiting);
-    if (waiting) {
-      $<HTMLInputElement>("preCF").checked = me.pre.checkFold;
-      $<HTMLInputElement>("preCA").checked = me.pre.callAny;
-    }
+    cards.draw();
+    bet.update(v);
     // ——— Result ———
-    let res = "";
-    if (v.result && v.street === "done") {
-      const mineWon = v.result.awards.filter((a) => a.seat === me.seat).reduce((a, x) => a + x.amount, 0);
-      const h = v.result.hands.find((x) => x.seat === me.seat);
-      const winners = [...new Set(v.result.awards.map((a) => a.seat))].map((k) => v.seats[k]?.name ?? "?");
-      res = mineWon ? `<b>You win ${money(mineWon)}</b>${h ? ` · ${esc(h.label)}` : v.result.byFold ? " · everyone folded" : ""}` : `${esc(winners.join(" & "))} ${winners.length > 1 ? "win" : "wins"}${v.result.hands.find((x) => x.win) ? " · " + esc(v.result.hands.find((x) => x.win)!.label) : ""}`;
-    }
+    let res = outcome(v, me.seat);
     if (v.phase === "over") {
       const place = v.standings.find((s) => s.id === me.id);
       res = `<b>Game over</b> · you finished ${place ? ordinal(place.place) : ""} with ${money(mine.stack)}.<br><small>Play again from the TV keeps your seat.</small>`;
@@ -808,15 +1024,6 @@ function phone() {
     $("imBack").classList.toggle("hidden", !(mine.sitOutNext || mine.sittingOut));
     put("pAcct", me.stats ? `Your stats: ${me.stats.hands} hands played · ${me.stats.won} won · biggest pot ${money(me.stats.biggestPot)}` : "Sign in to keep light stats (hands played and won, biggest pot). Chips always reset.");
   }
-  // Timer bar.
-  setInterval(() => {
-    const v = state;
-    if (!v?.me?.legal || !v.deadline) return;
-    const left = Math.max(0, v.deadline - (Date.now() + net.offset));
-    const bar = document.querySelector<HTMLElement>("#pTimer i");
-    if (bar) bar.style.width = ((left / (v.options.timer * 1000)) * 100).toFixed(1) + "%";
-    $("pTimer").classList.toggle("low", left < 6000);
-  }, 200);
   // Heartbeat (~2 Hz): keeps the seat "connected"; carries a sequence number and timestamp.
   setInterval(async () => {
     if (!net.credential || net.gone || inflight >= 1 || document.hidden) return;
@@ -835,7 +1042,7 @@ function phone() {
   }, 5000);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      setPeek(false);
+      cards.setPeek(false);
       reader.reset();
       net.api("background", {}).catch(() => {});
       wake?.release?.();
@@ -851,7 +1058,7 @@ function phone() {
         return state;
       },
       get peeking() {
-        return peeking;
+        return cards.peeking;
       },
       gesture,
     };

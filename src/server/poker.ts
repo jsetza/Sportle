@@ -2,7 +2,8 @@
  * Sportle Poker on the server: No-limit Texas Hold'em, authoritative. The deck and every hole card
  * live only in a private WeakMap (`secrets`), never on the table object that gets serialised; each
  * client gets its own snapshot from `pokerView(table, seat)`: the TV and spectators see public
- * state only, a phone sees public state plus its own two cards. Cards are shown to everyone only
+ * state only, a phone (or a computer whose player took a seat with no phone) sees public state plus
+ * its own two cards. Cards are shown to everyone only
  * when the rules make a player show them (showdown, or an all-in with no more betting).
  *
  * Shuffling uses node:crypto (`randomInt`, Fisher–Yates). Bots decide from the same per-seat view
@@ -52,6 +53,8 @@ export type Seat = {
   outfit: Outfit;
   gear: Gear;
   bot: { level: BotLevel; style: BotStyle } | null;
+  /** Played from a computer's own screen, with no phone. */
+  screen: boolean;
   stack: number;
   bet: number;
   committed: number;
@@ -223,9 +226,11 @@ function next(p: Poker, from: number, ok: (s: Seat) => boolean): number {
 // ——————————————————————— Seats ———————————————————————
 /** The order seats are taken in (seat numbers run clockwise round the table). */
 export const FILL = [3, 4, 2, 5, 1, 6, 0, 7];
-export function addSeat(p: Poker, o: { id: string; name: string; outfit?: Outfit; gear?: Gear; account?: string | null; seat?: number }, now = Date.now()): Seat {
+/** Someone playing on this screen sits nearest to it. */
+const SCREEN_FILL = [7, 0, 6, 1, 5, 2, 4, 3];
+export function addSeat(p: Poker, o: { id: string; name: string; outfit?: Outfit; gear?: Gear; account?: string | null; seat?: number; screen?: boolean }, now = Date.now()): Seat {
   // Seats fill from the far side of the table (best seen on the TV) outward (tests may pick one).
-  const free = o.seat !== undefined && !p.seats[o.seat] ? o.seat : (FILL.find((k) => !p.seats[k]) ?? -1);
+  const free = o.seat !== undefined && !p.seats[o.seat] ? o.seat : ((o.screen ? SCREEN_FILL : FILL).find((k) => !p.seats[k]) ?? -1);
   if (free < 0) throw Error("The table is full (8 seats)");
   const s: Seat = {
     id: o.id,
@@ -234,6 +239,7 @@ export function addSeat(p: Poker, o: { id: string; name: string; outfit?: Outfit
     outfit: o.outfit ?? "classic",
     gear: o.gear ?? { paddle: 0, shoes: 0, eyes: 0 },
     bot: null,
+    screen: o.screen === true,
     stack: p.options.stack,
     bet: 0,
     committed: 0,
@@ -675,6 +681,15 @@ export function endNow(p: Poker, now = Date.now()) {
   say(p, "The host ended the game · this hand's bets went back");
   endGame(p, now);
 }
+/**
+ * Deal the next hand now instead of waiting for everyone to read the result. Only for a seat with
+ * no other person at the table: nobody else's reading time is cut short.
+ */
+export function dealNext(p: Poker, seatId: string, now = Date.now()) {
+  if (p.phase !== "playing" || p.paused || p.wait?.what !== "next") throw Error("The hand isn't over yet");
+  if (humans(p).some((s) => s.id !== seatId)) throw Error("Someone else is still looking at the result");
+  p.wait.at = now;
+}
 export function rematch(p: Poker, now = Date.now()) {
   if (p.phase !== "over") throw Error("The game is still going");
   startGame(p, now);
@@ -928,6 +943,7 @@ function seatView(s: Seat): SeatView {
     gear: s.gear,
     bot: !!s.bot,
     ...(s.bot ? { level: s.bot.level, style: s.bot.style } : {}),
+    ...(s.screen ? { screen: true as const } : {}),
     stack: s.stack,
     bet: s.bet,
     committed: s.committed,
@@ -946,8 +962,8 @@ function seatView(s: Seat): SeatView {
   };
 }
 /**
- * The snapshot one viewer may see. `seat`: the viewer's own seat number (a phone), or null for
- * the TV, a spectator display or anyone else. Only that seat's hole cards are added; every other
+ * The snapshot one viewer may see. `seat`: the viewer's own seat number (a phone, or a screen whose
+ * player took a seat there), or null for the TV, a spectator display or anyone else. Only that seat's hole cards are added; every other
  * seat carries a card count and, only after the rules turn them up, `shown`.
  */
 export function pokerView(p: Poker, seat: number | null, now = Date.now()): PokerView {

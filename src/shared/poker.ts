@@ -250,6 +250,8 @@ export type SeatView = {
   outfit: string;
   gear: { paddle: number; shoes: number; eyes: number };
   bot: boolean;
+  /** Played from a computer's own screen, with no phone. */
+  screen?: true;
   level?: BotLevel;
   style?: BotStyle;
   stack: number;

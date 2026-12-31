@@ -395,6 +395,26 @@ export function joinPokerSeat(r: Room, name: string, credential: string | undefi
   r.sessions.set(key, { role: "controller", playerId: seat.id, expires: Date.now() + 86400000, lastSeq: -1, lastInput: 0 });
   return { credential: key, player: { id: seat.id, name: seat.name, seat: seat.seat }, seq: -1 };
 }
+/**
+ * The seat a session plays: a phone's own, or the one its person took at a screen. A screen nobody
+ * sat down at has none. This is what decides whose hole cards a session is sent.
+ */
+export function pokerSeatOf(r: Room, s?: Session) {
+  return (s?.playerId && r.poker?.seats.find((x) => x?.id === s.playerId)) || null;
+}
+/**
+ * The person at this screen (the host's, or another display) sits down with no phone. One seat a
+ * screen: asked again, after a reload say, it gives the same seat, stack and cards back.
+ */
+export function sitAtScreen(r: Room, s: Session, name: string, outfit: Outfit, gear: Gear, account: string | null) {
+  const p = r.poker!;
+  if (s.role === "controller") throw Error("This phone has its own seat");
+  const had = pokerSeatOf(r, s);
+  const seat = had ? pokerRejoin(p, had.id) : addPokerSeat(p, { id: token().slice(0, 10), name, outfit, gear, account, screen: true });
+  s.playerId = seat.id;
+  setPokerAccount(p, seat.id, account);
+  return seat;
+}
 /** A phone joins (or rejoins) a derby room as a bat. Rejoining keeps the round and the scores. */
 export function joinDerbyPhone(r: Room, name: string, hand: "left" | "right", credential: string | undefined) {
   const d = r.derby!;

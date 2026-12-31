@@ -168,17 +168,19 @@ import {
   stepDerby,
   toLobby as derbyLobby,
 } from "./derby.ts";
-import { createPokerRoom, joinPokerSeat } from "./rooms.ts";
+import { createPokerRoom, joinPokerSeat, pokerSeatOf, sitAtScreen } from "./rooms.ts";
 import {
   act as pokerAct,
   addBot as pokerAddBot,
   background as pokerBackground,
   cycleStyle as pokerStyle,
+  dealNext as pokerNext,
   endNow as pokerEnd,
   forceNextHand,
   leaveSeat as pokerLeave,
   pausePoker,
   pokerView,
+  presence as pokerPresence,
   rematch as pokerRematch,
   removeBot as pokerRemoveBot,
   setOptions as pokerOptions,
@@ -321,7 +323,8 @@ async function auth(req: any, res: ServerResponse, u: URL, path: string, ip: str
 }
 /**
  * A room's snapshot for one viewer. Fishing only shares a catch book with its owner. Poker is a hidden-information game: a phone gets public state plus
- * only its own hole cards; the TV, displays and anyone else get public state only.
+ * only its own hole cards, and so does a screen whose person sat down there with no phone; every
+ * other TV, display or anyone else gets public state only.
  */
 function view(r: Room, s?: Session) {
   const snapshot = gameView(r, s);
@@ -333,8 +336,7 @@ function view(r: Room, s?: Session) {
 }
 function gameView(r: Room, s?: Session) {
   if (r.poker) {
-    const seat = s?.role === "controller" && s.playerId ? (r.poker.seats.find((x) => x?.id === s.playerId)?.seat ?? null) : null;
-    return { code: r.code, game: "poker", state: pokerView(r.poker, seat), serverTime: Date.now() };
+    return { code: r.code, game: "poker", state: pokerView(r.poker, pokerSeatOf(r, s)?.seat ?? null), serverTime: Date.now() };
   }
   if (r.bomber)
     return { code: r.code, game: "bomber", state: bomberView(r.bomber), serverTime: Date.now() };
@@ -747,7 +749,7 @@ const server = createServer(async (req, res) => {
       if (path === "/api/join" && req.method === "POST") {
         const a = await body(req);
         if (attemptFor(r) && (a.role === "display" || (!a.credential &&
-          [...r.sessions.values()].some(s => s.role === "controller" && s.expires > Date.now()))))
+          [...r.sessions.values()].some(s => (s.role === "controller" || pokerSeatOf(r, s)) && s.expires > Date.now()))))
           return json(res, {error:"Daily Sportle is for one player"}, 409);
 
         if (a.role === "display" && r.sun) {
@@ -1004,7 +1006,7 @@ const server = createServer(async (req, res) => {
           completeDaily(r, true);
           return json(res, {ok:true});
         }
-        if (/(?:options|rules|select|instant|settings|layout|force|demo|skip|bot|unbot|botstyle|order|team|lobby|retry|again|rematch|end|map|next)$/.test(path) && !["/api/derby/next", "/api/derby/skip", "/api/bomber/skip"].includes(path))
+        if (/(?:options|rules|select|instant|settings|layout|force|demo|skip|bot|unbot|botstyle|order|team|lobby|retry|again|rematch|end|map|next)$/.test(path) && !["/api/derby/next", "/api/derby/skip", "/api/bomber/skip", "/api/poker/next"].includes(path))
           return json(res, {error:"Daily setup is fixed. Start a fresh attempt to retry."}, 409);
         if (path === "/api/start" && (daily.result || daily.gaveUp))
           return json(res, {error:"Start a fresh Daily attempt"}, 409);
@@ -1132,7 +1134,34 @@ const server = createServer(async (req, res) => {
         return json(res, { accepted: acceptMove(r, session, a) });
       if (r.poker) {
         const p = r.poker;
-        const mine = session.role === "controller" && session.playerId ? p.seats.find((x) => x?.id === session.playerId) : undefined;
+        const mine = pokerSeatOf(r, session),
+          screen = session.role !== "controller";
+        // The person at this screen sits down with no phone (or, after a reload, sits down again).
+        if (path === "/api/poker/seat" && screen) {
+          if (!mine && daily && p.seats.some((s) => s && !s.bot)) return json(res, { error: "Daily Sportle is for one player" }, 409);
+          if (!mine && session.role === "display") {
+            // Anyone with the code can open a display, so its seats are limited as a typed code's are.
+            const key = "join:" + ip;
+            let b = rate.get(key);
+            if (!b || Date.now() - b.t > 60000) rate.set(key, (b = { t: Date.now(), n: 0 }));
+            if (++b.n > 15) return json(res, { error: "Too many tries; wait a minute" }, 429);
+          }
+          const seat = sitAtScreen(
+            r,
+            session,
+            (typeof a.name === "string" && a.name.trim().slice(0, 16)) || "Player",
+            (OUTFITS.some((o) => o.id === a.outfit) ? a.outfit : "classic") as Outfit,
+            cleanGear(a.gear),
+            currentAccount(req)?.id ?? null,
+          );
+          return json(res, { ok: true, seat: seat.seat });
+        }
+        // A phone says it's there with its input packets; a screen that plays, with this.
+        if (path === "/api/poker/here" && mine) return json(res, { ok: pokerPresence(p, mine.id) });
+        if (path === "/api/poker/next" && mine) {
+          pokerNext(p, mine.id);
+          return json(res, { ok: true });
+        }
         if (path === "/api/poker/act") {
           if (!mine) return json(res, { error: "Take a seat first" }, 403);
           if (!Number.isFinite(a.t) || Math.abs(Date.now() - a.t) > 15000) return json(res, { accepted: false, error: "Stale action" });
@@ -1149,7 +1178,9 @@ const server = createServer(async (req, res) => {
         }
         if (path === "/api/poker/leave" && mine) {
           pokerLeave(p, mine.id);
-          r.sessions.delete(key);
+          // A screen stays on as the table; it just has no seat (and no cards) any more.
+          if (screen) session.playerId = undefined;
+          else r.sessions.delete(key);
           return json(res, { ok: true });
         }
         if (path === "/api/background" && mine) {

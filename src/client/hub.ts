@@ -201,7 +201,7 @@ const CARDS: Card[] = [
   { id: "playBoxing", tag: "a", href: "/boxing", name: "Boxing", line: "Your phone is the glove", who: "1–2 players · or train", art: BOX_ART, cls: "box" },
   { id: "playGolf", tag: "a", href: "/golf", name: "Golf", line: "Your phone is the club", who: "1–4 players · take turns · or practise", art: GOLF_ART, cls: "golf" },
   { id: "playDerby", tag: "a", href: "/derby", name: "Home Run Derby", line: "Your phone is the bat", who: "1 player · or pass-and-play 2–4", art: DERBY_ART, cls: "derby" },
-  { id: "playPoker", tag: "a", href: "/poker", name: "Poker", line: "Your phone is your hand", who: "2–8 players · bots · online · play chips only", art: POKER_ART, cls: "poker" },
+  { id: "playPoker", tag: "a", href: "/poker", name: "Poker", line: "Your phone is your hand", who: "1–8 players · phone or computer · play chips only", art: POKER_ART, cls: "poker" },
   { id: "playGlide", tag: "a", href: "/glide", name: "Sky Glide", line: "Your phone is the yoke", who: "1–8 players · split screen · bots", art: GLIDE_ART, cls: "glide" },
   { id: "playJets", tag: "a", href: "/jets", name: "Sky Aces", line: "Your phone is the flight stick", who: "1–8 players · 16 jets · split screen · online", art: JETS_ART, cls: "jets" },
   { id: "playBomber", tag: "a", href: "/bomber", name: "Bomber Missions", line: "Fly a story through aviation history", who: "1–3 crew phones · 12 missions · pilot, gunner, navigator", art: BOMBER_ART, cls: "bomber" },
