@@ -46,6 +46,10 @@ export function targetOf(g: Sun, reach: number, cone = 0.55): Foe | null {
   }
   return best;
 }
+/** How long the blade in hand takes to be ready again after a cut. */
+export const readyIn = (g: Sun) => C.ready * sword(g).gap;
+/** A parry, a clash or a perfect dodge: the answer never has to wait for the blade. */
+export const readied = (g: Sun) => { g.readyAt = Math.min(g.readyAt, g.time); };
 export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   if (g.phase !== "play" || g.paused || !g.armed || g.mode === "fall" || (g.mode === "still" && !g.ride) || g.stun > 0 || g.down) return false;
   // The leader's sword answers for the party.
@@ -62,17 +66,23 @@ export function startSwing(g: Sun, s: Slash, now = Date.now()) {
         Object.assign(ask, { on: side, at: g.time, p: s.p });
         event(g, "ready");
       }
-    } else if (since > 0.4 && g.time - g.swingAt > 0.4) {
+    } else if (since > 0.4 && g.time - Math.max(g.swingAt, ask.asked) > 0.4) {
       ask.sworn = true;
       event(g, "swear");
     }
+    ask.asked = g.time;
   }
   // A brisk wind-up can look like a soft cut the other way. The real cut, clearly harder and
   // reversed, takes its place as long as nothing was struck.
   const old = g.swing,
     windup = !!old && !old.hit.size && !old.stopped && old.k === "slash" && s.k === "slash" && old.p < 0.35 && s.p > old.p + 0.12 && old.dx * s.dx + old.dy * s.dy < -0.3;
   if (windup) g.cuts.pop();
-  else if (g.time - g.swingAt < C.gap * sword(g).gap || (old && old.t < old.dur * 0.5)) return false;
+  else if (g.time < g.readyAt || (old && old.t < old.dur * 0.5)) {
+    // Only just too soon: it is made the moment the blade is ready. Sooner than that is lost.
+    if (g.readyAt - g.time <= C.early) g.early = { s, now };
+    return false;
+  }
+  g.early = null;
   // A cut always answers. Drawing from the sheath is quick; dropping a gun for the sword is not.
   const quick = !g.drawn && g.kit.arm === "blade";
   toBlade(g);
@@ -96,6 +106,7 @@ export function startSwing(g: Sun, s: Slash, now = Date.now()) {
   const phone = byPhone(g, now);
   g.swing = { ...s, t: phone ? C.swing * 0.16 : 0, dur: C.swing, hit: new Set(), charged: g.focus >= 1 || iai >= 1 ? 1 : 0, style: swingStyle(s, { counter: g.time < g.counter, quick, charged: g.focus >= 1, dodge: g.dodge?.k ?? null, floor: g.floor, speed: Math.hypot(g.vx, g.vz) }), quick, tired, repeat, stopped: false };
   g.swingAt = g.time;
+  g.readyAt = g.time + readyIn(g);
   if (g.focus >= 1) event(g, "charge");
   g.focus = 0;
   g.drawn = true;
@@ -187,25 +198,6 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
     f.prey = g.seat;
     f.preyAt = g.time;
   }
-  // Anyone who knows a sword reads a flurry: swing without a pause and the blade is turned aside
-  // and answered. Openings, gathered light and cuts with a breath between them are never punished.
-  let run = 1;
-  for (let i = g.cuts.length - 1; i > 0 && g.cuts[i].t - g.cuts[i - 1].t < 0.52; i--) run++;
-  const hasty = run >= (g.level === "story" ? 5 : 4);
-  if (hasty && !open && g.time >= g.counter && f.s !== "strike" && s.charged < 1 && unseen === 1 && READERS.has(f.k)) {
-    event(g, "block", at, 1);
-    if (g.swing) g.swing.stopped = true;
-    g.stop = Math.max(g.stop, 0.06);
-    g.stun = Math.max(g.stun, 0.3);
-    g.sta = Math.max(0, g.sta - 12);
-    g.cuts = [];
-    if (f.s !== "wind") f.next = g.time;
-    if (!g.props.hintHaste) {
-      g.props.hintHaste = 1;
-      say(g, f.k === "nahl" ? "NAHL SEFANE: You are cutting the wind. Stop. Wait for me." : "Too many cuts, too fast: it turns them aside. Wait for the opening.");
-    }
-    return;
-  }
   // A tower shield covers everything ahead of it. A gathered cut throws it wide.
   if (shielded(f) && !open && f.s !== "strike" && front > 0.25 && unseen === 1) {
     event(g, "block", at, 0.8, "shield");
@@ -268,9 +260,9 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   if (boss) grudge(g, f, dealt);
   f.poise += d.stagger * blade.poise * (f.ward > 0 ? 0.3 : 1);
   if (line !== null) f.lines = [...f.lines, line].slice(-3);
-  event(g, "hit", at, reinforced ? 0.15 : clamp(dealt / 46, 0.16, 1), reinforced ? "hard" : weak ? "weak" : open ? "open" : "");
+  event(g, "hit", at, reinforced ? 0.15 : clamp(dealt / C.solid, 0.16, 1), reinforced ? "hard" : weak ? "weak" : open ? "open" : "");
   // The world holds its breath for as long as the blow deserves, and no longer.
-  g.stop = Math.max(g.stop, C.hitstop + C.hitstopHard * clamp(dealt / 46, 0, 1) * (reinforced ? 0.2 : 1));
+  g.stop = Math.max(g.stop, C.hitstop + C.hitstopHard * clamp(dealt / C.solid, 0, 1) * (reinforced ? 0.2 : 1));
   if (f.k === "dummy" || f.k === "partner") {
     f.hp = spec.hp;
     if (f.k === "dummy") {
@@ -298,7 +290,7 @@ export function strikeFoe(g: Sun, f: Foe, s: { dx: number; dy: number; p: number
   else if (d.stagger > 14 && f.s !== "strike" && !reinforced && f.k !== "guardian" && !boss && !(f.k === "sentinel" && f.s === "wind")) {
     f.s = "stagger";
     f.a = 0;
-    f.span = 0.34;
+    f.span = C.flinch;
     f.atk = null;
     const n = Math.hypot(f.x - g.x, f.z - g.z) || 1;
     f.x += ((f.x - g.x) / n) * 0.18;
@@ -400,7 +392,6 @@ function staged(g: Sun): Cuttable[] {
   if (g.mission === "shadow")
     return [
       ...TOLL_LAMPS.map(([x, z], i) => ({ id: "lamp" + i, x: TOLL.x + x, y: TOLL.y, z: TOLL.z + z, half: 0, r: 0.45, line: null })),
-      ...(g.stage === "cells" ? TOLL_CELLS.map((c) => ({ id: c.id, x: c.x, y: TOLL.y, z: c.z, half: 2.6, r: 0.8, line: null })) : []),
     ];
   // The ropes that hold the great mirrors.
   if (g.mission === "mirrors" && g.stage === "glare") return TIES.map((t) => ({ id: t.id, x: FIELD.x + t.x, y: height(FIELD.x + t.x, FIELD.z + t.z), z: FIELD.z + t.z, half: 0, r: 0.6, line: null }));
@@ -425,6 +416,7 @@ export function strikePlayer(g: Sun, f: Foe, a: Attack): "miss" | "parry" | "blo
     g.sta = Math.min(C.stamina, g.sta + 14);
     g.focus = Math.min(1, g.focus + 0.5);
     g.riposte = g.time + 1.8;
+    readied(g);
     if (skilled(g, "mending")) g.hp = Math.min(C.health, g.hp + 6);
     if (a.shot) {
       // Sent back down its own line.
@@ -884,7 +876,16 @@ export function stepPlayer(g: Sun, dt: number, now = Date.now()) {
   const before = bladeWorld(g);
   if (g.swing) {
     g.swing.t += dt * (g.swing.stopped ? 1.6 : 1);
-    if (g.swing.t >= g.swing.dur) g.swing = null;
+    if (g.swing.t >= g.swing.dur) {
+      // A twitch of the wrist that met nothing, such as a wind-up, doesn't hold up the real cut.
+      if (g.swing.p < 0.35 && !g.swing.hit.size && !g.swing.stopped) readied(g);
+      g.swing = null;
+    }
+  }
+  if (g.early && g.time >= g.readyAt) {
+    const e = g.early;
+    g.early = null;
+    startSwing(g, e.s, e.now);
   }
   poseBlade(g, dt, now);
   if (g.swing) sweep(g, before, bladeWorld(g));

@@ -123,6 +123,7 @@ export function slipped(g: Sun, f: Foe) {
   d.clean = true;
   g.evade = DODGE.slow;
   g.counter = g.time + DODGE.counter;
+  g.readyAt = Math.min(g.readyAt, g.time);
   g.sta = Math.min(100, g.sta + DODGE.reward);
   g.focus = Math.min(1, g.focus + 0.35);
   // The next dodge is ready at once, and whoever swung has overreached.

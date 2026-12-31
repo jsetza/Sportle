@@ -166,7 +166,7 @@ function enter(g: Sun, s: string, resumed: boolean) {
   if (g.sled) for (const p of g.party) if (p !== g) startSled(g, p);
   if (g.mode === "ride") seatRiders(g, true);
 }
-type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold" };
+type Thing = { x: number; y: number; z: number; t: string; r: number; go: () => void; act?: "interact" | "slash" | "hold"; door?: boolean };
 export type Scene = { enter?: (g: Sun, resumed: boolean) => void; step?: (g: Sun, dt: number) => void; things?: (g: Sun) => Thing[] };
 /** Missions live in several files; which one makes no difference to play. */
 const sceneOf = (g: Sun): Scene | undefined => SCENES[g.mission + "." + g.stage] ?? MORE[g.mission + "." + g.stage] ?? FIELD_SCENES[g.mission + "." + g.stage] ?? SAGA[g.mission + "." + g.stage] ?? ASSAULT[g.mission + "." + g.stage] ?? SPIRE_SCENES[g.mission + "." + g.stage] ?? OCCUPATION[g.mission + "." + g.stage] ?? AFTER_SCENES[g.mission + "." + g.stage];
@@ -1198,7 +1198,7 @@ function inReach(g: Sun, scene: Scene) {
     if (d < t.r && (!best || d < Math.hypot(best.x - g.x, best.z - g.z))) best = t;
   }
   if (best) {
-    g.prompt = { x: best.x, y: best.y, z: best.z, t: best.t, act: best.act ?? "interact" };
+    g.prompt = { x: best.x, y: best.y, z: best.z, t: best.t, act: best.act ?? "interact", ...(best.door ? { door: true } : {}) };
     // One-handed play takes what it walks up to.
     if (pressed(g, "interact") || (g.cinema && Math.hypot(best.x - g.x, best.z - g.z) < 1.6 && g.st > 1)) {
       best.go();

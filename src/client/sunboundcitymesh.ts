@@ -15,7 +15,9 @@ const IVORYWALL: Skin = { ...SKIN.sandstone, c: [0.66, 0.68, 0.67], rough: 0.5 }
   CERAMIC: Skin = { ...SKIN.ivory, c: [0.95, 0.94, 0.9], rough: 0.2 },
   SLATE: Skin = { ...SKIN.darkStone, c: [0.24, 0.26, 0.27], rough: 0.4 },
   LIFT: Skin = { ...SKIN.ember, c: [0.62, 0.86, 1], glow: 7 },
-  BRASS: Skin = { ...SKIN.gold, c: [0.72, 0.55, 0.28] };
+  BRASS: Skin = { ...SKIN.gold, c: [0.72, 0.55, 0.28] },
+  LAMP: Skin = { ...AMBER, c: [1, 0.74, 0.42], glow: 5 },
+  TREAD: Skin = { ...SKIN.sandstone, c: [0.6, 0.63, 0.62], rough: 0.7 };
 /** Middle of the hanging city, from the bridge's deck, and how wide it is. */
 const MID = { x: 0, z: -178, r: 232 };
 /** The seven lift engines: one under the middle, six round it. */
@@ -92,7 +94,12 @@ export function crownDress(b: Builder) {
   for (const s of [-1, 1]) b.use(BRASS).tube([[(s * w) / 2, 1.22, z0], [(s * w) / 2, 1.22, z1]], 0.07, 7).use(COLD).tube([[(s * w) / 2, 0.7, z0], [(s * w) / 2, 0.7, z1]], 0.04, 5);
   // Its gate end, where Seven's arm bites; and the frame the barrier runs in.
   b.use(COLD).box([0, -0.35, 94.5], 5.2, 0.5, 6.4, 0.08);
-  for (const s of [-1, 1]) { b.box([s * 3.2, 1.2, z1 - 0.4], 0.8, 2.9, 0.8, 0.1); b.use(IVORYWALL).box([s * 4.9, 2.6, C.barrier.z], 0.9, 6.4, 1.5, 0.1).use(COLD); }
+  const e = C.ramp.gate;
+  for (const s of [-1, 1]) {
+    b.box([s * e.x, e.h - 1.45, e.z], e.w, 2.9, e.w, 0.1).box([(s * (e.x + w / 2)) / 2, 0.56, z1], w / 2 - e.x, 1.12, 0.16, 0.03).use(BRASS).box([(s * (e.x + w / 2)) / 2, 1.18, z1], w / 2 - e.x + 0.2, 0.1, 0.24, 0.03);
+    b.use(LAMP).box([s * e.x, e.h - 0.3, e.z + e.w / 2 + 0.02], 0.5, 0.12, 0.06, 0.02).box([s * e.x, e.h - 0.3, e.z - e.w / 2 - 0.02], 0.5, 0.12, 0.06, 0.02).use(COLD);
+    b.use(IVORYWALL).box([s * 4.9, 2.6, C.barrier.z], 0.9, 6.4, 1.5, 0.1).use(COLD);
+  }
   b.use(IVORYWALL).box([0, 5.6, C.barrier.z], 10.6, 0.8, 1.5, 0.12).use(COOL).box([0, 5.1, C.barrier.z], 8, 0.08, 0.3, 0.02);
   // ——— the gatehouse: two rooms, a wheel in each, and a passage between ———
   const wall = (x: number, z: number, ww: number, d: number, h: number, s = IVORYWALL) => {
@@ -152,6 +159,35 @@ export function crownDress(b: Builder) {
   b.use(BRASS).tube([[39, 1.1, -46.8], [39, 1.1, -33.6]], 0.05, 6);
   for (let z = -46; z < -33; z += 2.6) b.use(COLD).box([39, 0.55, z], 0.1, 1.1, 0.1, 0.02);
 }
+/**
+ * Seven's boarding ramp, let down on the bridge: pale treads you can see in the rain, a painted edge,
+ * a lit rail each side and beams under it. Made from the same numbers as the floor and rails people
+ * are stopped by (`CITY.ramp`), so what is drawn and what holds you are one thing. Origin: the bridge's deck.
+ */
+export const boardramp = () => build((b) => {
+  const { z0, z1, w, rail } = CITY.ramp, r = rand(77), n = Math.round((z0 - z1) / 0.85), d = (z0 - z1) / n;
+  for (let i = 0; i < n; i++) {
+    const z = z1 + (i + 0.5) * d;
+    b.use(tint(TREAD, 0.9 + r() * 0.2)).box([0, -0.05, z], w - 0.7, 0.1, d - 0.05, 0.02);
+    // A raised batten on every tread, to put a boot against.
+    b.use(COLD).box([0, 0.006, z], w - 1.1, 0.03, 0.07, 0.01);
+    for (const s of [-1, 1]) b.use(i % 2 ? { ...SKIN.hull, c: [0.12, 0.12, 0.12] } : { ...SKIN.hull, c: [0.95, 0.66, 0.12], rough: 0.5 }).box([s * (w / 2 - 0.17), -0.04, z], 0.34, 0.12, d, 0.015);
+  }
+  for (const s of [-1, 0, 1]) b.use(COLD).box([s * (w / 2 - 0.4), -0.32, (z0 + z1) / 2], 0.3, 0.44, z0 - z1, 0.05);
+  for (let z = z1 + 1.2; z < z0; z += 2.4) b.box([0, -0.4, z], w - 0.6, 0.22, 0.24, 0.04);
+  for (const s of [-1, 1]) {
+    const x = (s * (w + 0.2)) / 2;
+    for (let i = 0; i <= 5; i++) { const z = z1 + 0.5 + ((z0 - z1 - 1) * i) / 5; b.use(IVORYWALL).box([x, rail / 2 - 0.05, z], 0.2, rail + 0.1, 0.2, 0.04).use(LAMP).box([x - s * 0.11, rail - 0.16, z], 0.05, 0.14, 0.14, 0.015); }
+    b.use(BRASS).tube([[x, rail + 0.06, z1], [x, rail + 0.06, z0]], 0.07, 8).use(COLD).tube([[x, 0.68, z1], [x, 0.68, z0]], 0.045, 6).tube([[x, 0.34, z1], [x, 0.34, z0]], 0.045, 6);
+  }
+});
+/** What closes the ship's end of it once she has gone: a gate of bars with a red lamp. */
+export const boardgate = () => build((b) => {
+  const { z0, w } = CITY.ramp;
+  b.use(COLD); for (let i = 0; i <= 10; i++) b.box([(i / 10 - 0.5) * w, 1.45, z0], 0.12, 2.9, 0.16, 0.03);
+  for (const y of [0.12, 1.5, 2.86]) b.box([0, y, z0], w + 0.3, 0.2, 0.26, 0.05);
+  b.use({ ...SKIN.ember, c: [1, 0.16, 0.08], glow: 4 }).box([0, 1.5, z0 - 0.17], 0.9, 0.14, 0.05, 0.02);
+});
 /** The jammed barrier: a curtain of bars, lifted by Tavi and whoever is beside her. Origin at its foot. */
 export const barrier = () => build((b) => { b.use(COLD); for (let x = -4.1; x <= 4.1; x += 0.68) b.box([x, 1.3, 0], 0.16, 2.6, 0.2, 0.03); for (const y of [0.14, 1.3, 2.5]) b.box([0, y, 0], 8.6, 0.24, 0.34, 0.05); b.use({ ...SKIN.crimson }).box([0, 1.3, 0.2], 1.3, 0.5, 0.04, 0.01); });
 /** The great arch: two leaves of ivory hinged at the ground (bones 0 and 1), which lie down in the street when they give. */
@@ -159,13 +195,18 @@ export const greatarch = () => build((b) => { for (const [bone, s] of [[0, -1], 
 /** A gate wheel, facing +z, with a raised tick on its rim; the ring it is read against is `wheelring`. */
 export const gatewheel = () => build((b) => { b.use(BRASS).tube(Array.from({ length: 31 }, (_, i) => { const a = (i / 30) * Math.PI * 2; return [Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0] as V3; }), 0.055, 8, false); for (let i = 0; i < 5; i++) b.at([0, 0, 0], turnZ((i / 5) * Math.PI * 2), () => { b.box([0, 0.36, 0], 0.07, 0.7, 0.06, 0.015); b.use(COLD).box([0, 0.84, 0], 0.1, 0.16, 0.09, 0.02).use(BRASS); }); b.use(CERAMIC).box([0, 0.9, 0.05], 0.13, 0.3, 0.1, 0.02); b.use(COLD).at([0, 0, 0], turnX(Math.PI / 2), () => b.lathe([[-0.4, 0.13], [0.1, 0.16], [0.14, 0.08]], 12)); });
 export const wheelring = () => build((b) => { b.use(IVORYWALL).at([0, 0, -0.22], turnX(Math.PI / 2), () => b.lathe([[-0.12, 1.24], [0.06, 1.24], [0.06, 1.05], [-0.12, 1.05]], 30, true, false)); for (let i = 0; i < 5; i++) b.at([0, 0, -0.14], turnZ((i / 5) * Math.PI * 2), () => b.use(i === 0 ? { ...AMBER, glow: 2.4 } : COLD).box([0, 1.14, 0], i ? 0.06 : 0.12, 0.17, 0.05, 0.01)); b.use(COLD).box([0, -1.1, -0.3], 0.5, 1.5, 0.4, 0.06); });
-/** One of the two last standards: a square of iron-coloured cloth on a tall pole. Bone 1 is the pole above the cut, with the cloth. */
+/**
+ * One of the two last standards: a great red flag on a tall pole, the only red cloth in a square of
+ * blue ones, with a lit band where the pole is to be cut. Bone 1 is the pole above the cut, with the cloth.
+ */
 export const laststandard = () => build((b) => {
   b.use(COLD, 0).lathe([[0, 0.7], [0.3, 0.6], [0.4, 0.16], [1.3, 0.13]], 10, true);
   b.use(COLD, 1).lathe([[1.3, 0.13], [7.6, 0.09], [7.9, 0.16], [8.2, 0.02]], 9).box([0, 7.4, 0], 3, 0.14, 0.14, 0.03);
+  b.use({ ...AMBER, c: [1, 0.6, 0.18], glow: 5 }, 0).lathe([[1.08, 0.17], [1.28, 0.17]], 12, true);
+  b.use({ ...AMBER, c: [1, 0.2, 0.08], glow: 5 }, 1).lathe([[7.95, 0.05], [8.05, 0.2], [8.3, 0.2], [8.4, 0.04]], 12, true);
   const n = 9;
   for (const s of [1, -1]) {
-    b.use({ ...SKIN.linen, c: [0.4, 0.46, 0.48] }, 1);
+    b.use({ ...SKIN.linen, c: [0.72, 0.06, 0.035], glow: 0.14 }, 1);
     b.cloth = (p) => Math.min(0.8, Math.max(0, (7.3 - p[1]) * 0.24));
     b.loft(Array.from({ length: n }, (_, j) => Array.from({ length: 7 }, (_, i) => [lerp(-1.42, 1.42, i / 6) * s, 7.34 - j * 0.5, 0.06 * s] as V3)), { open: true });
     b.cloth = null;

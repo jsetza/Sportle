@@ -7,6 +7,7 @@ import { BANNERS, BANNER_REACH, LINE, SAEL, SLABS, TERRACE, THAL, TOLL, TOLL_CEL
 import { missionOf } from "../shared/sunboundstory.ts";
 import type { ChoiceId } from "../shared/sunboundwar.ts";
 import { bossPhase } from "./sunboundai.ts";
+import { aimDoor, doorButtons } from "./sunbounddoors.ts";
 import { die } from "./sunboundfight.ts";
 import { at, echoes, next, put, rideFrom, stepRide, thing, type Scene } from "./sunboundmission.ts";
 import { SPECS, converse, byPhone, event, foeAlive, gapTo, nearest, quiet, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
@@ -73,7 +74,7 @@ const hits = (list: Sun["events"]) => list.filter((e) => e.k === "hit");
 // ——— answering with the blade ———
 export type Ask = { id: ChoiceId; q: string; a: string; an: string; b: string; bn: string; values: [string, string]; said: [string, string] };
 export function ask(g: Sun, c: Ask) {
-  if (!g.choice && !g.props.sworn) g.choice = { id: c.id, q: c.q, a: c.a, an: c.an, b: c.b, bn: c.bn, on: 0, sworn: false, at: -9, p: 0 };
+  if (!g.choice && !g.props.sworn) g.choice = { id: c.id, q: c.q, a: c.a, an: c.an, b: c.b, bn: c.bn, on: 0, sworn: false, at: -9, p: 0, asked: -9 };
   if (g.choice?.sworn) {
     const k = g.choice.on < 0 ? 0 : 1;
     (g.save.picks ??= {})[c.id] = c.values[k];
@@ -427,10 +428,7 @@ export const MORE: Record<string, Scene> = {
       const left = TOLL_CELLS.filter((c) => !g.props[c.id]).sort((a, b) => gapTo(g, a) - gapTo(g, b));
       g.goal!.n = 3 - left.length + " of 3";
       watchAlarm(g, dt);
-      if (left.length) {
-        Object.assign(g.goal!, { x: left[0].x - 1, z: left[0].z });
-        if (gapTo(g, left[0]) < 3.6) g.prompt = { x: left[0].x, y: TOLL.y + 1.6, z: left[0].z, t: "Cut the chains", act: "slash" };
-      }
+      if (left.length) aimDoor(g, g.goal!.n);
       const k = 3 - left.length;
       if (k > (g.props.freed ?? 0)) {
         g.props.freed = k;
@@ -441,7 +439,7 @@ export const MORE: Record<string, Scene> = {
       }
       if (!left.length) next(g);
     },
-    things: (g) => echoes(g, ["tally"]),
+    things: (g) => [...doorButtons(g), ...echoes(g, ["tally"])],
   },
   "shadow.mark": {
     enter(g, resumed) {

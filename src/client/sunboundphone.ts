@@ -554,6 +554,7 @@ export function phonePage() {
   });
   // ——— the Cut button: a tap cuts the way that works here, a flick across it cuts the way it went ———
   const cut = $("pCut");
+  let edgeWas = 0, dulled: Animation | null = null;
   let cutting = { id: -1, x: 0, y: 0, done: false, timer: 0 };
   const cutNow = (dx: number, dy: number, auto: boolean) => {
     if (cutting.done) return;
@@ -723,7 +724,12 @@ export function phonePage() {
     $("pBlade").hidden = gun || a.mode === "sled" || !!a.choice;
     if ($("pBlade").hidden) guard = false;
     word($("pCut"), a.reveal ? "Begin" : a.act === "slash" && a.prompt.length < 26 ? a.prompt : "Cut");
-    $("pCut").classList.toggle("now", a.act === "slash" || a.counter);
+    $("pCut").classList.toggle("now", (a.act === "slash" || a.counter) && !a.edge);
+    const left = a.edge ?? 0;
+    // Dark until the blade is ready again.
+    if (left > 0.04 && left > edgeWas) dulled = $("pCut").animate([{ opacity: 0.35 }, { opacity: 0.6 }], { duration: left * 1000 });
+    else if (left <= 0) dulled?.cancel();
+    edgeWas = left;
     $("pChoice").hidden = !a.choice;
     if (a.choice) document.querySelectorAll<HTMLElement>("[data-answer]").forEach((e, i) => word(e, a.choice![i]));
     $("pGo").hidden = a.mode !== "blade" || !!a.choice;

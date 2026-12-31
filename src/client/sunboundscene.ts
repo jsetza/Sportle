@@ -13,7 +13,8 @@ import { COMFORT, Gait, type Comfort } from "./sunboundwalk.ts";
 import { Tracks } from "./sunboundsand.ts";
 import { GEAR, GUN, POOL, aimDir, arcOf, isGun, type ArmId, type GunId } from "../shared/sunboundarms.ts";
 import { walkOn, standOf, BANNERS, BANNER_REACH, BOXES, courseOf, DISCS, ECHOES, GATES, JUGS, castWorld, discAt, gunshipAt, jarsIn, jarsSet, LINE, OBSTACLES, POSTS, PYLONS, RIDE_ROCKS, SAEL, SITES, SLABS, SLED_START, STONES, SUPPLIES, TEMPLE, TERRACE, THAL, TOLL, TOLL_CELLS, TOLL_LAMPS, WRECK, YARD, ground, height, ridePoint, siteAt, goneFrom, girth, heap, onBack, SADDLE, CARCASSES, TENTS } from "../shared/sunboundworld.ts";
-import { AT, AWAY } from "../shared/sunboundplaces.ts";
+import { AT, AWAY, BELLOWS } from "../shared/sunboundplaces.ts";
+import { FALL } from "../shared/sunboundspire.ts";
 import { Renderer, type Lighting, type ViewDraw } from "./renderer.ts";
 import { SnapClock, lean } from "./snapclock.ts";
 import { Motes, type Mote } from "./sunboundmotes.ts";
@@ -26,6 +27,7 @@ import { PlacesView } from "./sunboundplacesview.ts";
 import { LivesView } from "./sunboundlivesview.ts";
 import { ArchiveView, FALL_WANT } from "./sunboundarchive.ts";
 import { BURSTS, sortLights, strongest } from "./sunboundlights.ts";
+import { doorsOf } from "../shared/sunbounddoors.ts";
 import { HAVOC_WANT, Havoc } from "./sunboundhavoc.ts";
 import { ORRIS_WANT, OrrisView, awayShot } from "./sunboundorris.ts";
 import { atWar } from "./sunboundfront.ts";
@@ -48,7 +50,7 @@ const GEAR_UP = ["sandglass", "longnoon", "sinkstone", "seed", "flask", "jar", "
 /** Models each of the later missions needs ready before it starts. */
 const PLACE_WANT: Record<string, string[]> = Object.fromEntries(Object.entries({
   tempest: ["mastTop", "stormHeart", "stalker", "person:sentinel"],
-  sleeping: ["lantern", "valve", "person:folk", "person:folk2"],
+  sleeping: ["doorleaf:2.3x3.2", "lantern", "valve", "person:folk", "person:folk2"],
   caravan: ["hauler", "barricade", "stalker", "person:sentinel", "person:folk", "person:folk2"],
   siege: ["obolGate", "winch", "person:sentinel", "person:governor", "person:ally", "person:ally2"],
   fleet: ["engineCore", "warship", "person:sentinel"],
@@ -57,7 +59,7 @@ const PLACE_WANT: Record<string, string[]> = Object.fromEntries(Object.entries({
   garden: ["pathLight", "name:0", "name:1", "name:2", "name:3", "name:4", "stalker", "person:reflection"],
   blades: ["person:champion", "person:champion2", "person:ilsabet"],
   moon: ["relay", "stalker"],
-  descent: ["sled", "lamps", "warship", "rock:3", "rock:4", "rock:5", "rock:6", "person:sentinel", "person:ally", "person:ally2"],
+  descent: ["doorleaf:4.2x6.2", "sled", "lamps", "warship", "rock:3", "rock:4", "rock:5", "rock:6", "person:sentinel", "person:ally", "person:ally2"],
   sovereign: ["seal:0", "seal:1", "seal:2", "throne", "person:sentinel", "person:champion2", "person:sovereign", "person:folk", "person:folk2", "person:ally", "person:ally2", "person:nahl"],
 }).map(([m, l]) => [m, ["place:" + AT[m], ...l, ...SOLDIERS, ...GEAR_UP]]));
 
@@ -117,7 +119,7 @@ const rounded = (s: Sweep[]): Sweep[] => {
 };
 /** `shake` and `flash` run from 0 (none) to 1; `widen` lets the view open up in a crowd; `calm` keeps the camera steadier. */
 /** What stands in the desert whatever the mission, seen from almost anywhere in it. */
-const LAND = [...HAVOC_WANT, "gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
+const LAND = [...HAVOC_WANT, "doorbutton", "doorlamp", "gateway", "colossus", "stoneHand", "temple", "fortress", "city", "carcass", "standingStone", "thalStones", "yard", "toll", "tent", "well", "sael", "mirrors", "greatMirror", "sunTower", "sunEye", "sunRing", "scrub", "rock:3", "rock:4", "rock:5", "rock:6"];
 export type SceneOptions = { /** Film-like camera moves, 0..1; easing of the look; bumps taken out on the creature and the sled. */ cine: number; smooth: number; steadyWorm: number; steadySled: number; fov: number; calm: boolean; shake: number; flash: number; widen: boolean; /** Where the camera stands, and how often it takes a shot of its own (0 never, 1 great moments, 2 often). */ view: View; often: number; /** Cloaks that swing, or simply hang. */ cloth: boolean; /** How much the world smears when the head turns. */ blur: number; /** How much the body's own movement shows. */ move: Comfort; /** Sand in the air and marks left in it, 0.25 to 1. */ sand: number; /** Attack signals: 2 all, 1 only those that must be dodged, 0 none; and the set of colours. */ warn: number; palette: string };
 type Actor = { ease?: [number, number] | null; bones?: Float32Array; from?: V3; skip?: boolean; phase: number; pace: number; go: [number, number]; x: number; z: number; q: Q4; p: V3; cape: [number, number]; capeV: number; flash: number; glint: number; seen: number; /** Knocked by a blow: sideways, back, and how fast each is settling. */ knock: [number, number, number, number]; /** Reach of the great blow on its way (minus: all round). */ heavy: number; cloth?: Cloth; stance?: Stance; fighter?: Fighter; to?: number };
 
@@ -1979,6 +1981,22 @@ export class SunScene {
           const bow = v.stage === "oath" && v.props.sworn ? smooth(0.4, 2.2, v.st - v.props.sworn - i * 0.14) : 0;
           this.person(items, ["folk", "ally", "folk2"][i % 3], px, Math.max(height(px, pz), ground(px, pz, THAL.y + 1)), pz, Math.atan2(v.x - px, -(v.z - pz)), { stance: 0.2, lean: 0.4 * bow, nod: -0.4 * bow, hand: i % 3 === 1 ? { p: [0.27, 0.95, 0], q: qmul(rx(-2.6), rz(-0.1)) } : null });
         }
+    }
+    // The lit button beside every door there is to open here. It stays green for a breath, and goes with the door.
+    const shutDoors = doorsOf(v.mission, v.stage), nextDoor = v.mission === "sovereign" ? shutDoors.find((d) => this.cutAge(v, d.id) < 0) : null;
+    for (const d of shutDoors) {
+      const age = this.cutAge(v, d.id), q = ry(Math.PI - d.h), o = this.rel(d.x, d.y, d.z), far = Math.hypot(...o);
+      if (d.leaf && far < 160) {
+        const [lx, w, h] = d.leaf, turn = age < 0 ? 0 : 1.25 * smooth(0, 1.1, age), at = this.rel(lx, d.y - 1.35, d.z), m = new Float32Array(48);
+        matrix(m, 0, q, at);
+        for (const s of [-1, 1]) { const hinge: V3 = [(s * w) / 2, 0, 0], t = qmul(q, ry(-s * turn)); matrix(m, s < 0 ? 1 : 2, t, add(at, sub(qrot(q, hinge), qrot(t, hinge)))); }
+        items.push({ mesh: this.mesh("doorleaf:" + w + "x" + h), bones: m });
+      }
+      if (far > 60 || age > 0.5) continue;
+      const live = d.id === "kdoor" ? BELLOWS.every((b) => v.props[b.id]) : d.id === "blastdoor" ? v.props.boom !== undefined && v.st - v.props.boom >= FALL.doors : !nextDoor || nextDoor === d, beat = 0.75 + 0.35 * Math.sin(this.t * 4);
+      two("doorbutton", q, o, q, age < 0 ? o : [0, -900, 0], { glow: live ? beat : 0.12 });
+      if (age >= 0) items.push({ mesh: this.mesh("doorlamp"), bones: single(q, o, 1), glow: 1.4 });
+      if (live) this.puff({ x: d.x + Math.sin(d.h) * 0.16, y: d.y + 0.04, z: d.z - Math.cos(d.h) * 0.16, life: 0.05, s0: Math.min(0.8, 0.3 + far * 0.03), s1: Math.min(0.8, 0.3 + far * 0.03), ...(age < 0 ? { r: 0.7 * beat, g: 0.36 * beat, b: 0.1 } : { r: 0.12, g: 0.8, b: 0.35 }), a: -0.45, drag: 0 });
     }
     if (v.mission === "shadow") {
       TOLL_LAMPS.forEach(([lx, lz], i) => {

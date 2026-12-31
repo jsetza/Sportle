@@ -8,7 +8,7 @@
  * (sunboundbattle.ts); what goes to the displays is where the eighty companies are and what has
  * become of each person, never two thousand bodies. Pure functions, used by both ends.
  */
-import { clamp, lerp } from "./sunbound.ts";
+import { clamp, lerp, smooth } from "./sunbound.ts";
 import { CAPSULES, seeded } from "./sunboundfleet.ts";
 import { CROWN, HIGH, PORT, landAt } from "./sunboundshore.ts";
 
@@ -128,6 +128,12 @@ export function standing(id: number, b: Block, t: number, out: Stand = { x: 0, z
   const h = b.st === BACK ? b.h + Math.PI : b.h, f = Math.sin(h), g = -Math.cos(h);
   out.x = b.x + Math.cos(h) * u - f * back;
   out.z = b.z + Math.sin(h) * u - g * back;
+  // Nobody crosses to the capital except by its bridge, and in under its gatehouse: they close up for it, and spread out again in the square.
+  if (b.front === FRONT.city) {
+    const s = smooth(12, 26, out.z - CROWN.z);
+    // Those from the outside of the line fall in behind; and the ship's ramp is narrower again.
+    if (s) (out.z += s * Math.abs(out.x) * 0.55), (out.x = lerp(out.x, (out.x * lerp(3.7, 2.1, smooth(90, 94, out.z - CROWN.z))) / 23, s));
+  }
   out.h = b.h + turn;
   out.pace = pace;
   out.beat = beat;

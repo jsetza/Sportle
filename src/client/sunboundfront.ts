@@ -378,6 +378,8 @@ export class FrontView {
     const tilt = here && v.stage === "marshal" && v.props.tilt !== undefined ? 0.03 * Math.sin(Math.min(3, k.st - v.props.tilt)) * Math.exp(-(k.st - v.props.tilt) * 0.25) : 0;
     k.put("highorris", tilt ? rz(tilt) : QI, o, 1, { shadow: false, far: true });
     if (v.mission === "r_crown") k.put("place:crown", QI, o, 1);
+    // Seven's ramp stays where it was let down; once she is off, its far end is shut.
+    if (v.mission === "r_crown" && v.stage !== "climb") k.put("boardramp", QI, o, 1), v.stage !== "bridge" && k.put("boardgate", QI, o, 1);
     // What holds it up. The one that broke goes out, and the others take the weight.
     const rising = this.cue === "r_shore.victory" ? 1 + smooth(1.6, 3, this.r) * 2 : v.mission === "r_shore" && v.props.won ? 2.6 : 1;
     ENGINES.forEach((e, i) => {
@@ -925,6 +927,6 @@ const PIECES = ["spireparapet", "spirebuttress", "spiregantry", "spireawning", "
 export const FRONT_WANT: Record<string, string[]> = {
   r_drop: [...HULLS, ...CABIN, "shard", "lockplate", "lockjoint", "lockshutter", "lockhub", "stormspire", "spirearm", "spireeye", "spirevent", "spirepit", "warnring", "gunkeep", ...BLAST_WANT, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_drop, ...PIECES],
   r_shore: [...HULLS, ...CABIN, ...LANDS, ...RANKS_WANT, ...GROUND_WANT.r_shore, ...SPIRE_WANT, ...BARRAGE_WANT, ...BLAST_WANT],
-  r_crown: [...HULLS, ...CABIN, "boardarm", ...LANDS, "place:crown", "gunkeep", "siegehalf:0", "siegehalf:1", ...RANKS_WANT, ...GROUND_WANT.r_crown],
+  r_crown: ["loose:0", "loose:1", "loose:2", "loose:3", ...HULLS, ...CABIN, "boardarm", "boardramp", "boardgate", ...LANDS, "place:crown", "gunkeep", "siegehalf:0", "siegehalf:1", ...RANKS_WANT, ...GROUND_WANT.r_crown],
   r_line: ["rank:free", ...HULLS, ...CABIN, ...LANDS, "trooper:free", "trooper:free2", "trooper:bareheaded", "trooper:guard", "trooper:guard2", ...GROUND_WANT.r_line, ...PIECES, "stormspire", "spirestub", "spirepit", "spirestump", "spireshell", "patchroof", "gunkeep"],
 };

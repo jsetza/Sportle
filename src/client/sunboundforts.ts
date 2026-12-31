@@ -161,6 +161,32 @@ export const cell = () =>
     for (const s of [-1, 1]) for (let i = 0; i < 26; i++) { const k = i / 25 - 0.5; b.at([-0.14, 1.65 + k * 2.6 * s, k * 5.4], qmul(turnX(Math.atan2(-2.6 * s, 5.4)), turnZ(i % 2 ? Math.PI / 2 : 0)), () => b.box([0, 0, 0], 0.075, 0.03, 0.2, 0.01)); }
     b.use({ ...SKIN.ember, glow: 1.4 }, 1).box([-0.2, 1.65, 0], 0.1, 0.36, 0.36, 0.05, turnX(0.785));
   });
+/** The button beside a door: a brass plate with a lit knob the size of a palm. Bone 1 is the knob. Faces +z. */
+export const doorbutton = () =>
+  build((b) => {
+    b.use(SKIN.iron, 0).box([0, 0, 0.02], 0.5, 0.62, 0.08, 0.05);
+    b.use(SKIN.oldGold, 0).at([0, 0.04, 0.05], turnX(Math.PI / 2), () => b.lathe([[0, 0.21], [0.07, 0.2], [0.08, 0.15], [0.02, 0.145]], 22, true));
+    for (const s of [-1, 1]) for (const q of [-1, 1]) b.box([s * 0.19, q * 0.25, 0.07], 0.05, 0.05, 0.03, 0.01);
+    b.use({ ...SKIN.ember, c: [1, 0.62, 0.2], glow: 3.2 }, 1).at([0, 0.04, 0.06], turnX(Math.PI / 2), () => b.lathe([[0, 0.14], [0.08, 0.135], [0.12, 0.1], [0.13, 0.01]], 20, true));
+  });
+/** A door of two leaves in its frame, for walls that have none of their own: one metre wide and high, stretched to fit. Bones 0 frame, 1 and 2 the leaves, hinged at x -0.5 and 0.5. Faces +z, stands on y 0. */
+export const doorleaf = (size: string) => {
+  const [w, h] = size.split("x").map(Number);
+  return build((b) => {
+    b.use(SKIN.oldGold, 0).box([0, h + 0.12, 0], w + 0.6, 0.3, 0.34, 0.05);
+    for (const s of [-1, 1]) b.box([s * (w / 2 + 0.14), h / 2, 0], 0.3, h, 0.34, 0.05);
+    b.use({ ...SKIN.black }, 0).box([0, h / 2, -0.08], w, h, 0.04, 0.01);
+    for (const s of [-1, 1]) {
+      const x = (s * w) / 4;
+      b.use(SKIN.umber, s < 0 ? 1 : 2).box([x, h / 2, 0.02], w / 2 - 0.03, h - 0.04, 0.12, 0.03);
+      b.use(SKIN.iron, s < 0 ? 1 : 2);
+      for (const u of [0.16, 0.5, 0.84]) b.box([x, h * u, 0.09], w / 2 - 0.1, 0.12, 0.05, 0.02);
+      b.use(SKIN.oldGold, s < 0 ? 1 : 2).at([s * 0.16, 1.15, 0.11], turnX(Math.PI / 2), () => b.lathe([[-0.02, 0.08], [0.04, 0.07]], 12));
+    }
+  });
+};
+/** The same knob once it has been pressed. */
+export const doorlamp = () => build((b) => b.use({ ...SKIN.sea, c: [0.25, 1, 0.5], glow: 3.2 }).at([0, 0.04, 0.03], turnX(Math.PI / 2), () => b.lathe([[0, 0.14], [0.08, 0.135], [0.12, 0.1], [0.13, 0.01]], 20, true)));
 /** A length of the Throne's line across the desert, 24 m, faced both ways. */
 export const line = () =>
   build((b) => {

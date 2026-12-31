@@ -512,6 +512,9 @@ export type Sun = {
   armed: boolean;
   swing: Swing | null;
   swingAt: number;
+  /** When the blade is ready for its next cut, and a cut asked for a moment before that. */
+  readyAt: number;
+  early: { s: Slash; now: number } | null;
   /** Lines and times of recent cuts, newest last. */
   cuts: { line: number | null; t: number }[];
   dodge: { t: number; x: number; z: number; k: DodgeKind; safe: number; speed: number; dur: number; /** Where it began, and whether it has already been a perfect one. */ fx: number; fz: number; clean: boolean } | null;
@@ -559,7 +562,7 @@ export type Sun = {
   hush: boolean;
   /** Bosses stay inside this circle. */
   arena: { x: number; z: number; r: number } | null;
-  choice: { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1; sworn: boolean; /** When the last pick was made, and how hard that cut was. */ at: number; p: number } | null;
+  choice: { id: string; q: string; a: string; an: string; b: string; bn: string; on: -1 | 0 | 1; sworn: boolean; /** When the last pick was made, and how hard that cut was. */ at: number; p: number; /** When a side was last asked for, whether it counted or not. */ asked: number } | null;
   props: Record<string, number>;
   goal: { t: string; x: number; z: number; n?: string } | null;
   prompt: { x: number; y: number; z: number; t: string; act: "interact" | "slash" | "hold" | "" } | null;
@@ -637,7 +640,7 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
     tune: { n: 0, by: "", sens: 1.15, smooth: 1, slash: 1, buzz: 1, again: 0 }, soon: "", ready: "",
     bq: NEUTRAL, bp: [...REST], base: NEUTRAL, hp: C.health, burn: 0, lit: false, sta: C.stamina, staAt: -9, hurtAt: -9, focus: 0,
     hints: 1, coach: { tip: null, n: 0, tries: 0, teach: null, slow: 0, rest: 0 },
-    guard: false, guardAt: -9, guardLine: null, pose: null, iai: 0, poseAsk: 0, auto: false, drawn: true, armed: true, swing: null, swingAt: -9, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
+    guard: false, guardAt: -9, guardLine: null, pose: null, iai: 0, poseAsk: 0, auto: false, drawn: true, armed: true, swing: null, swingAt: -9, readyAt: -9, early: null, cuts: [], dodge: null, dodgeAsk: -9, dodgeAt: -9, evade: 0, counter: -9, assist: 1, stun: 0,
     lock: 0, aside: 0, lookedAt: -9, stop: 0, slow: 0, ab: 0, cool: [0, 0, 0], foes: [], allies: [], kit: newKit(), pools: [], mirages: [], stones: [], beam: null, army: null, spire: null, wrath: null, op: null, blasts: [], tokenAt: 0, level: "warrior", riposte: -9, hush: false, arena: null, choice: null, props: {}, goal: null, prompt: null,
     fade: 0, bars: 0, sub: "", subUntil: 0, queue: [], line: 0, card: null, cardUntil: 0, events: [], eventId: 0,
     worm: null, trail: [], ride: null, sled: null, cinema: false, hand: 1, lastDir: "", lastKeys: -99,
@@ -653,7 +656,7 @@ export function newSun(save: unknown, seed: number, c?: CampaignId): Sun {
  */
 const OWN: ReadonlySet<keyof Sun> = new Set<keyof Sun>([
   "tune", "ready", "seat", "id", "name", "down", "viewed", "away", "x", "y", "z", "vx", "vy", "vz", "yaw", "pitch", "floor", "fallFrom", "bq", "bp", "base", "hp", "burn", "lit", "sta", "staAt", "hurtAt", "focus", "guard", "guardAt", "guardLine",
-  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "hints", "coach", "stun", "lock", "aside", "lookedAt", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "slots", "stepFoot", "buzz", "saves", "kit",
+  "drawn", "pose", "iai", "poseAsk", "auto", "swing", "swingAt", "readyAt", "early", "cuts", "dodge", "dodgeAsk", "dodgeAt", "evade", "counter", "assist", "hints", "coach", "stun", "lock", "aside", "lookedAt", "stop", "slow", "ab", "cool", "riposte", "prompt", "sled", "cinema", "hand", "lastDir", "lastKeys", "phone", "tv", "phoneSeen", "press", "pick", "save", "slots", "stepFoot", "buzz", "saves", "kit",
 ]);
 export function newFriend(lead: Sun, id: string, name: string, save: unknown): Sun {
   const g = newSun(save, 0, campaignOf(lead.save));

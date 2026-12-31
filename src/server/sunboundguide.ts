@@ -17,12 +17,13 @@ import {
 } from "../shared/sunboundplaces.ts";
 import { CITY, deedAt, GATE, HOME, PORT, SEVEN, skimmerAt } from "../shared/sunboundshore.ts";
 import { DOWN, DRUMS, LOCK, faceOf, showing } from "../shared/sunboundfleet.ts";
+import { doorsOf, type Door } from "../shared/sunbounddoors.ts";
 import { DIALS, DOCK, MARKET, PULSE, cartAt, padAt } from "../shared/sunboundafter.ts";
 import { endingOf } from "./sunboundafter.ts";
 import { asked } from "./sunboundoccupation.ts";
 import { flightMarks, wanted } from "./sunboundassault.ts";
 import { bare, escape, gripOf, hotAt, stuckFor } from "./sunboundspire.ts";
-import { BLUE, RETREAT, SLED, VAULT, handleAt, inVault, sledAt } from "../shared/sunboundspire.ts";
+import { BLUE, FALL, RETREAT, SLED, VAULT, handleAt, inVault, sledAt } from "../shared/sunboundspire.ts";
 import { STEPS as WORDS, type Guide, type GuideKind } from "../shared/sunboundguide.ts";
 import { BEAT } from "./sunboundmission.ts";
 import { crossing } from "./sunboundlight.ts";
@@ -88,6 +89,11 @@ const todo = <T extends { id: string } & Spot>(g: Sun, list: readonly T[]) => ch
 const cutStep = (g: Sun, list: readonly ({ id: string } & Spot)[], t = 0, more: Partial<Step> = {}): Step | null => {
   const o = todo(g, list);
   return o ? { k: "cut", t, what: o.id, spot: at(g, o), n: list.length - left(g, list).length, of: list.length, ...more } : null;
+};
+/** The button of the nearest door of this stage that is still shut. */
+const doorStep = (g: Sun, t: number, more: Partial<Step> = {}, ok: (d: Door) => boolean = () => true): Step | null => {
+  const all = doorsOf(g.mission, g.stage), d = choose(g, left(g, all).filter(ok), "doors." + g.mission + "." + g.stage, (o) => gapTo(g, { x: o.sx, z: o.sz }));
+  return d ? { k: "act", t, what: d.id, spot: { x: d.sx, z: d.sz, y: d.y - 1.35 }, lift: 1.4, ...(all.length > 1 ? { n: all.length - left(g, all).length, of: all.length } : {}), ...more } : null;
 };
 const fight = (g: Sun, t: number | string, ok?: (f: Foe) => boolean, more: Partial<Step> = {}): Step => {
   const f = nearestFoe(g, ok);
@@ -312,9 +318,9 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     return p.green ? (p.bar ? { k: "act", t: 2, what: "release", spot, lift: 0.9, near: true } : auto(2)) : auto(p.fly >= DOWN ? 3 : 1);
   },
   "r_drop.exit": (g) => {
-    const p = lead(g).props, c = SEVEN.catches.findIndex((q) => !p[q.id]);
-    if (c >= 0) return { k: "cut", t: c, what: SEVEN.catches[c].id, spot: { ...at(g, SEVEN.catches[c]), y: standOf(g.mission)!.gy + SEVEN.deck }, lift: 1.35, line: SEVEN.catches[c].line, n: c, of: 2, near: true, name: "the side hatch" };
-    return casts(g) ? fight(g, 2, (f) => f.tag === "cast") : { k: "route", t: 3, what: "arch", spot: at(g, PORT.arch), name: "the basalt arch" };
+    const d = doorStep(g, 0, { near: true, name: "the button by the side hatch" });
+    if (d) return d;
+    return casts(g) ? fight(g, 1, (f) => f.tag === "cast") : { k: "route", t: 2, what: "arch", spot: at(g, PORT.arch), name: "the basalt arch" };
   },
   "r_shore.beach": (g) => {
     const p = lead(g).props, shelter = p.bellAt !== undefined && g.st - p.bellAt < 1.9, side = p.right ? PORT.right : PORT.left, me = own(g);
@@ -404,6 +410,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   "r_shore.spirefall": (g) => {
     const p = lead(g).props;
     if (p.won) return { k: "act", t: 2, what: "seven", spot: at(g, { x: -64, z: 14 }), lift: 1.4, near: true, name: "Seven's open door" };
+    if (p.boom !== undefined && !p.blastdoor && g.st - p.boom >= FALL.doors) return doorStep(g, 3, { near: true, name: "the button inside the doors" })!;
     return p.boom !== undefined ? auto(1) : { k: "act", t: 0, what: "trigger", spot: at(g, { x: VAULT.trigger.x, z: VAULT.trigger.z + 0.9 }), lift: 0.6, near: true, name: "the trigger under the window" };
   },
   "r_crown.climb": (g) => {
@@ -425,7 +432,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   "r_crown.square": (g) => {
     const p = lead(g).props, left = CITY.standards.filter((s) => !p[s.id]), s = choose(g, left, "standards", (q) => off(g, q));
     if (!s) return auto(2);
-    return { k: "cut", t: 0, what: s.id, spot: at(g, s), lift: 1.4, n: 2 - left.length, of: 2, name: "the iron standard" };
+    return { k: "cut", t: off(g, s) < 3.4 ? 1 : 0, what: s.id, spot: at(g, s), lift: 1.4, n: 2 - left.length, of: 2, name: "the red flag" };
   },
   "r_crown.marshal": (g) => (lead(g).props.yield ? auto("It is over") : duel(g)),
   "r_crown.claim": (g) => {
@@ -563,8 +570,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
 
   "shadow.watch": (g) => ({ k: "route", t: 0, what: "gap", spot: AT_TOLL(28, 5.5), quiet: true, name: "the broken east wall", ...(g.drawn && !alive(g, (f) => f.seen) ? { why: "Sheathe with {sheathe}: a bare blade is seen" } : {}) }),
   "shadow.cells": (g) => {
-    const c = choose(g, left(g, TOLL_CELLS), "cells", (o) => gapTo(g, o));
-    return c ? { k: "cut", t: 0, what: c.id, spot: { x: c.x - 0.4, z: c.z, y: TOLL.y }, lift: 1.6, quiet: true, n: 3 - left(g, TOLL_CELLS).length, of: 3, name: "the cells on the east side" } : auto("All three. Go");
+    return doorStep(g, 0, { quiet: true, name: "the cells on the east side" }) ?? auto("All three. Go");
   },
   "shadow.mark": (g) => {
     const f = g.foes.find((q) => q.k === "castellan");
@@ -671,7 +677,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     // Up behind them, not at them.
     return { k: "aim", t: 0, what: "captain", spot: { x: f.x - Math.sin(f.h) * 1.8, z: f.z + Math.cos(f.h) * 1.8, y: f.y }, lift: gapTo(g, f) < 9 ? SPECS[f.k].h : 0.9, quiet: true, name: "the captain's round, by the north wall", ...(gapTo(g, f) < 9 && !g.drawn ? { why: "From behind: one cut" } : {}) };
   },
-  "sleeping.stair": (g) => (g.props.leaving ? auto(1) : g.props.landing ? { k: "route", t: 0, what: "door", spot: at(g, { ...LANDING.door, y: LANDING.y }), name: "the way out", quiet: true } : { k: "route", t: 0, what: "stair", spot: at(g, off(g, { x: 20, z: -33 }) < 3.5 || g.y > standOf(g.mission)!.gy + 0.4 ? LANDING : { x: 20, z: -33 }), quiet: true, name: "the exit stair" }),
+  "sleeping.stair": (g) => (g.props.leaving ? auto(1) : g.props.landing ? doorStep(g, 2, { quiet: true, name: "the way out" })! : { k: "route", t: 0, what: "stair", spot: at(g, off(g, { x: 20, z: -33 }) < 3.5 || g.y > standOf(g.mission)!.gy + 0.4 ? LANDING : { x: 20, z: -33 }), quiet: true, name: "the exit stair" }),
 
   "caravan.depart": (g) => ({ k: "route", t: 0, what: "board", spot: flank(g, 0), name: "the running board" }),
   "caravan.haul": (g) => {
@@ -693,9 +699,9 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     if (standing(g).some((p) => off(p, { x: 0, z: 26 }) < 7) && n > 1) return { ...fight(g, 1, (f) => f.tag === "w"), why: n - 1 + (n > 2 ? " more must fall" : " more must fall") };
     return { k: "route", t: 0, what: "approach", spot: at(g, { x: 0, z: 26 }), name: "the ground before the gate", why: alive(g, (f) => f.tag === "post" && f.seen) ? "Rifles on the wall: keep moving" : undefined };
   },
-  "siege.winches": (g) => cutStep(g, WINCHES, 0, { name: "the pale chain housing" }) ?? auto(1),
+  "siege.winches": (g) => doorStep(g, 0, { name: "the pale chain housing" }) ?? auto(1),
   "siege.yard": (g) => {
-    if (!standing(g).some((p) => off(p, { x: 0, z: 0 }) <= 24) && !g.props.band) return { k: "route", t: 0, what: "yard", spot: at(g, { x: 0, z: 6 }), name: "the yard behind the gate" };
+    if (!standing(g).some((p) => off(p, { x: 0, z: 0 }) <= 24) && (!g.props.band || !alive(g))) return { k: "route", t: 0, what: "yard", spot: at(g, { x: 0, z: 6 }), name: "the yard behind the gate" };
     return { ...fight(g, 1), ...wave(g, 3) };
   },
   "siege.vashkar": (g) => ({ ...duel(g), why: alive(g, (f) => f.tag !== "boss") ? "His guards are only in the way" : undefined }),
@@ -722,7 +728,7 @@ const PLACED: Record<string, (g: Sun) => Step> = {
     const stop = n && (i >= 0 || z > n.z + 5.2) ? { x: 0, z: n.z + 3.6 } : null;
     return stop ? { k: "route", t: i >= 0 ? 1 : "Go to the stripe", what: "stripe" + HAMMERS.indexOf(n!), spot: at(g, stop), to: "to the stripe", name: "the far side" } : { k: "route", t: 1, what: "exit", spot: at(g, goal), name: "the forge floor" };
   },
-  "furnace.bellows": (g) => cutStep(g, BELLOWS, 0, { name: "the next bellows" }) ?? { k: "route", t: 1, what: "pit", spot: at(g, { x: 0, z: -35 }), name: "the open door to the pit" },
+  "furnace.bellows": (g) => cutStep(g, BELLOWS, 0, { name: "the next bellows" }) ?? doorStep(g, 2, { name: "the door to the pit" }) ?? { k: "route", t: 1, what: "pit", spot: at(g, { x: 0, z: -35 }), name: "the open door to the pit" },
   "furnace.king": (g) => {
     const f = g.foes.find((q) => q.k === "furnace" && foeAlive(q));
     if (!f) return auto("Listen to it cool");
@@ -794,11 +800,11 @@ const PLACED: Record<string, (g: Sun) => Step> = {
   // ——— Act IV ———
   "descent.dive": lamps,
   "descent.steps": (g) => (!g.props.band ? { k: "route", t: 0, what: "stair", spot: at(g, { x: 0, z: 14 }), name: "the main stair" } : { ...fight(g, 1), ...wave(g, 3) }),
-  "descent.threshold": (g) => (g.props.leaving ? auto(1) : { k: "route", t: 0, what: "door", spot: at(g, STEPS), name: "the palace door" }),
+  "descent.threshold": (g) => (g.props.leaving ? auto(1) : doorStep(g, 0, { name: "the palace door" }) ?? auto(1)),
   "sovereign.seals": (g) => {
     const n = 3 - left(g, DOORS).length,
       d = DOORS[n];
-    return d ? { k: "cut", t: 0, what: d.id, spot: at(g, { x: 0, z: d.z + 1.2 }), lift: 1.7, line: d.line, n, of: 3, name: ["the outer door", "the second door", "the last door"][n] } : g.st < 1 ? auto() : { k: "route", t: 1, what: "hall", spot: at(g, { x: 0, z: -18 }), name: "the hall" };
+    return d ? doorStep(g, 0, { name: ["the outer door", "the second door", "the last door"][n] }, (o) => o.id === d.id)! : g.st < 1 ? auto() : { k: "route", t: 1, what: "hall", spot: at(g, { x: 0, z: -18 }), name: "the hall" };
   },
   "sovereign.throne": (g) => {
     const f = g.foes.find((q) => q.k === "sovereign" && foeAlive(q));

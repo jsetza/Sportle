@@ -141,7 +141,8 @@ const DRESS: Record<string, (b: Builder, p: Place) => void> = {
     for (const z of [-24, -8, 8, 24]) b.use(tint(SKIN.sandstone, 0.7)).box([0, 5.5, z], 56, 0.6, 0.9, 0.06);
     // The stair up to the city.
     for (let i = 0; i < 9; i++) b.use(tint(SKIN.sandstone, 0.85)).box([20, i * 0.3 - 0.1, -33 - i * 0.55], 6, 0.5, 0.7, 0.03);
-    b.use(SUNLIT).box([20, 3.6, -39.2], 5, 2.4, 0.2, 0.02);
+    // Daylight round the edges of the door at the top of the stair.
+    b.use(SUNLIT).box([20, 4.1, -43.58], 3.2, 3.5, 0.06, 0.02);
   },
   road(b) {
     const r = rand(4);

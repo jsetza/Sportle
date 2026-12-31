@@ -72,7 +72,7 @@ export const MISSIONS: MissionDef[] = [
     after: "master",
     stages: [
       { id: "watch", goal: "Slip through the broken east wall", cp: true },
-      { id: "cells", goal: "Cut the three sets of chains", cp: true },
+      { id: "cells", goal: "Open the three cells", cp: true },
       { id: "mark", goal: "Defeat Castellan Dray", cp: true },
       { id: "ledger", goal: "Read the signed order", cp: true },
       { id: "out", goal: "Leave the compound", cp: true },
@@ -186,7 +186,7 @@ export const MISSIONS: MissionDef[] = [
     after: "caravan",
     stages: [
       { id: "field", goal: "Reach the gate approach", cp: true },
-      { id: "winches", goal: "Cut both gate chains", cp: true },
+      { id: "winches", goal: "Release both gate chains", cp: true },
       { id: "yard", goal: "Hold the yard", cp: true },
       { id: "vashkar", goal: "Defeat Governor Vashkar", cp: true },
       { id: "verdict", goal: "Send Vashkar to the wells or end it here", cp: true },
@@ -295,7 +295,7 @@ export const MISSIONS: MissionDef[] = [
     stages: [
       { id: "dive", goal: "Fly between the lamps", cp: true },
       { id: "steps", goal: "Take the palace steps", cp: true },
-      { id: "threshold", goal: "Reach the open palace door" },
+      { id: "threshold", goal: "Open the palace door" },
     ],
   },
   {
@@ -307,7 +307,7 @@ export const MISSIONS: MissionDef[] = [
     place: ["AURELION","THE MERIDIAN THRONE","170 DAYS AFTER THE FALL OF THE ORDER"],
     after: "descent",
     stages: [
-      { id: "seals", goal: "Cut the three seals", cp: true },
+      { id: "seals", goal: "Open the three sealed doors", cp: true },
       { id: "throne", goal: "Defeat the Sovereign", cp: true },
       { id: "crown", goal: "Break the throne or take it", cp: true },
       { id: "people", goal: "Let the worlds choose or ask them to follow", cp: true },
@@ -374,7 +374,7 @@ export const OPENING: MissionDef[] = [
       { id: "storm", goal: "Keep Seven in the descent lane", cp: true },
       { id: "guns", goal: "Silence the two harbour guns", cp: true },
       { id: "land", goal: "Lock your harness", cp: true },
-      { id: "exit", goal: "Cut both hatch catches", cp: true },
+      { id: "exit", goal: "Open the hatch", cp: true },
     ],
   },
   {
@@ -409,7 +409,7 @@ export const OPENING: MissionDef[] = [
     stages: [
       { id: "climb", goal: "Clear the boarding lane", cp: true },
       { id: "bridge", goal: "Cross the bridge", cp: true },
-      { id: "square", goal: "Raise the command seal at the Hall of Tides", cp: true },
+      { id: "square", goal: "Cut down the two red flags", cp: true },
       { id: "marshal", goal: "Defeat Marshal Valech", cp: true },
       { id: "claim", goal: "Plant the fleet seal", cp: true },
       { id: "record", goal: "Broadcast the true record or seal it", cp: true },
@@ -658,7 +658,7 @@ export const LINES: Record<string, [number, string][]> = {
   stuck: [[0.6,"CARAVAN MASTER: Axle! Give me one minute and nobody shooting at me!"]],
   home: [[0.8,"CARAVAN MASTER: That's her. That's my girl. Nearly in."]],
   field: [[1,"NAHL SEFANE: Every well sent someone. Look behind you."],[6.5,"NAHL SEFANE: Rifles on the wall. Do not stand still in the open."]],
-  winches: [[0.8,"NAHL SEFANE: Two chains hold that gate up. Take them both."]],
+  winches: [[0.8,"NAHL SEFANE: Two chains hold that gate up. Let them both go."]],
   yard: [[0.8,"NAHL SEFANE: In! In, before they think to shut it with their hands!"]],
   vashkar: [[1.4,"GOVERNOR VASHKAR: Do you know what water costs? I do. I set the price."]],
   verdict: [[0.6,"GOVERNOR VASHKAR: I signed what Helion sent me. Anyone would have."]],
@@ -687,7 +687,7 @@ export const LINES: Record<string, [number, string][]> = {
   dive: [[0.6,"NAHL SEFANE: Follow the lamps down! Under their guns, not through them!"]],
   steps: [[0.8,"NAHL SEFANE: Everybody who ever paid their toll is on this stair. Go!"]],
   threshold: [[0.8,"NAHL SEFANE: This part is yours. We will hold the door. The outside of it."]],
-  seals: [[1,"Each seal is one long line. Cut along it."]],
+  seals: [[1,"Three doors, three buttons. All of them on the outside."]],
   throne: [[1.6,"THE SOVEREIGN: Five worlds, and not one war in two hundred years. You call that a crime."],[8,"THE SOVEREIGN: Come up into the light, last of the Hollow Sun."]],
   crown: [[0.8,"It is only a chair."]],
   people: [[0.8,"The doors are open. All of them are looking in."]],

@@ -35,7 +35,7 @@ test("both lines wait for one door, and then everybody on the shore goes at once
   const gap = Math.min(...on(1).map((c) => c.s)) - Math.max(...on(0).map((c) => c.s));
   assert.ok(gap > 20, "with the whole beach between them: " + gap.toFixed(0));
   const from = a.cos.map((c) => c.s), step = strides(g);
-  g.props.catch0 = g.props.catch1 = 1;
+  g.props.hatch = 1;
   let worst = 0;
   go(5, () => (worst = Math.max(worst, step())));
   const went = (side: 0 | 1) => a.cos.filter((c, i) => c.side === side && c.front === FRONT.customs && c.st !== AWAY && Math.abs(c.s - from[i]) > 5).length;

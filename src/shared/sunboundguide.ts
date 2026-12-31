@@ -60,22 +60,22 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "r_drop.storm": ["Keep Seven in the descent lane", "Hold them there", "Steady. Wait for the next pull", "Level. Hold her there"],
   "r_drop.guns": ["Silence the two harbour guns", "Wait for the drum to turn", "Hold on"],
   "r_drop.land": ["Lock your harness", "Brace", "Release on green", "Wait for the green light"],
-  "r_drop.exit": ["Cut straight across the catch", "Cut straight down through the catch", "Drive them off the ramp", "Get up the beach to the basalt arch"],
+  "r_drop.exit": ["Open the hatch", "Drive them off the ramp", "Get up the beach to the basalt arch"],
 
   "r_shore.beach": ["Get off the beach: reach the customs wall", "Get behind something"],
   "r_shore.wall": ["Break the shield line", "Cut down the iron standard", "Hold the customs wall", "Drive them out of the circle", "The wall is yours"],
-  "r_shore.port": ["Take the fleet yard", "Release the red clamp", "Walk beside the skimmer", "Drive out the yard's guard", "Take the cliff battery", "Defeat the battery captain", "Take the command spindle", "Keep the two white marks together", "Hold them there", "Two of three. Catch your breath", "All three are yours"],
+  "r_shore.port": ["Take the fleet yard", "Release the red clamp", "Walk beside the skimmer", "Drive out the yard's guard", "Take the cliff battery", "Defeat the battery captain", "Take the command spindle", "Keep the arrow in the box", "Hold it there", "Two of three. Catch your breath", "All three are yours"],
   "r_shore.return": ["Hold the rail for the bomb", "Drive them out of the circle", "Defeat the remaining Guard", "Run aboard Seven", "Go to the rail terminus"],
   "r_shore.spirewake": ["Reach the blue arch", "Get out of the marked strip"],
   "r_shore.spirebase": ["Break the two clamps", "Sidestep when it clicks", "Strike its lit underside"],
   "r_shore.spirepush": ["Take the handle", "Push the bomb under the tower", "Strike the crab off the sled", "Get out of the marked strip", "Get out of the rings", "Let go and dodge out of it"],
   "r_shore.spirelock": ["Get your shoulder to it", "Lock the bomb into the cradle", "Listen"],
   "r_shore.spirerun": ["Get behind the blast doors", "Wait for the others", "Lift them up"],
-  "r_shore.spirefall": ["Trigger the sun bomb", "Stay behind the doors", "Board Seven"],
+  "r_shore.spirefall": ["Trigger the sun bomb", "Stay behind the doors", "Board Seven", "Open the blast doors"],
 
-  "r_crown.climb": ["Clear the boarding lane", "Hold on", "Keep the two white marks together", "Hold them there", "Wait for Tavi's fist", "Lock the bridge"],
+  "r_crown.climb": ["Clear the boarding lane", "Hold on", "Keep the arrow in the box", "Hold it there", "Wait for Tavi's fist", "Lock the bridge"],
   "r_crown.bridge": ["Hold the guard off while Tavi lifts the barrier", "Cross the bridge", "Clear the gatehouse", "Take hold of a gate wheel", "Turn it until the raised ticks meet", "Let go of the wheel", "Go in under the arch"],
-  "r_crown.square": ["Break the iron standard", "Fight through to the standard", "The stairs are open"],
+  "r_crown.square": ["Cut down the two red flags", "Cut the flagpole", "Both flags are down"],
   "r_crown.marshal": ["Defeat Marshal Valech"],
   "r_crown.claim": ["Take the command seal", "Plant the fleet seal", "Push the handle", "Hold command until six cities answer"],
   "r_crown.record": ["Listen", "Broadcast the true record or seal it"],
@@ -87,14 +87,14 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "r_market.hour": ["Go to the speaking booth", "Give the hour away or use it", "Listen"],
 
   "r_return.cross": ["Run and dodge at the edge", "Land on the lit platform", "Cross to the cabin"],
-  "r_return.tow": ["Bring the two needles together", "Hold them level", "Steady. Wait for the next pull", "Go to the needles beside the opening"],
+  "r_return.tow": ["Keep the arrow in the box", "Hold it there", "Steady. Wait for the next pull", "Go to the needles beside the opening"],
   "r_return.test": ["Ask it something", "Listen", "Think about what it said"],
   "r_return.refuse": ["Guard as the pulse reaches you", "Wait for the next pulse", "Lift out the plate that gives orders", "Listen"],
 
   "r_line.inspect": ["Look down the old sight", "Leave the gun", "Ask how it is", "Read the plate under the arch", "Listen"],
   "r_line.cutoff": ["Clear the officers from the wall", "Take hold of a wheel", "Turn it until the raised ticks meet", "Let go of the wheel", "It is withdrawn"],
   "r_line.vote": ["Open the packet in front of them", "Show them: one bell, one answer", "Ask all six", "Hear the six councils"],
-  "r_line.descent": ["Keep the two white marks together", "Hold them there", "Steady. Wait for the next pull", "That's everybody home"],
+  "r_line.descent": ["Keep the arrow in the box", "Hold it there", "Steady. Wait for the next pull", "That's everybody home"],
   "r_line.after": ["Give back the customs book", "Take your seal off the order", "Open your hand", "Read the names under the windows", "Walk out to the arch", "Listen"],
 
   "ashes.fall": ["Brace for impact", "Pull the ballast lever"],
@@ -117,7 +117,7 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "master.oath": ["Return Nahl's blade or claim the ring"],
 
   "shadow.watch": ["Slip through the broken east wall"],
-  "shadow.cells": ["Cut the three sets of chains"],
+  "shadow.cells": ["Open the three cells"],
   "shadow.mark": ["Find Dray on the terrace", "Defeat Dray", "Listen"],
   "shadow.ledger": ["Read the signed order", "Choose who holds the wells"],
   "shadow.out": ["Leave the compound", "Reach the rocks beyond the wall", "Clear of the walls"],
@@ -153,7 +153,7 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "sleeping.descend": ["Enter the lower cistern"],
   "sleeping.valves": ["Open a valve", "Slip into cover"],
   "sleeping.captain": ["Defeat the watch captain", "Key secured"],
-  "sleeping.stair": ["Climb the exit stair", "The stair is yours"],
+  "sleeping.stair": ["Climb the exit stair", "The stair is yours", "Open the door"],
 
   "caravan.depart": ["Meet the driver at the hauler"],
   "caravan.haul": ["Walk beside the hauler", "Cut the roadblock", "Return to the wheel", "Clear the attackers"],
@@ -161,7 +161,7 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "caravan.home": ["Escort the hauler into Spindle Row", "Return to the wheel", "She is in"],
 
   "siege.field": ["Reach the gate approach", "Thin the field guard"],
-  "siege.winches": ["Cut both gate chains", "The gate is falling"],
+  "siege.winches": ["Release both gate chains", "The gate is falling"],
   "siege.yard": ["Enter the yard", "Survive the assault"],
   "siege.vashkar": ["Defeat Governor Vashkar"],
   "siege.verdict": ["Send Vashkar to the wells or end it here"],
@@ -172,7 +172,7 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
   "fleet.helm": ["Turn the flagship away from the city", "Hold on"],
 
   "furnace.hammers": ["Wait at the stripe", "Cross as the hammer rises"],
-  "furnace.bellows": ["Cut the four bellows", "Enter the pit"],
+  "furnace.bellows": ["Cut the four bellows", "Enter the pit", "Open the pit door"],
   "furnace.king": ["Lure him to a pipe", "Cut the pipe now", "Strike cold iron", "Every pipe is spent: stay clear"],
   "furnace.choir": ["Watch the forge cool"],
 
@@ -200,9 +200,9 @@ export const STEPS: Readonly<Record<string, readonly string[]>> = {
 
   "descent.dive": ["Fly between the lamps"],
   "descent.steps": ["Reach the main stair", "Break the defence"],
-  "descent.threshold": ["Reach the open palace door", "Go in"],
+  "descent.threshold": ["Open the palace door", "Go in"],
 
-  "sovereign.seals": ["Cut along the seal", "Enter the hall"],
+  "sovereign.seals": ["Open the sealed door", "Enter the hall"],
   "sovereign.throne": ["Defeat the Sovereign", "Guard, or get behind a pillar"],
   "sovereign.crown": ["Break the throne or take it"],
   "sovereign.people": ["Let the worlds choose or ask them to follow"],

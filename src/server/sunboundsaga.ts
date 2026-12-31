@@ -17,6 +17,7 @@ import { at, next, put, sledFrom, stepSled, type Scene } from "./sunboundmission
 import { longer } from "./sunboundcallbacks.ts";
 import { talk } from "../shared/sunboundscript.ts";
 import { ask, duel, lifts, muster, type Ask } from "./sunboundscenes.ts";
+import { aimDoor, doorButtons } from "./sunbounddoors.ts";
 import { SPECS, converse, event, foeAlive, gapTo, nearest, quiet, say, showCard, spawn, standing, type Foe, type Sun } from "./sunboundstate.ts";
 
 // ——— what every place shares ———
@@ -329,13 +330,11 @@ const CUTS: Record<string, (g: Sun) => (Spot & { id: string; line?: number; r?: 
   "tempest.masts": () => MASTS.map((m) => ({ ...m, r: 1.1 })),
   "tempest.hollow": (g) => (g.props.bare ? [{ id: "heart", ...HOLLOW, r: 1 }] : []),
   "caravan.haul": () => BARS.map((b) => ({ id: b.id, ...roadPoint(b.s), r: 1.3 })),
-  "siege.winches": () => WINCHES,
   "fleet.engines": () => ENGINES.map((e) => ({ ...e, r: 1 })),
   "furnace.bellows": () => BELLOWS.map((b) => ({ ...b, r: 0.9 })),
   "furnace.king": (g) => PIPES.filter((q) => !g.props[q.id]).map((q) => ({ ...q, r: 0.9, go: () => quench(g, q) })),
   "garden.names": (g) => NAMES.filter((n) => !g.props[n.id]).map((n) => ({ ...n, r: 1, go: () => named(g, n) })),
   "moon.relays": () => RELAYS.map((r) => ({ ...r, r: 1 })),
-  "sovereign.seals": (g) => DOORS.filter((d, i) => i === count(g, DOORS)).map((d) => ({ ...d, x: 0, r: 1.1 })),
 };
 const LAMPED: ReadonlySet<string> = new Set(["sleeping"]);
 export function sagaCuts(g: Sun): Cut[] {
@@ -590,9 +589,10 @@ export const SAGA: Record<string, Scene> = {
         wary(g, dt);
         return;
       }
-      aim(g, LANDING.door);
-      if (g.props.leaving || close(g, LANDING.door) < 1.3 || (g.st - g.props.landing > 2 && quiet(g))) leave(g);
+      aimDoor(g);
+      if (g.props.leaving || g.props.wayout) leave(g);
     },
+    things: (g) => (g.props.landing ? doorButtons(g) : []),
   },
 
   // ——— The Iron Caravan ———
@@ -673,7 +673,7 @@ export const SAGA: Record<string, Scene> = {
       bringIn(g, [["warden", -20, 24], ["infantry", -16, 25], ["duelist", 20, 24], ["infantry", 17, 26]], false);
     }),
     step(g) {
-      if (toCut(g, WINCHES, "Cut the chain")) return;
+      if (aimDoor(g, count(g, WINCHES) + " of " + WINCHES.length)) return;
       g.goal!.t = "The gate is coming down";
       if (!g.props.obolGate) {
         g.props.obolGate = 1;
@@ -683,7 +683,7 @@ export const SAGA: Record<string, Scene> = {
       }
       if (g.st - g.props.felled > 2.4) next(g);
     },
-    things: (g) => lifts(g),
+    things: (g) => [...lifts(g), ...doorButtons(g)],
   },
   "siege.yard": {
     enter: open({ tod: 0.34, start: [0, 19, 0], hp: true, keep: (g) => already(g, "winches", ["obolGate", ...WINCHES.map((w) => w.id)]) }, (g) => {
@@ -798,13 +798,12 @@ export const SAGA: Record<string, Scene> = {
       }
       if (toCut(g, BELLOWS, "Cut the bellows")) return;
       aim(g, { x: 0, z: -31 }, "");
+      // All four are cold: the door down to him can be opened. The first to press it opens it for everybody.
+      if (aimDoor(g)) return void (g.goal!.t = "Open the pit door");
       g.goal!.t = "Go down to him";
-      if (!g.props.kdoor) {
-        g.props.kdoor = 1;
-        event(g, "impact", [P(g).x, P(g).gy + 2, P(g).z - 33], 1, "door");
-      }
-      if (close(g, { x: 0, z: -33 }) < 5) next(g);
+      if (g.st > (g.props.kdoorAt ?? 0) + 1.2 && close(g, { x: 0, z: -33 }) < 5) next(g);
     },
+    things: (g) => doorButtons(g, () => !leftOf(g, BELLOWS).length, undefined, () => ((g.props.kdoorAt = g.st), event(g, "impact", [P(g).x, P(g).gy + 2, P(g).z - 33], 1, "door"))),
   },
   "furnace.king": {
     enter: open({ tod: 0.74, start: [0, -40, 0], keep: (g) => { already(g, "bellows", ["kdoor", ...BELLOWS.map((b) => b.id)]); for (const q of PIPES) delete g.props[q.id]; delete g.props.quenched; } }, (g) => {
@@ -1051,9 +1050,11 @@ export const SAGA: Record<string, Scene> = {
   "descent.threshold": {
     enter: open({ tod: 0.62, start: [0, -8, 0] }),
     step(g) {
-      aim(g, STEPS);
-      if (g.props.leaving || close(g, STEPS) < 5) leave(g, later(g, "teacher") === "spare" ? "ILSABET ORRIN: Three doors. I sealed each along one line. Cut them the way I did." : "The same doors. The same carving. Nobody even changed the locks.");
+      aimDoor(g);
+      // The outside of it, first: a palace that never thought anybody would knock.
+      if (g.props.leaving || g.props.palace) leave(g, later(g, "teacher") === "spare" ? "ILSABET ORRIN: Three doors. I sealed them from out here. The buttons still know my hand. Try yours." : "The same doors. The same carving. Nobody even changed the locks.");
     },
+    things: (g) => doorButtons(g),
   },
 
   // ——— The Last Sovereign ———
@@ -1069,14 +1070,15 @@ export const SAGA: Record<string, Scene> = {
       }
       const d = DOORS[n];
       if (d) {
-        aim(g, { x: 0, z: d.z + 2 }, n + " of 3");
-        if (Math.abs(g.z - P(g).z - d.z) < 4 && Math.abs(g.x - P(g).x) < 4) g.prompt = { ...out(g, { x: 0, z: d.z }), y: g.y + 1.6, t: "Cut along the seal", act: "slash" };
+        aimDoor(g, n + " of 3", (q) => q.id === d.id);
       } else {
         aim(g, { x: 0, z: -20 }, "");
         g.goal!.t = "Go in";
         if (close(g, { x: 0, z: -18 }) < 5) next(g);
       }
     },
+    // One at a time: the next one's lamp comes on when this one is open.
+    things: (g) => doorButtons(g, (d) => d.id === DOORS[count(g, DOORS)]?.id),
   },
   "sovereign.throne": {
     enter: open({ tod: 0.68, start: [0, -23, 0], keep: (g) => already(g, "seals", DOORS.map((d) => d.id)) }, (g) => {

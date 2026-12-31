@@ -202,8 +202,10 @@ test("the trigger is one trigger: two presses, a skip or a lost connection come 
   assert.equal(back.stage, "spirefall");
   assert.ok(back.props.fell && back.props.won);
   for (const p of r.all) p.g.press = {};
+  // Nobody is let out before it is quiet, and the doors wait for a hand on their button.
   run(r, FALL.won, idle);
-  assert.ok(g.props.fell && g.props.won);
+  assert.ok(g.props.fell && !g.props.won && !g.props.blastdoor);
+  assert.ok(run(r, 20, (p) => p.follow(), () => !!g.props.won), "the doors were never opened");
   assert.ok(sunView(g).spire);
 });
 test("the sled never stands in anything, all the way along", () => {
@@ -282,7 +284,7 @@ test("a skip in the middle of it all coming down gives the same end, once", () =
   run(r, 3, idle);
   let landed = 0;
   const did = () => { if (g.mission === "r_crown") landed++; };
-  run(r, 20, (p) => { idle(p); did(); if (g.reveal) sunAct(g, { do: "skip" }); });
+  run(r, 26, (p) => { if (g.props.won || g.st - g.props.boom < FALL.doors) idle(p); else p.follow(); did(); if (g.reveal) sunAct(g, { do: "skip" }); });
   assert.ok(g.props.fell && g.props.won);
   counted(g);
   // Boarding is asked for, and happens once.

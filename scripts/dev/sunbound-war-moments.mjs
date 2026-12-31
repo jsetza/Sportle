@@ -118,3 +118,21 @@ export const WAR_MOMENTS = {
   flame4: { m: "r_line", stage: "after", picks: { crown: "break", people: "bind" }, x: 1.2, z: 97, yaw: -0.25, pitch: -0.08, props: { did: 0.6 }, st: [3, 10] },
   sun4: { m: "r_line", stage: "after", picks: { crown: "take", people: "bind" }, x: -5, z: 98, yaw: -0.45, pitch: -0.08, props: { did: 0.6 }, st: [3, 10] },
 };
+Object.assign(WAR_MOMENTS, {
+  // Seven's ramp down onto the bridge at High Orris: along it both ways, from above, from beside, and from behind the hero.
+  ramp: { m: "r_crown", stage: "bridge", x: 0, z: 103.4, yaw: 0, pitch: -0.35, st: [3] },
+  // A hand on a gate wheel, on a dial at the market and on a wheel at home: what turns it is said.
+  gatehand: { m: "r_crown", stage: "bridge", x: -3, z: 37, yaw: 0, props: { barrier: 1, firstguard: 1, gatehouse: 1, hands0: 1 }, st: [3] },
+  dialhand: { m: "r_market", stage: "audit", x: -1, z: -51, yaw: 0, y: -4.95, props: { hands0: 1 }, st: [3] },
+  // The square after the two gate wheels: the first look, both standards from near, one down, and both.
+  square0: { m: "r_crown", stage: "square", x: 0, z: 20, yaw: 0, pitch: 0, st: [3, 6] },
+  square1: { m: "r_crown", stage: "square", x: -15, z: 1, yaw: -0.6, pitch: 0.12, st: [3] },
+  square2: { m: "r_crown", stage: "square", x: -20, z: -5.8, yaw: -0.4, pitch: 0, st: [3] },
+  square3: { m: "r_crown", stage: "square", x: -14, z: -6, yaw: 1.9, pitch: 0.05, props: { std0: 1 }, st: [4] },
+  rampback: { m: "r_crown", stage: "bridge", x: 0, z: 90, yaw: Math.PI, pitch: -0.12, st: [3] },
+  rampside: { m: "r_crown", stage: "bridge", x: 4, z: 90.5, yaw: 2.7, pitch: -0.3, st: [3] },
+  rampwide: { m: "r_crown", stage: "bridge", x: 0, z: 100, yaw: 0, pitch: -0.2, view: "wide", st: [3] },
+  rampwideback: { m: "r_crown", stage: "bridge", x: 0, z: 86, yaw: Math.PI, pitch: -0.1, view: "wide", st: [3] },
+  dais: { m: "r_crown", stage: "claim", x: -5, z: -38, yaw: 0.3, pitch: -0.1, st: [3] },
+  archdown: { m: "r_crown", stage: "square", x: 0, z: 34, yaw: 0, pitch: -0.2, st: [3] },
+});
